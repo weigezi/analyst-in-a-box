@@ -54,9 +54,11 @@ quality:
 ```yaml
 north_star: gross_profit
 measures:            # 对某个来源某一列的聚合
-  revenue_m: {source: orders, agg: sum, column: revenue, date: order_date, dimensions: [channel, region]}
+  revenue_m: {source: orders, agg: sum, column: revenue, date: order_date, dimensions: [channel, region],
+              additivity: additive, additivity_basis: {by: shape, why: "按事件粒度的表，小数列"}}
   orders_m: {source: orders, agg: count_distinct, column: order_id, date: order_date,
-             dimensions: [channel, region], additive_over: [channel, region]}
+             dimensions: [channel, region], additive_over: [channel, region],
+             additivity: distinct_count, additivity_basis: {by: shape, why: "整数，唯一值占比高"}}
 metrics:
   revenue: {label: {en: Revenue, zh: 营收}, measure: revenue_m, unit: currency}
   orders: {label: {en: Orders, zh: 订单数}, measure: orders_m, unit: count}
@@ -72,6 +74,9 @@ comparisons:         # 二阶，比维度两侧
 ```
 
 - `unit`：`currency`、`count` 或 `ratio`。比率的变化用百分点报告。
+- `additivity`：`additive`（可以相加）、`distinct_count`（不重复值的个数）或 `non_additive`（比率、单价）。
+  没写时由 `agg` 推出：`sum`/`count` → `additive`，`count_distinct` → `distinct_count`，`mean`/`min`/`max` → `non_additive`。
+- `additivity_basis`：`{by: shape|user, why: "..."}`。分类是怎么定下来的。
 - `count_distinct` 一般不能直接相加。`additive_over` 里只列「每个编号在这个维度上只有一个值」的维度；`confirm` 会拿数据核。
 - 每行是一次访问的表（会话表）是数出来的，不是加出来的：对它的主键用 `agg: count_distinct`（没有一列能标识一行时用 `agg: count`），
   `source` 和 `date` 都用这张表自己的。编号列永远不是 `agg: sum`。一个比值在两个时期都显示成 0.00%、而分子分母都大于零时，运行会停下

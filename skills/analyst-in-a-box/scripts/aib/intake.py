@@ -99,9 +99,9 @@ def _table_facts(name, path, df):
     # A dated table also has keys of its own (a session id, an order id): a child table can point at them. Only
     # whole numbers and words, never a measured amount, and only when the table is big enough for "unique" to mean something.
     row_keys = [c for c in df.columns if dates and c not in dates and len(df) >= 30 and _is_key(df[c])]
+    
     facts = {"name": name, "path": str(path), "rows": len(df), "profile": prof, "date_columns": dates,
              "composite_dates": comps, "number_columns": nums, "measure_columns": draft.measure_columns(df, nums),
-             "id_columns": [c for c in nums if draft.is_identifier(df[c])],
              "duplicate_rows": int(df.duplicated().sum()), "row_keys": row_keys,
              "word_columns": words, "keys": keys}
     if len(dates) >= 2:
@@ -118,13 +118,31 @@ def _table_facts(name, path, df):
         # A short dated table (four products, each with a launch date) has keys too. Only whole numbers: with so few rows
         # any word column is unique by chance. A link to such a key must still pass the id-range test in _links.
         facts["row_keys"] = [c for c in df.columns if c not in dates and pd.api.types.is_integer_dtype(df[c]) and _is_key(df[c])]
+    has_datetime_with_time = False
     if len(dates) == 1:
         d = dates[0]
-        groups = [c for c in words if c not in keys and shape[c] == "category"]
-        for g in ([], *[[c] for c in groups]):
-            if not df.duplicated([d, *g]).any():
-                facts["per_date"] = g
-                break
+        col = df[d]
+        try:
+            ts = pd.to_datetime(col)
+            has_datetime_with_time = not ((ts.dt.hour == 0) & (ts.dt.minute == 0) & (ts.dt.second == 0)).all()
+        except (ValueError, TypeError):
+            pass
+        if not has_datetime_with_time:
+            groups = [c for c in words if c not in keys and shape[c] == "category"]
+            for g in ([], *[[c] for c in groups]):
+                if not df.duplicated([d, *g]).any():
+                    facts["per_date"] = g
+                    break
+    
+    if "per_date" in facts and not has_datetime_with_time:
+        facts["grain"] = "per_date"
+    elif dates and not facts.get("start_end"):
+        facts["grain"] = "per_event"
+    else:
+        facts["grain"] = "undated"
+    
+    facts["id_columns"] = [c for c in nums if draft.is_identifier(df[c], grain=facts["grain"])]
+    
     return facts
 
 
@@ -756,11 +774,25 @@ def confirm(workspace, answers: dict, today: dt.date | None = None) -> dict:
         sources[main]["key"] = id_col
 
     roles = _main_roles(ws, d, answers, main, joined, price_col, per_unit, {x["name"] for x in derived}, lang)
-    specs = [draft.with_count({"column": c, "role": r, "source": main, "date": date_col, "dimensions": dims}, joined,
-                              sources[main].get("key")) for c, r in roles.items()]
+    main_grain = mt.get("grain", "per_event")
+    specs = []
+    for c, r in roles.items():
+        sp = {"column": c, "role": r, "source": main, "date": date_col, "dimensions": dims}
+        # Ask/apply agg: first so unsure columns never fall back silently to is_identifier.
+        sp = _ask_or_apply_agg(ws, d, answers, joined, main, c, r, main_grain, links, main, lang, sp)
+        if sp is None:
+            continue
+        if sp.get("additivity_basis", {}).get("by") == "user":
+            # User already fixed additivity; with_count only for visits/records when they chose distinct_count.
+            if r in ("visits", "records") and sp.get("additivity") == "distinct_count" and "count" not in sp:
+                sp["count"] = {"column": c if c in joined.columns else sources[main].get("key")}
+        else:
+            sp = draft.with_count(sp, joined, sources[main].get("key"), grain=main_grain)
+        specs.append(sp)
     for dc in derived:
         specs.append({"column": dc["name"], "role": "amount" if dc["name"] == (per_unit or {}).get("amount") else "quantity",
-                      "source": main, "date": date_col, "dimensions": dims})
+                      "source": main, "date": date_col, "dimensions": dims,
+                      "additivity": "additive", "additivity_basis": {"by": "shape", "why": "derived column (product or sum)"}})
     missing = [s["column"] for s in specs if s["role"] is None]
     if missing:
         raise ValueError(f"answer what these columns are first: {', '.join(missing)}")
@@ -789,10 +821,20 @@ def confirm(workspace, answers: dict, today: dt.date | None = None) -> dict:
                 src["key"] = [date, *t["per_date"]]
             sources[n] = src
             key = src["key"] if isinstance(src.get("key"), str) else None
+            table_grain = t.get("grain", "per_event")
             for c in t["number_columns"]:
-                specs.append(draft.with_count(
-                    {"column": c, "role": answers.get(f"role:{n}.{c}") or "skip", "source": n, "date": date,
-                     "dimensions": list(cols), "columns": {dm: lc for dm, lc in cols.items() if dm != lc}}, df, key))
+                role = answers.get(f"role:{n}.{c}") or "skip"
+                sp = {"column": c, "role": role, "source": n, "date": date,
+                      "dimensions": list(cols), "columns": {dm: lc for dm, lc in cols.items() if dm != lc}}
+                sp = _ask_or_apply_agg(ws, d, answers, df, n, c, role, table_grain, links, main, lang, sp)
+                if sp is None:
+                    continue
+                if sp.get("additivity_basis", {}).get("by") == "user":
+                    if role in ("visits", "records") and sp.get("additivity") == "distinct_count" and "count" not in sp:
+                        sp["count"] = {"column": c if c in df.columns else key}
+                else:
+                    sp = draft.with_count(sp, df, key, grain=table_grain)
+                specs.append(sp)
             if not t["number_columns"] and answers.get(f"records:{n}") == "yes":
                 # nothing to add up here: the table is a list of records, and the records are what is counted
                 specs.append({"column": f"{n}_records", "role": "records", "source": n, "date": date, "dimensions": list(cols),
@@ -901,6 +943,108 @@ def _follow_up(ws, d, q, message):
     d["questions"] = [x for x in d["questions"] if x["id"] not in ids] + qs
     (ws / "draft.json").write_text(json.dumps(d, ensure_ascii=False, indent=1, default=str), encoding="utf-8")
     return NeedsAnswers(message, [x["id"] for x in qs], qs)
+
+
+AGG_OPTIONS = ("additive", "distinct_count", "skip")
+
+
+def _agg_qid(table: str, column: str, main: str) -> str:
+    """Main-table columns use `agg:<column>`; other tables use `agg:<table>.<column>`."""
+    return f"agg:{column}" if table == main else f"agg:{table}.{column}"
+
+
+def _agg_evidence(df, column: str, grain: str, why: str) -> dict:
+    s = df[column]
+    n = len(s)
+    nunique = int(s.nunique(dropna=True))
+    smin, smax = (int(s.min()), int(s.max())) if n and pd.api.types.is_numeric_dtype(s) else (None, None)
+    range_ratio = ((smax - smin + 1) / nunique) if nunique and smin is not None else None
+    grain_en = {"per_date": "one row per date × groups", "per_event": "multiple rows per date",
+                "undated": "no date column"}.get(grain, grain)
+    grain_zh = {"per_date": "每个日期×分组一行", "per_event": "同一日期有多行",
+                "undated": "没有日期列"}.get(grain, grain)
+    return {
+        "rows": n, "nunique": nunique,
+        "sum": float(s.sum()) if n and pd.api.types.is_numeric_dtype(s) else None,
+        "range_ratio": range_ratio, "grain": grain, "why": why,
+        "grain_sentence_en": f"Table grain is {grain} ({grain_en}).",
+        "grain_sentence_zh": f"表的粒度是 {grain}（{grain_zh}）。",
+    }
+
+
+def _needs_agg_question(cls: dict, role: str) -> bool:
+    """Ask when classification is unsure, or the answered role conflicts with a sure classification."""
+    if role in ("skip", "unit_price"):
+        return False
+    if cls.get("confidence") == "unsure":
+        return True
+    if cls.get("confidence") != "sure":
+        return False
+    if role == "records" and cls.get("additivity") == "additive":
+        return True
+    if role in ("amount", "profit", "cost") and cls.get("additivity") is None:
+        # Shape says identifier (distinct_count candidate); amount/profit/cost would sum it.
+        return True
+    return False
+
+
+def _apply_user_agg(sp: dict, answer: str) -> dict | None:
+    """Apply a user answer to an agg: question. Returns None when the column should be skipped."""
+    if answer == "skip":
+        return None
+    if answer == "additive":
+        sp["additivity"] = "additive"
+        sp["agg"] = sp.get("agg") if sp.get("agg") in ("sum", "count") else "sum"
+        sp.pop("count", None)
+    elif answer == "distinct_count":
+        sp["additivity"] = "distinct_count"
+        sp["agg"] = "count_distinct"
+        if "count" not in sp:
+            sp["count"] = {"column": sp.get("column")}
+    else:
+        raise ValueError(f"agg answer must be one of {', '.join(AGG_OPTIONS)}, not {answer!r}")
+    sp["additivity_basis"] = {"by": "user", "why": f"user answered agg: {answer}"}
+    return sp
+
+
+def _ask_or_apply_agg(ws, d, answers, df, table, column, role, grain, links, main, lang, sp):
+    """Set additivity from a prior agg: answer, from a sure classification, or raise NeedsAnswers."""
+    qid = _agg_qid(table, column, main)
+    if qid in answers:
+        return _apply_user_agg(sp, answers[qid])
+    if column not in df.columns:
+        return sp
+    cls = draft.classify_measure(df, column, grain, links)
+    if _needs_agg_question(cls, role):
+        zh = lang == "zh"
+        ev = _agg_evidence(df, column, grain, cls["why"])
+        where = f"「{table}」的「{column}」" if zh and table != main else (f"「{column}」" if zh else
+                (f"\"{column}\" of \"{table}\"" if table != main else f"\"{column}\""))
+        ask_zh = (f"{where}这一列该怎么汇总？形状上看不太确定。"
+                  f"{ev['grain_sentence_zh']}行数 {ev['rows']:,}，不重复值 {ev['nunique']:,}，"
+                  f"合计 {ev['sum']:,.0f}，(max−min+1)/不重复值 = {ev['range_ratio']:.2f}。"
+                  f"依据：{cls['why']}")
+        ask_en = (f"How should {where} be aggregated? The shape is not certain. "
+                  f"{ev['grain_sentence_en']} rows={ev['rows']:,}, nunique={ev['nunique']:,}, "
+                  f"sum={ev['sum']:,.0f}, (max−min+1)/nunique={ev['range_ratio']:.2f}. "
+                  f"Evidence: {cls['why']}")
+        opts = [
+            {"value": "additive", "label": "相加（日汇总、金额）" if zh else "Add up (daily totals, amounts)"},
+            {"value": "distinct_count", "label": "数不重复的值（编号、会话）" if zh else "Count distinct values (ids, sessions)"},
+            {"value": "skip", "label": "忽略，不分析这一列" if zh else "Skip; do not analyse this column"},
+        ]
+        q = _q(qid, ask_zh, ask_en, opts, lang)
+        q["evidence"] = ev
+        # No suggested answer: the point of asking is that we are unsure.
+        q.pop("suggested", None)
+        raise _follow_up(ws, d, q, (
+            f"先回答 {qid}（additive / distinct_count / skip），再运行 confirm。问题已写进 draft.json。" if zh else
+            f"Answer {qid} (additive / distinct_count / skip), then run confirm again. The question is saved in draft.json."
+        ))
+    if cls.get("confidence") == "sure" and cls.get("additivity"):
+        sp["additivity"] = cls["additivity"]
+        sp["additivity_basis"] = {"by": "shape", "why": cls["why"]}
+    return sp
 
 
 def _pending(d, answers, kind, dims, lang):

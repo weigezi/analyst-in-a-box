@@ -12,7 +12,7 @@
 <p align="center"><img src="docs/assets/session.zh.png" width="720" alt="一次会话：「上周营收同比下滑，为什么？」四项检查通过，然后给出答案：营收同比 −9.6%，电商平台少了 7.9 万元，网页多了 3.5 万元，10 月 12 日起有一条原因记录。"></p>
 <p align="center"><sub>演示店，数据由程序生成。<a href="docs/assets/demo.mp4">看 76 秒短片</a>。</sub></p>
 
-**12 种公开发表的归因方法 &nbsp;·&nbsp; 报告交付前 12 项自检 &nbsp;·&nbsp; 没调过参的店里，埋下的原因 30 个全找回 &nbsp;·&nbsp; 178 个测试**
+**12 种公开发表的归因方法 &nbsp;·&nbsp; 报告交付前 13 项自检 &nbsp;·&nbsp; 没调过参的店里，埋下的原因 30 个全找回 &nbsp;·&nbsp; 178 个测试**
 
 <a id="安装"></a>
 
