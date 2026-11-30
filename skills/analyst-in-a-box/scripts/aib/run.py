@@ -702,51 +702,67 @@ def _is_proportion_ratio(ws, metric_name: str) -> bool:
     return num_metric.get("unit") == "count" and den_metric.get("unit") == "count"
 
 
+def _proportion_ratios_in_run(ws, s) -> list:
+    """Every count/count ratio the run's metric tree expands, not only direct factors of the asked metric."""
+    names = []
+    if _is_proportion_ratio(ws, s["metric"]):
+        names.append(s["metric"])
+    tree = s.get("tree") or {}
+    used_ids = set(tree.get("identities") or [])
+    if not used_ids and s.get("metric"):
+        # Tree may be missing when horizontal stopped early; expand from the asked metric the same way.
+        used = []
+        _expand(ws, s["metric"], s.get("filters") or {}, set(), used)
+        used_ids = {i["id"] for i in used}
+    for ident in ws.model.get("identities", []):
+        if ident.get("id") not in used_ids:
+            continue
+        for factor in ident.get("factors", []):
+            if isinstance(factor, str) and _is_proportion_ratio(ws, factor):
+                names.append(factor)
+    return list(dict.fromkeys(names))
+
+
 def _check_ratios_within_bounds(ws, s) -> list:
     """Check that proportion ratios (count / count) stay within [0, 1].
-    
-    Returns a list of issues found. For each proportion ratio computed in this run,
-    checks the total values for both periods and all segment values."""
+
+    Returns a list of issues found. For each proportion ratio in the metric tree the run
+    actually expands, checks the total values for both periods and all segment values."""
     from .defaults import param
-    
+
     issues = []
     max_ratio = param(ws, "ratio_proportion_max")
-    
-    proportion_ratios = []
-    
-    if _is_proportion_ratio(ws, s["metric"]):
-        proportion_ratios.append(s["metric"])
-    
-    for ident in ws.model.get("identities", []):
-        if ident.get("left") == s["metric"]:
-            for factor in ident.get("factors", []):
-                if _is_proportion_ratio(ws, factor):
-                    proportion_ratios.append(factor)
-    
-    proportion_ratios = list(dict.fromkeys(proportion_ratios))
-    
-    for ratio_name in proportion_ratios:
+    zh = ws.lang == "zh"
+
+    for ratio_name in _proportion_ratios_in_run(ws, s):
         m = ws.metrics[ratio_name]
         ratio_label = m.get("label", {})
         if isinstance(ratio_label, dict):
             ratio_label = ratio_label.get(ws.lang, ratio_label.get("en", ratio_name))
         else:
             ratio_label = str(ratio_label) if ratio_label else ratio_name
-        
+
         try:
             base_val = ws.total(ratio_name, s["base"], s["filters"])
             cur_val = ws.total(ratio_name, s["current"], s["filters"])
         except Exception:
             continue
-        
+
         if base_val < 0 or base_val > max_ratio or cur_val < 0 or cur_val > max_ratio:
-            issues.append(
-                f"{ratio_label}: base {base_val:.2%}, current {cur_val:.2%} - "
-                f"a 'part over whole' proportion cannot exceed {max_ratio:.0%}. "
-                f"The denominator may be aggregated incorrectly (summing identifiers instead of counting)."
-            )
+            if zh:
+                issues.append(
+                    f"{ratio_label}：基期 {base_val:.2%}，本期 {cur_val:.2%}——"
+                    f"「部分÷整体」型比率不能超过 {max_ratio:.0%}。"
+                    f"分母可能聚合错了（把编号加起来了，而不是数不重复的个数）。"
+                )
+            else:
+                issues.append(
+                    f"{ratio_label}: base {base_val:.2%}, current {cur_val:.2%} - "
+                    f"a 'part over whole' proportion cannot exceed {max_ratio:.0%}. "
+                    f"The denominator may be aggregated incorrectly (summing identifiers instead of counting)."
+                )
             continue
-        
+
         for c in s["cuts"]:
             r = c["result"]
             if r.get("operator") != "divisive":
@@ -755,18 +771,30 @@ def _check_ratios_within_bounds(ws, s) -> list:
                 if seg.get("den_base", 0) > 0:
                     seg_base = seg.get("rate_base", 0)
                     if seg_base < 0 or seg_base > max_ratio:
-                        issues.append(
-                            f"{ratio_label} in {seg['key']} (base): {seg_base:.2%} - "
-                            f"a proportion cannot exceed {max_ratio:.0%}"
-                        )
+                        if zh:
+                            issues.append(
+                                f"{ratio_label}（{seg['key']}，基期）：{seg_base:.2%}——"
+                                f"比率不能超过 {max_ratio:.0%}"
+                            )
+                        else:
+                            issues.append(
+                                f"{ratio_label} in {seg['key']} (base): {seg_base:.2%} - "
+                                f"a proportion cannot exceed {max_ratio:.0%}"
+                            )
                 if seg.get("den_cur", 0) > 0:
                     seg_cur = seg.get("rate_cur", 0)
                     if seg_cur < 0 or seg_cur > max_ratio:
-                        issues.append(
-                            f"{ratio_label} in {seg['key']} (current): {seg_cur:.2%} - "
-                            f"a proportion cannot exceed {max_ratio:.0%}"
-                        )
-    
+                        if zh:
+                            issues.append(
+                                f"{ratio_label}（{seg['key']}，本期）：{seg_cur:.2%}——"
+                                f"比率不能超过 {max_ratio:.0%}"
+                            )
+                        else:
+                            issues.append(
+                                f"{ratio_label} in {seg['key']} (current): {seg_cur:.2%} - "
+                                f"a proportion cannot exceed {max_ratio:.0%}"
+                            )
+
     return issues
 
 

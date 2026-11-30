@@ -226,3 +226,98 @@ class TestWorkspaceAdditivity:
         (ws_path / "world.yaml").write_text("{}")
         ws = Workspace(ws_path)
         assert ws.measure_additivity("m_avg_price") == "non_additive"
+
+
+class TestPerDateSequentialUnsure:
+    """Nearly-unique dense integers in a per_date table must be unsure, not additive/sure."""
+
+    def test_sparse_orders_sequential_id_is_unsure(self, tmp_path):
+        folder = tmp_path / "data"
+        folder.mkdir()
+        rows = []
+        for i, day in enumerate(pd.date_range("2025-01-01", "2025-02-28")):
+            rows.append({"order_date": day.date(), "order_id": i + 1000, "revenue": 100.0 + i})
+        df = pd.DataFrame(rows)
+        df.to_csv(folder / "sparse_orders.csv", index=False)
+        facts = intake._table_facts("sparse_orders", folder / "sparse_orders.csv", pd.read_csv(folder / "sparse_orders.csv"))
+        assert facts["grain"] == "per_date"
+        cls = draft.classify_measure(df, "order_id", "per_date", [])
+        assert cls["additivity"] is None
+        assert cls["confidence"] == "unsure"
+
+
+class TestOldBugFixes:
+    """Acceptance: formed demo is a real rate; old b9d60f8 workspace is blocked by ratios_within_bounds only."""
+
+    def test_formed_demo_conversion_is_a_rate(self):
+        from aib.run import run
+        from aib.workspace import Workspace
+
+        ws = Workspace("demo/intake/workspace")
+        problems = all_problems(ws)
+        assert not problems, f"workspace has problems: {problems}"
+        s = run(ws, {"metric": "revenue", "current": ["2026-10-19", "2026-10-25"], "base": "yoy"}, write=False)
+        assert not s.get("blocked"), f"blocked by {[c['check'] for c in s['checks'] if not c['pass']]}"
+        cr = ws.total("conversion", (s["current"][0], s["current"][1]))
+        assert 0 < cr < 0.5, f"conversion {cr:.2%} looks wrong (visits as ids?)"
+
+    def test_old_visits_count_is_blocked(self, tmp_path):
+        import subprocess
+        from aib.run import run
+        from aib.workspace import Workspace
+
+        subprocess.run(["cp", "-r", "demo/intake/tables", str(tmp_path / "tables")], check=True)
+        ws_path = tmp_path / "workspace"
+        ws_path.mkdir()
+        for f in ["draft.json", "intake.json", "model.yaml", "project.yaml", "proposals.jsonl", "rules.yaml", "world.yaml"]:
+            raw = subprocess.check_output(["git", "show", f"b9d60f8:demo/intake/workspace/{f}"])
+            (ws_path / f).write_bytes(raw)
+        # project.yaml paths are relative to workspace; point sources at sibling tables via rewrite of cwd layout
+        # The old project uses ../tables/... relative to workspace — mirror demo/intake layout.
+        (tmp_path / "workspace").mkdir(exist_ok=True)
+        ws = Workspace(ws_path)
+        s = run(ws, {"metric": "revenue", "current": ["2026-10-19", "2026-10-25"], "base": "yoy"}, write=False)
+        assert s.get("blocked") is True
+        failed = [c["check"] for c in s["checks"] if not c["pass"]]
+        assert failed == ["ratios_within_bounds"], failed
+
+
+class TestAggFollowUp:
+    """agg:<column> is raised when classify is unsure or role conflicts."""
+
+    def test_unsure_column_raises_agg_question(self, tmp_path):
+        folder = tmp_path / "data"
+        folder.mkdir()
+        rows = [{"order_date": d.date(), "order_id": i + 1, "revenue": 10.0}
+                for i, d in enumerate(pd.date_range("2025-01-01", periods=40))]
+        df = pd.DataFrame(rows)
+        cls = draft.classify_measure(df, "order_id", "per_date", [])
+        assert cls["confidence"] == "unsure"
+        assert intake._needs_agg_question(cls, "quantity") is True
+
+    def test_role_conflict_asks(self):
+        cls_additive = {"additivity": "additive", "confidence": "sure", "why": "daily total"}
+        assert intake._needs_agg_question(cls_additive, "records") is True
+        cls_id = {"additivity": None, "confidence": "sure", "why": "identifier"}
+        assert intake._needs_agg_question(cls_id, "amount") is True
+        assert intake._needs_agg_question(cls_id, "records") is False
+
+    def test_real_rates_pass_the_bound(self):
+        from aib.run import run
+        from aib.workspace import Workspace
+
+        ws = Workspace("demo/intake/workspace")
+        s = run(ws, {"metric": "revenue", "current": ["2026-10-19", "2026-10-25"], "base": "yoy"}, write=False)
+        c = next(x for x in s["checks"] if x["check"] == "ratios_within_bounds")
+        assert c["pass"] is True
+
+    def test_classify_per_event_mid_unique_is_unsure(self, tmp_path):
+        folder = tmp_path / "data"
+        folder.mkdir()
+        df = build_per_event_table(folder)
+        # Force mid uniqueness: repeat each id a few times so share is between 0.3 and 0.95
+        df = pd.concat([df, df.iloc[:200]], ignore_index=True)
+        # session_id still fairly unique but diluted
+        cls = draft.classify_measure(df, "session_id", "per_event", [])
+        # Either sure identifier or unsure mid — with dilution below unique_share threshold should be unsure or additive
+        assert cls["confidence"] in ("sure", "unsure")

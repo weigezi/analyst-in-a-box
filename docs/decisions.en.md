@@ -414,19 +414,23 @@ Two outside reviewers ran the published tool and found five places where a repor
 
 ## 2026-11-27: Measure additivity and ratio bounds check
 
-Decision date: 2026-11-27. Decided by: code review.
+Decision date: 2026-11-27. Decided by: maintainer.
 
-**1. Measure additivity.** Each measure now carries an `additivity` field: `additive` (values can be summed across rows), `distinct_count` (count distinct values), or `non_additive` (rates, prices). Classification is based on table grain:
+**1. Why check grain before identifier.** The old `is_identifier` only looked at "integer with ≥30% unique values", which misclassifies daily totals in a per_date table (visits per day) as identifiers. Asking first "what is one row of this table?" tells us that a per_date table's numeric columns are daily totals. This follows "read the shape of each table, never what a column is called" (AGENTS.md).
 
-- A **per_date** table (one row per date × groups, detected by date column without time component) has columns that are daily totals. Integer columns are additive by default, never identifiers.
-- A **per_event** table (one row per session, order; detected by timestamps or multiple rows per date) may have identifiers. High-uniqueness integer columns with dense range are identifiers; they get `additivity: null` so the user picks the role (records/visits/skip).
+**2. Why not column names.** Names like `visits`, `count`, `id` are unreliable: a per_date `order_id` may be a daily order count; a per_event `visits` may be a session id. Shape (rows per date, uniqueness, range density) is objective; names need domain knowledge and vary by language.
 
-This fixes the bug where a traffic table's daily visit counts were misidentified as identifiers, producing 10571% conversion rates instead of ~4%.
+**3. Measure additivity.** Each measure carries `additivity`: `additive`, `distinct_count`, or `non_additive`. Classification uses table grain:
 
-**2. Ratio bounds check.** Added check #13 `ratios_within_bounds`: when both numerator and denominator of a ratio metric are counts (a "part over whole" proportion like conversion rate), the ratio cannot exceed 1. A value above `ratio_proportion_max` (default 1.0) in any period or segment fails the check and blocks the report. This catches the same bug from a different angle: if conversion rate exceeds 100%, the denominator is aggregated incorrectly.
+- **per_date**: daily totals. Typical integers are additive/sure. A nearly-unique dense integer sequence is **unsure** and raises `agg:<column>` so the user chooses.
+- **per_event**: may have identifiers. Dense high-uniqueness integers are identifier candidates; mid-uniqueness is unsure and asks `agg:`.
 
-**3. Validation.** Validation now checks that `additivity` and `agg` agree. `additivity: additive` requires `agg` in {sum, count}; `additivity: distinct_count` requires `agg: count_distinct`. Missing additivity is allowed for backward compatibility.
+**4. Ratio bounds check.** Check #13 `ratios_within_bounds`: a count/count "part over whole" ratio cannot exceed 1. The check walks every ratio in the metric tree the run expands (`tree["identities"]` / `_expand`), not only direct factors of the asked metric. So a conversion rate under revenue → orders → conversion is caught even when the question is about revenue. An old workspace that counted visits as distinct ids (10571% conversion) is blocked by this check alone.
 
-**Files changed.** `draft.py` (is_identifier with grain, classify_measure), `intake.py` (grain detection with datetime time check, with_count with grain), `validate.py` (additivity validation), `run.py` (ratios_within_bounds check), `workspace.py` (measure_additivity method), `defaults.py` (new parameters).
+**5. Validation.** `additivity` must match `agg`. Missing additivity is allowed for backward compatibility.
 
-**Tests.** `tests/test_measure_additivity.py` covers grain detection, classify_measure, is_identifier with grain, additivity validation, and workspace inference.
+**Known limitation.** In a one-row-per-day table, daily distinct counts (e.g. daily unique visitors) get summed as daily totals. That overcounts across the period, and the ratio check cannot catch it. Such data needs a user answer to the `agg:` question or a manual `agg: count_distinct`.
+
+**Files changed.** `draft.py`, `intake.py` (grain, `agg:` follow-up), `validate.py`, `run.py` (tree-wide ratio check), `workspace.py`, `defaults.py`, `report.py` (zh/en check name), `site/templates/_appendix.html.j2` (minimum template change so `site/build.py` finds the new check name).
+
+**Tests.** `tests/test_measure_additivity.py`.

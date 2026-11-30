@@ -55,9 +55,11 @@ quality:
 ```yaml
 north_star: gross_profit
 measures:            # aggregations of one column of one source
-  revenue_m: {source: orders, agg: sum, column: revenue, date: order_date, dimensions: [channel, region]}
+  revenue_m: {source: orders, agg: sum, column: revenue, date: order_date, dimensions: [channel, region],
+              additivity: additive, additivity_basis: {by: shape, why: "per-event table, decimal column"}}
   orders_m: {source: orders, agg: count_distinct, column: order_id, date: order_date,
-             dimensions: [channel, region], additive_over: [channel, region]}
+             dimensions: [channel, region], additive_over: [channel, region],
+             additivity: distinct_count, additivity_basis: {by: shape, why: "integer with high unique share"}}
 metrics:
   revenue: {label: {en: Revenue, zh: 营收}, measure: revenue_m, unit: currency}
   orders: {label: {en: Orders, zh: 订单数}, measure: orders_m, unit: count}
@@ -73,6 +75,9 @@ comparisons:         # second order across sides
 ```
 
 - `unit`: `currency`, `count` or `ratio`. Ratio deltas are reported in percentage points.
+- `additivity`: `additive` (can be summed), `distinct_count` (count of unique values), or `non_additive` (rates, prices).
+  When missing, inferred from `agg`: `sum`/`count` → `additive`, `count_distinct` → `distinct_count`, `mean`/`min`/`max` → `non_additive`.
+- `additivity_basis`: `{by: shape|user, why: "..."}`. How the classification was determined.
 - `count_distinct` is not summable in general. List in `additive_over` only the dimensions on which each id
   has a single value; `confirm` checks this against the data.
 - A table whose rows are visits (a sessions table) is counted, not summed: `agg: count_distinct` over its key (or

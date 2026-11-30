@@ -365,19 +365,23 @@
 
 ## 2026-11-27：指标可加性和比率边界检查
 
-决定日期：2026-11-27。决定人：代码评审。
+决定日期：2026-11-27。决定人：维护者。
 
-**1. 指标可加性。** 每个指标现在带一个 `additivity` 字段：`additive`（值可以跨行相加）、`distinct_count`（数不重复的值）、`non_additive`（比率、单价）。分类基于表的粒度：
+**1. 为什么先看粒度再判编号。** 旧的 `is_identifier` 只看「整数，且不重复值 ≥ 30% 行数」，会把 per_date 表里的日汇总（比如日访问量）误判为编号。先问「这张表的一行是什么？」，就知道 per_date 表的数字列是日汇总。这符合「看每张表的形状，不看列叫什么名字」（AGENTS.md）。
 
-- **per_date** 表（每日期 × 分组一行，通过日期列没有时间分量识别）的列是每日汇总。整数列默认是可加的，不会被当作编号。
-- **per_event** 表（每会话、订单一行；通过时间戳或每日期多行识别）可能有编号。高唯一度且范围密集的整数列是编号；它们的 `additivity` 设为 null，让用户选角色（records/visits/skip）。
+**2. 为什么不看列名。** `visits`、`count`、`id` 这类列名不可靠：per_date 表里的 `order_id` 可能是日订单数；per_event 表里的 `visits` 可能是会话编号。形状（每日期行数、唯一度、范围密度）是客观的；列名需要领域知识，且因语言和习惯而异。
 
-这修复了流量表的日访问量被错误识别为编号的 bug，导致转化率显示 10571% 而不是正确的 ~4%。
+**3. 指标可加性。** 每个指标带 `additivity`：`additive`、`distinct_count` 或 `non_additive`。分类看表的粒度：
 
-**2. 比率边界检查。** 添加了第 13 项检查 `ratios_within_bounds`：当一个比率指标的分子和分母都是计数（如转化率这种「部分/整体」的比例），比率不能超过 1。任何期间或分组的值超过 `ratio_proportion_max`（默认 1.0）就会触发检查失败并拦住报告。这从另一个角度捕捉同样的 bug：如果转化率超过 100%，说明分母的聚合方式不对。
+- **per_date**：日汇总。一般整数是 additive/sure。近乎唯一且密集的整数序列标为 **unsure**，提出 `agg:<列>` 让用户选。
+- **per_event**：可能有编号。高唯一度且密集的整数是编号候选；中等唯一度是 unsure，问 `agg:`。
 
-**3. 校验。** 校验现在检查 `additivity` 和 `agg` 是否一致。`additivity: additive` 要求 `agg` 是 sum 或 count；`additivity: distinct_count` 要求 `agg: count_distinct`。为了向后兼容，缺少 additivity 是允许的。
+**4. 比率边界检查。** 第 13 项 `ratios_within_bounds`：「部分÷整体」型比率不能超过 1。检查会遍历本次运行实际展开的指标树中所有比率（`tree["identities"]` / `_expand`），而不仅是被问指标的直接因子。因此营收 → 订单 → 转化率这条链上的转化率，在问营收时也会被查到。把访问量当成编号去重计数的旧工作区（转化率 10571%）会被这一项单独拦住。
 
-**改动的文件。** `draft.py`（带 grain 的 is_identifier、classify_measure）、`intake.py`（带时间检查的粒度检测、带 grain 的 with_count）、`validate.py`（additivity 校验）、`run.py`（ratios_within_bounds 检查）、`workspace.py`（measure_additivity 方法）、`defaults.py`（新参数）。
+**5. 校验。** `additivity` 必须和 `agg` 一致。缺省兼容。
 
-**测试。** `tests/test_measure_additivity.py` 覆盖粒度检测、classify_measure、带 grain 的 is_identifier、additivity 校验和 workspace 推断。
+**已知限制。** 在每日期一行的表里，每日去重数（比如日独立访客）会被当作日汇总相加，跨期会重复计数，比率检查也抓不到。这类数据需要用户回答 `agg:`，或手动设 `agg: count_distinct`。
+
+**改动的文件。** `draft.py`、`intake.py`（粒度、`agg:` 追问）、`validate.py`、`run.py`（整棵树的比率检查）、`workspace.py`、`defaults.py`、`report.py`（中英检查名）、`site/templates/_appendix.html.j2`（最小模板改动，好让 `site/build.py` 找到新检查名）。
+
+**测试。** `tests/test_measure_additivity.py`。
