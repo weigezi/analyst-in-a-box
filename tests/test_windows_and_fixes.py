@@ -128,13 +128,36 @@ def test_flat_history_report_says_flat(tmp_path):
 
 
 def test_second_order_without_a_base_flags_data_suspect(tmp_path):
-    """Missing base data now flags data_suspect but doesn't block (data tier)."""
+    """Missing base data flags data_suspect but doesn't block; report uses empty-base wording."""
+    from aib import report
+
     df = synth.orders(seed=2, start="2026-09-01")
     ws = Workspace(synth.workspace(tmp_path, df))
     s = run(ws, {"metric": "revenue", "current": ["2026-10-19", "2026-10-25"], "base": "yoy", "previous": True}, write=False)
     assert not s["blocked"]  # data tier doesn't block
     assert s.get("data_suspect", False)  # but it does flag data_suspect
     assert any(c["check"] == "base_has_data" and not c["pass"] for c in s["checks"])
+    zh = report.render(ws, s, "zh")
+    en = report.render(ws, s, "en")
+    assert "基期没有数据，无法比较" in zh
+    assert "交付前自检没通过" not in zh
+    assert "Base period has no data; cannot compare" in en
+    assert "pre-delivery check failed" not in en
+    # No headline change line under the conclusion.
+    after_zh = zh.split("## 结论", 1)[1].split("## ", 1)[0]
+    assert "→" not in after_zh and "多了" not in after_zh and "少了" not in after_zh
+    after_en = en.split("## Conclusion", 1)[1].split("## ", 1)[0]
+    assert "→" not in after_en
+    # Appendix: 9 delivery gates listed separately from evidence-tier checks.
+    assert "证据类检查（不挡报告）" in zh
+    assert "Evidence checks (do not stop the report)" in en
+    for name in ("every_slot_explained_or_flagged", "explanations_fit_the_change",
+                 "outside_events_not_stated_as_fact", "every_cut_went_through_a_decision_table"):
+        # Evidence names appear only under the evidence label, not under the delivery-gate line.
+        gate_line = next(line for line in zh.splitlines() if line.startswith("- 交付前自检"))
+        evid_line = next(line for line in zh.splitlines() if line.startswith("- 证据类检查"))
+        assert name not in gate_line
+        assert name in evid_line
 
 
 def test_new_category_with_no_base_flags_data_suspect(tmp_path, demo):

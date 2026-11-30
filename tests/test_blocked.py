@@ -138,9 +138,12 @@ def test_data_notes_in_a_blocked_report_do_not_promise_the_numbers_hold(tmp_path
             c["status"] = "fail"
             c["days"] = [{"day": "2026-10-20", "ratio": 2.0}]
     en = report.render(Workspace(root), s, "en")
-    assert "Data note" in en and "stop the report" not in en and "conclusions stand" not in en
+    assert "Data note" in en and "conclusions stand" not in en
+    # Data-note lines themselves must not claim to stop the report (the evidence-tier label may say "do not stop").
+    assert all("stop the report" not in line for line in en.splitlines() if line.startswith("**Data note**"))
     zh = report.render(Workspace(root), s, "zh")
-    assert "数据提醒" in zh and "结论照常给出" not in zh and "不阻止出报告" not in zh
+    assert "数据提醒" in zh and "结论照常给出" not in zh
+    assert all("不阻止出报告" not in line for line in zh.splitlines() if line.startswith("**数据提醒**") or line.startswith("**数据说明**"))
 
 
 def test_a_check_other_than_data_quality_blocks_with_one_voice(blocked):

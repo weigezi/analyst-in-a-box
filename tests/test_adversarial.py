@@ -37,7 +37,19 @@ def leaf_pairs(s):
     return out
 
 
-def judge(s, expect, want=None):
+def _conclusion_first_line(text: str) -> str:
+    """First non-empty line under the conclusion heading."""
+    lines = text.splitlines()
+    for i, line in enumerate(lines):
+        if line.startswith("## ") and ("结论" in line or "Conclusion" in line):
+            for nxt in lines[i + 1:]:
+                if nxt.strip():
+                    return nxt.strip()
+            return ""
+    return ""
+
+
+def judge(s, expect, want=None, ws=None):
     drilled = bool(s["slots"])
     if expect == "find":
         return any(set(want) <= p for p in leaf_pairs(s)) and not s["blocked"]
@@ -48,10 +60,29 @@ def judge(s, expect, want=None):
     if expect == "blocked":
         return s["blocked"]
     if expect == "data":
-        # Empty base: not blocked; no explained causes; base_has_data failed.
+        # Empty base: not blocked; no explained causes; first line is the empty-base sentence; no headline.
         if any(c["check"] == "base_has_data" and not c["pass"] for c in s.get("checks", [])):
-            return (not s["blocked"]
-                    and not any(x["status"] == "explained" for x in s["slots"]))
+            if s["blocked"] or any(x["status"] == "explained" for x in s["slots"]):
+                return False
+            if ws is None:
+                return True
+            from aib import report
+            for lang, sentence, failed in (
+                ("zh", "基期没有数据，无法比较", "交付前自检没通过"),
+                ("en", "Base period has no data; cannot compare", "pre-delivery check failed"),
+            ):
+                text = report.render(ws, s, lang)
+                first = _conclusion_first_line(text)
+                if sentence not in first:
+                    return False
+                if failed in text:
+                    return False
+                # No headline change line in the conclusion (period + amount/rate change).
+                heading = "## 结论" if lang == "zh" else "## Conclusion"
+                concl = text.split(heading, 1)[1].split("## ", 1)[0]
+                if any(tok in concl for tok in ("→", "多了", "少了", "rose", "fell", " was up ", " was down ")):
+                    return False
+            return True
         # Unequal windows: not blocked; per_day true; automatic note names both day counts.
         if s.get("per_day") and any(isinstance(n, dict) and "per_day" in n
                                     and "automatic" in str(n.get("per_day", "")) for n in s.get("notes", [])):
@@ -190,7 +221,7 @@ def no_history_at_all(tmp):
 def test_adversarial(name, tmp_path):
     ws, cfg, expect, want = CASES[name](tmp_path)
     s = run(ws, cfg, write=False)
-    ok = judge(s, expect, want)
+    ok = judge(s, expect, want, ws=ws)
     RESULTS.append({"case": name, "expect": expect, "ok": ok, "drilled": bool(s["slots"]),
                     "planted": expect == "find"})
     assert ok, (name, expect, [x["id"] for x in s["slots"]], s["quality"]["status"],

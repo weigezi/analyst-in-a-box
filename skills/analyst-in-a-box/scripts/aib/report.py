@@ -69,6 +69,10 @@ T = {
         "check_windows_same_length": "两期天数不同",
         "check_base_has_data": "基期没有数据",
         "base_empty": "基期没有数据，无法比较。",
+        "base_empty_computed": "基期没有数据，无法比较；下面没有可当作发现的数。",
+        "base_empty_why": "不点名原因：基期没有数据，无法比较。",
+        "base_empty_who": "不点名负责人：基期没有数据，无法比较。",
+        "evidence_checks": "证据类检查（不挡报告）",
         "per_day_auto": "两期天数不同（本期 {cur} 天、基期 {base} 天），按日均比较。",
         "in_doubt_mark": "（存疑）",
         "note_blank_amounts": "{column} 有空白：本期 {blank:,} / {rows:,} 行（{share}）为空，基期 {base_blank:,} / {base_rows:,} 行（{base_share}）为空，空白的行没有计入金额",
@@ -227,7 +231,11 @@ T = {
         "check_data_quality": "data quality",
         "check_windows_same_length": "the two periods have different lengths",
         "check_base_has_data": "the base period has no data",
-        "base_empty": "The base period has no data; nothing can be compared.",
+        "base_empty": "Base period has no data; cannot compare.",
+        "base_empty_computed": "Base period has no data; cannot compare. Nothing below is a finding.",
+        "base_empty_why": "No cause is named: base period has no data; cannot compare.",
+        "base_empty_who": "Nobody is named: base period has no data; cannot compare.",
+        "evidence_checks": "Evidence checks (do not stop the report)",
         "per_day_auto": "The two periods have different lengths (current {cur} days, base {base} days); comparing daily averages.",
         "in_doubt_mark": " (in doubt)",
         "note_blank_amounts": "{column} has blank cells: {blank:,} of {rows:,} rows ({share}) in the current period and {base_blank:,} of {base_rows:,} ({base_share}) in the base are blank; blank rows add nothing to the amount",
@@ -1055,8 +1063,10 @@ def render(ws, s, lang="zh", out_dir: Path | None = None) -> str:
     L.append("")
 
     L += [f"## {t['unusual']}", ""]
-    if blocked:
+    if hard_block:
         L += [t["blocked_computed"], ""]
+    elif base_empty:
+        L += [t["base_empty_computed"], ""]
     if s["order"] != "first":
         L += [t["qualify_scope"].format(m=mlab), ""]
     v = (s.get("verdict_unusual") or {}).get("then", {}).get("verdict")
@@ -1101,8 +1111,10 @@ def render(ws, s, lang="zh", out_dir: Path | None = None) -> str:
     L.append("")
 
     L += [f"## {t['breakdown']}", ""]
-    if blocked:
+    if hard_block:
         L += [t["blocked_computed"], ""]
+    elif base_empty:
+        L += [t["base_empty_computed"], ""]
     start = len(L)
     for h in s["horizontal"]:
         ident = next(i for i in ws.model.get("identities", []) if i["id"] == h["identity"])
@@ -1201,8 +1213,10 @@ def render(ws, s, lang="zh", out_dir: Path | None = None) -> str:
         for c in slot["citations"]:
             L += _cite_line(ws, c, lang, unit)
         L.append("")
-    if blocked:
+    if hard_block:
         L += [t["blocked_why"], ""]
+    elif base_empty:
+        L += [t["base_empty_why"], ""]
     elif not s["slots"]:
         L += [_stop_line(ws, s["cuts"][0], lang) if s["cuts"] else t["no_breakdown_why"], ""]
 
@@ -1210,8 +1224,10 @@ def render(ws, s, lang="zh", out_dir: Path | None = None) -> str:
 
     L += [f"## {t['who']}", ""]
     acts = {a["id"]: a for a in ws.world.get("actions", [])}
-    if blocked:
+    if hard_block:
         L.append(t["blocked_who"])
+    elif base_empty:
+        L.append(t["base_empty_who"])
     else:
         L += [f"- **{label(acts[a]['owner'], lang)}**{p['colon']}{label(acts[a]['action'], lang)}" for a in s["actions"]] or \
             [_no_owner_line(ws, world, s, unit, lang)]
@@ -1242,6 +1258,12 @@ def render(ws, s, lang="zh", out_dir: Path | None = None) -> str:
         L += [t["coverage"].format(e=cov["explained"], n=cov["slots"], p=pct(cov["share"], False)), ""]
     L.append(f"- {t['definitions']}{p['colon']}" + p["comma"].join(f"{k} `{v}`" for k, v in s["definitions"].items() if v))
     L.append(f"- {t['decisions']}{p['colon']}" + p["semi"].join(f"`{d['table']}` row {d['row']} → {_decision_text(d)}" for d in s["decisions"]))
-    L.append(f"- {t['checks']}{p['colon']}" + p["semi"].join(f"{c['check']} {t['pass'] if c['pass'] else t['fail']}" for c in s["checks"]))
+    gate = [c for c in s["checks"] if c.get("tier") != "evidence"]
+    evidence = [c for c in s["checks"] if c.get("tier") == "evidence"]
+    L.append(f"- {t['checks']}{p['colon']}" + p["semi"].join(
+        f"{c['check']} {t['pass'] if c['pass'] else t['fail']}" for c in gate))
+    if evidence:
+        L.append(f"- {t['evidence_checks']}{p['colon']}" + p["semi"].join(
+            f"{c['check']} {t['pass'] if c['pass'] else t['fail']}" for c in evidence))
     L.append("")
     return "\n".join(L)
