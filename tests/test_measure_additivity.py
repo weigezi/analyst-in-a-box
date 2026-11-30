@@ -246,14 +246,31 @@ class TestPerDateSequentialUnsure:
         assert cls["confidence"] == "unsure"
 
 
+@pytest.fixture(scope="module")
+def formed_intake(tmp_path_factory):
+    """Committed intake workspace + freshly built tables (tables/*.csv.gz are gitignored)."""
+    import shutil
+    import sys
+    root = Path(__file__).absolute().parent.parent
+    sys.path.insert(0, str(root / "demo" / "intake"))
+    import build_tables  # noqa: E402
+
+    tmp = tmp_path_factory.mktemp("formed_intake")
+    tables = tmp / "tables"
+    build_tables.main(tables)
+    ws_path = tmp / "workspace"
+    shutil.copytree(root / "demo" / "intake" / "workspace", ws_path,
+                    ignore=shutil.ignore_patterns("runs", "docs"))
+    return Workspace(ws_path)
+
+
 class TestOldBugFixes:
-    """Acceptance: formed demo is a real rate; old b9d60f8 workspace is blocked by ratios_within_bounds only."""
+    """Acceptance: formed demo is a real rate; old visits-as-ids workspace is blocked by ratios_within_bounds only."""
 
-    def test_formed_demo_conversion_is_a_rate(self):
+    def test_formed_demo_conversion_is_a_rate(self, formed_intake):
         from aib.run import run
-        from aib.workspace import Workspace
 
-        ws = Workspace("demo/intake/workspace")
+        ws = formed_intake
         problems = all_problems(ws)
         assert not problems, f"workspace has problems: {problems}"
         s = run(ws, {"metric": "revenue", "current": ["2026-10-19", "2026-10-25"], "base": "yoy"}, write=False)
@@ -262,24 +279,36 @@ class TestOldBugFixes:
         assert 0 < cr < 0.5, f"conversion {cr:.2%} looks wrong (visits as ids?)"
 
     def test_old_visits_count_is_blocked(self, tmp_path):
-        import subprocess
-        from aib.run import run
-        from aib.workspace import Workspace
+        """Recreate the b9d60f8 bug: visits aggregated as count_distinct → conversion >> 100% → blocked.
 
-        subprocess.run(["cp", "-r", "demo/intake/tables", str(tmp_path / "tables")], check=True)
+        Uses the committed b9d60f8 model.yaml fixture so CI shallow clones do not need that commit.
+        """
+        import shutil
+        import sys
+        from aib.run import run
+
+        root = Path(__file__).absolute().parent.parent
+        sys.path.insert(0, str(root / "demo" / "intake"))
+        import build_tables  # noqa: E402
+
+        tables = tmp_path / "tables"
+        build_tables.main(tables)
         ws_path = tmp_path / "workspace"
-        ws_path.mkdir()
-        for f in ["draft.json", "intake.json", "model.yaml", "project.yaml", "proposals.jsonl", "rules.yaml", "world.yaml"]:
-            raw = subprocess.check_output(["git", "show", f"b9d60f8:demo/intake/workspace/{f}"])
-            (ws_path / f).write_bytes(raw)
-        # project.yaml paths are relative to workspace; point sources at sibling tables via rewrite of cwd layout
-        # The old project uses ../tables/... relative to workspace — mirror demo/intake layout.
-        (tmp_path / "workspace").mkdir(exist_ok=True)
+        shutil.copytree(root / "demo" / "intake" / "workspace", ws_path,
+                        ignore=shutil.ignore_patterns("runs", "docs"))
+        # Swap in the old wrong model (visits as count_distinct, empty dimensions).
+        fixture = root / "tests" / "fixtures" / "old_visits_b9d60f8_model.yaml"
+        (ws_path / "model.yaml").write_text(fixture.read_text(encoding="utf-8"), encoding="utf-8")
+
         ws = Workspace(ws_path)
+        assert not all_problems(ws), all_problems(ws)
         s = run(ws, {"metric": "revenue", "current": ["2026-10-19", "2026-10-25"], "base": "yoy"}, write=False)
         assert s.get("blocked") is True
         failed = [c["check"] for c in s["checks"] if not c["pass"]]
         assert failed == ["ratios_within_bounds"], failed
+        # Same numbers the old report printed when visits were counted as ids.
+        detail = next(c["detail"] for c in s["checks"] if c["check"] == "ratios_within_bounds")
+        assert "10571.43%" in detail or "10571" in detail
 
 
 class TestAggFollowUp:
@@ -302,12 +331,10 @@ class TestAggFollowUp:
         assert intake._needs_agg_question(cls_id, "amount") is True
         assert intake._needs_agg_question(cls_id, "records") is False
 
-    def test_real_rates_pass_the_bound(self):
+    def test_real_rates_pass_the_bound(self, formed_intake):
         from aib.run import run
-        from aib.workspace import Workspace
 
-        ws = Workspace("demo/intake/workspace")
-        s = run(ws, {"metric": "revenue", "current": ["2026-10-19", "2026-10-25"], "base": "yoy"}, write=False)
+        s = run(formed_intake, {"metric": "revenue", "current": ["2026-10-19", "2026-10-25"], "base": "yoy"}, write=False)
         c = next(x for x in s["checks"] if x["check"] == "ratios_within_bounds")
         assert c["pass"] is True
 
