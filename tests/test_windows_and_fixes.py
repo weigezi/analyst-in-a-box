@@ -79,10 +79,13 @@ def test_unequal_months_are_compared_per_day(demo):
     assert s["qualify"]["total_base"] == pytest.approx(full / 30)
 
 
-def test_unequal_windows_without_per_day_are_blocked_with_a_way_out(demo):
+def test_unequal_windows_automatically_use_per_day(demo):
+    """Unequal windows now automatically set per_day=true instead of blocking."""
     s = run(demo, {"metric": "revenue", "current": ["2026-10-19", "2026-10-25"], "base": ["2025-10-20", "2025-10-27"]}, write=False)
     c = next(c for c in s["checks"] if c["check"] == "windows_same_length")
-    assert not c["pass"] and "per_day" in c["detail"]
+    assert c["pass"]  # passes because per_day is automatically set
+    assert s.get("per_day")
+    assert any("automatic" in str(n) for n in s.get("notes", []))
 
 
 def test_single_day_run_notes_the_weekday_alignment(demo):
@@ -124,15 +127,41 @@ def test_flat_history_report_says_flat(tmp_path):
         assert word in report.render(ws, s, lang)
 
 
-def test_second_order_without_a_base_does_not_crash(tmp_path):
+def test_second_order_without_a_base_flags_data_suspect(tmp_path):
+    """Missing base data flags data_suspect but doesn't block; report uses empty-base wording."""
+    from aib import report
+
     df = synth.orders(seed=2, start="2026-09-01")
     ws = Workspace(synth.workspace(tmp_path, df))
     s = run(ws, {"metric": "revenue", "current": ["2026-10-19", "2026-10-25"], "base": "yoy", "previous": True}, write=False)
-    assert s["blocked"]
+    assert not s["blocked"]  # data tier doesn't block
+    assert s.get("data_suspect", False)  # but it does flag data_suspect
     assert any(c["check"] == "base_has_data" and not c["pass"] for c in s["checks"])
+    zh = report.render(ws, s, "zh")
+    en = report.render(ws, s, "en")
+    assert "基期没有数据，无法比较" in zh
+    assert "交付前自检没通过" not in zh
+    assert "Base period has no data; cannot compare" in en
+    assert "pre-delivery check failed" not in en
+    # No headline change line under the conclusion.
+    after_zh = zh.split("## 结论", 1)[1].split("## ", 1)[0]
+    assert "→" not in after_zh and "多了" not in after_zh and "少了" not in after_zh
+    after_en = en.split("## Conclusion", 1)[1].split("## ", 1)[0]
+    assert "→" not in after_en
+    # Appendix: 9 delivery gates listed separately from evidence-tier checks.
+    assert "证据类检查（不挡报告）" in zh
+    assert "Evidence checks (do not stop the report)" in en
+    for name in ("every_slot_explained_or_flagged", "explanations_fit_the_change",
+                 "outside_events_not_stated_as_fact", "every_cut_went_through_a_decision_table"):
+        # Evidence names appear only under the evidence label, not under the delivery-gate line.
+        gate_line = next(line for line in zh.splitlines() if line.startswith("- 交付前自检"))
+        evid_line = next(line for line in zh.splitlines() if line.startswith("- 证据类检查"))
+        assert name not in gate_line
+        assert name in evid_line
 
 
-def test_new_category_with_no_base_does_not_crash(tmp_path, demo):
+def test_new_category_with_no_base_flags_data_suspect(tmp_path, demo):
+    """New category with no base now flags data_suspect but doesn't block (data tier)."""
     root = tmp_path / "ws"
     shutil.copytree(demo.root, root, ignore=shutil.ignore_patterns("runs", "regressions", "corrections.jsonl", "docs"))
     o = pd.read_csv(root / "data" / "orders.csv.gz")
@@ -142,7 +171,8 @@ def test_new_category_with_no_base_does_not_crash(tmp_path, demo):
     pd.concat([o, new]).to_csv(root / "data" / "orders.csv.gz", index=False)
     s = run(Workspace(root), {"metric": "revenue", "current": ["2026-10-19", "2026-10-25"], "base": "yoy",
                               "compare": "app_vs_web", "filters": {"category": "candle"}}, write=False)
-    assert s["blocked"] and any(c["check"] == "base_has_data" and not c["pass"] for c in s["checks"])
+    assert not s["blocked"]  # data tier doesn't block
+    assert s.get("data_suspect", False) and any(c["check"] == "base_has_data" and not c["pass"] for c in s["checks"])
 
 
 # ---------- 7. metric tree ----------

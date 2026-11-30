@@ -64,12 +64,23 @@ T = {
         "confirm_external": "「{what}」目前是推测（{st}）。你确认后我会把它标成已确认。",
         "confirm_proposed": "「{what}」还没确认。",
         "suspect": "**数据存疑**：{items}。数据核实之前，不把任何原因当成已解释。",
+        "data_tier_failed": "**数据存疑**：{items}。",
+        "check_data_quality": "数据质量",
+        "check_windows_same_length": "两期天数不同",
+        "check_base_has_data": "基期没有数据",
+        "base_empty": "基期没有数据，无法比较。",
+        "base_empty_computed": "基期没有数据，无法比较；下面没有可当作发现的数。",
+        "base_empty_why": "不点名原因：基期没有数据，无法比较。",
+        "base_empty_who": "不点名负责人：基期没有数据，无法比较。",
+        "evidence_checks": "证据类检查（不挡报告）",
+        "per_day_auto": "两期天数不同（本期 {cur} 天、基期 {base} 天），按日均比较。",
+        "in_doubt_mark": "（存疑）",
         "note_blank_amounts": "{column} 有空白：本期 {blank:,} / {rows:,} 行（{share}）为空，基期 {base_blank:,} / {base_rows:,} 行（{base_share}）为空，空白的行没有计入金额",
         "note_zero_amounts": "{column} 为 0 的行：本期 {zero:,} / {rows:,} 行（{share}）；这些行仍算作一单，会拉低按单计的数",
         "note_looks_like_rate": "{column} 的所有值都在 0 到 1 之间（{min} 到 {max}，{n:,} 行），像是比率而不是金额；比率加总没有意义，请确认它真的是可以相加的量",
         "note_repeats_per_entity": "{column} 对同一个 {entity} 在不同日期上几乎总是同一个值（{entities:,} 个里有 {pct} 如此），像是存量或价目而不是每次发生的金额；加总会把它每期重复算一次，请确认",
-        "data_note": "**数据说明**：{items}。以上不阻止出报告，但会影响怎么读这些数。",
-        "quality_warn": "**数据提醒**：{items}。这些不影响下面的数怎么算，结论照常给出，但值得核一下。",
+        "data_note": "**数据说明**：{items}。这会影响怎么读这些数。",
+        "quality_warn": "**数据提醒**：{items}。这些不影响下面的数怎么算，但值得核一下。",
         "quality_warn_blocked": "**数据提醒**：{items}。这一项单独不会拦住报告，要和上面没通过的自检一起看。",
         "data_note_blocked": "**数据说明**：{items}。这些单独不会拦住报告；没通过的自检处理好之后，它们会影响怎么读这些数。",
         "closed_inferred": "{days}按不营业处理，这是从数据推出来的假设，还没人确认（{note}）。这几天没有数据不算缺数据。",
@@ -216,12 +227,23 @@ T = {
         "confirm_external": "\"{what}\" is a hypothesis ({st}). Confirm it and I will mark it confirmed.",
         "confirm_proposed": "\"{what}\" is not confirmed yet.",
         "suspect": "**Data in doubt**: {items}. No cause counts as explained until the data is checked.",
+        "data_tier_failed": "**Data in doubt**: {items}.",
+        "check_data_quality": "data quality",
+        "check_windows_same_length": "the two periods have different lengths",
+        "check_base_has_data": "the base period has no data",
+        "base_empty": "Base period has no data; cannot compare.",
+        "base_empty_computed": "Base period has no data; cannot compare. Nothing below is a finding.",
+        "base_empty_why": "No cause is named: base period has no data; cannot compare.",
+        "base_empty_who": "Nobody is named: base period has no data; cannot compare.",
+        "evidence_checks": "Evidence checks (do not stop the report)",
+        "per_day_auto": "The two periods have different lengths (current {cur} days, base {base} days); comparing daily averages.",
+        "in_doubt_mark": " (in doubt)",
         "note_blank_amounts": "{column} has blank cells: {blank:,} of {rows:,} rows ({share}) in the current period and {base_blank:,} of {base_rows:,} ({base_share}) in the base are blank; blank rows add nothing to the amount",
         "note_zero_amounts": "{column} is exactly 0 on {zero:,} of {rows:,} rows ({share}) in the current period; these rows still count as an order and pull per-order figures down",
         "note_looks_like_rate": "every value of {column} is between 0 and 1 ({min} to {max}, {n:,} rows), which looks like a rate, not an amount; rates cannot be added up, so confirm it is a quantity that adds",
         "note_repeats_per_entity": "{column} carries the same value for the same {entity} on different dates for {pct} of {entities:,} of them, which looks like a level (a balance, a price list) rather than an amount that happens each time; summing counts it again every period, so confirm",
-        "data_note": "**Data note**: {items}. This does not stop the report, but it changes how to read these numbers.",
-        "quality_warn": "**Data note**: {items}. This does not change how the numbers below are computed and the conclusions stand, but it is worth a look.",
+        "data_note": "**Data note**: {items}. This changes how to read these numbers.",
+        "quality_warn": "**Data note**: {items}. This does not change how the numbers are computed, but it is worth a look.",
         "quality_warn_blocked": "**Data note**: {items}. This alone would not stop a report; read it together with the failed check above.",
         "data_note_blocked": "**Data note**: {items}. These alone would not stop a report; they change how to read these numbers once the failed check is fixed.",
         "closed_inferred": "{days} treated as closed: an assumption drawn from the data, not yet confirmed by anyone ({note}). Missing rows on these days are not counted as missing data.",
@@ -912,37 +934,63 @@ def render(ws, s, lang="zh", out_dir: Path | None = None) -> str:
     q = s["qualify"]
     title = label(s["config"].get("question"), lang) if s["config"].get("question") else f"{mlab} {s['current'][0]}~{s['current'][1]}"
     L = [f"# {title}", ""]
-    blocked = s["blocked"]
-    if blocked:
+    hard_block = s["blocked"]
+    base_empty = any(c["check"] == "base_has_data" and not c["pass"] for c in s.get("checks", []))
+    # Treat empty base like a blocked report for findings (no numbers/causes), but do not show the blocked banner.
+    blocked = hard_block or base_empty
+    if hard_block:
         L += [t["blocked"], *_blocked_items(s, lang), ""]
 
     p = PUNCT[lang]
     L += [f"## {t['conclusion']}", ""]
-    suspect = s.get("quality", {}).get("suspect")
-    if suspect:
+    data_suspect = s.get("data_suspect", False)
+    quality_suspect = s.get("quality", {}).get("suspect")
+    # Automatic per_day note on the first line of the conclusion.
+    auto_per_day = next((n for n in s.get("notes", []) if isinstance(n, dict) and "per_day" in n
+                         and str(n.get("per_day", "")).startswith("automatic")), None)
+    if auto_per_day and not hard_block:
+        n_cur, n_base = (s.get("window_days") or [0, 0])[:2]
+        L += [t["per_day_auto"].format(cur=n_cur, base=n_base), ""]
+    if base_empty and not hard_block:
+        L += [t["base_empty"], ""]
+    elif data_suspect and not hard_block:
+        failed_data = [c for c in s["checks"] if not c["pass"] and c.get("tier") == "data"]
+        # Plain-language names only; do not dump English check details into the zh report.
+        items = PUNCT[lang]["semi"].join(
+            t.get(f"check_{c['check']}", c["check"]) for c in failed_data
+        ) or t.get("check_data_quality", "data")
+        if quality_suspect:
+            # One "数据存疑" paragraph only: fold quality items into the same line.
+            items = PUNCT[lang]["semi"].join(x for x in [_quality_items(s, lang), items] if x)
+            L += [t["suspect"].format(items=items), ""]
+        else:
+            L += [t["data_tier_failed"].format(items=items), ""]
+    elif quality_suspect:
         L += [t["suspect"].format(items=_quality_items(s, lang)), ""]
     warn = [n for n in s.get("quality", {}).get("warned", [])
             if next((c for c in s["quality"]["checks"] if c["check"] == n), {}).get("status") == "fail"]
     if warn:
-        L += [t["quality_warn_blocked" if blocked else "quality_warn"].format(items=_quality_items(s, lang, warn)), ""]
+        L += [t["quality_warn_blocked" if hard_block else "quality_warn"].format(items=_quality_items(s, lang, warn)), ""]
     notes = _data_notes(s, lang)
     if notes:
-        L += [t["data_note_blocked" if blocked else "data_note"].format(items=notes), ""]
-    if blocked:
+        L += [t["data_note_blocked" if hard_block else "data_note"].format(items=notes), ""]
+    if hard_block:
         L += [t["blocked_head"], ""]
     period = f"{s['current'][0]}~{s['current'][1]} {t['vs']} {s['base'][0]}~{s['base'][1]}"
-    first = s["cuts"][0]["result"] if s["cuts"] else None
+    first = s["cuts"][0]["result"] if s["cuts"] and not blocked else None
     head = f"**{mlab}**{p['open']}{period}{p['close']}"
-    n = s.get("narrative") or {}
+    n = {} if blocked else (s.get("narrative") or {})
+    mark = t["in_doubt_mark"] if (data_suspect or quality_suspect) and not hard_block else ""
     ratio = ws.metrics[m].get("kind") == "ratio"
     d_all = q["total_cur"] - q["total_base"]
-    if s["order"] == "second_sides" and first:
-        a, b = (seg_label(ws, world, s["cuts"][0]["side_dimension"], v, lang) for v in s["cuts"][0]["sides"])
-        L.append(head + p["colon"] + t["gap_a_b"].format(a=a, b=b, ga=pct(first["growth_a"]), gb=pct(first["growth_b"]), gap=pp(first["gap"])))
-    else:
-        L.append(_headline(t, p, mlab, period, unit, ratio, q["total_base"], q["total_cur"]))
+    if not base_empty:
+        if s["order"] == "second_sides" and first:
+            a, b = (seg_label(ws, world, s["cuts"][0]["side_dimension"], v, lang) for v in s["cuts"][0]["sides"])
+            L.append(head + p["colon"] + t["gap_a_b"].format(a=a, b=b, ga=pct(first["growth_a"]), gb=pct(first["growth_b"]), gap=pp(first["gap"])) + mark)
+        else:
+            L.append(_headline(t, p, mlab, period, unit, ratio, q["total_base"], q["total_cur"]) + mark)
     if not blocked and first and first.get("larger_effect") in ("structure", "rate", "mix", "performance"):
-        L += ["", t[f"larger_{first['larger_effect']}"]]
+        L += ["", t[f"larger_{first['larger_effect']}"] + mark]
     top = None if blocked else leaf_slot(s)
     if top and not top.get("merged_from"):
         cut = s["cuts"][top["cut"]]
@@ -989,7 +1037,7 @@ def render(ws, s, lang="zh", out_dir: Path | None = None) -> str:
         solid = [c for c in top["citations"] if c.get("explains", "change") == "change"
                  and (c["checks"]["status"] == "supported" if c.get("external") else c.get("status") == "confirmed")]
         solid.sort(key=lambda c: c["kind"] != "event")
-        if suspect:
+        if quality_suspect or data_suspect:
             L.append("> " + t["data_suspect_slot"])
         elif solid:
             L.append(f"> **{t['you_may_not_know']}**{p['colon']}{entry_text(find_entry(ws, solid[0]['id']), lang)}")
@@ -1015,8 +1063,10 @@ def render(ws, s, lang="zh", out_dir: Path | None = None) -> str:
     L.append("")
 
     L += [f"## {t['unusual']}", ""]
-    if blocked:
+    if hard_block:
         L += [t["blocked_computed"], ""]
+    elif base_empty:
+        L += [t["base_empty_computed"], ""]
     if s["order"] != "first":
         L += [t["qualify_scope"].format(m=mlab), ""]
     v = (s.get("verdict_unusual") or {}).get("then", {}).get("verdict")
@@ -1061,8 +1111,10 @@ def render(ws, s, lang="zh", out_dir: Path | None = None) -> str:
     L.append("")
 
     L += [f"## {t['breakdown']}", ""]
-    if blocked:
+    if hard_block:
         L += [t["blocked_computed"], ""]
+    elif base_empty:
+        L += [t["base_empty_computed"], ""]
     start = len(L)
     for h in s["horizontal"]:
         ident = next(i for i in ws.model.get("identities", []) if i["id"] == h["identity"])
@@ -1161,8 +1213,10 @@ def render(ws, s, lang="zh", out_dir: Path | None = None) -> str:
         for c in slot["citations"]:
             L += _cite_line(ws, c, lang, unit)
         L.append("")
-    if blocked:
+    if hard_block:
         L += [t["blocked_why"], ""]
+    elif base_empty:
+        L += [t["base_empty_why"], ""]
     elif not s["slots"]:
         L += [_stop_line(ws, s["cuts"][0], lang) if s["cuts"] else t["no_breakdown_why"], ""]
 
@@ -1170,8 +1224,10 @@ def render(ws, s, lang="zh", out_dir: Path | None = None) -> str:
 
     L += [f"## {t['who']}", ""]
     acts = {a["id"]: a for a in ws.world.get("actions", [])}
-    if blocked:
+    if hard_block:
         L.append(t["blocked_who"])
+    elif base_empty:
+        L.append(t["base_empty_who"])
     else:
         L += [f"- **{label(acts[a]['owner'], lang)}**{p['colon']}{label(acts[a]['action'], lang)}" for a in s["actions"]] or \
             [_no_owner_line(ws, world, s, unit, lang)]
@@ -1202,6 +1258,12 @@ def render(ws, s, lang="zh", out_dir: Path | None = None) -> str:
         L += [t["coverage"].format(e=cov["explained"], n=cov["slots"], p=pct(cov["share"], False)), ""]
     L.append(f"- {t['definitions']}{p['colon']}" + p["comma"].join(f"{k} `{v}`" for k, v in s["definitions"].items() if v))
     L.append(f"- {t['decisions']}{p['colon']}" + p["semi"].join(f"`{d['table']}` row {d['row']} → {_decision_text(d)}" for d in s["decisions"]))
-    L.append(f"- {t['checks']}{p['colon']}" + p["semi"].join(f"{c['check']} {t['pass'] if c['pass'] else t['fail']}" for c in s["checks"]))
+    gate = [c for c in s["checks"] if c.get("tier") != "evidence"]
+    evidence = [c for c in s["checks"] if c.get("tier") == "evidence"]
+    L.append(f"- {t['checks']}{p['colon']}" + p["semi"].join(
+        f"{c['check']} {t['pass'] if c['pass'] else t['fail']}" for c in gate))
+    if evidence:
+        L.append(f"- {t['evidence_checks']}{p['colon']}" + p["semi"].join(
+            f"{c['check']} {t['pass'] if c['pass'] else t['fail']}" for c in evidence))
     L.append("")
     return "\n".join(L)

@@ -385,3 +385,33 @@
 **改动的文件。** `draft.py`、`intake.py`（粒度、`agg:` 追问）、`validate.py`、`run.py`（整棵树的比率检查）、`workspace.py`、`defaults.py`、`report.py`（中英检查名）、`site/templates/_appendix.html.j2`（最小模板改动，好让 `site/build.py` 找到新检查名）。
 
 **测试。** `tests/test_measure_additivity.py`。
+
+---
+
+## 2026-11-27：文档里的六步、运行记录里的阶段标签、自检的三档
+
+决定日期：2026-11-27。决定人：维护者。
+
+**1. 两阶段六步结构。** 文档描述为：
+- **输入阶段**（没有 P 编号）：认表建档（一次，存档复用）
+- **解题阶段**：P0 问清楚问题 → P1 本题数据体检 → P2 数学分析 → P3 现实原因 → P4 动作和负责人 → P5 报告和结论沉淀。若 P1 发现数据不够或问题不成立，就回到 P0。
+
+`run.py` 里解题阶段的每一步（含最后的 `record`）都在运行记录里打上 P0–P5。
+
+**2. 自检分三档。** 交付前自检分成：
+- **wrong**（拦报告）：workspace_valid、identities_computable、segments_add_up_to_total、every_decomposition_closes、contribution_shares_sum_to_100pct、ratios_within_bounds
+- **data**（标 data_suspect，不拦）：data_quality、windows_same_length、base_has_data
+- **evidence**（只供参考）：every_slot_explained_or_flagged、explanations_fit_the_change、outside_events_not_stated_as_fact、every_cut_went_through_a_decision_table
+
+`blocked` 只在 `wrong` 档失败时为真。未登记的检查名默认归入拦截档（wrong）。`data_suspect` 在 `data` 档失败时为真。
+
+**3. 原因的证据分档。** 三种证据档次：
+- 数据已验证：`explained` 状态，引用过了所有检查
+- 有出处待确认：`hypothesis` 状态，来源是文档或系统记录
+- AI 推断：在文档里定义；可以提假设并标 AI 推断，但不编数字
+
+**4. AGENTS.md 第 5 条改写。** 原来的「原因是一条有出处的记录，不是把结果换个说法」改成：「『变在哪』（P2）由脚本算；『为什么变』（P3）是按证据分档的假设。」
+
+**改动的文件。** `AGENTS.md`、`AGENTS.zh.md`、`SKILL.md`、`SKILL.zh.md`、`run.py`、`report.py`。
+
+**测试。** 更新了 `test_adversarial.py`、`test_blocked.py` 以及其他把 data 档失败当成 blocked 的测试。
