@@ -365,49 +365,53 @@
 
 ## 2026-11-27：指标可加性和比率边界检查
 
-决定日期：2026-11-27。决定人：代码评审。
+决定日期：2026-11-27。决定人：维护者。
 
-**1. 指标可加性。** 每个指标现在带一个 `additivity` 字段：`additive`（值可以跨行相加）、`distinct_count`（数不重复的值）、`non_additive`（比率、单价）。分类基于表的粒度：
+**1. 为什么先看粒度再判编号。** 旧的 `is_identifier` 只看「整数，且不重复值 ≥ 30% 行数」，会把 per_date 表里的日汇总（比如日访问量）误判为编号。先问「这张表的一行是什么？」，就知道 per_date 表的数字列是日汇总。这符合「看每张表的形状，不看列叫什么名字」（AGENTS.md）。
 
-- **per_date** 表（每日期 × 分组一行，通过日期列没有时间分量识别）的列是每日汇总。整数列默认是可加的，不会被当作编号。
-- **per_event** 表（每会话、订单一行；通过时间戳或每日期多行识别）可能有编号。高唯一度且范围密集的整数列是编号；它们的 `additivity` 设为 null，让用户选角色（records/visits/skip）。
+**2. 为什么不看列名。** `visits`、`count`、`id` 这类列名不可靠：per_date 表里的 `order_id` 可能是日订单数；per_event 表里的 `visits` 可能是会话编号。形状（每日期行数、唯一度、范围密度）是客观的；列名需要领域知识，且因语言和习惯而异。
 
-这修复了流量表的日访问量被错误识别为编号的 bug，导致转化率显示 10571% 而不是正确的 ~4%。
+**3. 指标可加性。** 每个指标带 `additivity`：`additive`、`distinct_count` 或 `non_additive`。分类看表的粒度：
 
-**2. 比率边界检查。** 添加了第 13 项检查 `ratios_within_bounds`：当一个比率指标的分子和分母都是计数（如转化率这种「部分/整体」的比例），比率不能超过 1。任何期间或分组的值超过 `ratio_proportion_max`（默认 1.0）就会触发检查失败并拦住报告。这从另一个角度捕捉同样的 bug：如果转化率超过 100%，说明分母的聚合方式不对。
+- **per_date**：日汇总。一般整数是 additive/sure。近乎唯一且密集的整数序列标为 **unsure**，提出 `agg:<列>` 让用户选。
+- **per_event**：可能有编号。高唯一度且密集的整数是编号候选；中等唯一度是 unsure，问 `agg:`。
 
-**3. 校验。** 校验现在检查 `additivity` 和 `agg` 是否一致。`additivity: additive` 要求 `agg` 是 sum 或 count；`additivity: distinct_count` 要求 `agg: count_distinct`。为了向后兼容，缺少 additivity 是允许的。
+**4. 比率边界检查。** 第 13 项 `ratios_within_bounds`：「部分÷整体」型比率不能超过 1。检查会遍历本次运行实际展开的指标树中所有比率（`tree["identities"]` / `_expand`），而不仅是被问指标的直接因子。因此营收 → 订单 → 转化率这条链上的转化率，在问营收时也会被查到。把访问量当成编号去重计数的旧工作区（转化率 10571%）会被这一项单独拦住。
 
-**改动的文件。** `draft.py`（带 grain 的 is_identifier、classify_measure）、`intake.py`（带时间检查的粒度检测、带 grain 的 with_count）、`validate.py`（additivity 校验）、`run.py`（ratios_within_bounds 检查）、`workspace.py`（measure_additivity 方法）、`defaults.py`（新参数）。
+**5. 校验。** `additivity` 必须和 `agg` 一致。缺省兼容。
 
-**测试。** `tests/test_measure_additivity.py` 覆盖粒度检测、classify_measure、带 grain 的 is_identifier、additivity 校验和 workspace 推断。
+**已知限制。** 在每日期一行的表里，每日去重数（比如日独立访客）会被当作日汇总相加，跨期会重复计数，比率检查也抓不到。这类数据需要用户回答 `agg:`，或手动设 `agg: count_distinct`。
+
+**改动的文件。** `draft.py`、`intake.py`（粒度、`agg:` 追问）、`validate.py`、`run.py`（整棵树的比率检查）、`workspace.py`、`defaults.py`、`report.py`（中英检查名）、`site/templates/_appendix.html.j2`（最小模板改动，好让 `site/build.py` 找到新检查名）。
+
+**测试。** `tests/test_measure_additivity.py`。
 
 ---
 
 ## 2026-11-27：文档里的六步、运行记录里的阶段标签、自检的三档
 
-决定日期：2026-11-27。决定人：代码评审。
+决定日期：2026-11-27。决定人：维护者。
 
-**1. 两阶段六步结构。** 文档现在把流程描述为：
-- 输入阶段：P0（问清楚问题）
-- 解题阶段：P1（本题数据体检）、P2（数学分析）、P3（现实原因）、P4（动作和负责人）、P5（报告和结论沉淀）
+**1. 两阶段六步结构。** 文档描述为：
+- **输入阶段**（没有 P 编号）：认表建档（一次，存档复用）
+- **解题阶段**：P0 问清楚问题 → P1 本题数据体检 → P2 数学分析 → P3 现实原因 → P4 动作和负责人 → P5 报告和结论沉淀。若 P1 发现数据不够或问题不成立，就回到 P0。
 
-`run.py` 里每一步都在运行记录里打上阶段标签（P0–P5）。
+`run.py` 里解题阶段的每一步（含最后的 `record`）都在运行记录里打上 P0–P5。
 
 **2. 自检分三档。** 交付前自检分成：
 - **wrong**（拦报告）：workspace_valid、identities_computable、segments_add_up_to_total、every_decomposition_closes、contribution_shares_sum_to_100pct、ratios_within_bounds
 - **data**（标 data_suspect，不拦）：data_quality、windows_same_length、base_has_data
 - **evidence**（只供参考）：every_slot_explained_or_flagged、explanations_fit_the_change、outside_events_not_stated_as_fact、every_cut_went_through_a_decision_table
 
-`blocked` 只在 `wrong` 档失败时为真。`data_suspect` 是新字段，在 `data` 档失败时为真。
+`blocked` 只在 `wrong` 档失败时为真。未登记的检查名默认归入拦截档（wrong）。`data_suspect` 在 `data` 档失败时为真。
 
-**3. 原因的证据分档。** 文档现在描述三种证据档次：
+**3. 原因的证据分档。** 三种证据档次：
 - 数据已验证：`explained` 状态，引用过了所有检查
 - 有出处待确认：`hypothesis` 状态，来源是文档或系统记录
-- AI 推断：在文档里定义，生成留给后续工作
+- AI 推断：在文档里定义；可以提假设并标 AI 推断，但不编数字
 
 **4. AGENTS.md 第 5 条改写。** 原来的「原因是一条有出处的记录，不是把结果换个说法」改成：「『变在哪』（P2）由脚本算；『为什么变』（P3）是按证据分档的假设。」
 
-**改动的文件。** `AGENTS.md`、`AGENTS.zh.md`（两阶段六步结构、第 5 条改写）、`run.py`（PHASES、CHECK_TIERS、步骤里的 phase 标签、检查里的 tier 字段、blocked/data_suspect 逻辑）、`report.py`（data_tier_failed 消息、去掉「结论照常给出」的说法）。
+**改动的文件。** `AGENTS.md`、`AGENTS.zh.md`、`SKILL.md`、`SKILL.zh.md`、`run.py`、`report.py`。
 
-**测试。** 更新了 `test_adversarial.py`（新的 `data` 预期、judge 函数）、`test_blocked.py`（blocked 和 data_suspect 分开的 fixture），以及多个其他测试文件，把 data 档失败从 blocked 改成 data_suspect。
+**测试。** 更新了 `test_adversarial.py`、`test_blocked.py` 以及其他把 data 档失败当成 blocked 的测试。

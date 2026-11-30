@@ -51,7 +51,8 @@ measures:
     additivity: additive
     additivity_basis:
       by: shape
-      why: 'table has one row per date and groups: integer columns are daily totals, not identifiers'
+      why: 'per_date table; 1,989 rows, 1,465 distinct (73.7%), sum 5,123,228, (max−min+1)/nunique = 4.88: integer columns
+        are daily totals, not identifiers'
   m_count:
     source: orders
     agg: count_distinct

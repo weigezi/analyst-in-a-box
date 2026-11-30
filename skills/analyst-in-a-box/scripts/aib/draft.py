@@ -87,42 +87,44 @@ def classify_measure(df: pd.DataFrame, column: str, grain: str, links: list | No
         return {"additivity": "additive", "confidence": "sure", 
                 "why": "decimal column (floats are amounts, not identifiers)"}
     
-    if grain == "per_date":
-        return {"additivity": "additive", "confidence": "sure",
-                "why": f"table has one row per date and groups: integer columns are daily totals, not identifiers"}
-    
-    if grain == "per_event" and pd.api.types.is_integer_dtype(s) and not pd.api.types.is_bool_dtype(s):
+    if pd.api.types.is_integer_dtype(s) and not pd.api.types.is_bool_dtype(s):
         unique_share = nunique / n
         unique_threshold = defaults.PARAMS["measure_id_unique_share"]["value"]
         range_ratio_threshold = defaults.PARAMS["measure_id_range_ratio"]["value"]
-        
         smin, smax = int(s.min()), int(s.max())
         range_span = smax - smin + 1
         range_ratio = range_span / nunique if nunique > 0 else float("inf")
-        
-        if unique_share >= unique_threshold and range_ratio <= range_ratio_threshold:
-            # This looks like an identifier (dense sequence). The user will choose its role
-            # (records/visits/skip), so we do not pre-set additivity here. The role determines
-            # whether it becomes count_distinct or gets skipped entirely.
-            return {"additivity": None, "confidence": "sure",
-                    "why": f"{nunique:,} distinct values in {n:,} rows ({unique_share:.1%}), "
-                           f"range {smin}..{smax} (ratio {range_ratio:.2f}): dense sequence, likely an identifier"}
-        
-        if links:
-            for lk in links:
-                if (lk.get("left_column") == column or lk.get("right_column") == column) and lk.get("suggested") == "yes":
-                    if lk.get("right_is_key"):
-                        # Foreign key reference - same as above, role determines aggregation
-                        return {"additivity": None, "confidence": "sure",
-                                "why": f"column is a key reference in a confirmed link to {lk.get('right_table')}"}
-        
-        id_threshold = defaults.PARAMS["intake_id_distinct_share"]["value"]
-        if unique_share >= id_threshold:
-            return {"additivity": None, "confidence": "unsure",
-                    "why": f"{nunique:,} distinct values in {n:,} rows ({unique_share:.1%}), "
-                           f"range {smin}..{smax} (ratio {range_ratio:.2f}): "
-                           f"not dense enough for a certain identifier, but too unique for a typical measure"}
-    
+        shape = (f"{n:,} rows, {nunique:,} distinct ({unique_share:.1%}), "
+                 f"sum {int(s.sum()):,}, (max−min+1)/nunique = {range_ratio:.2f}")
+
+        if grain == "per_date":
+            # A nearly-unique dense integer sequence in a per_date table may be a sequential id
+            # (one order per day) rather than a daily total — ask instead of assuming additive.
+            if unique_share >= unique_threshold and range_ratio <= range_ratio_threshold:
+                return {"additivity": None, "confidence": "unsure",
+                        "why": f"per_date table; {shape}: looks like a sequential id, not a sure daily total"}
+            return {"additivity": "additive", "confidence": "sure",
+                    "why": f"per_date table; {shape}: integer columns are daily totals, not identifiers"}
+
+        if grain == "per_event":
+            if unique_share >= unique_threshold and range_ratio <= range_ratio_threshold:
+                # Dense sequence: user picks role (records/visits/skip); do not pre-set additivity.
+                return {"additivity": None, "confidence": "sure",
+                        "why": f"per_event table; {shape}: dense sequence, likely an identifier"}
+
+            if links:
+                for lk in links:
+                    if (lk.get("left_column") == column or lk.get("right_column") == column) and lk.get("suggested") == "yes":
+                        if lk.get("right_is_key"):
+                            return {"additivity": None, "confidence": "sure",
+                                    "why": f"column is a key reference in a confirmed link to {lk.get('right_table')}"}
+
+            id_threshold = defaults.PARAMS["intake_id_distinct_share"]["value"]
+            if unique_share >= id_threshold:
+                return {"additivity": None, "confidence": "unsure",
+                        "why": f"per_event table; {shape}: not dense enough for a certain identifier, "
+                               f"but too unique for a typical measure"}
+
     return {"additivity": "additive", "confidence": "sure",
             "why": "integer column with repeated values: a typical measure"}
 

@@ -59,8 +59,9 @@ the answers to the same answers file, run `confirm` again).
 |---|---|
 | `reversal_values:<col>` | `reversal_column` is a column: which of that column's values mean cancelled (only that column) |
 | `measure_roles` | a selected number's role is not given by the other answers: amount / profit / cost / quantity / visits / records / skip, as `{column: option}`. A unit price, the quantity it multiplies and a selected part of a sum are not asked. An identifier is never added up |
+| `agg:<column>` or `agg:<table>.<column>` | how to aggregate a number when the shape is unsure, or when the answered role conflicts with the classification (records vs additive; amount/profit/cost vs an identifier). Options: additive / distinct_count / skip; no suggested answer. Evidence: rows, nunique, sum, grain sentence, (max−min+1)/nunique. Main table uses `agg:<column>`; other tables use `agg:<table>.<column>`. The answer is stored as `additivity_basis.by: user` and is not asked again |
 | `unit_price_times` | a `unit_price` was picked without the column it multiplies |
-| `role:<table>.<col>` | a table was answered as business data: what each of its numbers is (`visits` or `records` makes conversion = orders / visits; on an identifier such as a session id both count distinct values, never add them) |
+| `role:<table>.<col>` | a table was answered as business data: what each of its numbers is. On a **per_event** table, `visits` or `records` on an identifier counts distinct values, never adds them. On a **per_date** table (one row per date × groups), the same column is usually a daily total to add; when the shape is unsure, `agg:` asks |
 | `records:<table>` | a business table with no number to add up: each row is one visit or record, count its rows? |
 | `kind:<table>` (again) | a table the main table reaches by a confirmed key link was answered as events, series, market or calendar: asked again, lookup or business |
 | `market_compares:<table>` | a table was answered as series or market: which main-table number it compares with |

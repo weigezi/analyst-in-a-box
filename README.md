@@ -12,7 +12,7 @@ Ask why a number moved. Get the cause, who should act, and a breakdown that adds
 <p align="center"><img src="docs/assets/session.en.png" width="720" alt="A session: 'Revenue fell year on year last week. Why?' Four checks pass, then the answer: revenue down 9.6%, the marketplace lost 79 thousand, the website gained 35 thousand, and a cause on record from 12 October."></p>
 <p align="center"><sub>Demo shop with generated data. <a href="docs/assets/demo.mp4">Watch the 76-second film</a> (on-screen text is in Chinese).</sub></p>
 
-**12 published attribution methods &nbsp;·&nbsp; 12 checks before a report goes out &nbsp;·&nbsp; 30 of 30 planted causes found on shops it was never tuned on &nbsp;·&nbsp; 178 tests**
+**12 published attribution methods &nbsp;·&nbsp; 13 checks before a report goes out &nbsp;·&nbsp; 30 of 30 planted causes found on shops it was never tuned on &nbsp;·&nbsp; 178 tests**
 
 <a id="install"></a>
 

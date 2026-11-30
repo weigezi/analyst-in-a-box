@@ -414,49 +414,53 @@ Two outside reviewers ran the published tool and found five places where a repor
 
 ## 2026-11-27: Measure additivity and ratio bounds check
 
-Decision date: 2026-11-27. Decided by: code review.
+Decision date: 2026-11-27. Decided by: maintainer.
 
-**1. Measure additivity.** Each measure now carries an `additivity` field: `additive` (values can be summed across rows), `distinct_count` (count distinct values), or `non_additive` (rates, prices). Classification is based on table grain:
+**1. Why check grain before identifier.** The old `is_identifier` only looked at "integer with ≥30% unique values", which misclassifies daily totals in a per_date table (visits per day) as identifiers. Asking first "what is one row of this table?" tells us that a per_date table's numeric columns are daily totals. This follows "read the shape of each table, never what a column is called" (AGENTS.md).
 
-- A **per_date** table (one row per date × groups, detected by date column without time component) has columns that are daily totals. Integer columns are additive by default, never identifiers.
-- A **per_event** table (one row per session, order; detected by timestamps or multiple rows per date) may have identifiers. High-uniqueness integer columns with dense range are identifiers; they get `additivity: null` so the user picks the role (records/visits/skip).
+**2. Why not column names.** Names like `visits`, `count`, `id` are unreliable: a per_date `order_id` may be a daily order count; a per_event `visits` may be a session id. Shape (rows per date, uniqueness, range density) is objective; names need domain knowledge and vary by language.
 
-This fixes the bug where a traffic table's daily visit counts were misidentified as identifiers, producing 10571% conversion rates instead of ~4%.
+**3. Measure additivity.** Each measure carries `additivity`: `additive`, `distinct_count`, or `non_additive`. Classification uses table grain:
 
-**2. Ratio bounds check.** Added check #13 `ratios_within_bounds`: when both numerator and denominator of a ratio metric are counts (a "part over whole" proportion like conversion rate), the ratio cannot exceed 1. A value above `ratio_proportion_max` (default 1.0) in any period or segment fails the check and blocks the report. This catches the same bug from a different angle: if conversion rate exceeds 100%, the denominator is aggregated incorrectly.
+- **per_date**: daily totals. Typical integers are additive/sure. A nearly-unique dense integer sequence is **unsure** and raises `agg:<column>` so the user chooses.
+- **per_event**: may have identifiers. Dense high-uniqueness integers are identifier candidates; mid-uniqueness is unsure and asks `agg:`.
 
-**3. Validation.** Validation now checks that `additivity` and `agg` agree. `additivity: additive` requires `agg` in {sum, count}; `additivity: distinct_count` requires `agg: count_distinct`. Missing additivity is allowed for backward compatibility.
+**4. Ratio bounds check.** Check #13 `ratios_within_bounds`: a count/count "part over whole" ratio cannot exceed 1. The check walks every ratio in the metric tree the run expands (`tree["identities"]` / `_expand`), not only direct factors of the asked metric. So a conversion rate under revenue → orders → conversion is caught even when the question is about revenue. An old workspace that counted visits as distinct ids (10571% conversion) is blocked by this check alone.
 
-**Files changed.** `draft.py` (is_identifier with grain, classify_measure), `intake.py` (grain detection with datetime time check, with_count with grain), `validate.py` (additivity validation), `run.py` (ratios_within_bounds check), `workspace.py` (measure_additivity method), `defaults.py` (new parameters).
+**5. Validation.** `additivity` must match `agg`. Missing additivity is allowed for backward compatibility.
 
-**Tests.** `tests/test_measure_additivity.py` covers grain detection, classify_measure, is_identifier with grain, additivity validation, and workspace inference.
+**Known limitation.** In a one-row-per-day table, daily distinct counts (e.g. daily unique visitors) get summed as daily totals. That overcounts across the period, and the ratio check cannot catch it. Such data needs a user answer to the `agg:` question or a manual `agg: count_distinct`.
+
+**Files changed.** `draft.py`, `intake.py` (grain, `agg:` follow-up), `validate.py`, `run.py` (tree-wide ratio check), `workspace.py`, `defaults.py`, `report.py` (zh/en check name), `site/templates/_appendix.html.j2` (minimum template change so `site/build.py` finds the new check name).
+
+**Tests.** `tests/test_measure_additivity.py`.
 
 ---
 
 ## 2026-11-27: Six steps in the docs, phase labels in the run record, and three tiers of checks
 
-Decision date: 2026-11-27. Decided by: code review.
+Decision date: 2026-11-27. Decided by: maintainer.
 
-**1. Two-phase six-step structure.** Documentation now describes the workflow as:
-- Input phase: P0 (understand the question)
-- Analysis phase: P1 (data health check), P2 (mathematical analysis), P3 (real-world causes), P4 (actions and owners), P5 (report and conclusions)
+**1. Two-phase six-step structure.** Documentation describes:
+- **Input phase** (no P-number): recognise tables and build the workspace (once, reused)
+- **Per-question phase**: P0 frame the question → P1 data health → P2 mathematical analysis → P3 real-world causes → P4 actions and owners → P5 report and store. If P1 finds the data insufficient or the question invalid, go back to P0.
 
-Each step in `run.py` is tagged with its phase (P0–P5) in the run record.
+Each analysis step in `run.py` is tagged with its phase (P0–P5) in the run record, including the final `record` step as P5.
 
 **2. Three tiers of checks.** Pre-delivery checks are split into:
 - **wrong** (blocks report): workspace_valid, identities_computable, segments_add_up_to_total, every_decomposition_closes, contribution_shares_sum_to_100pct, ratios_within_bounds
 - **data** (flags data_suspect but doesn't block): data_quality, windows_same_length, base_has_data
 - **evidence** (informational only): every_slot_explained_or_flagged, explanations_fit_the_change, outside_events_not_stated_as_fact, every_cut_went_through_a_decision_table
 
-The `blocked` flag now only triggers for `wrong` tier failures. `data_suspect` is a new flag for `data` tier failures.
+The `blocked` flag only triggers for `wrong` tier failures. Unknown check names default to the blocking (`wrong`) tier. `data_suspect` is a new flag for `data` tier failures.
 
-**3. Evidence tiers for causes.** The documentation now describes three evidence tiers:
+**3. Evidence tiers for causes.** Three evidence tiers:
 - Data-verified: `explained` status with citations that passed all checks
 - Sourced-to-confirm: `hypothesis` status from documents or system records
-- AI-inferred: defined in docs, generation deferred to future work
+- AI-inferred: defined in docs; the AI may propose a cause labelled AI-inferred, but must never make up numbers
 
 **4. Changes to AGENTS.md rule 5.** The old rule "A cause is a sourced record, not a restated result" is replaced with: "'Where it moved' (P2) is computed by scripts; 'why it moved' (P3) is a hypothesis ranked by evidence."
 
-**Files changed.** `AGENTS.md`, `AGENTS.zh.md` (two-phase six-step structure, rule 5 rewrite), `run.py` (PHASES, CHECK_TIERS, phase labels in steps, tier field in checks, blocked/data_suspect logic), `report.py` (data_tier_failed message, removed "conclusions stand" phrases).
+**Files changed.** `AGENTS.md`, `AGENTS.zh.md`, `SKILL.md`, `SKILL.zh.md`, `run.py` (PHASES, CHECK_TIERS, phase labels, tier field, blocked/data_suspect), `report.py` (data-tier first line, suspect markers).
 
-**Tests.** Updated `test_adversarial.py` (new `data` expectation, judge function), `test_blocked.py` (separate fixtures for blocked vs data_suspect), and multiple other test files to expect data_suspect instead of blocked for data tier failures.
+**Tests.** Updated `test_adversarial.py`, `test_blocked.py`, and other files that asserted `blocked` for data-tier failures.

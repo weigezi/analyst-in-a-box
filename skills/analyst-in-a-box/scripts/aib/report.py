@@ -48,6 +48,8 @@ T = {
         "blocked_computed": "这些数是按现有数据算出来的，在没通过的自检处理好之前，不算发现。",
         "blocked_why": "不点名原因：交付前自检没通过，这里的内容还不是发现。",
         "blocked_who": "不点名负责人：交付前自检没通过，这里的内容还不是发现。",
+        "check_ratios_within_bounds": "「部分÷整体」型比率没有超出 [0, 1]",
+        "ratios_within_bounds_block": "有比率超出了 [0, 1]（例如转化率超过 100%）。这通常说明分母把编号加起来了，而不是数不重复的个数。请先改度量的汇总方式，再跑报告。",
         "no_breakdown": "这次没有算出拆解{reason}。", "no_breakdown_why": "没有算出拆解，所以没有点名原因。",
         "no_breakdown_dims": "：这个指标在这个工作区里没有可以切的维度", "flat_head": "**{m}**{p}在这个精度下看不出变化（基期 {b}，本期 {c}）。",
         "gap_a_b": "{a} 同比 {ga}，{b} 同比 {gb}，差 {gap}。", "horizontal": "按公式拆",
@@ -199,6 +201,8 @@ T = {
         "blocked_computed": "These figures are computed from the data as loaded. They are not findings while the failed check stands.",
         "blocked_why": "No cause is named: the pre-delivery check failed, so nothing here is a finding yet.",
         "blocked_who": "Nobody is named: the pre-delivery check failed, so nothing here is a finding yet.",
+        "check_ratios_within_bounds": "Part-over-whole ratios stay within [0, 1]",
+        "ratios_within_bounds_block": "A ratio went outside [0, 1] (for example a conversion rate above 100%). That usually means the denominator summed identifiers instead of counting distinct values. Fix how the measure is aggregated, then run again.",
         "no_breakdown": "No breakdown was computed{reason}.", "no_breakdown_why": "No breakdown was computed, so no cause is named.",
         "no_breakdown_dims": ": this metric has no dimension to cut by in this workspace", "flat_head": "**{m}**{p} showed no visible change at this precision (base: {b}, current: {c}).",
         "gap_a_b": "{a} {ga} year on year, {b} {gb}; a gap of {gap}.", "horizontal": "By formula",
@@ -836,12 +840,20 @@ def _no_owner_stop(ws, world, s, unit, lang):
 
 def _blocked_items(s, lang):
     """One line per failed check, in plain words where the run can say them."""
+    t = T[lang]
     out = []
     for c in s["checks"]:
         if c["pass"]:
             continue
-        detail = _quality_items(s, lang) if c["check"] == "data_quality" and s.get("quality", {}).get("suspect") else c["detail"]
-        out.append(f"- {c['check']}: {detail}" if detail else f"- {c['check']}")
+        name = t.get(f"check_{c['check']}", c["check"])
+        if c["check"] == "data_quality" and s.get("quality", {}).get("suspect"):
+            detail = _quality_items(s, lang)
+        elif c["check"] == "ratios_within_bounds":
+            # Plain-language blocking sentence in the report language; keep the numeric detail after it.
+            detail = t["ratios_within_bounds_block"] + ((" " + c["detail"]) if c.get("detail") else "")
+        else:
+            detail = c["detail"]
+        out.append(f"- {name}: {detail}" if detail else f"- {name}")
     return out
 
 
