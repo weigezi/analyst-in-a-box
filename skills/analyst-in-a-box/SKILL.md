@@ -17,11 +17,11 @@ and record what they teach you so the next answer is better.
 
 ## Two phases, six steps
 
-**Input phase** — recognise tables and build the workspace (once, then reused):
-- P0: Understand the question (what metric, what comparison)
+**Input phase** (no P-number) — recognise tables and build the workspace (once, reused).
 
-**Analysis phase** — run on each question:
-- P1: Data health check for this question (enough data, no obvious issues)
+**Per-question phase** — run on each question:
+- P0: Frame the question (what metric, what comparison)
+- P1: Data health check for this question (enough data, no obvious issues). If P1 finds the data insufficient or the question invalid, go back to P0
 - P2: Mathematical analysis (which slice of the number changed, computed by scripts)
 - P3: Real-world causes (what happened in reality, hypotheses ranked by evidence)
 - P4: Actions and owners (who should do what)
@@ -77,8 +77,8 @@ Goal: within one conversation the user sees an attribution that is correct and t
    event or mechanism that could explain a number, record it with
    `propose --workspace <dir> --doc <file> --file <proposals>`, each with the exact sentence it came from,
    copied as it is. A sentence not in the document is refused. Accepted ones are "from a document, to confirm",
-   and they do not count as explained until the user confirms. Never propose a cause the document does not
-   state, and never reword the sentence.
+   and they do not count as explained until the user confirms. You may propose a cause; label it AI-inferred,
+   and never make up numbers. Quotes from documents are copied exactly, never reworded.
 
 ## 2. Answering a question
 

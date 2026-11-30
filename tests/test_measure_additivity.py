@@ -321,3 +321,23 @@ class TestAggFollowUp:
         cls = draft.classify_measure(df, "session_id", "per_event", [])
         # Either sure identifier or unsure mid — with dilution below unique_share threshold should be unsure or additive
         assert cls["confidence"] in ("sure", "unsure")
+
+
+class TestPhasesAndTiers:
+    def test_every_step_has_phase_p0_to_p5_in_order(self):
+        from aib.run import run
+        from aib.workspace import Workspace
+        ws = Workspace("demo/store/workspace")
+        s = run(ws, {"metric": "revenue", "current": ["2026-10-19", "2026-10-25"], "base": "yoy"}, write=False)
+        phases = [st.get("phase") for st in s["steps"]]
+        assert all(p in {"P0", "P1", "P2", "P3", "P4", "P5"} for p in phases), phases
+        assert s["steps"][-1] == {"step": "record", "next": None, "phase": "P5"}
+        # P0…P5 appear in order (allowing repeats within a phase).
+        order = {"P0": 0, "P1": 1, "P2": 2, "P3": 3, "P4": 4, "P5": 5}
+        seen = [order[p] for p in phases]
+        assert seen == sorted(seen), phases
+        assert set(phases) >= {"P0", "P1", "P2", "P3", "P4", "P5"}
+
+    def test_unknown_check_defaults_to_wrong_tier(self):
+        from aib.run import CHECK_TIERS
+        assert CHECK_TIERS.get("not_a_real_check", "wrong") == "wrong"

@@ -460,7 +460,11 @@ def scope_facts(ws, s) -> dict:
             "removed": removed, "has_removal_rule": bool(removed), "copies_answer": (copies or {}).get("answer"),
             "copies_matter": copies is not None, "blank": blank, "external": list(dict.fromkeys(external)),
             "market_compared": (s.get("qualify") or {}).get("market_growth") is not None,
-            "checks": {"ran": len(s["checks"]), "failed": [c["check"] for c in s["checks"] if not c["pass"]]},
+            "checks": {
+                # Evidence-tier checks are labels on causes, not delivery gates; leave them out of the count.
+                "ran": len([c for c in s["checks"] if c.get("tier") != "evidence"]),
+                "failed": [c["check"] for c in s["checks"] if not c["pass"] and c.get("tier") != "evidence"],
+            },
             "quality": {"ran": len(qc), "failed": [c["check"] for c in qc if c["status"] == "fail"],
                         "warned": [c["check"] for c in qc if c["status"] == "warn"]},
             "notes": len(s.get("quality", {}).get("notes", []))}

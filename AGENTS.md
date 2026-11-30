@@ -26,11 +26,11 @@ A senior analyst reading the result would nod, and the public site is worth look
 
 Two phases, six steps:
 
-**Input phase** — recognise tables and build the workspace (once, then reused):
-- P0: Understand the question (what metric, what comparison)
+**Input phase** (no P-number) — recognise tables and build the workspace (once, reused).
 
-**Analysis phase** — run on each question:
-- P1: Data health check for this question (enough data, no obvious issues)
+**Per-question phase** — run on each question:
+- P0: Frame the question (what metric, what comparison)
+- P1: Data health check for this question (enough data, no obvious issues). If P1 finds the data insufficient or the question invalid, go back to P0
 - P2: Mathematical analysis (which slice of the number changed, computed by scripts)
 - P3: Real-world causes (what happened in reality, hypotheses ranked by evidence)
 - P4: Actions and owners (who should do what)

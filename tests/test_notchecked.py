@@ -137,8 +137,9 @@ def test_it_says_how_exact_copies_were_counted_only_when_the_measure_depends_on_
 def test_it_counts_the_checks_that_ran_and_the_notes_raised(tmp_path):
     root, _ = build(tmp_path)
     s, md = reports(root, tmp_path)
-    ran = len(s["checks"])
-    assert ran == 13
+    # Evidence-tier checks are labels on causes, not counted as delivery gates.
+    ran = len([c for c in s["checks"] if c.get("tier") != "evidence"])
+    assert ran == 9
     assert f"{ran} pre-delivery checks" in part(md["en"], "en")
     assert f"{ran} 项交付前自检" in part(md["zh"], "zh")
 

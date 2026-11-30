@@ -803,7 +803,7 @@ def step_checks(ws, s):
     checks = []
 
     def add(name, ok, detail=""):
-        tier = CHECK_TIERS.get(name, "evidence")
+        tier = CHECK_TIERS.get(name, "wrong")
         checks.append({"check": name, "pass": bool(ok), "detail": detail, "tier": tier})
 
     add("workspace_valid", not s["problems"], "; ".join(s["problems"][:5]))
@@ -905,7 +905,7 @@ def run(ws: Workspace | str | Path, config: dict, out_dir: str | Path | None = N
     finally:
         # one run's excluded days and per-day scaling must not leak into the next run on the same workspace
         ws.exclude_days, ws.per_day = frozenset(), False
-    s["steps"].append({"step": "record", "next": None})
+    s["steps"].append({"step": "record", "next": None, "phase": "P5"})
     s["run_id"] = config.get("id") or f"{s['metric']}-{s['current'][0]}-{s['current'][1]}"
     s["created_at"] = dt.datetime.now().isoformat(timespec="seconds")
     if write:

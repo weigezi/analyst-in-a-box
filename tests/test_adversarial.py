@@ -48,7 +48,20 @@ def judge(s, expect, want=None):
     if expect == "blocked":
         return s["blocked"]
     if expect == "data":
-        return s.get("data_suspect", False) and not s["blocked"] and not any(x["status"] == "explained" for x in s["slots"])
+        # Empty base: not blocked; no explained causes; base_has_data failed.
+        if any(c["check"] == "base_has_data" and not c["pass"] for c in s.get("checks", [])):
+            return (not s["blocked"]
+                    and not any(x["status"] == "explained" for x in s["slots"]))
+        # Unequal windows: not blocked; per_day true; automatic note names both day counts.
+        if s.get("per_day") and any(isinstance(n, dict) and "per_day" in n
+                                    and "automatic" in str(n.get("per_day", "")) for n in s.get("notes", [])):
+            days = s.get("window_days") or []
+            note = next(n for n in s["notes"] if isinstance(n, dict) and "per_day" in n)
+            text = str(note.get("per_day", ""))
+            return (not s["blocked"] and s.get("per_day")
+                    and all(str(d) in text for d in days[:2]))
+        return (s.get("data_suspect", False) and not s["blocked"]
+                and not any(x["status"] == "explained" for x in s["slots"]))
     if expect == "warned":
         return bool(s["quality"]["warned"]) and all(x["status"] != "explained" for x in s["slots"])
     if expect == "unsure":
@@ -162,9 +175,9 @@ def holiday_in_one_period(tmp):
 
 @case
 def unequal_months(tmp):
-    # With automatic per_day, unequal windows compare daily averages; no longer a data issue
+    # Automatic per_day: not blocked; per_day true; first-line note names both day counts (judge: data).
     return (ws_for(tmp, synth.orders(seed=33)),
-            {"metric": "revenue", "current": ["2026-10-01", "2026-10-25"], "base": ["2026-09-01", "2026-09-30"]}, "quiet", None)
+            {"metric": "revenue", "current": ["2026-10-01", "2026-10-25"], "base": ["2026-09-01", "2026-09-30"]}, "data", None)
 
 
 @case

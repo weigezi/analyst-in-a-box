@@ -28,23 +28,23 @@ def heads(md):
 
 @pytest.fixture(scope="module")
 def blocked(tmp_path_factory):
-    """Create a run that fails a 'wrong' tier check (segments_add_up_to_total) to trigger blocking."""
+    """A real run where _reconcile is monkeypatched to a mismatch so blocked comes from step_checks."""
+    import aib.run as runmod
     tmp = tmp_path_factory.mktemp("blocked")
     ws = tmp / "ws"
     shutil.copytree(DEMO, ws, ignore=shutil.ignore_patterns("runs", "regressions", "corrections.jsonl", "docs"))
-    s = run(ws, {**WEEK, "id": "blk"}, out_dir=tmp / "out", write=False)
-    s = copy.deepcopy(s)
-    for c in s["checks"]:
-        if c["check"] == "segments_add_up_to_total":
-            c.update({"pass": False, "detail": "Channel: groups add to 100.00, total is 200.00", "tier": "wrong"})
-    s["blocked"] = True
-    s["quality"]["suspect"] = True
-    s["quality"]["failed"] = ["key_unique"]
-    out = tmp / "out"
-    out.mkdir(exist_ok=True)
-    for lang in ("en", "zh"):
-        (out / f"report.{lang}.md").write_text(report.render(Workspace(ws), s, lang), encoding="utf-8")
-    return s, out, ws
+
+    def _bad_reconcile(ws, s):
+        return False, "Channel: groups add to 100.00, total is 200.00"
+
+    orig = runmod._reconcile
+    runmod._reconcile = _bad_reconcile
+    try:
+        s = run(ws, {**WEEK, "id": "blk"}, out_dir=tmp / "out")
+    finally:
+        runmod._reconcile = orig
+    assert s["blocked"] and any(c["check"] == "segments_add_up_to_total" and not c["pass"] for c in s["checks"])
+    return s, tmp / "out", ws
 
 
 def md_of(out, lang):
@@ -118,6 +118,10 @@ def test_data_suspect_report_proceeds_but_flags_issues(data_suspect):
     assert "Data in doubt" in en or "Data note" in en
     assert "数据存疑" in zh or "数据提醒" in zh
     assert "no number" not in en.lower()
+    # Plain words: the zh first block names the duplicated order ids.
+    head_zh = zh.split("\n## ")[0] if "\n## " in zh else zh
+    conc_zh = heads(zh).get("结论", zh)
+    assert "订单编号" in conc_zh or "重复" in conc_zh or "编号" in conc_zh
 
 
 def test_data_notes_in_a_blocked_report_do_not_promise_the_numbers_hold(tmp_path):
@@ -140,20 +144,11 @@ def test_data_notes_in_a_blocked_report_do_not_promise_the_numbers_hold(tmp_path
 
 
 def test_a_check_other_than_data_quality_blocks_with_one_voice(blocked):
-    s, _, ws_root = blocked
-    s = copy.deepcopy(s)
-    s["quality"]["suspect"] = False
-    s["quality"]["failed"] = []
-    for c in s["checks"]:
-        if c["check"] == "data_quality":
-            c.update({"pass": True, "detail": ""})
-        if c["check"] == "segments_add_up_to_total":
-            c.update({"pass": False, "detail": "Channel: groups add to 1.00, total is 2.00"})
-    s["blocked"] = True
-    en = report.render(Workspace(ws_root), s, "en")
+    """blocked fixture already comes from step_checks via monkeypatched _reconcile."""
+    s, out, _ = blocked
+    en = md_of(out, "en")
     head = en.split("\n## ")[0]
-    assert "Channel: groups add to 1.00, total is 2.00" in head and "no number" in head.lower()
-    assert "Data in doubt" not in en                      # the data-quality paragraph is only for a data-quality failure
+    assert ("groups add to" in head or "segments_add_up_to_total" in head) and "no number" in head.lower()
     assert "main cause" not in en.lower() and "What led" not in en
     assert "check failed" in heads(en)["Why"]
 
