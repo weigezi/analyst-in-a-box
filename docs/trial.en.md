@@ -51,4 +51,9 @@ run computed, **not your data**. Check them first, and leave out anything you wo
 - It asks about a column again after you answered: that is a bug; please note the column.
 - A report says "pre-delivery checks failed": it found its own numbers inconsistent and refused to answer.
   Send the `record.json` of that run.
+- A report says "Data in doubt" and still gives a conclusion: that is expected when a data-tier check failed
+  (for example missing days or duplicate ids). Read the first line, treat the conclusion as provisional, and
+  fix the data if you can; send the `record.json` if the flag looks wrong.
+- A report says the base period has no data and cannot be compared: there is nothing to compare against for that
+  question. Widen or shift the base window, or bring in earlier data; no change figures or causes are printed.
 - It guesses what a column means without asking: that breaks its first rule; please tell us exactly what it said.

@@ -43,12 +43,25 @@ T = {
         "no_action": "还没有登记可做的动作。",
         "no_owner": "变动落在这里：{items}。这些地方还没有登记负责人，也没有登记动作。直接告诉我谁负责，我会记下来，下次不再问。", "coverage": "需要业务解释的地方：{e}/{n} 处有记录可引（覆盖率 {p}）。",
         "definitions": "口径版本", "decisions": "命中的规则", "checks": "交付前自检", "pass": "通过", "fail": "未通过",
+        "fail_data": "标存疑（不挡报告）", "fail_evidence": "未齐（不挡报告）",
         "blocked": "⚠️ 交付前自检没通过。下面没有一个数可以当作发现，请先处理这些问题：", "you_may_not_know": "你可能还不知道",
         "blocked_head": "**还不是发现。** 下面的数是按现有数据算出来的，没通过的自检处理好之前不下结论。",
         "blocked_computed": "这些数是按现有数据算出来的，在没通过的自检处理好之前，不算发现。",
         "blocked_why": "不点名原因：交付前自检没通过，这里的内容还不是发现。",
         "blocked_who": "不点名负责人：交付前自检没通过，这里的内容还不是发现。",
+        "check_workspace_valid": "工作区的设置文件能读、没有矛盾",
+        "check_data_quality": "数据质量",
+        "check_windows_same_length": "两期天数不同",
+        "check_base_has_data": "基期没有数据",
+        "check_identities_computable": "公式里的每一项都算得出来",
         "check_ratios_within_bounds": "「部分÷整体」型比率没有超出 [0, 1]",
+        "check_segments_add_up_to_total": "各组加起来等于总数",
+        "check_every_decomposition_closes": "每一种拆法，各部分加起来都等于总变化",
+        "check_contribution_shares_sum_to_100pct": "各部分的占比加起来是 100%",
+        "check_every_slot_explained_or_flagged": "每个变化集中的地方，要么有原因，要么标明了没有",
+        "check_explanations_fit_the_change": "引用的原因能解释这次的变化",
+        "check_outside_events_not_stated_as_fact": "外部事件没有被当成事实写",
+        "check_every_cut_went_through_a_decision_table": "每一步拆还是停，都按事先写好的规则定",
         "ratios_within_bounds_block": "有比率超出了 [0, 1]（例如转化率超过 100%）。这通常说明分母把编号加起来了，而不是数不重复的个数。请先改度量的汇总方式，再跑报告。",
         "no_breakdown": "这次没有算出拆解{reason}。", "no_breakdown_why": "没有算出拆解，所以没有点名原因。",
         "no_breakdown_dims": "：这个指标在这个工作区里没有可以切的维度", "flat_head": "**{m}**{p}在这个精度下看不出变化（基期 {b}，本期 {c}）。",
@@ -65,13 +78,8 @@ T = {
         "confirm_proposed": "「{what}」还没确认。",
         "suspect": "**数据存疑**：{items}。数据核实之前，不把任何原因当成已解释。",
         "data_tier_failed": "**数据存疑**：{items}。",
-        "check_data_quality": "数据质量",
-        "check_windows_same_length": "两期天数不同",
-        "check_base_has_data": "基期没有数据",
         "base_empty": "基期没有数据，无法比较。",
-        "base_empty_computed": "基期没有数据，无法比较；下面没有可当作发现的数。",
-        "base_empty_why": "不点名原因：基期没有数据，无法比较。",
-        "base_empty_who": "不点名负责人：基期没有数据，无法比较。",
+        "base_empty_see": "见结论：基期没有数据。",
         "evidence_checks": "证据类检查（不挡报告）",
         "per_day_auto": "两期天数不同（本期 {cur} 天、基期 {base} 天），按日均比较。",
         "in_doubt_mark": "（存疑）",
@@ -206,12 +214,25 @@ T = {
         "no_action": "No actions recorded yet.",
         "no_owner": "The movement sits here: {items}. No owner and no action is recorded for these yet. Tell me who owns it and I will record it and not ask again.", "coverage": "Places that need a business explanation: {e} of {n} can cite a record (coverage {p}).",
         "definitions": "Definitions version", "decisions": "Rules that fired", "checks": "Pre-delivery checks", "pass": "pass", "fail": "FAIL",
+        "fail_data": "flagged (does not block)", "fail_evidence": "incomplete (does not block)",
         "blocked": "⚠️ Pre-delivery checks failed. No number below is a finding yet; fix what failed first:", "you_may_not_know": "You may not know",
         "blocked_head": "**Not a finding yet.** The figures below are computed from the data as loaded; nothing is concluded until the failed check is fixed.",
         "blocked_computed": "These figures are computed from the data as loaded. They are not findings while the failed check stands.",
         "blocked_why": "No cause is named: the pre-delivery check failed, so nothing here is a finding yet.",
         "blocked_who": "Nobody is named: the pre-delivery check failed, so nothing here is a finding yet.",
+        "check_workspace_valid": "The workspace settings load without contradictions",
+        "check_data_quality": "data quality",
+        "check_windows_same_length": "the two periods have different lengths",
+        "check_base_has_data": "the base period has no data",
+        "check_identities_computable": "Every term of the formula can be computed",
         "check_ratios_within_bounds": "Part-over-whole ratios stay within [0, 1]",
+        "check_segments_add_up_to_total": "The groups add up to the total",
+        "check_every_decomposition_closes": "Every breakdown adds up to the total change",
+        "check_contribution_shares_sum_to_100pct": "The shares of each breakdown add up to 100%",
+        "check_every_slot_explained_or_flagged": "Every place the change sits either has a cause or is flagged as not having one",
+        "check_explanations_fit_the_change": "Every cited cause can explain this change",
+        "check_outside_events_not_stated_as_fact": "Outside events are not stated as fact",
+        "check_every_cut_went_through_a_decision_table": "Every decision to go on or stop followed rules written down beforehand",
         "ratios_within_bounds_block": "A ratio went outside [0, 1] (for example a conversion rate above 100%). That usually means the denominator summed identifiers instead of counting distinct values. Fix how the measure is aggregated, then run again.",
         "no_breakdown": "No breakdown was computed{reason}.", "no_breakdown_why": "No breakdown was computed, so no cause is named.",
         "no_breakdown_dims": ": this metric has no dimension to cut by in this workspace", "flat_head": "**{m}**{p} showed no visible change at this precision (base: {b}, current: {c}).",
@@ -228,13 +249,8 @@ T = {
         "confirm_proposed": "\"{what}\" is not confirmed yet.",
         "suspect": "**Data in doubt**: {items}. No cause counts as explained until the data is checked.",
         "data_tier_failed": "**Data in doubt**: {items}.",
-        "check_data_quality": "data quality",
-        "check_windows_same_length": "the two periods have different lengths",
-        "check_base_has_data": "the base period has no data",
         "base_empty": "Base period has no data; cannot compare.",
-        "base_empty_computed": "Base period has no data; cannot compare. Nothing below is a finding.",
-        "base_empty_why": "No cause is named: base period has no data; cannot compare.",
-        "base_empty_who": "Nobody is named: base period has no data; cannot compare.",
+        "base_empty_see": "See the conclusion: the base period has no data.",
         "evidence_checks": "Evidence checks (do not stop the report)",
         "per_day_auto": "The two periods have different lengths (current {cur} days, base {base} days); comparing daily averages.",
         "in_doubt_mark": " (in doubt)",
@@ -858,6 +874,21 @@ def _no_owner_stop(ws, world, s, unit, lang):
     return t["no_owner_quiet"].format(lead=lead, items=PUNCT[lang]["semi"].join(items))
 
 
+def _check_label(t, name: str) -> str:
+    return t.get(f"check_{name}", name)
+
+
+def _check_status(t, c, hard_block: bool) -> str:
+    """Pass / fail wording; data and evidence tiers say they do not block when the report was not hard-blocked."""
+    if c["pass"]:
+        return t["pass"]
+    if not hard_block and c.get("tier") == "data":
+        return t["fail_data"]
+    if not hard_block and c.get("tier") == "evidence":
+        return t["fail_evidence"]
+    return t["fail"]
+
+
 def _blocked_items(s, lang):
     """One line per failed check, in plain words where the run can say them."""
     t = T[lang]
@@ -865,7 +896,7 @@ def _blocked_items(s, lang):
     for c in s["checks"]:
         if c["pass"]:
             continue
-        name = t.get(f"check_{c['check']}", c["check"])
+        name = _check_label(t, c["check"])
         if c["check"] == "data_quality" and s.get("quality", {}).get("suspect"):
             detail = _quality_items(s, lang)
         elif c["check"] == "ratios_within_bounds":
@@ -915,8 +946,9 @@ def _not_checked(ws, s, lang):
     if not f["market_compared"]:
         L.append(t["nc_no_market"])
     failed = f["checks"]["failed"]
+    failed_labels = [_check_label(t, n) for n in failed]
     L.append(t["nc_checks"].format(ran=f["checks"]["ran"], notes=f["notes"],
-                                   failed=t["nc_failed"].format(names=p["comma"].join(failed)) if failed else t["nc_none_failed"]))
+                                   failed=t["nc_failed"].format(names=p["comma"].join(failed_labels)) if failed_labels else t["nc_none_failed"]))
     dq = f["quality"]["warned"] + [x for x in f["quality"]["failed"] if x not in f["quality"]["warned"]]
     if dq:
         L.append(t["nc_dq_warned"].format(names=p["comma"].join(dq)))
@@ -945,19 +977,19 @@ def render(ws, s, lang="zh", out_dir: Path | None = None) -> str:
     L += [f"## {t['conclusion']}", ""]
     data_suspect = s.get("data_suspect", False)
     quality_suspect = s.get("quality", {}).get("suspect")
-    # Automatic per_day note on the first line of the conclusion.
+    # Empty base outranks auto per_day on the first line: nothing to compare.
     auto_per_day = next((n for n in s.get("notes", []) if isinstance(n, dict) and "per_day" in n
                          and str(n.get("per_day", "")).startswith("automatic")), None)
-    if auto_per_day and not hard_block:
-        n_cur, n_base = (s.get("window_days") or [0, 0])[:2]
-        L += [t["per_day_auto"].format(cur=n_cur, base=n_base), ""]
     if base_empty and not hard_block:
         L += [t["base_empty"], ""]
-    elif data_suspect and not hard_block:
+    elif auto_per_day and not hard_block:
+        n_cur, n_base = (s.get("window_days") or [0, 0])[:2]
+        L += [t["per_day_auto"].format(cur=n_cur, base=n_base), ""]
+    if data_suspect and not hard_block and not base_empty:
         failed_data = [c for c in s["checks"] if not c["pass"] and c.get("tier") == "data"]
         # Plain-language names only; do not dump English check details into the zh report.
         items = PUNCT[lang]["semi"].join(
-            t.get(f"check_{c['check']}", c["check"]) for c in failed_data
+            _check_label(t, c["check"]) for c in failed_data
         ) or t.get("check_data_quality", "data")
         if quality_suspect:
             # One "数据存疑" paragraph only: fold quality items into the same line.
@@ -965,7 +997,7 @@ def render(ws, s, lang="zh", out_dir: Path | None = None) -> str:
             L += [t["suspect"].format(items=items), ""]
         else:
             L += [t["data_tier_failed"].format(items=items), ""]
-    elif quality_suspect:
+    elif quality_suspect and not base_empty:
         L += [t["suspect"].format(items=_quality_items(s, lang)), ""]
     warn = [n for n in s.get("quality", {}).get("warned", [])
             if next((c for c in s["quality"]["checks"] if c["check"] == n), {}).get("status") == "fail"]
@@ -1066,7 +1098,7 @@ def render(ws, s, lang="zh", out_dir: Path | None = None) -> str:
     if hard_block:
         L += [t["blocked_computed"], ""]
     elif base_empty:
-        L += [t["base_empty_computed"], ""]
+        L += [t["base_empty_see"], ""]
     if s["order"] != "first":
         L += [t["qualify_scope"].format(m=mlab), ""]
     v = (s.get("verdict_unusual") or {}).get("then", {}).get("verdict")
@@ -1114,7 +1146,7 @@ def render(ws, s, lang="zh", out_dir: Path | None = None) -> str:
     if hard_block:
         L += [t["blocked_computed"], ""]
     elif base_empty:
-        L += [t["base_empty_computed"], ""]
+        L += [t["base_empty_see"], ""]
     start = len(L)
     for h in s["horizontal"]:
         ident = next(i for i in ws.model.get("identities", []) if i["id"] == h["identity"])
@@ -1216,7 +1248,7 @@ def render(ws, s, lang="zh", out_dir: Path | None = None) -> str:
     if hard_block:
         L += [t["blocked_why"], ""]
     elif base_empty:
-        L += [t["base_empty_why"], ""]
+        L += [t["base_empty_see"], ""]
     elif not s["slots"]:
         L += [_stop_line(ws, s["cuts"][0], lang) if s["cuts"] else t["no_breakdown_why"], ""]
 
@@ -1227,7 +1259,7 @@ def render(ws, s, lang="zh", out_dir: Path | None = None) -> str:
     if hard_block:
         L.append(t["blocked_who"])
     elif base_empty:
-        L.append(t["base_empty_who"])
+        L.append(t["base_empty_see"])
     else:
         L += [f"- **{label(acts[a]['owner'], lang)}**{p['colon']}{label(acts[a]['action'], lang)}" for a in s["actions"]] or \
             [_no_owner_line(ws, world, s, unit, lang)]
@@ -1261,9 +1293,9 @@ def render(ws, s, lang="zh", out_dir: Path | None = None) -> str:
     gate = [c for c in s["checks"] if c.get("tier") != "evidence"]
     evidence = [c for c in s["checks"] if c.get("tier") == "evidence"]
     L.append(f"- {t['checks']}{p['colon']}" + p["semi"].join(
-        f"{c['check']} {t['pass'] if c['pass'] else t['fail']}" for c in gate))
+        f"{_check_label(t, c['check'])} {_check_status(t, c, hard_block)}" for c in gate))
     if evidence:
         L.append(f"- {t['evidence_checks']}{p['colon']}" + p["semi"].join(
-            f"{c['check']} {t['pass'] if c['pass'] else t['fail']}" for c in evidence))
+            f"{_check_label(t, c['check'])} {_check_status(t, c, hard_block)}" for c in evidence))
     L.append("")
     return "\n".join(L)

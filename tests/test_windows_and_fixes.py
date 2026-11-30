@@ -148,16 +148,45 @@ def test_second_order_without_a_base_flags_data_suspect(tmp_path):
     assert "→" not in after_zh and "多了" not in after_zh and "少了" not in after_zh
     after_en = en.split("## Conclusion", 1)[1].split("## ", 1)[0]
     assert "→" not in after_en
-    # Appendix: 9 delivery gates listed separately from evidence-tier checks.
+    # Appendix: 9 delivery gates listed separately from evidence-tier checks; names are localized.
     assert "证据类检查（不挡报告）" in zh
     assert "Evidence checks (do not stop the report)" in en
-    for name in ("every_slot_explained_or_flagged", "explanations_fit_the_change",
-                 "outside_events_not_stated_as_fact", "every_cut_went_through_a_decision_table"):
-        # Evidence names appear only under the evidence label, not under the delivery-gate line.
-        gate_line = next(line for line in zh.splitlines() if line.startswith("- 交付前自检"))
-        evid_line = next(line for line in zh.splitlines() if line.startswith("- 证据类检查"))
-        assert name not in gate_line
-        assert name in evid_line
+    gate_line = next(line for line in zh.splitlines() if line.startswith("- 交付前自检"))
+    evid_line = next(line for line in zh.splitlines() if line.startswith("- 证据类检查"))
+    assert "基期没有数据" in gate_line and "标存疑（不挡报告）" in gate_line
+    assert "未通过" not in gate_line.split("基期没有数据", 1)[1].split("；", 1)[0]
+    for phrase in ("每个变化集中的地方", "引用的原因能解释这次的变化", "外部事件没有被当成事实写",
+                   "每一步拆还是停"):
+        assert phrase not in gate_line
+        assert phrase in evid_line
+    # Full empty-base sentence once; later sections only point back.
+    assert zh.count("基期没有数据，无法比较") == 1
+    assert zh.count("见结论：基期没有数据") >= 1
+
+
+def test_empty_base_outranks_unequal_windows_on_first_line(tmp_path):
+    """When the base is empty and the windows also differ in length, empty-base is the first line."""
+    from aib import report
+
+    # Second-order question with a 2025 base that has no rows; 25 vs 30 days also triggers auto per_day.
+    df = synth.orders(seed=35, start="2026-09-20")
+    ws = Workspace(synth.workspace(tmp_path, df))
+    s = run(ws, {"metric": "revenue",
+                 "current": ["2026-10-01", "2026-10-25"],
+                 "base": ["2025-09-01", "2025-09-30"],
+                 "previous": True}, write=False)
+    assert not s["blocked"]
+    assert any(c["check"] == "base_has_data" and not c["pass"] for c in s["checks"])
+    assert s.get("per_day") is True
+    assert (s.get("window_days") or [0, 0])[:2] == [25, 30]
+    for lang, heading, empty, per_day in (
+        ("zh", "## 结论", "基期没有数据，无法比较", "按日均比较"),
+        ("en", "## Conclusion", "Base period has no data; cannot compare", "daily averages"),
+    ):
+        text = report.render(ws, s, lang)
+        first = next(line for line in text.split(heading, 1)[1].splitlines() if line.strip())
+        assert empty in first
+        assert per_day not in first
 
 
 def test_new_category_with_no_base_flags_data_suspect(tmp_path, demo):
