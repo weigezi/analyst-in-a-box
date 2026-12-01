@@ -42,7 +42,12 @@
     <div class="msg-user reveal">{{ r.question | t }}</div>
     <ol class="progress reveal">
       {% set qc = r.quality.checks %}
-      <li><b>{{ "检查数据" if zh else "Check the data" }}</b><span>{% if zh %}{{ qc | length }} 项都通过{% else %}all {{ qc | length }} checks pass{% endif %}</span></li>
+      {% set self_n = h.check_tiers.self_n %}
+      {% set self_ok = h.check_tiers.self_ok %}
+      {% set ev_n = h.check_tiers.evidence_n %}
+      {% set ev_ok = h.check_tiers.evidence_ok %}
+      <li><b>{{ "数据体检" if zh else "Data health" }}</b><span>{% if zh %}{{ qc | length }} 项都通过{% else %}all {{ qc | length }} checks pass{% endif %}</span></li>
+      <li><b>{{ "交付前自检" if zh else "Delivery checks" }}</b><span>{% if zh %}自检 {{ self_ok }}/{{ self_n }}、证据 {{ ev_ok }}/{{ ev_n }} 都通过{% else %}self-checks {{ self_ok }}/{{ self_n }}, evidence {{ ev_ok }}/{{ ev_n }} all pass{% endif %}</span></li>
       <li><b>{{ "和过去比" if zh else "Compare with the past" }}</b><span>{% if zh %}离常态是平时波动的 {{ r.q.robust_z | times }} 倍，算异常{% else %}{{ r.q.robust_z | times }}× the usual wobble: unusual{% endif %}</span></li>
       <li><b>{{ "按" ~ (r.main_dim | t) ~ "拆" if zh else "Break down by " ~ (r.main_dim | t | lower) }}</b><span>{% if zh %}{{ mk }}少了 {{ -r.main.value | wan }}，{{ web.label | t }}多了 {{ web.value | wan }}{% else %}{{ mk }} lost {{ -r.main.value | wan }}, {{ web.label | t | lower }} gained {{ web.value | wan }}{% endif %}</span></li>
       {% set ev = r.cause.citations[0] %}
@@ -102,9 +107,9 @@
 <section class="sec" id="evidence"><div class="wrap">
   <div class="sec-h"><h2>{{ "每个数都能核对。" if zh else "Every number can be checked." }}</h2></div>
   <div class="entries caps">
-    <a class="entry" href="architecture.html"><p class="e-tag">{{ "交付前自检" if zh else "Self-checks" }}</p>
-      <p class="e-num tnum">{{ h.n_checks }}</p>
-      <p>{{ "每份报告交出去之前过这些检查，有一项不过就不交。" if zh else "Every report passes these checks before it goes out; if one fails, it does not." }}</p></a>
+    <a class="entry" href="architecture.html"><p class="e-tag">{{ "交付前检查" if zh else "Delivery checks" }}</p>
+      <p class="e-num tnum">{{ h.check_tiers.total }}</p>
+      <p>{% if zh %}{{ h.check_tiers.total }} 项交付前检查：{{ h.check_tiers.wrong_n }} 项算错就拦、{{ h.check_tiers.data_n }} 项数据有疑就标、{{ h.check_tiers.evidence_n }} 项证据只作参考{% else %}{{ h.check_tiers.total }} delivery checks: {{ h.check_tiers.wrong_n }} arithmetic failures block the report, {{ h.check_tiers.data_n }} data issues mark it suspect, {{ h.check_tiers.evidence_n }} evidence checks are reference only{% endif %}</p></a>
     <div class="entry static"><p class="e-tag">{{ "数据有问题先说" if zh else "Speaks up about broken data" }}</p>
       <p class="e-num tnum">{{ u.dup.duplicates | num }} / {{ u.dup.rows | num }}</p>
       <p>{% if zh %}缺了 {{ u.missing.days | length }} 天，或 {{ u.dup.rows | num }} 行订单里有 {{ u.dup.duplicates | num }} 行重复，它先报出问题，不出结论。{% else %}With {{ u.missing.days | length }} days missing, or {{ u.dup.duplicates | num }} of {{ u.dup.rows | num }} order rows repeated, it reports the problem first and draws no conclusion.{% endif %}</p></div>

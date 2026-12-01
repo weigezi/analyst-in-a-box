@@ -123,8 +123,9 @@ def test_followup_inherits_filters_and_path(tmp_path):
 
 
 def test_followup_rejects_an_unknown_slot(tmp_path):
+    from aib.followup import NoSlotError
     ws = tmp_path / "ws"
     shutil.copytree(DEMO, ws, ignore=shutil.ignore_patterns("runs", "regressions", "corrections.jsonl", "docs"))
     run(ws, {"metric": "revenue", "current": ["2026-10-19", "2026-10-25"], "base": "yoy", "id": "f"}, out_dir=tmp_path / "f")
-    with pytest.raises(KeyError):
+    with pytest.raises(NoSlotError):
         followup.config(tmp_path / "f", "channel=nowhere")

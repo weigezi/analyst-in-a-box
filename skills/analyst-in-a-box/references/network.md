@@ -2,9 +2,15 @@
 
 [中文](network.zh.md)
 
-`network` turns a workspace into one HTML page, `knowledge.html`: the business knowledge graph as a moving network.
-It has two parts, the metric tree and the business world description. The page reads `model.yaml` and `world.yaml`
-and draws what is in them. It adds no node and no claim.
+`network` turns a workspace into one HTML page, `knowledge.html`: the **structure layer**. Around the moving
+business knowledge graph it shows where the workspace came from (formation counts), measure additivity, cut-order
+and rule-parameter counts, world-entry counts, corrections/regressions (file counts only), and definition hashes.
+The graph itself still has two parts, the metric tree and the business world description. The page reads the
+workspace files and draws what is in them. It adds no node and no claim.
+
+Each `confirm` round (including when more answers are needed, exit code 3) also writes `intake.html`: answered vs
+pending questions from `draft.json` and the current answers. The four yaml files are written only on the successful
+round; until then the intake page is a draft-only view.
 
 Contents: 1 Command · 2 What is drawn · 3 Trust tiers · 4 Using the page · 5 Limits
 

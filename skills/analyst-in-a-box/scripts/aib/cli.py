@@ -24,6 +24,7 @@ from pathlib import Path
 import yaml
 
 from . import docs_gen, draft, evolve, followup, intake, netpage
+from .followup import NoSlotError
 from .run import run
 from .validate import all_problems
 from .workspace import Workspace
@@ -53,15 +54,21 @@ def cmd_init(a):
 def cmd_confirm(a):
     d = json.loads((Path(a.workspace) / "draft.json").read_text(encoding="utf-8"))
     fn = intake.confirm if d.get("kind") == "tables" else draft.confirm
+    answers = _load_json_or_yaml(a.answers)
     try:
-        out = fn(a.workspace, _load_json_or_yaml(a.answers))
+        out = fn(a.workspace, answers)
     except intake.NeedsAnswers as need:
         # not a failure: a question that only exists after an earlier answer. Ask it, add the answer, run confirm again.
-        _out({"needs_answers": need.questions, "message": str(need),
+        page = netpage.write_intake(a.workspace, answers)
+        _out({"needs_answers": need.questions, "message": str(need), "page": page.get("page"),
               "next": "ask these questions as multiple choice, add the answers to the same answers file, then run confirm again"})
         return 3
+    # every confirm round refreshes intake.html; the successful round also refreshes the structure page
+    page = netpage.write_intake(a.workspace, answers)
+    knowledge = netpage.write(Workspace(a.workspace))
     # what confirm itself had to leave out (a dimension no link reaches) comes first: the workspace check cannot see it
-    _out({**out, "problems": [*out.get("problems", []), *all_problems(Workspace(a.workspace))]})
+    _out({**out, "page": page.get("page"), "knowledge": knowledge.get("page"),
+          "problems": [*out.get("problems", []), *all_problems(Workspace(a.workspace))]})
 
 
 def cmd_propose(a):
@@ -106,23 +113,29 @@ def cmd_run(a):
     if a.question:
         cfg["question"] = a.question
     s = run(a.workspace, cfg, out_dir=a.out)
+    out = Path(s["out_dir"])
     _out({"run_id": s["run_id"], "out_dir": s["out_dir"], "blocked": s["blocked"], "coverage": s["coverage"],
           "gaps": s["gaps"], "to_confirm": s["to_confirm"],
-          "reports": [str(Path(s["out_dir"]) / f"report.{x}.md") for x in ("zh", "en")]})
+          "reports": [str(out / f"report.{x}.md") for x in ("zh", "en")],
+          "pages": [str(out / f"report.{x}.html") for x in ("zh", "en")]})
     return 1 if s["blocked"] else 0
 
 
 def cmd_followup(a):
     cfg = followup.config(a.from_dir, a.slot, a.dimensions.split(",") if a.dimensions else None)
     s = run(a.workspace, cfg, out_dir=a.out)
+    out = Path(s["out_dir"])
     _out({"run_id": s["run_id"], "followed": cfg["parent_run"], "slot": cfg["parent_slot"], "filters": cfg["filters"],
           "out_dir": s["out_dir"], "blocked": s["blocked"], "coverage": s["coverage"], "gaps": s["gaps"],
-          "reports": [str(Path(s["out_dir"]) / f"report.{x}.md") for x in ("zh", "en")]})
+          "reports": [str(out / f"report.{x}.md") for x in ("zh", "en")],
+          "pages": [str(out / f"report.{x}.html") for x in ("zh", "en")]})
     return 1 if s["blocked"] else 0
 
 
 def cmd_correct(a):
-    _out(evolve.apply(a.workspace, _load_json_or_yaml(a.json)))
+    r = evolve.apply(a.workspace, _load_json_or_yaml(a.json))
+    knowledge = netpage.write(Workspace(a.workspace))
+    _out({**r, "page": knowledge.get("page")})
 
 
 def cmd_regress(a):
@@ -169,6 +182,8 @@ def _plain_error(exc, argv) -> str | None:
         given = _value_after(argv, ("--answers", "--config", "--json", "--file"))
         return (f"The input '{given[0]}' is not valid YAML or JSON ({str(exc).splitlines()[0]}). Fix that file and retry."
                 if given else f"An input is not valid YAML or JSON ({str(exc).splitlines()[0]}).")
+    if isinstance(exc, NoSlotError):
+        return str(exc)
     return None
 
 

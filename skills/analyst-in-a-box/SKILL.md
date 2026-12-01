@@ -103,7 +103,9 @@ with a note in the report; a holiday in one period only is reported with two way
 
 ## 3. Presenting the result
 
-The run writes `report.zh.md`, `report.en.md`, `record.json` and charts. Show the report in the user's
+The run writes `report.zh.md`, `report.en.md`, `report.zh.html`, `report.en.html`, `record.json` and charts.
+In the conversation, say the conclusion first, then give the user the HTML path to open.
+It also still writes the Markdown reports. Show the report in the user's
 language; it is already ordered conclusion → is it unusual → breakdown → why → who should act.
 Keep its numbers exactly; do not round them differently or recompute. Point to the chart files.
 How to talk about structure vs rate, shares above 100%, and hypotheses: [references/report.md](references/report.md).
@@ -166,4 +168,4 @@ see [references/workspace.md](references/workspace.md).
 | [references/operators.md](references/operators.md) | the user asks how a number was computed, or which method is used |
 | [references/report.md](references/report.md) | presenting a report, explaining structure vs rate, hypotheses |
 | [references/learning.md](references/learning.md) | recording a correction |
-| [references/network.md](references/network.md) | the user wants to see the workspace as a page: `network` writes `knowledge.html` |
+| [references/network.md](references/network.md) | the user wants to see the workspace as a page: `network` writes the structure-layer `knowledge.html`; each `confirm` round writes `intake.html` |

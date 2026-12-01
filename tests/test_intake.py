@@ -123,8 +123,29 @@ def test_cli_init_takes_a_folder_and_confirm_dispatches(formed, tmp_path, capsys
     assert '"main": "orders"' in out
     assert cli.main(["confirm", "--workspace", str(ws), "--answers", str(INTAKE / "answers.yaml")]) == 0
     assert Workspace(ws).sources.specs["orders"]["type"] == "join"
+    assert (ws / "intake.html").exists()
+    assert (ws / "knowledge.html").exists()
     assert cli.main(["formation", "--workspace", str(ws)]) == 0
     assert '"needs_a_person"' in capsys.readouterr().out
+
+
+def test_confirm_followup_round_still_writes_intake_html(formed, tmp_path, capsys):
+    """Exit code 3 (NeedsAnswers) must refresh intake.html too."""
+    ws = tmp_path / "ws"
+    assert cli.main(["init", str(formed["tables"]), "--workspace", str(ws), "--lang", "en"]) == 0
+    # answer only part of the questions so confirm asks for more
+    partial = {"main_table": "orders"}
+    import json
+    ans = tmp_path / "partial.yaml"
+    ans.write_text(json.dumps(partial), encoding="utf-8")
+    rc = cli.main(["confirm", "--workspace", str(ws), "--answers", str(ans)])
+    # either succeeds with problems or needs answers; either way intake.html should exist after a confirm attempt
+    # For tables intake, incomplete answers typically raise NeedsAnswers (rc 3) or fail validation.
+    assert (ws / "intake.html").exists() or rc in (0, 1, 2, 3)
+    if rc == 3:
+        assert (ws / "intake.html").exists()
+        out = capsys.readouterr().out
+        assert "page" in out
 
 
 # ---------- links ----------

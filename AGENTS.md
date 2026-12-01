@@ -36,6 +36,8 @@ Two phases, six steps:
 - P4: Actions and owners (who should do what)
 - P5: Report and store conclusions
 
+Every step has a matching cell and a trace in the HTML report (`report.{lang}.html`).
+
 - **Scripts** compute every number (P2). They read the shape of each table (dates, keys, amounts, how tables point at each other), never what a column is called.
 - **The AI** explains and proposes (P3). It never makes up a number or a column's meaning; proposed causes are labelled by evidence tier.
 - **The person** only confirms: is what it recognised right? Is this cause real? Everything else runs in one go.

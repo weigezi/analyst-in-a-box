@@ -83,3 +83,35 @@ def test_ratio_report_states_structure_inside_the_slot(tmp_path):
     run(ws, {**c["run"], "id": "aov"}, out_dir=tmp_path / "out")
     zh = section((tmp_path / "out" / "report.zh.md").read_text(encoding="utf-8"), 1)
     assert "结构" in zh and "新客" in zh and "果篮" in zh
+
+
+def test_run_writes_html_reports_with_checks_and_stages(revenue):
+    s, out = revenue
+    for lang in ("zh", "en"):
+        page = (out / f"report.{lang}.html").read_text(encoding="utf-8")
+        assert s["fingerprint"] in page
+        assert 'id="t-sum"' in page and 'id="p0"' in page and 'id="p5"' in page
+        assert any(st.get("phase") == "P0" for st in s["steps"])
+        # 7 health / 9 self / 4 evidence counts appear
+        assert re.search(r"7/7|health 7/7|体检 7/7", page)
+    # quiet demo-store weeks still produce HTML; empty slots -> P3 empty wording on public fixture is separate
+    assert (out / "report.zh.html").exists() and (out / "report.en.html").exists()
+
+
+def test_public_quiet_week_marks_p3_empty(tmp_path):
+    from aib import draft
+    import yaml
+    public = ROOT / "demo" / "public"
+    data = tmp_path / "invoices.csv.gz"
+    shutil.copy(public / "data" / "invoices.csv.gz", data)
+    ws = tmp_path / "ws"
+    draft.init(data, ws, lang="zh")
+    answers = yaml.safe_load((public / "answers.yaml").read_text(encoding="utf-8"))
+    first = draft.confirm(ws, answers)["first_run"]
+    s = run(ws, {**first, "current": ["2011-10-03", "2011-10-09"], "base": "pop", "id": "quiet"},
+            out_dir=tmp_path / "out")
+    assert s["slots"] == []
+    page = (tmp_path / "out" / "report.zh.html").read_text(encoding="utf-8")
+    assert "没产出" in page
+    assert s["fingerprint"]
+    assert "coverage" in page.lower() or "覆盖度" in page

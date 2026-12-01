@@ -79,7 +79,8 @@ python3 scripts/aib_cli.py <命令> --workspace <目录> ...
 
 ## 3. 呈现结果
 
-一次运行会写出 `report.zh.md`、`report.en.md`、`record.json` 和图。按用户的语言给报告；报告已经按
+一次运行会写出 `report.zh.md`、`report.en.md`、`report.zh.html`、`report.en.html`、`record.json` 和图。
+对话里先讲结论，再把 HTML 路径给用户打开。按用户的语言给报告；报告已经按
 结论 → 算不算异常 → 拆解 → 为什么 → 谁该做什么 排好。数字原样用，不要换一种舍入，也不要重算。告诉用户图在哪。
 结构主导和指标主导怎么讲、占比超过 100% 怎么讲、推测怎么讲，见 [references/report.zh.md](references/report.zh.md)。
 
@@ -129,4 +130,4 @@ python3 scripts/aib_cli.py <命令> --workspace <目录> ...
 | [references/operators.zh.md](references/operators.zh.md) | 用户问某个数怎么算的、用的什么方法 |
 | [references/report.zh.md](references/report.zh.md) | 呈现报告，讲结构和指标、讲推测 |
 | [references/learning.zh.md](references/learning.zh.md) | 记一条纠正 |
-| [references/network.zh.md](references/network.zh.md) | 用户想把工作目录看成一张页面：`network` 写出 `knowledge.html` |
+| [references/network.zh.md](references/network.zh.md) | 用户想把工作目录看成一张页面：`network` 写出结构层 `knowledge.html`；`confirm` 每轮写出 `intake.html` |

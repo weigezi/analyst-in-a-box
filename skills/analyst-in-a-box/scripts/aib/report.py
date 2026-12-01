@@ -103,6 +103,7 @@ T = {
         "note_zero_amounts": "{column} 为 0 的行：本期 {zero:,} / {rows:,} 行（{share}）；这些行仍算作一单，会拉低按单计的数",
         "note_looks_like_rate": "{column} 的所有值都在 0 到 1 之间（{min} 到 {max}，{n:,} 行），像是比率而不是金额；比率加总没有意义，请确认它真的是可以相加的量",
         "note_repeats_per_entity": "{column} 对同一个 {entity} 在不同日期上几乎总是同一个值（{entities:,} 个里有 {pct} 如此），像是存量或价目而不是每次发生的金额；加总会把它每期重复算一次，请确认",
+        "note_top_rows_concentrated": "最大 {n} 张单本期合计 {current_sum}，基期合计 {base_sum}；本期这 {n} 张的金额之和相当于本期增量的 {share}（金额÷增量，不等于它们贡献了这么多变化）",
         "data_note": "**数据说明**：{items}。这会影响怎么读这些数。",
         "quality_warn": "**数据提醒**：{items}。这些不影响下面的数怎么算，但值得核一下。",
         "quality_warn_blocked": "**数据提醒**：{items}。这一项单独不会拦住报告，要和上面没通过的自检一起看。",
@@ -167,6 +168,7 @@ T = {
         "dom_spread": "分散：没有一组明显超出其余各组的同步变化。",
         "range_line": "过去 {n} 期里，中间一半的变化落在 {lo} 到 {hi} 之间；低于 {below} 或高于 {above} 才判为异常（门槛线，不是正常范围）。",
         "range_line_high_only": "过去 {n} 期里，中间一半的变化落在 {lo} 到 {hi} 之间；高于 {above} 才判为异常地高（门槛线，不是正常范围）。这个数起伏太大，往下的门槛线已经低于 −100%，而降幅最多 −100%，所以下跌这边没有异常线。",
+        "rebound_line": "上一期本身变了 {change}，落在平时范围之外且与本期方向相反，这一期更像反弹（基期窗口 {base}）。",
         "left_out": "有 {n} 期因为两边节假日对不齐，没算进比较的历史：{items}。",
         "market_usual": "同期大盘 {mg}。这家店过去通常比大盘 {gap}，按这个常态估计本期应变化 {ep}；实际 {d}，差出来的 {op} 是自己的。这是估计，不是精确账目（只按大盘算的话，自己的部分是 {plain}）。",
         "flat_history": "过去 {n} 期的变化一模一样（波动为零），没法用波动大小判断这一期算不算异常。",
@@ -291,6 +293,7 @@ T = {
         "note_zero_amounts": "{column} is exactly 0 on {zero:,} of {rows:,} rows ({share}) in the current period; these rows still count as an order and pull per-order figures down",
         "note_looks_like_rate": "every value of {column} is between 0 and 1 ({min} to {max}, {n:,} rows), which looks like a rate, not an amount; rates cannot be added up, so confirm it is a quantity that adds",
         "note_repeats_per_entity": "{column} carries the same value for the same {entity} on different dates for {pct} of {entities:,} of them, which looks like a level (a balance, a price list) rather than an amount that happens each time; summing counts it again every period, so confirm",
+        "note_top_rows_concentrated": "the largest {n} invoices total {current_sum} in the current period and {base_sum} in the base; their current sum is {share} of the period's change (amount ÷ change — not the same as how much they contributed)",
         "data_note": "**Data note**: {items}. This changes how to read these numbers.",
         "quality_warn": "**Data note**: {items}. This does not change how the numbers are computed, but it is worth a look.",
         "quality_warn_blocked": "**Data note**: {items}. This alone would not stop a report; read it together with the failed check above.",
@@ -357,6 +360,7 @@ T = {
         "dom_spread": "spread: no group moved clearly beyond the others.",
         "range_line": "Over the last {n} periods the middle half of changes fell between {lo} and {hi}; below {below} or above {above} counts as unusual (threshold lines, not the usual range).",
         "range_line_high_only": "Over the last {n} periods the middle half of changes fell between {lo} and {hi}; above {above} counts as unusually high (threshold line, not the usual range). This number swings so much that the lower threshold would sit below −100%, and a fall cannot be larger than −100%, so there is no unusual line on the downside.",
+        "rebound_line": "The previous period itself moved {change}, outside its usual range and opposite this period, so this looks more like a rebound (base window {base}).",
         "left_out": "{n} periods were left out of the history because the two sides held different holidays: {items}.",
         "market_usual": "The market moved {mg}. This business usually runs {gap} against the market; on that basis it should have changed by {ep}. It changed by {d}, so {op} is its own. This is an estimate, not an exact account (counting only the market, its own part would be {plain}).",
         "flat_history": "The last {n} periods all changed by exactly the same amount (flat history), so their spread cannot say whether this one is unusual.",
@@ -498,7 +502,8 @@ def bar_svg(rows, title="", value_text=None):
     span = w - left - 150
     zero = left + (span / 2 if has_neg and has_pos else span if has_neg else 0)
     scale = (span / 2 if has_neg and has_pos else span) / mx
-    out = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{height}" font-family="sans-serif" font-size="12">']
+    out = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{height}" viewBox="0 0 {w} {height}" '
+           f'font-family="sans-serif" font-size="12">']
     if title:
         out.append(f'<text x="{pad}" y="16" font-weight="bold">{_esc(title)}</text>')
     for i, (lab, v, sh) in enumerate(rows):
@@ -541,7 +546,8 @@ def waterfall_svg(ws, world, wf, lang):
     span = (hi - lo) or 1.0
     y = lambda v: top + (H - top - bottom) * (1 - (v - lo) / span)  # noqa: E731
     bw = (W - 2 * left) / len(items)
-    out = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" font-family="sans-serif" font-size="12">',
+    out = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}" '
+           f'font-family="sans-serif" font-size="12">',
            f'<text x="{left}" y="18" font-weight="bold">{_esc(t["waterfall_title"])}</text>']
     for i, ((lab, v, kind), (a, b)) in enumerate(zip(items, tops)):
         x = left + i * bw + bw * 0.15
@@ -564,7 +570,7 @@ def daily_svg(daily, lang, unit):
     base = [x["value"] for x in daily["base"]]
     vals = [v for v in cur + base if v is not None]
     if not vals:
-        return f'<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"></svg>'
+        return f'<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 10 10"></svg>'
     W, H, top, bottom, left = 680, 276, 30, 66, 60
     lo, hi = min(vals), max(vals)
     span = (hi - lo) or 1.0
@@ -575,7 +581,8 @@ def daily_svg(daily, lang, unit):
     def path(vs):
         pts = [f"{x(i):.1f},{y(v):.1f}" for i, v in enumerate(vs) if v is not None]
         return " ".join(pts)
-    out = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" font-family="sans-serif" font-size="12">',
+    out = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}" '
+           f'font-family="sans-serif" font-size="12">',
            f'<text x="10" y="18" font-weight="bold">{_esc(t["daily_title"])}</text>',
            f'<polyline points="{path(base)}" fill="none" stroke="{NEUTRAL}" stroke-width="2" stroke-dasharray="5,4"/>',
            f'<polyline points="{path(cur)}" fill="none" stroke="{UP}" stroke-width="2.5"/>']
@@ -796,14 +803,17 @@ def _data_notes(s, lang) -> str:
     out = []
     for n in s.get("quality", {}).get("notes", []):
         d = dict(n)
-        for k in ("share", "base_share"):
+        for k in ("share", "base_share", "share_of_change"):
             if d.get(k) is not None:
-                d[k] = f"{d[k]:.1%}"
+                d["share" if k == "share_of_change" else k] = f"{d[k]:.1%}"
         if "share_constant" in d:
             d["pct"] = f"{d['share_constant']:.0%}"
         for k in ("min", "max"):
             if k in d:
                 d[k] = f"{d[k]:.3g}"
+        for k in ("current_sum", "base_sum", "change", "diff"):
+            if k in d and isinstance(d[k], (int, float)):
+                d[k] = fmt(d[k], None)
         out.append(t[f"note_{n['note']}"].format(**d))
     return p["semi"].join(out)
 
@@ -1174,6 +1184,11 @@ def render(ws, s, lang="zh", out_dir: Path | None = None) -> str:
             key_ = "range_line_high_only" if q.get("unusual_below_clipped") else "range_line"
             L.append(t[key_].format(n=q["history_n"], lo=f_(q["usual_range"][0]), hi=f_(q["usual_range"][1]),
                                     below=f_(q["unusual_below"]), above=f_(q["unusual_above"])))
+    rb = None if blocked else (n.get("rebound") if isinstance(n, dict) else None)
+    if rb:
+        L.append(t["rebound_line"].format(
+            change=pct(rb["base_change"]),
+            base=f"{rb['base_window'][0]}~{rb['base_window'][1]}"))
     lo_ = q.get("history_basis", {}).get("left_out_for_holidays") or []
     if lo_:
         L += ["", t["left_out"].format(n=len(lo_), items=p["comma"].join(f"{x['window'][0]}~{x['window'][1]}" for x in lo_))]

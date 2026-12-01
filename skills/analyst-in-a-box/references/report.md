@@ -61,8 +61,9 @@ one gap at a time, and record the answer with `correct`.
 | `charts.waterfall` | `base`, `steps` (`label_key`, `dimension`, `value`; one `others` step), `current`, `unit`, `dimension`, `filters`, `base_window`, `current_window`; base + steps = current |
 | `charts.daily` | `current` and `base`, each `[{day, value}]` aligned by position, `unit`, `excluded_days` |
 | `charts.range` | `current_change`, `usual_range` (middle half of past changes), `unusual_below` / `unusual_above` (threshold lines, not the usual range), `history` (`window`, `base`, `change` per past period) |
-| `narrative` | `main`, `secondary`, `offsets`, `ruled_out`, `rest` (rest of the scope against its usual change), `onset` (start date, `daily` gaps, matched `events`), `recent_weeks`, `market` (estimate) |
-| `quality` | `status`, `suspect`, `failed` (block level), `warned`, `checks` (each with `status` and `level`) |
+| `narrative` | `main`, `secondary`, `offsets`, `ruled_out`, `rest` (rest of the scope against its usual change), `onset` (start date, `daily` gaps, matched `events`), `recent_weeks`, `market` (estimate), `rebound` (pop only: base window outside usual range, opposite to current) |
+| `quality` | `status`, `suspect`, `failed` (block level), `warned`, `checks` (each with `status` and `level`), `notes` (including `top_rows_concentrated` when the top invoices are a large share of the change) |
+| `fingerprint` | SHA-256 of the record without `created_at` / `fingerprint`, first 12 hex digits |
 | `tree`, `pvm`, `growth_accounting` | the other breakdowns, when they ran |
 
 Colours: decrease vermillion `#D55E00`, increase blue `#0072B2`, totals grey (Okabe & Ito 2008); every change
@@ -70,3 +71,13 @@ in a chart carries its sign, with a true minus sign. A share of all movement is 
 sign, so a label never contradicts the direction of its bar. The waterfall axis always starts at zero, so bar
 heights keep the real ratios. The daily chart labels every Nth date and, when there are many days, only the
 largest rise or fall.
+
+## 6. HTML report
+
+`run` also writes `report.zh.html` and `report.en.html` (same folder as the Markdown reports). Tabs: this run's
+conclusion, full report, steps, process & trace, provenance | workspace (structure layer). Case layer uses blue
+`#1f4e79`; structure uses teal `#0f766e`. Every key number is a `.num` with a popup `file · field path`. The page
+is a single offline file (no CDN, no build). Check counts are health (P1 `quality.checks`) / self (P5 tiers
+`wrong`+`data`) / evidence (P5 tier `evidence`) — do not conflate the 7 health checks with the 13 delivery checks.
+R1 (top-row concentration) is a data note only; R2 (rebound) is written when the base window itself moved outside
+the usual range in the opposite direction under period-over-period history.
