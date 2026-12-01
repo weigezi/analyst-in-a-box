@@ -53,8 +53,17 @@
 | `charts.waterfall` | `base`、`steps`（`label_key`、`dimension`、`value`；最后一条可能是 `others`）、`current`、`unit`、`dimension`、`filters`、`base_window`、`current_window`；基期 + 各步 = 本期 |
 | `charts.daily` | `current` 和 `base`，各是按位置对齐的 `[{day, value}]`，加上 `unit`、`excluded_days` |
 | `charts.range` | `current_change`、`usual_range`（过去各期变化的中间一半）、`unusual_below` / `unusual_above`（判为异常的门槛线，不是正常范围）、`history`（每个过去期的 `window`、`base`、`change`） |
-| `narrative` | `main`、`secondary`、`offsets`、`ruled_out`、`rest`（范围内其余部分和它平时的变化比）、`onset`（开始日期、逐日差 `daily`、对上的 `events`）、`recent_weeks`、`market`（估计） |
-| `quality` | `status`、`suspect`、`failed`（停发那一档）、`warned`、`checks`（每项带 `status` 和 `level`） |
+| `narrative` | `main`、`secondary`、`offsets`、`ruled_out`、`rest`（范围内其余部分和它平时的变化比）、`onset`（开始日期、逐日差 `daily`、对上的 `events`）、`recent_weeks`、`market`（估计）、`rebound`（仅环比：基期窗口本身落在平时范围外且与本期方向相反） |
+| `quality` | `status`、`suspect`、`failed`（停发那一档）、`warned`、`checks`（每项带 `status` 和 `level`）、`notes`（含大单集中时的 `top_rows_concentrated`） |
+| `fingerprint` | 去掉 `created_at` / `fingerprint` 后对记录取 SHA-256 的前 12 位 |
 | `tree`、`pvm`、`growth_accounting` | 其他拆法，跑了才有 |
 
 配色：下降用朱红 `#D55E00`，上升用蓝 `#0072B2`，总数用灰（Okabe & Ito 2008）；图里每个变化量都带正负号，负号是真正的减号；占变动幅度写在括号里、不带符号，标签不会和柱子的方向矛盾。瀑布图的纵轴一定从零开始，柱子高度保持真实比例。逐日图每隔几天标一个日期，天数多时只标最大的一次上升或下降。
+
+## 6. HTML 报告
+
+`run` 还会写出 `report.zh.html` 和 `report.en.html`（与 Markdown 同目录）。页签：本次结论、报告全文、格子/环节、过程与
+trace、出处 | 工作区已沉淀。case 层主色蓝 `#1f4e79`，结构层主色青 `#0f766e`。每个关键数字是带弹出「文件 · 字段路径」
+的 `.num`。页面是可离线打开的单文件（无 CDN、无构建）。检验计数是体检（P1 `quality.checks`）/ 自检（P5 的
+`wrong`+`data`）/ 证据（P5 的 `evidence`）——不要把 7 项体检和 13 项交付前检查混为一谈。R1（大单集中）只写数据说明；
+R2（反弹）只在环比历史下、基期窗口本身落在平时范围外且与本期方向相反时写出。

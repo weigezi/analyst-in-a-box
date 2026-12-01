@@ -196,10 +196,47 @@ def _total_of(r):
                  "gap" if "sides" in r["operator"] else "growth_change"))
 
 
+def _rebound(s) -> dict | None:
+    """When the base window itself moved outside its usual range in the opposite direction of this period,
+    the current move looks like a rebound.
+
+    Decision (maintainer): only for period-over-period (`base: pop`, or an explicit base that resolves to a
+    pop rule). Under yoy, each history entry is a year-on-year change, so "the base window's own change"
+    is not defined the same way and rebound is not emitted.
+    """
+    q = s.get("qualify") or {}
+    how = s.get("config", {}).get("base", "yoy")
+    kind = s.get("history_kind") or (q.get("history_basis") or {}).get("kind") or ""
+    yoy_rules = {"same_weekdays_364_days", "calendar_month_last_year"}
+    if how == "yoy" or kind in yoy_rules:
+        return None
+    # Match the base window in history (never assume history[0]).
+    base = [str(x) for x in s["base"]]
+    row = next((h for h in q.get("history") or [] if list(h.get("window") or []) == base), None)
+    if row is None or row.get("change") is None:
+        return None
+    usual, cur = q.get("usual_range"), q.get("current_change")
+    if usual is None or cur is None:
+        return None
+    lo, hi = usual
+    bc = float(row["change"])
+    if not (bc < lo or bc > hi) or bc * cur >= 0:
+        return None
+    prior_level = current_vs_prior = None
+    total_base, total_cur = q.get("total_base"), q.get("total_cur")
+    if total_base is not None and bc != -1:
+        prior_level = total_base / (1 + bc)
+        if total_cur is not None:
+            current_vs_prior = total_cur - prior_level
+    return {"base_window": list(row["window"]), "base_change": bc, "prior_level": prior_level,
+            "current_vs_prior": current_vs_prior, "prior_window": list(row.get("base") or [])}
+
+
 def build(ws, s) -> dict:
     out = {"main": None, "secondary": None, "offsets": [], "ruled_out": [], "rest": None, "onset": None,
-           "recent_weeks": [], "estimate_notes": []}
+           "recent_weeks": [], "estimate_notes": [], "rebound": None}
     q = s["qualify"]
+    out["rebound"] = _rebound(s)
     if q.get("own_part_usual") is not None:
         out["market"] = {"plain_own_part": q.get("own_part"), "usual_gap": q["usual_gap"], "expected_growth": q["expected_growth"],
                          "expected_part": q["expected_part"], "own_part": q["own_part_usual"], "is_estimate": True}

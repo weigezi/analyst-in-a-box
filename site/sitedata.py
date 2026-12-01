@@ -138,14 +138,17 @@ def store_cases(tmp: Path) -> dict:
     for k, kind in CASES.items():
         c = answer_key.CASES[k]
         ws = Workspace(copy_ws(tmp / f"ws_{k}"))
-        s = run(ws, {**c["run"], "id": k, "question": c["question"]}, out_dir=tmp / "runs" / k)
+        run_dir = tmp / "runs" / k
+        s = run(ws, {**c["run"], "id": k, "question": c["question"]}, out_dir=run_dir)
         if s.get("errors"):
             raise RuntimeError(f"{k}: engine errors {s['errors']}")
         world = World(ws)
         state = jsonable({key: v for key, v in s.items() if key not in ("out_dir",)})
+        pages = {lg: (run_dir / f"report.{lg}.html").read_text(encoding="utf-8")
+                 for lg in ("zh", "en") if (run_dir / f"report.{lg}.html").exists()}
         out[k] = {"id": k, "kind": kind, "question": c["question"], "state": state,
                   "labels": labels_for(ws, world, s), "entries": entries_for(ws, s),
-                  "unit": ws.metrics[s["metric"]].get("unit")}
+                  "unit": ws.metrics[s["metric"]].get("unit"), "html_reports": pages}
     return out
 
 
@@ -186,12 +189,15 @@ def public(tmp: Path) -> dict:
         if lg == "zh":
             first = draft.confirm(d / "ws", answers)["first_run"]
             ws = Workspace(d / "ws")
-            s = run(ws, first, out_dir=tmp / "public" / "run")
+            run_dir = tmp / "public" / "run"
+            s = run(ws, first, out_dir=run_dir)
             if s.get("errors"):
                 raise RuntimeError(f"public: engine errors {s['errors']}")
             out["first_run"] = jsonable(first)
             out["state"] = jsonable({k: v for k, v in s.items() if k != "out_dir"})
             out["labels"] = labels_for(ws, World(ws), s)
+            out["html_reports"] = {lg: (run_dir / f"report.{lg}.html").read_text(encoding="utf-8")
+                                   for lg in ("zh", "en") if (run_dir / f"report.{lg}.html").exists()}
     return out
 
 

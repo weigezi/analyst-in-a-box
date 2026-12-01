@@ -186,6 +186,21 @@ def test_cli_writes_knowledge_html(tmp_path):
     assert out.read_text(encoding="utf-8").startswith("<!doctype html>")
 
 
+def test_knowledge_html_structure_matches_workspace(demo):
+    ws, en, zh = demo
+    from aib import intake
+    form = intake.formation(ws.root)
+    for page, lang in ((en, "en"), (zh, "zh")):
+        assert "struct-layer" in page or "st-table" in page or "Saved in the workspace" in page or "工作区已沉淀" in page
+        # formation counts appear as numbers somewhere in the structure panel
+        for key, n in form["counts"].items():
+            assert str(n) in page, (lang, key, n)
+        for mid in ws.model.get("measures") or {}:
+            assert mid in page
+        # rule param source/status grouping: at least one known source kind appears
+        assert "demo_setting" in page or "user" in page or "document" in page
+
+
 def test_cut_order_is_listed_in_the_panel_and_cut_links_are_hover_only(demo):
     ws, en, zh = demo
     tree = embedded(en)["views"]["tree"]

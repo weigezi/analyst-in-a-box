@@ -17,7 +17,9 @@
 | `world.yaml` | 实体、关系、机制、事件、动作和负责人 | `confirm`、`correct` |
 | `corrections.jsonl` | 每一条纠正，带用户原话 | `correct` |
 | `regressions/*.yaml` | 每条纠正一道可重放的回归题 | `correct` |
-| `runs/<id>/` | `record.json`、`report.zh.md`、`report.en.md`、`charts/` | `run` |
+| `runs/<id>/` | `record.json`、`report.zh.md`、`report.en.md`、`report.zh.html`、`report.en.html`、`charts/` | `run` |
+| `knowledge.html` | 结构层页面（图 + 来源统计、度量、规则、版本） | `network`、成功的 `confirm`、`correct` |
+| `intake.html` | 当前答案的录入进度画面 | `confirm` 每一轮（含退出码 3） |
 | `docs/` | 从 YAML 生成的、带链接的可读页面 | `docs` |
 
 ## 2. project.yaml

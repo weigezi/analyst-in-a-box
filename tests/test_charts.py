@@ -39,6 +39,14 @@ def wf(base, steps, unit="currency"):
             "steps": [{"dimension": "d", "label_key": k, "value": v} for k, v in steps]}
 
 
+def test_svgs_include_viewbox():
+    bar = bar_svg([("a", 10, 0.5), ("b", -4, 0.2)], title="t")
+    wf_svg = waterfall_svg(None, WORLD, wf(100, [("a", 20)]), "en")
+    d_svg = daily_svg(daily(7), "en", "currency")
+    for svg in (bar, wf_svg, d_svg):
+        assert re.search(r'viewBox="0 0 \d+ \d+"', svg)
+
+
 def test_waterfall_total_bars_keep_the_real_ratio():
     """Base 1,137,653 against current 1,809,325 is 1.59x. Before the fix the axis started near 1,023,887 and the
     base bar was drawn 6.9x shorter than the current one."""

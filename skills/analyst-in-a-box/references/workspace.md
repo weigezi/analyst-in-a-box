@@ -17,7 +17,9 @@ Contents: 1 Files · 2 project.yaml · 3 model.yaml · 4 rules.yaml · 5 world.y
 | `world.yaml` | entities, relations, mechanisms, events, actions and owners | `confirm`, `correct` |
 | `corrections.jsonl` | every correction, with the user's words | `correct` |
 | `regressions/*.yaml` | one replayable case per correction | `correct` |
-| `runs/<id>/` | `record.json`, `report.zh.md`, `report.en.md`, `charts/` | `run` |
+| `runs/<id>/` | `record.json`, `report.zh.md`, `report.en.md`, `report.zh.html`, `report.en.html`, `charts/` | `run` |
+| `knowledge.html` | structure-layer page (graph + formation, measures, rules, versions) | `network`, successful `confirm`, `correct` |
+| `intake.html` | intake progress picture for the current answers | every `confirm` round (including exit code 3) |
 | `docs/` | readable linked pages generated from the YAML | `docs` |
 
 ## 2. project.yaml

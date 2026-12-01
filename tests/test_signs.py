@@ -26,6 +26,15 @@ def base_state(tmp_path_factory):
     return root, s
 
 
+def _headline_line(section: str) -> str:
+    """First bold line that is the metric headline, not a data-note / suspect preface."""
+    skip = ("**Data note", "**数据说明", "**Data in doubt", "**数据存疑", "**数据提醒", "**Data warning")
+    return next(
+        x for x in section.split("\n")
+        if x.startswith("**") and not x.startswith(skip)
+    )
+
+
 def headline(base_state, lang, metric_unit, base, cur):
     root, s = base_state
     ws = Workspace(root)
@@ -33,8 +42,7 @@ def headline(base_state, lang, metric_unit, base, cur):
     s = copy.deepcopy(s)
     s["qualify"]["total_base"], s["qualify"]["total_cur"] = base, cur
     md = report.render(ws, s, lang)
-    line = next(x for x in md.split("\n## ")[1].split("\n") if x.startswith("**"))
-    return line
+    return _headline_line(md.split("\n## ")[1])
 
 
 def test_a_tiny_ratio_that_falls_does_not_print_zero_to_zero(base_state):
@@ -76,9 +84,9 @@ def test_an_amount_that_rounds_to_zero_is_not_reported_as_up_zero(base_state):
     s = copy.deepcopy(s)
     s["qualify"]["total_base"], s["qualify"]["total_cur"] = 50.00, 50.004
     en = report.render(Workspace(root), s, "en").split("\n## ")[1]
-    line = next(x for x in en.split("\n") if x.startswith("**"))
+    line = _headline_line(en)
     assert "up 0 " not in line and "down 0 " not in line
     assert "no visible change at this precision" in line
     s["qualify"]["total_base"], s["qualify"]["total_cur"] = 50.00, 49.0
-    line = next(x for x in report.render(Workspace(root), s, "en").split("\n## ")[1].split("\n") if x.startswith("**"))
+    line = _headline_line(report.render(Workspace(root), s, "en").split("\n## ")[1])
     assert "down 1 on the base" in line and "−2.0%" in line

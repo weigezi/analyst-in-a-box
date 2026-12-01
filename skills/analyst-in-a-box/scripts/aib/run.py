@@ -891,6 +891,16 @@ def _hash(path: Path):
     return hashlib.sha256(path.read_bytes()).hexdigest()[:12] if path.exists() else None
 
 
+def fingerprint(state: dict) -> str:
+    """SHA-256 of the run record without created_at / fingerprint, first 12 hex digits.
+
+    Stable across rewrites of the same run; recomputing from record.json strips those two fields too.
+    """
+    payload = {k: v for k, v in state.items() if k not in ("created_at", "fingerprint")}
+    raw = json.dumps(payload, ensure_ascii=False, sort_keys=True, default=str)
+    return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:12]
+
+
 def run(ws: Workspace | str | Path, config: dict, out_dir: str | Path | None = None, write: bool = True) -> dict:
     ws = ws if isinstance(ws, Workspace) else Workspace(ws)
     s = {"config": dict(config), "steps": [], "decisions": [], "horizontal": [], "cuts": [], "slots": [],
@@ -908,12 +918,14 @@ def run(ws: Workspace | str | Path, config: dict, out_dir: str | Path | None = N
     s["steps"].append({"step": "record", "next": None, "phase": "P5"})
     s["run_id"] = config.get("id") or f"{s['metric']}-{s['current'][0]}-{s['current'][1]}"
     s["created_at"] = dt.datetime.now().isoformat(timespec="seconds")
+    s["fingerprint"] = fingerprint(s)
     if write:
-        from . import report
+        from . import report, reportpage
         out = Path(out_dir) if out_dir else ws.root / "runs" / s["run_id"]
         out.mkdir(parents=True, exist_ok=True)
         (out / "record.json").write_text(json.dumps(s, ensure_ascii=False, indent=1, default=str), encoding="utf-8")
         for lang in ("zh", "en"):
             (out / f"report.{lang}.md").write_text(report.render(ws, s, lang, out), encoding="utf-8")
+            (out / f"report.{lang}.html").write_text(reportpage.render(ws, s, lang, out), encoding="utf-8")
         s["out_dir"] = str(out)
     return s

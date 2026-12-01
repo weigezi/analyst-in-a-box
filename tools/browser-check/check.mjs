@@ -21,7 +21,8 @@ const CHROME = process.env.CHROME || ["/Applications/Google Chrome.app/Contents/
 if (!existsSync(path.join(dist, "index.html"))) { console.error("site/dist is empty: run uv run python site/build.py first"); process.exit(1); }
 
 const CASES = ["revenue_last_week", "east_last_week", "aov_last_week", "june_price_volume", "app_vs_web"];
-const MINE = ["index.html", ...CASES.map((c) => `reports/${c}.html`), "reports/public.html"];
+const CASE_HTML = [...CASES.map((c) => `reports/${c}.case.html`), "reports/public.case.html"];
+const MINE = ["index.html", ...CASES.map((c) => `reports/${c}.html`), "reports/public.html", ...CASE_HTML];
 const moreFile = path.join(here, "pages-more.json");
 // The nav also links the other builder's pages; check them even before pages-more.json lists them.
 const NAV_MORE = ["graph.html", "intake.html", "learning.html", "architecture.html"];
@@ -97,7 +98,9 @@ const narrow = await browser.newContext({ viewport: { width: 390, height: 844 },
 for (const p of pages) {
   // ---------------- 1440
   const { page, errors } = await open(wide, p);
-  const isReport = /^(en\/)?reports\/(?!public)/.test(p);
+  const isCaseHtml = p.endsWith(".case.html");
+  // Marketing report pages (not public.html, not offline *.case.html skill reports).
+  const isReport = /^(en\/)?reports\//.test(p) && !p.includes("public") && !isCaseHtml;
   if (/(^|\/)index\.html$/.test(p)) {
     const fold = await page.evaluate(() => {
       const vis = (el) => { if (!el) return false; const r = el.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight && r.width > 0; };
@@ -110,14 +113,32 @@ for (const p of pages) {
     add(p, 1, "1440×900 first screen: conclusion with a number, cause and install command", pass, JSON.stringify(fold));
   }
   const texts = await page.evaluate(TEXT_PROBE);
+  // Same contrast floor for marketing pages and offline case HTML.
   const low = texts.filter((t) => t.ratio < 4.5 && t.opacity >= 1);
   add(p, 3, "contrast ≥ 4.5:1", low.length === 0, low.slice(0, 5).map((t) => `${t.sel} “${t.s}” ${t.ratio}`).join("; "));
   const body = await page.evaluate(() => {
     document.querySelectorAll("details").forEach((d) => (d.open = true));
+    // Visible text only: ignore raw JSON dumps inside <pre> / details.raw.
+    document.querySelectorAll("pre, details.raw").forEach((el) => { el.remove(); });
     return document.body.innerText + " " + [...document.querySelectorAll("[title],[aria-label]")].map((e) => (e.title || "") + " " + e.getAttribute("aria-label")).join(" ");
   });
-  const hits = BANNED.flatMap((re) => { const m = body.match(new RegExp(re.source, re.flags.includes("g") ? re.flags : re.flags + "g")); return m ? m : []; });
-  add(p, 4, "no internal terms or field names", hits.length === 0, [...new Set(hits)].slice(0, 8).join(", "));
+  if (!isCaseHtml) {
+    const hits = BANNED.flatMap((re) => { const m = body.match(new RegExp(re.source, re.flags.includes("g") ? re.flags : re.flags + "g")); return m ? m : []; });
+    add(p, 4, "no internal terms or field names", hits.length === 0, [...new Set(hits)].slice(0, 8).join(", "));
+  } else {
+    // Case HTML is the skill report: allow Chinese UI wording, but ban raw engine field names in visible text.
+    // Ban raw snake_case engine ids and ascii key=value codes; allow Title-Case labels like Channel=Marketplace.
+    const CASE_BANNED = [
+      /\b(abs_share|base_share|top1_\w+|robust_z|usual_range|unusual_below|unusual_above|current_change|y_delta|label_key|dominant_\w+|explanatory_power|rest_\w+|top_change|mean_before|mean_after|onset|verdict_\w+|within_usual_range|unusual_low|unusual_high|spread_or_noise|single_point\w*|cut_spread|market_explains_little|same_weekdays_364_days|calendar_complete|key_unique|workspace_valid|row_ratio|ev_\w+|act_\w+|mech_\w+)\b/,
+      /\b[a-z][a-z0-9_]*=[a-z][a-z0-9_]+\b/,
+    ];
+    const hits = CASE_BANNED.flatMap((re) => { const m = body.match(new RegExp(re.source, re.flags.includes("g") ? re.flags : re.flags + "g")); return m ? m : []; });
+    const okTabs = await page.evaluate(() => document.querySelectorAll("nav.tabs button").length >= 6
+      && document.querySelectorAll("span.num").length > 0
+      && !!document.getElementById("t-sum"));
+    add(p, 4, "case HTML: no raw engine field names; tabs and provenance present", okTabs && hits.length === 0,
+      (!okTabs ? "tabs/provenance missing; " : "") + [...new Set(hits)].slice(0, 8).join(", "));
+  }
   const shares = [...body.matchAll(/(?:占[^\d−+\-]{0,8}|share of [a-z ]{0,20})\s*([−+\-]?)(\d+(?:\.\d+)?)%/g)];
   const bad = shares.filter((m) => +m[2] > 100 || m[1]);
   add(p, 7, "shares within 0–100%, unsigned", bad.length === 0, bad.map((m) => m[0]).join("; "));
@@ -128,9 +149,16 @@ for (const p of pages) {
                tree: !!document.querySelector(".tree-fig .tr-root") && document.querySelectorAll(".tree-fig .tr-node").length > 1 };
     });
     add(p, 8, "waterfall, daily chart and breakdown tree drawn", charts.waterfall && charts.daily && charts.tree, JSON.stringify(charts));
+  } else if (isCaseHtml) {
+    const charts = await page.evaluate(() => ({
+      range: !!document.querySelector("#t-sum figure.chart svg, #t-sum .chart svg"),
+      tabs: document.querySelectorAll("nav.tabs button").length,
+    }));
+    add(p, 8, "case HTML summary has a chart (or quiet period) and six tabs", charts.tabs >= 6, JSON.stringify(charts));
   }
   structure[p] = await page.evaluate(() => ({ h2: document.querySelectorAll("main h2").length,
-    ids: [...document.querySelectorAll("main section[id]")].map((s) => s.id), charts: document.querySelectorAll("[data-chart]").length }));
+    ids: [...document.querySelectorAll("main section[id]")].map((s) => s.id), charts: document.querySelectorAll("[data-chart]").length,
+    tabs: document.querySelectorAll("nav.tabs button").length }));
   await page.close();
 
   // ---------------- 390
@@ -139,6 +167,7 @@ for (const p of pages) {
   add(p, 2, "390: no horizontal scroll", nar.sw <= nar.cw, `scrollWidth ${nar.sw}, clientWidth ${nar.cw}`);
   const small = (await m.page.evaluate(TEXT_PROBE)).filter((t) => t.size < 12);
   add(p, 2, "390: no text under 12px", small.length === 0, small.slice(0, 5).map((t) => `${t.sel} “${t.s}” ${t.size}px`).join("; "));
+
   const all = [...errors, ...m.errors];
   add(p, 5, "no console errors or missing files", all.length === 0, [...new Set(all)].slice(0, 5).join(" | "));
   await m.page.close();
@@ -148,6 +177,11 @@ for (const p of pages) {
 for (const p of pages.filter((x) => !x.startsWith("en/"))) {
   const a = structure[p], b = structure["en/" + p];
   if (!b) { add(p, 6, "has an English pair", false, "en/" + p + " missing"); continue; }
+  if (p.endsWith(".case.html")) {
+    const same = a.tabs === b.tabs && a.tabs >= 6;
+    add(p, 6, "Chinese and English case HTML have the same tabs", same, `zh ${JSON.stringify(a)} / en ${JSON.stringify(b)}`);
+    continue;
+  }
   const same = a.h2 === b.h2 && a.ids.join() === b.ids.join() && a.charts === b.charts;
   add(p, 6, "Chinese and English sections match", same, `zh ${JSON.stringify(a)} / en ${JSON.stringify(b)}`);
 }

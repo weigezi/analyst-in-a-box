@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="{{lang_code}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{title}} · {{page_suffix}}</title>
+<style><!--STYLE--></style>
+</head>
+<body>
+<header><div class="hd"><h1>{{title}}</h1>
+<nav class="tabs" aria-label="{{page_suffix}}">
+<button data-t="sum" class="on">{{tab_sum}}</button>
+<button data-t="full">{{tab_full}}</button>
+<button data-t="grid">{{tab_grid}}</button>
+<button data-t="trace">{{tab_trace}}</button>
+<button data-t="src">{{tab_src}}</button>
+<span class="sep"></span>
+<button data-t="struct" class="st">{{tab_struct}}</button>
+</nav></div></header>
+<main>
+<p class="meta"><!--META--></p>
+
+<section class="panel on" id="t-sum">
+<!--SUMMARY-->
+</section>
+
+<section class="panel" id="t-full">
+<div class="layer case">{{layer_case}}</div>
+<div class="sec full"><p class="note">{{full_note}}</p><!--FULL--></div>
+</section>
+
+<section class="panel" id="t-grid">
+<!--GRID-->
+</section>
+
+<section class="panel" id="t-trace">
+<div class="layer case">{{layer_case}}</div>
+<nav class="jump">
+<a href="#intake" data-go="trace" data-anchor="intake">{{stage_intake}}</a><a href="#p0" data-go="trace" data-anchor="p0">{{stage_p0}}</a><a href="#p1" data-go="trace" data-anchor="p1">{{stage_p1}}</a>
+<a href="#p2" data-go="trace" data-anchor="p2">{{stage_p2}}</a><a href="#p3" data-go="trace" data-anchor="p3">{{stage_p3}}</a><a href="#p4" data-go="trace" data-anchor="p4">{{stage_p4}}</a><a href="#p5" data-go="trace" data-anchor="p5">{{stage_p5}}</a>
+</nav>
+<!--TRACE-->
+</section>
+
+<section class="panel" id="t-src">
+<!--SRC-->
+</section>
+
+<section class="panel" id="t-struct">
+<div class="layer struct">{{layer_struct}}</div>
+<!--STRUCT-->
+</section>
+</main>
+<script type="application/json" id="aib-data"><!--DATA--></script>
+<script><!--SCRIPT--></script>
+</body>
+</html>

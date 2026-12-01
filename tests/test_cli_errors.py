@@ -51,3 +51,16 @@ def test_an_unexpected_error_is_short_and_debug_shows_the_traceback(tmp_path, ca
         cli.main(["--debug", "check", "--workspace", str(tmp_path)])
     with pytest.raises(RuntimeError):
         cli.main(["check", "--workspace", str(tmp_path), "--debug"])
+
+
+def test_followup_with_empty_slots_is_plain_language(tmp_path, capsys):
+    import json
+    run_dir = tmp_path / "run"
+    run_dir.mkdir()
+    (run_dir / "record.json").write_text(json.dumps({
+        "run_id": "quiet", "slots": [], "config": {"metric": "revenue"}, "cuts": [],
+    }), encoding="utf-8")
+    rc, err = run_cli(capsys, "followup", "--workspace", str(tmp_path), "--from", str(run_dir),
+                      "--slot", "market=domestic")
+    assert rc == 2 and "Traceback" not in err
+    assert "drill-down" in err.lower() or "dimensions" in err.lower()

@@ -57,6 +57,10 @@ PARAMS = {
     "quality_single_row_max_share": _p(0.2, note="One row carrying 20% of the change is named. " + EXAMPLE),
     "quality_single_row_fail_share": _p(0.5, note="One row carrying half of the change makes the data suspect. " + EXAMPLE),
     "quality_top_rows": _p(5, note="How many extreme rows to list. " + EXAMPLE),
+    "quality_top_rows_note_share": _p(0.4, note="When the top quality_top_rows rows together carry at least this share "
+                                                "of the change, a data note says so (never a block). The share is "
+                                                "sum(row amounts) / change, not each row's true contribution; when it "
+                                                "exceeds 100% the note says the ratio is only a reference. " + EXAMPLE),
     "quality_extreme_row_times": _p(20, note="A row is extreme when its effect is at least 20x the median row's; "
                                              "ordinary rows never count, however small the change. " + EXAMPLE),
     "quality_check_levels": _maint(

@@ -499,7 +499,21 @@ def home_view(data, views):
                      "caught": learn["forget"]["caught"], "regress": len(learn["regress"])},
         "intake": intake_summary(data["intake"]),
         "n_checks": len(data["cases"]["revenue_last_week"]["state"]["checks"]),
+        "check_tiers": _check_tiers(data["cases"]["revenue_last_week"]["state"]["checks"]),
         "rev": views["revenue_last_week"],
+    }
+
+
+def _check_tiers(checks):
+    self_c = [c for c in checks if c.get("tier") in ("wrong", "data")]
+    ev_c = [c for c in checks if c.get("tier") == "evidence"]
+    wrong = [c for c in checks if c.get("tier") == "wrong"]
+    data_t = [c for c in checks if c.get("tier") == "data"]
+    return {
+        "self_n": len(self_c), "self_ok": sum(1 for c in self_c if c.get("pass")),
+        "evidence_n": len(ev_c), "evidence_ok": sum(1 for c in ev_c if c.get("pass")),
+        "wrong_n": len(wrong), "data_n": len(data_t), "evidence_n_only": len(ev_c),
+        "total": len(checks),
     }
 
 
@@ -572,6 +586,7 @@ def build():
                               {"v": views["public"], "pub": data["public"], "data": data, "currency": "GBP"}))
     # Assets first: if the other builder's pages fail, the build still fails, but these pages stay usable to inspect.
     write_assets(data, charts)
+    written += _copy_case_html_reports(data, views)
     pm = more_pages()
     if pm is not None:
         for lang in LANGS:
@@ -581,6 +596,37 @@ def build():
                 written.append(render(env, p["template"], ctx, p["context"]))
     print(f"built {len(written)} pages into {DIST.relative_to(ROOT)}; engine at {data['meta']['git_head']}"
           f"{' (uncommitted engine changes)' if data['meta']['engine_has_uncommitted_changes'] else ''}")
+    return written
+
+
+def _rewrite_case_lang_href(html: str, lang: str, stem: str) -> str:
+    """Case HTML from `run` links report.zh.html ↔ report.en.html; on the demo site those
+    files live as reports/<stem>.case.html and en/reports/<stem>.case.html."""
+    if lang == "zh":
+        return html.replace('href="report.en.html"', f'href="../en/reports/{stem}.case.html"')
+    return html.replace('href="report.zh.html"', f'href="../../reports/{stem}.case.html"')
+
+
+def _copy_case_html_reports(data, views):
+    """Copy offline case HTML reports (written by `run`) into dist so the site can link to them."""
+    written = []
+    for lang in LANGS:
+        prefix = "" if lang == "zh" else "en/"
+        for cid in CASE_IDS:
+            html = (data["cases"][cid].get("html_reports") or {}).get(lang)
+            if not html:
+                continue
+            rel = f"{prefix}reports/{cid}.case.html"
+            out = DIST / rel
+            out.parent.mkdir(parents=True, exist_ok=True)
+            out.write_text(_rewrite_case_lang_href(html, lang, cid), encoding="utf-8")
+            written.append(rel)
+        html = (data["public"].get("html_reports") or {}).get(lang)
+        if html:
+            rel = f"{prefix}reports/public.case.html"
+            (DIST / rel).parent.mkdir(parents=True, exist_ok=True)
+            (DIST / rel).write_text(_rewrite_case_lang_href(html, lang, "public"), encoding="utf-8")
+            written.append(rel)
     return written
 
 

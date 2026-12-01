@@ -415,3 +415,21 @@
 **改动的文件。** `AGENTS.md`、`AGENTS.zh.md`、`SKILL.md`、`SKILL.zh.md`、`run.py`、`report.py`。
 
 **测试。** 更新了 `test_adversarial.py`、`test_blocked.py` 以及其他把 data 档失败当成 blocked 的测试。
+
+---
+
+## 2026-12-01：两层 HTML 报告页，不加前端构建
+
+决定日期：2026-12-01。决定人：维护者（本改动实现）。
+
+**为什么要 HTML 报告。** 只靠 Markdown 很难把一次完整运行看清：结论、每一步（录入与 P0–P5）、trace、检验、每个关键数字的出处。单文件离线 HTML 让陌生人打开结果就能追溯每条说法从哪来。
+
+**为什么分两层。** 工作区（指标树、业务世界、规则、纠正）跨题复用——这是结构层。一道题的结论、trace 和缺口是 case 层。混在一起会让人以为工作区每题重做。
+
+**为什么 skill 不加前端构建 / jinja2。** skill 运行时依赖仍是 `pandas`、`pyyaml`、`openpyxl`。HTML 用模板文件加字符串替换（与 `netpage` 相同）。演示站可以继续用 Jinja2，它不是 skill 的依赖。
+
+**另外：** `confirm` 每一轮写出 `intake.html`；成功确认与 `correct` 刷新 `knowledge.html`。指纹是去掉 `created_at` / `fingerprint` 后的 `record.json` 的 SHA-256 前 12 位。反弹（R2）只在环比历史下给出，同比不给出。
+
+**NoSlotError。** `followup.NoSlotError` 继承 `ValueError`（不再继承 `KeyError`）。原先只 catch `KeyError` 的调用方需同时处理 `NoSlotError` / `ValueError`。CLI 已对 `NoSlotError` 单独给出中英双语提示。
+
+**报告页检查卡。** 摘要卡按三档分开计数（算错 6 / 数据 3 / 证据 4），并与 P1 的 7 项数据体检分开；不得再写「挡报告的两类」。

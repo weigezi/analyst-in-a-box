@@ -219,6 +219,10 @@ def assess(ws, metric, base, cur, filters, holidays=frozenset(), metrics=None, p
     for c in checks:
         c["level"] = levels.get(c["check"], "warn")
     notes = data_notes(ws, metrics, base, cur, filters)
+    top_note = _top_rows_note(ws, metric, base, cur, filters, next(
+        (c for c in checks if c["check"] == "no_single_row_dominates"), {}))
+    if top_note:
+        notes.append(top_note)
     blocking = [c["check"] for c in checks if c["status"] == "fail" and c["level"] == "block"]
     warned = [c["check"] for c in checks if c["status"] == "warn" or (c["status"] == "fail" and c["level"] != "block")]
     status = "suspect" if blocking else "warn" if warned else "ok"
@@ -312,6 +316,57 @@ def _values(ws, metric, base, cur, filters):
 
 
 # ---------- data notes: what the summed columns look like (never a block) ----------
+
+def _top_rows_amounts(ws, metric, w, filters, top: int) -> list[float]:
+    """Largest absolute row effects in window `w` for an additive sum metric (empty when not applicable)."""
+    m = ws.metrics[metric]
+    if m.get("kind") == "ratio" or "measure" not in m or ws.measures[m["measure"]]["agg"] != "sum":
+        return []
+    key_src = ws.measures[m["measure"]]
+    d = _frame(ws, m["measure"], w, filters)
+    if not len(d):
+        return []
+    effect = d[key_src["column"]].astype(float)
+    if ws.per_day:
+        effect = effect / max(ws.days_in(w), 1)
+    return [float(x) for x in effect.abs().sort_values(ascending=False).head(top).tolist()]
+
+
+def _top_rows_note(ws, metric, base, cur, filters, single_check: dict) -> dict | None:
+    """When the top N current rows together are a large share of the change, remind the reader (never a block).
+
+    The share is sum(|effect|) / |change| of those rows — not each row's causal contribution. A matching total
+    for the base window is included so the two periods can be compared.
+    """
+    rows = list(single_check.get("rows") or [])
+    if not rows:
+        return None
+    top = int(param(ws, "quality_top_rows"))
+    thresh = float(param(ws, "quality_top_rows_note_share"))
+    delta = single_check.get("change")
+    if delta is None:
+        delta = ws.total(metric, cur, filters) - ws.total(metric, base, filters)
+    cur_sum = float(sum(abs(r.get("effect") or 0.0) for r in rows[:top]))
+    share = (cur_sum / abs(delta)) if delta else None
+    # Skip only when there is no change to speak of (amount÷change is undefined / noise).
+    # Share above 1.0 is exactly when the largest rows most dominate the period — still note it.
+    if share is None or abs(delta) < 1e-12 or share < thresh:
+        return None
+    base_amounts = _top_rows_amounts(ws, metric, base, filters, top)
+    base_sum = float(sum(base_amounts)) if base_amounts else 0.0
+    return {
+        "note": "top_rows_concentrated",
+        "n": top,
+        "threshold": thresh,
+        "current_sum": cur_sum,
+        "base_sum": base_sum,
+        "change": float(delta),
+        "share_of_change": share,
+        "diff": cur_sum - base_sum,
+        # sum of big invoices / change is not the same as their contribution to the change
+        "caveat": "share_is_amount_over_change_not_contribution",
+    }
+
 
 def _summed(ws, metrics):
     """{(source, column): [measure names]} for the summed measures behind these metrics."""
