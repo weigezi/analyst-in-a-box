@@ -121,6 +121,38 @@ for (const [rel, dest, home] of [
   await page.close();
 }
 
+async function waitGraphPainted(page) {
+  // Scroll the knowledge-graph iframe into view and wait until metric-tree nodes
+  // have non-zero boxes (DOM "attached" alone is not enough — a premature #zfit
+  // click can leave .node in the tree with 0×0 paint boxes).
+  const iframe = page.locator("iframe.network-embed.kg, iframe.network-embed").first();
+  await iframe.waitFor({ state: "attached", timeout: 15000 });
+  await iframe.scrollIntoViewIfNeeded();
+  const fr = () => page.frames().find((f) => f !== page.mainFrame());
+  const deadline = Date.now() + 25000;
+  let painted = 0;
+  while (Date.now() < deadline) {
+    const frame = fr();
+    if (frame) {
+      painted = await frame.evaluate(() =>
+        [...document.querySelectorAll("#canvas .node")].filter((n) => {
+          const r = n.getBoundingClientRect();
+          return r.width > 8 && r.height > 8;
+        }).length,
+      );
+      if (painted >= 3) break;
+    }
+    await page.waitForTimeout(200);
+  }
+  if (painted < 3) {
+    throw new Error(`knowledge graph not painted (visible nodes=${painted})`);
+  }
+  // Do not click #zfit here: initial layout already fits the tree, and a second
+  // fit from the screenshot runner has left 0×0 node boxes in headless Chrome.
+  await page.waitForTimeout(200);
+  return iframe;
+}
+
 async function caseShot(rel, tab, dest) {
   const page = await ctx.newPage();
   await page.goto(file(rel));
@@ -132,24 +164,14 @@ async function caseShot(rel, tab, dest) {
   }, tab);
   await page.waitForTimeout(300);
   if (tab === "struct") {
-    // Scroll to the knowledge-graph iframe and wait until metric-tree nodes are drawn on #canvas
-    // (ignore the tiny legend swatches which are also <svg>).
-    const iframe = page.locator("iframe.network-embed.kg, iframe.network-embed").first();
-    await iframe.waitFor({ state: "attached", timeout: 15000 });
-    await iframe.scrollIntoViewIfNeeded();
-    const frame = page.frameLocator("iframe.network-embed.kg, iframe.network-embed").first();
-    await frame.locator("#canvas .node").first().waitFor({ state: "attached", timeout: 25000 });
-    // Fit the tree into the iframe viewport so the shot is not a tiny strip in a white sea.
-    try {
-      await frame.locator("#zfit").click({ timeout: 3000 });
-    } catch {
-      /* zoom control optional */
-    }
-    await page.waitForTimeout(600);
+    await hideStickyChrome(page);
+    const iframe = await waitGraphPainted(page);
+    // Prefer the section that wraps the iframe (heading + graph); fall back to the iframe alone.
     if (await page.locator("#t-struct .sec:has(iframe)").count()) {
       await shot(page, "#t-struct .sec:has(iframe)", path.join(out, dest));
     } else {
-      await shot(page, "#t-struct", path.join(out, dest));
+      await iframe.screenshot({ path: path.join(out, dest) });
+      console.log("png:", path.join(out, dest));
     }
   } else {
     await hideStickyChrome(page);
