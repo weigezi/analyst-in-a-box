@@ -47,8 +47,9 @@ UI = {
         "blocked_banner": "交付前自检没通过，下面的数还不是发现：",
         "base_empty_banner": "基期没有数据，无法比较。", "data_banner": "数据存疑：{items}", "note_banner": "数据说明：{items}",
         "per_day_banner": "两期天数不同（本期 {cur} 天、基期 {base} 天），按日均比较。",
-        "k_change": "变化", "k_levels": "基期 → 本期", "k_unusual": "算不算异常", "k_quality": "数据体检", "k_self": "自检（挡报告的两类）",
-        "k_evidence": "证据类检查", "k_coverage": "覆盖度", "k_fp": "报告指纹", "k_writes": "写入工作区",
+        "k_change": "变化", "k_levels": "基期 → 本期", "k_unusual": "算不算异常", "k_quality": "数据体检",
+        "k_wrong": "算错档（不过即拦）", "k_data_tier": "数据档（不过标存疑）",
+        "k_evidence": "证据档（参考）", "k_coverage": "覆盖度", "k_fp": "报告指纹", "k_writes": "写入工作区",
         "cov_none": "只说了在哪，没说为什么", "cov_note": "{e}/{n} 处变化有记录可引", "cov_suspect": "（数据存疑，先不算覆盖）",
         "ok_all": "全部通过", "n_of": "{a}/{b} 通过", "fp_same": "重新算一遍：一致", "fp_diff": "重新算一遍：不一致，record.json 被改过",
         "writes_zero": "0 处", "writes_note": "这次提问只读工作区；纠正才会写入。",
@@ -63,7 +64,8 @@ UI = {
         "grid_title": "这道题走过的每一步", "grid_note": "点格子跳到那一步的 trace。绿框是有产出，橙框是有缺口，红框是有问题，灰虚线是没产出，青框来自结构层。",
         "wsbar": "工作区（结构层）", "wsbar_body": "每一步都读它；这次提问写回 {n} 处。", "wsbar_link": "看已沉淀了什么 →",
         "cells_title": "拆过的格子", "c_dim": "维度", "c_scope": "范围", "c_top": "最大一组", "c_share": "占变动幅度", "c_rule": "停还是接着切",
-        "gaps_title": "缺口汇总", "gap_phase": "环节", "gap_text": "缺口", "gap_src": "记录在", "no_gaps": "没有缺口。",
+        "gaps_title": "缺口汇总", "gap_phase": "环节", "gap_text": "缺口", "gap_src": "记录在", "gap_kind": "来源",
+        "gap_script": "脚本", "gap_human": "人工", "no_gaps": "没有缺口。",
         "trace_sum": "trace：命令 · 输入 · 输出 · 决定 · 检查 · 出处", "raw": "原始 JSON", "raw_cut": "（只显示前 {n} 个字符）",
         "t_item": "项", "t_content": "内容", "t_steps": "环节里的步骤", "t_command": "命令", "t_inputs": "输入", "t_outputs": "关键输出",
         "t_decisions": "决定", "t_checks": "检查", "t_prov": "出处", "t_none": "没有",
@@ -76,6 +78,9 @@ UI = {
         "stage_empty_p1": "没跑：工作区的设置有问题，数据体检没有做。",
         "i_body": "{a} 个数据来源 · {b} 个指标 · {c} 个维度，沉淀在工作区里，这次提问没有重做，也没有改。",
         "p0_body": "指标 {m}，本期 {cur}，对比 {base}（{rule}）。", "p0_rule_given": "你给定的窗口",
+        "win_previous_window": "上一期同长窗口", "win_same_weekdays_364_days": "去年同周（364 天）",
+        "win_calendar_month_last_year": "去年同月", "win_calendar_month": "上一自然月",
+        "win_month_to_date": "上月同日累计", "win_same_weekday_last_week": "上周同星期",
         "p0_gap_ask": "没有记录你确认过这个理解（指标、对比期），问题原话是工具外给的。",
         "p0_gap_none": "没有记下问题原话，也没有记录你确认过指标和对比期。",
         "p0_gap_adjust": "工具调整过窗口：{what}。",
@@ -85,7 +90,7 @@ UI = {
         "p3_body": "{n} 处变化要解释：{e} 处有可引的原因，{h} 处只有待确认的推测，{g} 处没有原因，{d} 处数据存疑。",
         "p3_gap_h": "{h} 处原因还没有人确认。", "p3_gap_g": "{g} 处变化没有记录的原因。", "p3_gap_d": "数据存疑，原因先不下结论。",
         "p4_body": "{n} 个动作，涉及 {o}。", "p4_gap": "有 {n} 处变化没有登记动作。",
-        "p5_body": "{q} 体检 · {s} 自检 · {e} 证据；写入工作区 {w} 处。",
+        "p5_body": "体检 {q} · 算错 {w} · 数据 {d} · 证据 {e}；写入工作区 {wr} 处。",
         "p5_gap_blocked": "交付前自检没通过：{items}。", "p5_gap_flag": "标存疑：{items}。", "p5_gap_confirm": "还有 {n} 项等你确认，确认之后才会沉淀进工作区。",
         "cmd_note": "P0 到 P5 是同一条 run 命令里的六段。", "cmd_intake": "aib init / aib confirm（一次，建好工作区）",
         "in_config": "run 配置", "in_files": "读了这些工作区文件",
@@ -100,6 +105,14 @@ UI = {
         "lang_link": "English", "graph_title": "业务知识图谱", "graph_note": "可拖动、可点开看出处；和 knowledge.html 是同一张图。",
         "graph_label": "业务知识图谱",
         "in_range": "在通常范围内", "empty_dash": "—",
+        "how_keys_sources": "数 project.yaml 里 sources 下的键", "how_keys_metrics": "数 model.yaml 里 metrics 下的键",
+        "how_keys_dimensions": "数 model.yaml 里 dimensions 下的键",
+        "how_qc_ok": "quality.checks 里 status 为 ok 的条数", "how_qc_n": "quality.checks 条数",
+        "how_wrong_ok": "checks 里 tier=wrong 且 pass 的条数", "how_wrong_n": "checks 里 tier=wrong 的条数",
+        "how_data_ok": "checks 里 tier=data 且 pass 的条数", "how_data_n": "checks 里 tier=data 的条数",
+        "how_evid_ok": "checks 里 tier=evidence 且 pass 的条数", "how_evid_n": "checks 里 tier=evidence 的条数",
+        "how_writes": "这次提问写入工作区的条数（为 0）", "how_count_generic": "从多条字段数出来的",
+        "clue_none": "没有",
     },
     "en": {
         "page_suffix": "Analysis report",
@@ -117,8 +130,9 @@ UI = {
         "blocked_banner": "A pre-delivery check failed; none of the numbers below is a finding yet:",
         "base_empty_banner": "The base period has no data; cannot compare.", "data_banner": "Data in doubt: {items}", "note_banner": "Data note: {items}",
         "per_day_banner": "The two periods have different lengths (current {cur} days, base {base} days); comparing daily averages.",
-        "k_change": "Change", "k_levels": "Base → current", "k_unusual": "Is it unusual", "k_quality": "Data health", "k_self": "Self-check (the two tiers that stop a report)",
-        "k_evidence": "Evidence checks", "k_coverage": "Coverage", "k_fp": "Report fingerprint", "k_writes": "Written to the workspace",
+        "k_change": "Change", "k_levels": "Base → current", "k_unusual": "Is it unusual", "k_quality": "Data health",
+        "k_wrong": "Arithmetic (blocks if failed)", "k_data_tier": "Data (marks suspect)",
+        "k_evidence": "Evidence (reference only)", "k_coverage": "Coverage", "k_fp": "Report fingerprint", "k_writes": "Written to the workspace",
         "cov_none": "Says where it moved, not why", "cov_note": "{e} of {n} changes have a record to cite", "cov_suspect": "(data in doubt; coverage not counted)",
         "ok_all": "all pass", "n_of": "{a}/{b} pass", "fp_same": "recomputed: same", "fp_diff": "recomputed: different; record.json was changed",
         "writes_zero": "0", "writes_note": "A question only reads the workspace; only a correction writes to it.",
@@ -133,7 +147,8 @@ UI = {
         "grid_title": "Every step this question went through", "grid_note": "Click a cell to jump to that step's trace. Green: output; amber: has a gap; red: has a problem; grey dashed: no output; teal: from the structure layer.",
         "wsbar": "Workspace (structure layer)", "wsbar_body": "Every step reads it; this question wrote {n} things back.", "wsbar_link": "See what is saved →",
         "cells_title": "Cells that were cut", "c_dim": "Dimension", "c_scope": "Scope", "c_top": "Largest group", "c_share": "Share of all movement", "c_rule": "Stop or go on",
-        "gaps_title": "Gaps", "gap_phase": "Stage", "gap_text": "Gap", "gap_src": "Recorded in", "no_gaps": "No gaps.",
+        "gaps_title": "Gaps", "gap_phase": "Stage", "gap_text": "Gap", "gap_src": "Recorded in", "gap_kind": "Source",
+        "gap_script": "script", "gap_human": "human", "no_gaps": "No gaps.",
         "trace_sum": "trace: command · inputs · outputs · decisions · checks · sources", "raw": "Raw JSON", "raw_cut": "(first {n} characters only)",
         "t_item": "Item", "t_content": "Content", "t_steps": "Steps in this stage", "t_command": "Command", "t_inputs": "Inputs", "t_outputs": "Key outputs",
         "t_decisions": "Decisions", "t_checks": "Checks", "t_prov": "Sources", "t_none": "none",
@@ -146,6 +161,9 @@ UI = {
         "stage_empty_p1": "Not run: the workspace has problems, so data health was not checked.",
         "i_body": "{a} data sources · {b} metrics · {c} dimensions, saved in the workspace; this question did not redo or change them.",
         "p0_body": "Metric {m}, current {cur}, against {base} ({rule}).", "p0_rule_given": "window you gave",
+        "win_previous_window": "previous window of the same length", "win_same_weekdays_364_days": "same weekdays 364 days earlier",
+        "win_calendar_month_last_year": "same calendar month last year", "win_calendar_month": "previous calendar month",
+        "win_month_to_date": "month-to-date last month", "win_same_weekday_last_week": "same weekday last week",
         "p0_gap_ask": "Nothing records that you confirmed this reading (metric, comparison); the question was given outside the tool.",
         "p0_gap_none": "The question was not recorded in your words, and nothing records that you confirmed the metric and the comparison.",
         "p0_gap_adjust": "The tool adjusted the windows: {what}.",
@@ -155,7 +173,7 @@ UI = {
         "p3_body": "{n} changes to explain: {e} with a cause to cite, {h} with only a hypothesis to confirm, {g} with no cause, {d} in doubt.",
         "p3_gap_h": "{h} causes are not confirmed by anyone yet.", "p3_gap_g": "{g} changes have no recorded cause.", "p3_gap_d": "Data in doubt; no cause is concluded for now.",
         "p4_body": "{n} actions, owners: {o}.", "p4_gap": "{n} changes have no recorded action.",
-        "p5_body": "{q} health · {s} self-check · {e} evidence; written to the workspace: {w}.",
+        "p5_body": "health {q} · arithmetic {w} · data {d} · evidence {e}; written to the workspace: {wr}.",
         "p5_gap_blocked": "A pre-delivery check failed: {items}.", "p5_gap_flag": "Flagged in doubt: {items}.", "p5_gap_confirm": "{n} items wait for you; only after you confirm do they settle into the workspace.",
         "cmd_note": "P0 to P5 are six segments of the one run command.", "cmd_intake": "aib init / aib confirm (once, builds the workspace)",
         "in_config": "run config", "in_files": "workspace files read",
@@ -170,6 +188,14 @@ UI = {
         "lang_link": "中文", "graph_title": "Business knowledge graph", "graph_note": "Drag, click for sources; the same graph as knowledge.html.",
         "graph_label": "Business knowledge graph",
         "in_range": "within the usual range", "empty_dash": "—",
+        "how_keys_sources": "count of keys under sources in project.yaml", "how_keys_metrics": "count of keys under metrics in model.yaml",
+        "how_keys_dimensions": "count of keys under dimensions in model.yaml",
+        "how_qc_ok": "quality.checks with status ok", "how_qc_n": "number of quality.checks",
+        "how_wrong_ok": "checks with tier=wrong that pass", "how_wrong_n": "checks with tier=wrong",
+        "how_data_ok": "checks with tier=data that pass", "how_data_n": "checks with tier=data",
+        "how_evid_ok": "checks with tier=evidence that pass", "how_evid_n": "checks with tier=evidence",
+        "how_writes": "rows this question wrote into the workspace (none)", "how_count_generic": "counted from several fields",
+        "clue_none": "none",
     },
 }
 
@@ -230,7 +256,11 @@ class Nums:
             return "—"
         if isinstance(value, bool):
             return str(value).lower()
-        if isinstance(value, (int, float)):
+        if isinstance(value, int):
+            return f"{value:,}"
+        if isinstance(value, float):
+            if value.is_integer() and abs(value) < 1e12:
+                return f"{int(value):,}"
             return fmt(value)
         return str(value)
 
@@ -375,12 +405,15 @@ def md_to_html(md: str, out_dir: Path | None = None) -> str:
 
 # ---------- the range chart, in pure SVG ----------
 
-def range_svg(rng: dict, ui: dict, value_text) -> str:
+def range_svg(rng: dict, ui: dict, value_text, below_clipped: bool = False) -> str:
     """Each past period's change as a bar, the usual band, the two unusual lines, and this period's bar on the right.
-    The numbers drawn are the ones in charts.range; nothing is recomputed."""
+    The numbers drawn are the ones in charts.range; nothing is recomputed.
+    When unusual_below was clipped below −100%, do not draw that line."""
     hist = [h for h in reversed(rng.get("history") or []) if h.get("change") is not None]
     cur = rng.get("current_change")
-    usual, below, above = rng.get("usual_range"), rng.get("unusual_below"), rng.get("unusual_above")
+    usual = rng.get("usual_range")
+    below = None if below_clipped else rng.get("unusual_below")
+    above = rng.get("unusual_above")
     if not hist or cur is None:
         return ""
     W, H, left, right, top, bottom = 720, 250, 56, 150, 24, 40
@@ -426,13 +459,20 @@ def range_svg(rng: dict, ui: dict, value_text) -> str:
 # ---------- counts, labels and small facts read from the record ----------
 
 def check_counts(s: dict) -> dict:
-    """How many checks pass in each of the three groups. Counted from the record, not computed."""
+    """How many checks pass in each group. Counted from the record, not computed.
+
+    Delivery checks stay in three tiers: wrong (blocks), data (marks suspect), evidence (reference).
+    """
     qc = (s.get("quality") or {}).get("checks") or []
-    gate = [c for c in s.get("checks") or [] if c.get("tier") in ("wrong", "data")]
+    wrong = [c for c in s.get("checks") or [] if c.get("tier") == "wrong"]
+    data = [c for c in s.get("checks") or [] if c.get("tier") == "data"]
     evid = [c for c in s.get("checks") or [] if c.get("tier") == "evidence"]
     return {"q_ok": sum(1 for c in qc if c.get("status") == "ok"), "q_n": len(qc),
-            "s_ok": sum(1 for c in gate if c.get("pass")), "s_n": len(gate),
-            "e_ok": sum(1 for c in evid if c.get("pass")), "e_n": len(evid)}
+            "w_ok": sum(1 for c in wrong if c.get("pass")), "w_n": len(wrong),
+            "d_ok": sum(1 for c in data if c.get("pass")), "d_n": len(data),
+            "e_ok": sum(1 for c in evid if c.get("pass")), "e_n": len(evid),
+            # legacy aliases used by older callers
+            "s_ok": sum(1 for c in wrong + data if c.get("pass")), "s_n": len(wrong) + len(data)}
 
 
 def _leaf_slots(s: dict) -> list:
@@ -509,16 +549,17 @@ def _stages(ws, s, lang, nums: Nums, writes: int) -> list:
                       "pill": ui["st_" + {"done": "done", "part": "part", "bad": "bad", "empty": "empty", "ref": "ref"}[klass]]})
 
     # intake: the workspace, built once; this question only reads it
-    a = nums.n(len(ws.project.get("sources") or {}), "sources", "project.yaml", how="keys under sources")
-    b = nums.n(len(ws.metrics), "metrics", "model.yaml", how="keys under metrics")
-    c = nums.n(len(ws.dimensions), "dimensions", "model.yaml", how="keys under dimensions")
+    a = nums.n(len(ws.project.get("sources") or {}), "sources", "project.yaml", how=ui["how_keys_sources"])
+    b = nums.n(len(ws.metrics), "metrics", "model.yaml", how=ui["how_keys_metrics"])
+    c = nums.n(len(ws.dimensions), "dimensions", "model.yaml", how=ui["how_keys_dimensions"])
     cell("intake", "ref", _fill(ui["i_body"], a=a, b=b, c=c))
 
     # P0: the question as framed, and whether anyone confirmed the framing
     mlab = label(ws.metrics[s["metric"]].get("label", s["metric"]), lang) if s.get("metric") in ws.metrics else str(s.get("metric"))
-    rule = next((n["window"] for n in s.get("notes") or [] if isinstance(n, dict) and "window" in n), None)
+    rule_raw = next((n["window"] for n in s.get("notes") or [] if isinstance(n, dict) and "window" in n), None)
+    rule = ui.get(f"win_{rule_raw}", rule_raw) if rule_raw else ui["p0_rule_given"]
     body = ui["p0_body"].format(m=_e(mlab), cur=_e(f"{s['current'][0]}~{s['current'][1]}"), base=_e(f"{s['base'][0]}~{s['base'][1]}"),
-                                rule=_e(rule or ui["p0_rule_given"]))
+                                rule=_e(rule))
     gaps = []
     adjusted = [n for n in s.get("notes") or [] if isinstance(n, dict) and ("holiday" in n or "per_day" in n)]
     if cfg.get("confirmed"):
@@ -629,10 +670,11 @@ def _stages(ws, s, lang, nums: Nums, writes: int) -> list:
         gaps.append(_e(ui["p5_gap_confirm"].format(n=pending)))
     klass = "bad" if failed_gate else ("part" if gaps else "done")
     body = ui["p5_body"].format(
-        q=nums.n(cc["q_ok"], "quality.checks[status==ok]", text=f"{cc['q_ok']}/{cc['q_n']}", how="checks whose status is ok, out of all quality checks"),
-        s=nums.n(cc["s_ok"], "checks[tier in wrong,data & pass]", text=f"{cc['s_ok']}/{cc['s_n']}", how="passing checks of tier wrong or data, out of all of them"),
-        e=nums.n(cc["e_ok"], "checks[tier==evidence & pass]", text=f"{cc['e_ok']}/{cc['e_n']}", how="passing checks of tier evidence, out of all of them"),
-        w=nums.n(writes, "writes", text=str(writes), how="what this question wrote into the workspace (nothing)"))
+        q=nums.n(cc["q_ok"], "quality.checks[status==ok]", text=f"{cc['q_ok']}/{cc['q_n']}", how=ui["how_qc_ok"]),
+        w=nums.n(cc["w_ok"], "checks[tier==wrong & pass]", text=f"{cc['w_ok']}/{cc['w_n']}", how=ui["how_wrong_ok"]),
+        d=nums.n(cc["d_ok"], "checks[tier==data & pass]", text=f"{cc['d_ok']}/{cc['d_n']}", how=ui["how_data_ok"]),
+        e=nums.n(cc["e_ok"], "checks[tier==evidence & pass]", text=f"{cc['e_ok']}/{cc['e_n']}", how=ui["how_evid_ok"]),
+        wr=nums.n(writes, "writes", text=str(writes), how=ui["how_writes"]))
     cell("p5", klass, body, gaps)
     return cells
 
@@ -845,6 +887,18 @@ def _three_lines(ws, s, lang, nums: Nums) -> dict:
             (fmt(q["own_part"], unit, True), q["own_part"], "qualify.own_part")],
             mg=pct(q["market_growth"]), mp=fmt(q["market_part"], unit, True), d=fmt(d, unit, True), op=fmt(q["own_part"], unit, True),
             os=pct(q["own_share"], False), ms=pct(q["market_share"], False)))
+    # R1 / R2 clues from scripts (even when no leaf slot / P3 empty)
+    rb = n.get("rebound") if isinstance(n, dict) else None
+    if rb:
+        clues.append(_say(nums, t["rebound_line"],
+                          [(pct(rb["base_change"]), rb["base_change"], "narrative.rebound.base_change")],
+                          change=pct(rb["base_change"]),
+                          base=f"{rb['base_window'][0]}~{rb['base_window'][1]}"))
+    for note in (s.get("quality") or {}).get("notes") or []:
+        if note.get("note") == "top_rows_concentrated":
+            clues.append(_inline(report._data_notes({"quality": {"notes": [note]}}, lang)))
+    if not clues:
+        clues.append(_e(ui["clue_none"]))
     return {"where": where, "nature": nature, "clues": clues}
 
 
@@ -911,20 +965,23 @@ def _summary(ws, s, lang, nums: Nums, out_dir, writes: int) -> str:
                        "bad" if vk in ("v_unusual_low", "v_unusual_high") else ("" if vk == "v_within" else "miss")))
     parts.append('<div class="cards">' + "".join(cards) + "</div>")
 
-    # the three groups of checks: counted from the record
+    # data health + three delivery tiers, counted from the record
     def count_card(name, ok, n_, path, how, klass_fail):
         txt = f"{ok}/{n_}" if n_ else "—"
         v = nums.n(ok, path, text=txt, how=how) if n_ else "—"
         return _card(name, v + (f' <span class="sub">{_e(ui["ok_all"])}</span>' if n_ and ok == n_ else ""),
                      "miss" if not n_ else ("" if ok == n_ else klass_fail), big=True)
     gate_bad = any(not c["pass"] and c.get("tier") == "wrong" for c in s.get("checks", []))
+    data_bad = any(not c["pass"] and c.get("tier") == "data" for c in s.get("checks", []))
     qstat = (s.get("quality") or {}).get("status")
-    checks = [count_card(ui["k_quality"], cc["q_ok"], cc["q_n"], "quality.checks[status==ok]", "quality checks whose status is ok, out of all of them",
-                         "bad" if (s.get("quality") or {}).get("suspect") else "warn") if qstat != "not_checked" else _card(ui["k_quality"], "—", "miss", big=True),
-              count_card(ui["k_self"], cc["s_ok"], cc["s_n"], "checks[tier in wrong,data & pass]", "checks of tier wrong or data that pass, out of all of them",
-                         "bad" if gate_bad else "warn"),
-              count_card(ui["k_evidence"], cc["e_ok"], cc["e_n"], "checks[tier==evidence & pass]", "checks of tier evidence that pass, out of all of them", "warn")]
-    parts.append('<div class="cards">' + "".join(checks) + "</div>")
+    checks = [
+        count_card(ui["k_quality"], cc["q_ok"], cc["q_n"], "quality.checks[status==ok]", ui["how_qc_ok"],
+                   "bad" if (s.get("quality") or {}).get("suspect") else "warn") if qstat != "not_checked" else _card(ui["k_quality"], "—", "miss", big=True),
+        count_card(ui["k_wrong"], cc["w_ok"], cc["w_n"], "checks[tier==wrong & pass]", ui["how_wrong_ok"], "bad" if gate_bad else "warn"),
+        count_card(ui["k_data_tier"], cc["d_ok"], cc["d_n"], "checks[tier==data & pass]", ui["how_data_ok"], "warn" if data_bad else "warn"),
+        count_card(ui["k_evidence"], cc["e_ok"], cc["e_n"], "checks[tier==evidence & pass]", ui["how_evid_ok"], "warn"),
+    ]
+    parts.append('<div class="cards c4">' + "".join(checks) + "</div>")
 
     # coverage, fingerprint, writes
     cov = s.get("coverage") or {}
@@ -938,7 +995,7 @@ def _summary(ws, s, lang, nums: Nums, out_dir, writes: int) -> str:
         klass = "" if cov["share"] >= 1 else "warn"
     same = _fingerprint_state(s)
     fp = _card(ui["k_fp"], f'<code>{_e(s.get("fingerprint", ""))}</code>', "miss", _e(ui["fp_same" if same else "fp_diff"]))
-    wr = _card(ui["k_writes"], nums.n(writes, "writes", text=ui["writes_zero"] if not writes else str(writes), how="what this question wrote into the workspace (nothing)"),
+    wr = _card(ui["k_writes"], nums.n(writes, "writes", text=ui["writes_zero"] if not writes else str(writes), how=ui["how_writes"]),
                "struct", _e(ui["writes_note"]), True)
     parts.append('<div class="cards">' + _card(ui["k_coverage"], cv, klass, sub, True) + fp + wr + "</div>")
 
@@ -953,15 +1010,20 @@ def _summary(ws, s, lang, nums: Nums, out_dir, writes: int) -> str:
     rng = (s.get("charts") or {}).get("range") or {}
     if not st["blocked"]:
         vt = (lambda x: fmt(x, unit, True)) if ratio else pct
-        svg = range_svg(rng, ui, vt)
+        clipped = bool(q.get("unusual_below_clipped"))
+        svg = range_svg(rng, ui, vt, below_clipped=clipped)
         cap = ""
-        if svg and rng.get("usual_range") and rng.get("unusual_below") is not None:
-            key_ = "range_line_high_only" if q.get("unusual_below_clipped") else "range_line"
+        if svg and rng.get("usual_range") and (rng.get("unusual_below") is not None or rng.get("unusual_above") is not None):
+            key_ = "range_line_high_only" if clipped else "range_line"
             lo, hi = rng["usual_range"]
-            cap = _say(nums, t[key_], [(vt(lo), lo, "charts.range.usual_range[0]"), (vt(hi), hi, "charts.range.usual_range[1]"),
-                                       (vt(rng["unusual_below"]), rng["unusual_below"], "charts.range.unusual_below"),
-                                       (vt(rng["unusual_above"]), rng["unusual_above"], "charts.range.unusual_above")],
-                       n=q["history_n"], lo=vt(lo), hi=vt(hi), below=vt(rng["unusual_below"]), above=vt(rng["unusual_above"]))
+            marks = [(vt(lo), lo, "charts.range.usual_range[0]"), (vt(hi), hi, "charts.range.usual_range[1]")]
+            if rng.get("unusual_below") is not None:
+                marks.append((vt(rng["unusual_below"]), rng["unusual_below"], "charts.range.unusual_below"))
+            if rng.get("unusual_above") is not None:
+                marks.append((vt(rng["unusual_above"]), rng["unusual_above"], "charts.range.unusual_above"))
+            cap = _say(nums, t[key_], marks,
+                       n=q["history_n"], lo=vt(lo), hi=vt(hi),
+                       below=vt(rng.get("unusual_below")), above=vt(rng.get("unusual_above")))
         body = (f'<figure class="chart">{svg}</figure><p class="note">{_e(ui["range_note"])}</p>' + (f'<p>{cap}</p>' if cap else "")) if svg \
             else f'<p class="note">{_e(ui["range_short"])}</p>'
         parts.append(f'<div class="sec"><h3>{_e(ui["range_title"])}</h3>{body}</div>')
@@ -988,8 +1050,13 @@ def _summary(ws, s, lang, nums: Nums, out_dir, writes: int) -> str:
             parts.append(f'<div class="sec"><h3>{_e(ui["confirm_title"])}</h3><ul>{"".join("<li>" + _inline(x) + "</li>" for x in todo)}</ul></div>')
     failed = [c for c in s.get("checks", []) if not c["pass"]]
     if failed:
+        def _detail(c):
+            d = c.get("detail")
+            if not d:
+                return ""
+            return " · " + _e(report._error_text(t, d) if isinstance(d, str) else d)
         li = "".join(f'<li><b>{_e(report._check_label(t, c["check"], True))}</b> · {_e(report._check_status(t, c, st["hard_block"]))}'
-                     + (f' · {_e(c["detail"])}' if c.get("detail") else "") + "</li>" for c in failed)
+                     + _detail(c) + "</li>" for c in failed)
         parts.append(f'<div class="sec"><h3>{_e(ui["checks_title"])}</h3><ul>{li}</ul></div>')
     return "\n".join(parts)
 
@@ -1032,10 +1099,10 @@ def _grid(ws, s, lang, nums: Nums, stages: list, writes: int) -> str:
         head = "".join(f"<th>{_e(ui[k])}</th>" for k in ("c_dim", "c_scope", "c_top", "c_share", "c_rule"))
         parts.append(f'<div class="sec"><h3>{_e(ui["cells_title"])}</h3><div class="tw"><table><tr><th class="r">#</th>{head}</tr>{"".join(rows)}</table></div></div>')
 
-    g = [(c["title"], x, RECORDED_IN[c["id"]]) for c in stages for x in c["gaps"]]
-    body = (f'<div class="tw"><table><colgroup><col style="width:150px"><col style="width:auto"><col style="width:260px"></colgroup>'
-            f'<tr><th>{_e(ui["gap_phase"])}</th><th>{_e(ui["gap_text"])}</th><th>{_e(ui["gap_src"])}</th></tr>'
-            + "".join(f"<tr><td>{_e(a)}</td><td>{b}</td><td><code class=\"wrap\">{_e(c)}</code></td></tr>" for a, b, c in g) + "</table></div>") \
+    g = [(c["title"], x, RECORDED_IN[c["id"]], ui["gap_script"]) for c in stages for x in c["gaps"]]
+    body = (f'<div class="tw"><table><colgroup><col style="width:110px"><col style="width:auto"><col style="width:200px"><col style="width:70px"></colgroup>'
+            f'<tr><th>{_e(ui["gap_phase"])}</th><th>{_e(ui["gap_text"])}</th><th>{_e(ui["gap_src"])}</th><th>{_e(ui["gap_kind"])}</th></tr>'
+            + "".join(f"<tr><td>{_e(a)}</td><td>{b}</td><td><code class=\"wrap\">{_e(c)}</code></td><td>{_e(k)}</td></tr>" for a, b, c, k in g) + "</table></div>") \
         if g else f'<p class="note">{_e(ui["no_gaps"])}</p>'
     parts.append(f'<div class="sec"><h3>{_e(ui["gaps_title"])}</h3>{body}</div>')
     return "\n".join(parts)
@@ -1232,7 +1299,7 @@ def _sources(ws, s, lang, nums: Nums, out_dir) -> str:
                     f'<td><code class="wrap">{_e(r["path"])}</code></td>'
                     f'<td><span class="pill {pill}">{_e(ui["chk_" + chk])}</span>' + (f' <span class="sub">{_e(note)}</span>' if note else "") + "</td>"
                     f'<td class="r">{r["used"]}</td></tr>')
-    table = (f'<div class="tw"><table><colgroup><col style="width:110px"><col style="width:120px"><col style="width:auto"><col style="width:260px"><col style="width:70px"></colgroup>'
+    table = (f'<div class="tw"><table><colgroup><col style="width:110px"><col style="width:120px"><col style="width:auto"><col style="width:260px"><col style="width:96px"></colgroup>'
              f'<tr><th class="r">{_e(ui["src_val"])}</th><th>{_e(ui["src_file"])}</th><th>{_e(ui["src_path"])}</th><th>{_e(ui["src_check"])}</th>'
              f'<th class="r">{_e(ui["src_used"])}</th></tr>{"".join(rows)}</table></div>')
     files = " ".join(f"<code>{_e(f)}</code>" for f in ("record.json", "report.zh.md", "report.en.md", "report.zh.html", "report.en.html"))
@@ -1253,7 +1320,7 @@ def build_structure_html(ws: Workspace, lang: str = "zh", writes: int = 0, run_d
         # The graph page has its own script and ids; shown in a frame it cannot touch this page, and this page cannot touch it.
         page = netpage.render(ws, lang, structure=False)
         out.append(f'<div class="sec"><h3>{_e(ui["graph_title"])}</h3><p class="note">{_e(ui["graph_note"])}</p>'
-                   f'<iframe class="network-embed" title="{_e(ui["graph_label"])}" sandbox="allow-scripts" srcdoc="{_e(page)}"></iframe></div>')
+                   f'<iframe class="network-embed kg" title="{_e(ui["graph_label"])}" sandbox="allow-scripts" srcdoc="{_e(page)}"></iframe></div>')
     return "\n".join(out)
 
 

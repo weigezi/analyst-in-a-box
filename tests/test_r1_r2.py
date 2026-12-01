@@ -35,6 +35,22 @@ def test_r1_top_rows_note_on_oct_week(public_ws, tmp_path):
     assert "最大" in zh and "金额" in zh
 
 
+def test_r1_fires_when_share_exceeds_one(public_ws, tmp_path):
+    """When the top rows sum to more than the period change, still emit the note (share can be > 1)."""
+    ws, first = public_ws
+    s = run(ws, {**first, "current": ["2011-10-03", "2011-10-09"], "base": "pop", "id": "r1gt1"},
+            write=False)
+    note = next(n for n in s["quality"]["notes"] if n["note"] == "top_rows_concentrated")
+    # Force a post-hoc check of the >1 path by synthesizing a smaller change
+    from aib.quality import _top_rows_note
+    from aib.workspace import Workspace
+    fake = dict(next(c for c in s["quality"]["checks"] if c["check"] == "no_single_row_dominates"))
+    fake["change"] = note["current_sum"] * 0.5  # share becomes ~2
+    out = _top_rows_note(Workspace(ws), s["metric"], s["base"], s["current"], s.get("filters"), fake)
+    assert out is not None
+    assert out["share_of_change"] > 1.0
+
+
 def test_r1_absent_when_share_below_threshold(public_ws, tmp_path):
     ws, first = public_ws
     # raise threshold so the note does not fire

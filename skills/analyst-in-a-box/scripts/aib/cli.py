@@ -11,7 +11,7 @@
   regress   --workspace W                 replay every regression case
   docs      --workspace W                 rebuild the readable Markdown pages
   coverage  --workspace W                 how many explanations could cite a record, run by run
-  network   --workspace W [--lang zh|en]  write knowledge.html: the business knowledge graph as one moving page
+  network   --workspace W [--lang zh|en]  write knowledge.html: structure-layer page (graph + sources, measures, rules, world, versions)
 """
 
 from __future__ import annotations
@@ -238,7 +238,7 @@ def _main(argv):
     p.add_argument("--workspace", required=True)
     p.add_argument("--out")
     p.set_defaults(fn=cmd_docs)
-    p = commands.add_parser("network", help="write knowledge.html, the business knowledge graph")
+    p = commands.add_parser("network", help="write knowledge.html: structure-layer page (graph and workspace sections)")
     p.add_argument("--workspace", required=True)
     p.add_argument("--lang", choices=["zh", "en"], help="page language (default: the workspace language)")
     p.add_argument("--out", help="output file (default: <workspace>/knowledge.html)")

@@ -599,6 +599,14 @@ def build():
     return written
 
 
+def _rewrite_case_lang_href(html: str, lang: str, stem: str) -> str:
+    """Case HTML from `run` links report.zh.html ↔ report.en.html; on the demo site those
+    files live as reports/<stem>.case.html and en/reports/<stem>.case.html."""
+    if lang == "zh":
+        return html.replace('href="report.en.html"', f'href="../en/reports/{stem}.case.html"')
+    return html.replace('href="report.zh.html"', f'href="../../reports/{stem}.case.html"')
+
+
 def _copy_case_html_reports(data, views):
     """Copy offline case HTML reports (written by `run`) into dist so the site can link to them."""
     written = []
@@ -611,13 +619,13 @@ def _copy_case_html_reports(data, views):
             rel = f"{prefix}reports/{cid}.case.html"
             out = DIST / rel
             out.parent.mkdir(parents=True, exist_ok=True)
-            out.write_text(html, encoding="utf-8")
+            out.write_text(_rewrite_case_lang_href(html, lang, cid), encoding="utf-8")
             written.append(rel)
         html = (data["public"].get("html_reports") or {}).get(lang)
         if html:
             rel = f"{prefix}reports/public.case.html"
             (DIST / rel).parent.mkdir(parents=True, exist_ok=True)
-            (DIST / rel).write_text(html, encoding="utf-8")
+            (DIST / rel).write_text(_rewrite_case_lang_href(html, lang, "public"), encoding="utf-8")
             written.append(rel)
     return written
 

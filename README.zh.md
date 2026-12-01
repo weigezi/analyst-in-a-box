@@ -12,7 +12,7 @@
 <p align="center"><img src="docs/assets/session.zh.png" width="720" alt="一次会话：「上周营收同比下滑，为什么？」数据体检 7 项、交付前自检 9 项、证据检查 4 项都通过，然后给出答案：营收同比 −9.6%，电商平台少了 7.9 万元，网页多了 3.5 万元，10 月 12 日起有一条原因记录。"></p>
 <p align="center"><sub>演示店，数据由程序生成。<a href="docs/assets/demo.mp4">看 76 秒短片</a>。</sub></p>
 
-**12 种公开发表的归因方法 &nbsp;·&nbsp; 9 项交付前自检，另有 4 项证据类检查从不拦报告 &nbsp;·&nbsp; 每次运行都出一页可溯源的 HTML 报告 &nbsp;·&nbsp; 没调过参的店里，埋下的原因 30 个全找回 &nbsp;·&nbsp; 466 个测试**
+**12 种公开发表的归因方法 &nbsp;·&nbsp; 7 项数据体检（P1）&nbsp;·&nbsp; 9 项交付前自检 + 4 项证据检查（P5，三档）&nbsp;·&nbsp; 每次运行都出一页可溯源的 HTML 报告 &nbsp;·&nbsp; 没调过参的店里，埋下的原因 30 个全找回 &nbsp;·&nbsp; 466 个测试**
 
 <a id="安装"></a>
 
@@ -34,7 +34,12 @@ npx skills add weigezi/analyst-in-a-box
 
 <p align="center"><img src="docs/assets/split.zh.png" width="460" alt="拆解树：从总变化 −43,159 一路拆到电商平台，带原因记录和渠道负责人的下一步。"></p>
 
-所有计算都由脚本完成。用的是公开发表的方法（加法用 BEA 贡献度，乘法用 LMDI-I 和 Shapley，比率用 Kitagawa，一共 12 种），每种的出处写在 [`operators.zh.md`](skills/analyst-in-a-box/references/operators.zh.md)。交付前自检分三档：6 项「算错」档（算术恒等；有一项不过就拦报告）、3 项「数据」档（数据质量；有一项不过就标存疑）、4 项「证据」档（参考性质；每条原因带自己的证据档次）。
+所有计算都由脚本完成。用的是公开发表的方法（加法用 BEA 贡献度，乘法用 LMDI-I 和 Shapley，比率用 Kitagawa，一共 12 种），每种的出处写在 [`operators.zh.md`](skills/analyst-in-a-box/references/operators.zh.md)。
+
+两套检查不要混：
+
+- **7 项数据体检（P1）**：这期数能不能信（天数、主键、极端行等），记在 `quality.checks`。
+- **13 项交付前检查（P5）**：再拆成三档——6 项「算错」档（算术恒等；有一项不过就拦报告）、3 项「数据」档（有一项不过就标存疑）、4 项「证据」档（只作参考，从不拦报告）。
 
 ## 每一步都看得见
 

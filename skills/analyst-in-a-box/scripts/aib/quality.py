@@ -348,9 +348,9 @@ def _top_rows_note(ws, metric, base, cur, filters, single_check: dict) -> dict |
         delta = ws.total(metric, cur, filters) - ws.total(metric, base, filters)
     cur_sum = float(sum(abs(r.get("effect") or 0.0) for r in rows[:top]))
     share = (cur_sum / abs(delta)) if delta else None
-    # Skip when the period barely moved: amount÷change then balloons past 100% and the note
-    # would drown the "no visible change" headline (tests/test_signs.py).
-    if share is None or share < thresh or share > 1.0:
+    # Skip only when there is no change to speak of (amount÷change is undefined / noise).
+    # Share above 1.0 is exactly when the largest rows most dominate the period — still note it.
+    if share is None or abs(delta) < 1e-12 or share < thresh:
         return None
     base_amounts = _top_rows_amounts(ws, metric, base, filters, top)
     base_sum = float(sum(base_amounts)) if base_amounts else 0.0

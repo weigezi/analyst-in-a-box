@@ -105,8 +105,8 @@ with a note in the report; a holiday in one period only is reported with two way
 
 The run writes `report.zh.md`, `report.en.md`, `report.zh.html`, `report.en.html`, `record.json` and charts.
 In the conversation, say the conclusion first, then give the user the HTML path to open.
-It also still writes the Markdown reports. Show the report in the user's
-language; it is already ordered conclusion → is it unusual → breakdown → why → who should act.
+Show the report in the user's language; it is already ordered
+conclusion → is it unusual → breakdown → why → who should act.
 Keep its numbers exactly; do not round them differently or recompute. Point to the chart files.
 How to talk about structure vs rate, shares above 100%, and hypotheses: [references/report.md](references/report.md).
 

@@ -754,7 +754,8 @@ def write_intake(ws_dir, answers: dict | None = None, out: Path | None = None) -
     lang = draft.get("language") if draft.get("language") in IN else "en"
     t = IN[lang]
     qs = [q for q in draft.get("questions", []) if isinstance(q, dict) and "id" in q]
-    given = lambda q: q["id"] in answers and answers[q["id"]] not in (None, "", [])  # noqa: E731
+    # An empty list is an answered "none of these" choice; missing / None / "" is unanswered.
+    given = lambda q: q["id"] in answers and answers[q["id"]] not in (None, "")  # noqa: E731
     n_done = sum(1 for q in qs if given(q))
     n_todo = len(qs) - n_done
 

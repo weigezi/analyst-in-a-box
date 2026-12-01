@@ -13,7 +13,9 @@ mkdirSync(out, { recursive: true });
 const CHROME = process.env.CHROME || ["/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", "/usr/bin/google-chrome"].find(existsSync);
 
 const mine = ["index.html", "reports/revenue_last_week.html", "reports/east_last_week.html", "reports/aov_last_week.html",
-  "reports/june_price_volume.html", "reports/app_vs_web.html", "reports/public.html"];
+  "reports/june_price_volume.html", "reports/app_vs_web.html", "reports/public.html",
+  "reports/revenue_last_week.case.html", "reports/east_last_week.case.html", "reports/aov_last_week.case.html",
+  "reports/june_price_volume.case.html", "reports/app_vs_web.case.html", "reports/public.case.html"];
 const more = existsSync(path.join(here, "pages-more.json"))
   ? JSON.parse(readFileSync(path.join(here, "pages-more.json"), "utf8")).pages.map((p) => p.path) : [];
 const pages = [...new Set([...mine, ...more, "graph.html", "intake.html", "learning.html", "architecture.html"])].flatMap((p) => [p, "en/" + p]).filter((p) => existsSync(path.join(dist, p)));

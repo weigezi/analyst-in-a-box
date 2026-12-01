@@ -478,3 +478,7 @@ Decision date: 2026-12-01. Decided by: maintainer (implemented in this change).
 **Why no frontend build / jinja2 in the skill.** The skill's runtime stays `pandas`, `pyyaml`, `openpyxl`. HTML is template files plus string replacement (same pattern as `netpage`). The demo site may keep Jinja2; it is not a skill dependency.
 
 **Also:** every `confirm` round writes `intake.html`; successful confirm and `correct` refresh `knowledge.html`. Fingerprint is SHA-256 of `record.json` without `created_at` / `fingerprint`. Rebound (R2) is only for period-over-period history, not yoy.
+
+**NoSlotError.** `followup.NoSlotError` inherits `ValueError` (not `KeyError`). Callers that only caught `KeyError` must also catch `NoSlotError` / `ValueError`. The CLI already treats `NoSlotError` specially with a bilingual message.
+
+**Report page check cards.** The summary cards count the three delivery tiers separately (6 wrong / 3 data / 4 evidence) and keep the 7 P1 data-health checks apart; they must not say “two blocking kinds”.

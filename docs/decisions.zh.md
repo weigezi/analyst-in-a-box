@@ -429,3 +429,7 @@
 **为什么 skill 不加前端构建 / jinja2。** skill 运行时依赖仍是 `pandas`、`pyyaml`、`openpyxl`。HTML 用模板文件加字符串替换（与 `netpage` 相同）。演示站可以继续用 Jinja2，它不是 skill 的依赖。
 
 **另外：** `confirm` 每一轮写出 `intake.html`；成功确认与 `correct` 刷新 `knowledge.html`。指纹是去掉 `created_at` / `fingerprint` 后的 `record.json` 的 SHA-256 前 12 位。反弹（R2）只在环比历史下给出，同比不给出。
+
+**NoSlotError。** `followup.NoSlotError` 继承 `ValueError`（不再继承 `KeyError`）。原先只 catch `KeyError` 的调用方需同时处理 `NoSlotError` / `ValueError`。CLI 已对 `NoSlotError` 单独给出中英双语提示。
+
+**报告页检查卡。** 摘要卡按三档分开计数（算错 6 / 数据 3 / 证据 4），并与 P1 的 7 项数据体检分开；不得再写「挡报告的两类」。

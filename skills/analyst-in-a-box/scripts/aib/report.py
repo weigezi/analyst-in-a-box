@@ -66,6 +66,7 @@ T = {
         "check_every_cut_went_through_a_decision_table": "每一步拆还是停，都按事先写好的规则定",
         "ratios_within_bounds_block": "有比率超出了 [0, 1]（例如转化率超过 100%）。这通常说明分母把编号加起来了，而不是数不重复的个数。请先改度量的汇总方式，再跑报告。",
         "err_base_total_zero": "基期合计为 0，增长率没有定义",
+        "err_data_in_doubt": "数据存疑",
         "dq_calendar_complete": "日历完整度",
         "dq_key_unique": "订单编号唯一",
         "dq_row_ratio": "行数比例",
@@ -256,6 +257,7 @@ T = {
         "check_every_cut_went_through_a_decision_table": "Every decision to go on or stop followed rules written down beforehand",
         "ratios_within_bounds_block": "A ratio went outside [0, 1] (for example a conversion rate above 100%). That usually means the denominator summed identifiers instead of counting distinct values. Fix how the measure is aggregated, then run again.",
         "err_base_total_zero": "base total is zero; growth is undefined",
+        "err_data_in_doubt": "data in doubt",
         "dq_calendar_complete": "Calendar complete",
         "dq_key_unique": "Key unique",
         "dq_row_ratio": "Row ratio",
@@ -940,7 +942,15 @@ def _error_text(t, err: str) -> str:
     known = {
         "base total is zero; growth is undefined": t["err_base_total_zero"],
     }
-    return known.get(err, err)
+    if err in known:
+        return known[err]
+    # Common English fragments from check.detail → translate the lead-in for the report language.
+    loc = t.get("err_data_in_doubt", "data in doubt")
+    out = err
+    for en in ("Data in doubt", "data in doubt"):
+        if en in out:
+            out = out.replace(en, loc)
+    return out
 
 
 def _dq_name(t, name: str) -> str:

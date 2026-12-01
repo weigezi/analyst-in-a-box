@@ -12,7 +12,7 @@ Ask why a number moved. Get the cause, who should act, and a breakdown that adds
 <p align="center"><img src="docs/assets/session.en.png" width="720" alt="A session: 'Revenue fell year on year last week. Why?' Data health 7 checks, 9 pre-delivery self-checks and 4 evidence checks all pass, then the answer: revenue down 9.6%, the marketplace lost 79 thousand, the website gained 35 thousand, and a cause on record from 12 October."></p>
 <p align="center"><sub>Demo shop with generated data. <a href="docs/assets/demo.mp4">Watch the 76-second film</a> (on-screen text is in Chinese).</sub></p>
 
-**12 published attribution methods &nbsp;·&nbsp; 9 pre-delivery checks, plus 4 evidence checks that never block the report &nbsp;·&nbsp; every run writes a traceable HTML report &nbsp;·&nbsp; 30 of 30 planted causes found on shops it was never tuned on &nbsp;·&nbsp; 466 tests**
+**12 published attribution methods &nbsp;·&nbsp; 7 data-health checks (P1) &nbsp;·&nbsp; 9 pre-delivery + 4 evidence checks (P5, three tiers) &nbsp;·&nbsp; every run writes a traceable HTML report &nbsp;·&nbsp; 30 of 30 planted causes found on shops it was never tuned on &nbsp;·&nbsp; 466 tests**
 
 <a id="install"></a>
 
@@ -34,7 +34,12 @@ Revenue fell 43,159. The skill splits that several ways and each adds up to it: 
 
 <p align="center"><img src="docs/assets/split.en.png" width="460" alt="Breakdown tree from the total change of −43,159 down to the marketplace, with the cause on record and the channel manager's next step."></p>
 
-Scripts do all the arithmetic. They use methods published elsewhere (BEA contributions for sums, LMDI-I and Shapley for products, Kitagawa for ratios, among 12 in all), each with its citation in [`operators.md`](skills/analyst-in-a-box/references/operators.md). Pre-delivery checks are split into 6 Wrong checks (arithmetic invariants; a failure blocks the report), 3 Data checks (data quality; a failure flags the report as in doubt), and 4 Evidence checks (informational; each cause carries its evidence tier).
+Scripts do all the arithmetic. They use methods published elsewhere (BEA contributions for sums, LMDI-I and Shapley for products, Kitagawa for ratios, among 12 in all), each with its citation in [`operators.md`](skills/analyst-in-a-box/references/operators.md).
+
+Keep the two check sets apart:
+
+- **7 data-health checks (P1):** can this period's numbers be trusted (`quality.checks`).
+- **13 pre-delivery checks (P5):** three tiers — 6 Wrong (arithmetic; a failure blocks the report), 3 Data (a failure marks the report suspect), 4 Evidence (reference only; never block).
 
 ## Every step is visible
 

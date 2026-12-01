@@ -26,11 +26,14 @@ def config(run_dir, slot_id: str, dimensions: list | None = None) -> dict:
         if not rec.get("slots"):
             # Decision: do not invent a followup on a stopped cut; tell the caller how to cut again.
             raise NoSlotError(
-                "This run has no drill-down slots (it stopped at the top). "
+                "这次运行没有可往下钻的槽（在顶层就停了）。请用 `run --dimensions …` 指定要再切的维度。"
+                " / This run has no drill-down slots (it stopped at the top). "
                 "Use `run --dimensions …` to cut again on the dimensions you want.")
         known = ", ".join(x["id"] for x in rec["slots"])
         raise NoSlotError(
-            f"Slot '{slot_id}' is not in run {rec.get('run_id')} (its slots: {known}). "
+            f"槽 '{slot_id}' 不在运行 {rec.get('run_id')} 里（现有槽：{known}）。"
+            f"请选其中一个槽，或再用 `run --dimensions …`。"
+            f" / Slot '{slot_id}' is not in run {rec.get('run_id')} (its slots: {known}). "
             "Pick one of those slot ids, or run again with `--dimensions …`.")
     old = rec["config"]
     filters = dict(old.get("filters") or {})
