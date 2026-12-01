@@ -402,12 +402,59 @@ def _json_for_script(obj) -> str:
     return s
 
 
-def render(ws: Workspace, lang: str | None = None, data: dict | None = None) -> str:
+def structure_panel(ws: Workspace, lang: str | None = None) -> str:
+    """Structure-layer blocks wrapped around the knowledge graph (formation, measures, rules, versions)."""
+    from . import intake
+    from .run import _hash
+    lang = lang or ws.lang
+    lang = lang if lang in UI else "en"
+    form = intake.formation(ws.root)
+    counts = form["counts"]
+    labels = {
+        "zh": {"banner": "这些每道题都复用，不用重来。", "from_data": "来自数据", "user": "来自你的回答",
+               "docs": "来自文档", "person": "只有人能补", "measures": "度量常识", "rules": "规则参数", "ver": "版本"},
+        "en": {"banner": "Reused for every question.", "from_data": "From data", "user": "From your answers",
+               "docs": "From documents", "person": "Needs a person", "measures": "Measure additivity",
+               "rules": "Rule params", "ver": "Versions"},
+    }[lang]
+    cards = "".join(
+        f'<div class="struct-card"><div class="k">{html.escape(lab)}</div><div class="v">{counts.get(key, 0)}</div></div>'
+        for key, lab in (("from_data", labels["from_data"]), ("user_answers", labels["user"]),
+                         ("from_documents", labels["docs"]), ("needs_a_person", labels["person"])))
+    measure_rows = []
+    for mid, m in (ws.model.get("measures") or {}).items():
+        measure_rows.append(
+            f"<tr><td><code>{html.escape(mid)}</code></td><td>{html.escape(str(m.get('agg')))}</td>"
+            f"<td>{html.escape(str(m.get('additivity') or ''))}</td>"
+            f"<td><code>{html.escape(str(m.get('column') or ''))}</code></td></tr>")
+    params = ws.rules.get("params") or {}
+    by_src: dict = {}
+    for p in params.values():
+        src = ((p.get("source") or {}).get("kind") or "?") + "/" + (p.get("status") or "?")
+        by_src[src] = by_src.get(src, 0) + 1
+    rules_line = ", ".join(f"{k}={v}" for k, v in sorted(by_src.items()))
+    vers = "".join(f"<li><code>{f}</code> {_hash(ws.root / f) or '—'}</li>"
+                   for f in ("project.yaml", "model.yaml", "rules.yaml", "world.yaml"))
+    return f'''<section class="struct-layer" id="structure">
+<p class="struct-banner">{html.escape(labels["banner"])}</p>
+<div class="struct-cards">{cards}</div>
+<details class="struct-block" open><summary>{html.escape(labels["measures"])}</summary>
+<table class="struct-table"><tr><th>id</th><th>agg</th><th>additivity</th><th>column</th></tr>
+{"".join(measure_rows)}</table></details>
+<details class="struct-block" open><summary>{html.escape(labels["rules"])}</summary>
+<p class="struct-note">{html.escape(rules_line)}</p></details>
+<details class="struct-block"><summary>{html.escape(labels["ver"])}</summary><ul>{vers}</ul></details>
+</section>'''
+
+
+def render(ws: Workspace, lang: str | None = None, data: dict | None = None, structure: bool = True) -> str:
+    """The whole page. `structure=False` leaves out the structure-layer sections (the report page shows them itself)."""
     data = data or build_data(ws, lang)
     words = {**data["ui"], "name": data["name"], "lang_code": data["lang"]}
     page = (TEMPLATES / "network.html").read_text(encoding="utf-8")
     page = re.sub(r"\{\{(\w+)\}\}", lambda m: html.escape(str(words.get(m.group(1), m.group(0)))), page)
-    # style, script and data go in after the placeholders are filled, so a {{...}} inside a user's text is never read as one
+    # structure, style, script and data go in after the placeholders are filled, so a {{...}} inside a user's text is never read as one
+    page = page.replace("<!--STRUCTURE-->", structure_html(ws, data["lang"]) if structure else "")
     page = page.replace("<!--STYLE-->", (TEMPLATES / "network.css").read_text(encoding="utf-8"))
     page = page.replace("<!--SCRIPT-->", (TEMPLATES / "network.js").read_text(encoding="utf-8"))
     return page.replace("<!--DATA-->", _json_for_script(data))
@@ -419,3 +466,365 @@ def write(ws: Workspace, out: Path | None = None, lang: str | None = None) -> di
     out.write_text(render(ws, data=data), encoding="utf-8")
     return {"page": str(out), "lang": data["lang"],
             **{k: {"nodes": len(v["nodes"]), "edges": len(v["edges"])} for k, v in data["views"].items()}}
+
+
+# ---------- the structure layer: what the workspace has already saved ----------
+
+ST = {
+    "zh": {
+        "title": "工作区已沉淀", "layer": "结构层",
+        "lead": "这些是工作区里已经存下来、每次提问都会复用的东西。它们不随某一次问答改变，每一项都能在工作区文件里找到。",
+        "writes": "这次问答写入工作区：{n} 处",
+        "writes_note": "一次提问只读工作区，不改它；要改，请走「纠正」，会留下带出处的记录。",
+        "f_title": "这个工作区从哪来",
+        "f_from_data": "从数据推出", "f_user_answers": "你确认的", "f_from_documents": "从文档提取", "f_needs_a_person": "只有人能补",
+        "f_from_data_t": "机器从表的形状读出来：日期、键、金额、表和表之间的指向。",
+        "f_user_answers_t": "选择题里你亲自回答的，或你原话记下的。",
+        "f_from_documents_t": "AI 工具读文档提出的候选，在你确认之前只是待确认。",
+        "f_needs_a_person_t": "表里看不出来、只有人知道的内容，还没补上。",
+        "need_mechanism": "机制", "need_action": "动作与负责人", "need_priority": "切分顺序", "need_comparison": "对比的两边",
+        "need_pvm": "量价结构", "need_labels": "好读的名称",
+        "f_unavailable": "来源统计读不出来：{err}",
+        "s_measures": "度量与可加性", "s_metrics": "指标", "s_rules": "切分顺序与规则", "s_world": "业务世界描述",
+        "s_learn": "纠正与回归检查", "s_versions": "口径版本",
+        "c_measure": "度量", "c_table": "来源表", "c_agg": "汇总方式", "c_add": "可加性", "c_dims": "可切维度",
+        "add_additive": "可相加", "add_distinct_count": "去重计数，不能跨组相加", "add_non_additive": "不可相加（均值、最值）",
+        "c_metric": "指标", "c_make": "构成", "c_unit": "单位", "c_trust": "可信程度",
+        "make_ratio": "{n} ÷ {d}", "make_measure": "来自度量 {m}", "north": "北极星",
+        "r_priorities": "切分顺序", "r_priorities_detail": "已确认 {c} · 待确认 {p}", "r_comparisons": "对比", "r_params": "具名参数",
+        "r_tables": "判断规则表", "r_identities": "公式（恒等式）",
+        "w_entities": "实体", "w_relations": "关系", "w_mechanisms": "机制", "w_events": "事件", "w_actions": "动作与负责人",
+        "c_kind": "类别", "c_total": "合计", "c_nosrc": "无出处",
+        "l_corrections": "纠正记录", "l_regressions": "回归用例", "l_note": "这里只数文件，没有重新跑一遍。",
+        "v_same": "和这次运行时一致", "v_changed": "这次运行之后改过", "v_run": "运行时", "v_now": "现在", "v_none": "没有这个文件", "c_file": "文件",
+        "empty": "没有", "none_yet": "还没有",
+    },
+    "en": {
+        "title": "Saved in the workspace", "layer": "Structure layer",
+        "lead": "What the workspace has already saved and every question reuses. None of it changes with one question, and every item can be found in a workspace file.",
+        "writes": "Written to the workspace by this question: {n}",
+        "writes_note": "A question only reads the workspace. To change it, make a correction; that leaves a record with its source.",
+        "f_title": "Where this workspace came from",
+        "f_from_data": "From the data", "f_user_answers": "You confirmed", "f_from_documents": "From documents", "f_needs_a_person": "Only a person can add",
+        "f_from_data_t": "Read by the machine from the shape of the tables: dates, keys, amounts, how tables point at each other.",
+        "f_user_answers_t": "Answered by you in the multiple-choice questions, or recorded in your own words.",
+        "f_from_documents_t": "Candidates an AI tool proposed after reading a document. Only to confirm until you confirm them.",
+        "f_needs_a_person_t": "What the tables cannot show and only a person knows. Not added yet.",
+        "need_mechanism": "mechanisms", "need_action": "actions and owners", "need_priority": "cut order", "need_comparison": "two sides to compare",
+        "need_pvm": "volume, mix, price", "need_labels": "readable names",
+        "f_unavailable": "The source counts could not be read: {err}",
+        "s_measures": "Measures and additivity", "s_metrics": "Metrics", "s_rules": "Cut order and rules", "s_world": "Business world description",
+        "s_learn": "Corrections and regression checks", "s_versions": "Definition versions",
+        "c_measure": "Measure", "c_table": "Source table", "c_agg": "Aggregation", "c_add": "Additivity", "c_dims": "Cuts",
+        "add_additive": "adds up", "add_distinct_count": "distinct count, never added across groups", "add_non_additive": "does not add (average, min, max)",
+        "c_metric": "Metric", "c_make": "Made of", "c_unit": "Unit", "c_trust": "How far to trust",
+        "make_ratio": "{n} ÷ {d}", "make_measure": "from measure {m}", "north": "north star",
+        "r_priorities": "Cut orders", "r_priorities_detail": "{c} confirmed · {p} to confirm", "r_comparisons": "Comparisons", "r_params": "Named parameters",
+        "r_tables": "Decision tables", "r_identities": "Formulas (identities)",
+        "w_entities": "Entities", "w_relations": "Relations", "w_mechanisms": "Mechanisms", "w_events": "Events", "w_actions": "Actions and owners",
+        "c_kind": "Kind", "c_total": "Total", "c_nosrc": "No source",
+        "l_corrections": "Corrections", "l_regressions": "Regression cases", "l_note": "Files are only counted here; nothing was run again.",
+        "v_same": "same as when this was run", "v_changed": "changed since this was run", "v_run": "at run", "v_now": "now", "v_none": "no such file", "c_file": "File",
+        "empty": "none", "none_yet": "none yet",
+    },
+}
+DEFINITION_FILES = ("project.yaml", "model.yaml", "rules.yaml", "world.yaml")
+
+
+def _e(x) -> str:
+    return html.escape(str(x), quote=True)
+
+
+def _file_hash(path: Path):
+    import hashlib
+    return hashlib.sha256(path.read_bytes()).hexdigest()[:12] if path.exists() else None
+
+
+def _count_lines(path: Path) -> int:
+    return sum(1 for ln in path.read_text(encoding="utf-8").splitlines() if ln.strip()) if path.exists() else 0
+
+
+def _tier_badge(tier: str, ui: dict) -> str:
+    return f'<span class="tier {tier}">{_e(ui.get("tier_" + tier, tier))}</span>'
+
+
+def _rows_table(head: list, rows: list, cls: str = "") -> str:
+    th = "".join(f"<th>{_e(h)}</th>" for h in head)
+    body = "".join("<tr>" + "".join(f"<td>{c}</td>" for c in r) + "</tr>" for r in rows)
+    return f'<div class="st-scroll"><table class="st-table {cls}"><thead><tr>{th}</tr></thead><tbody>{body}</tbody></table></div>'
+
+
+def structure_html(ws: Workspace, lang: str | None = None, writes: int | None = None, run_definitions: dict | None = None,
+                   collapsible: bool = True) -> str:
+    """The structure layer as static HTML: where the workspace came from, what it holds, how far to trust it.
+
+    Everything is counted or read from the workspace files. Nothing is replayed (corrections and regression cases are
+    only counted) and nothing is added. `writes` is how many things the question wrote into the workspace (None: say nothing).
+    """
+    lang = lang or ws.lang
+    lang = lang if lang in ST else "en"
+    st, ui = ST[lang], UI[lang]
+    metrics, measures, model, world = ws.metrics, ws.measures, ws.model, ws.world
+    out = []
+
+    if writes is not None:
+        out.append(f'<p class="st-writes"><b>{_e(st["writes"].format(n=writes))}</b> <span>{_e(st["writes_note"])}</span></p>')
+
+    # four cards: where each part came from
+    out.append(f'<h3 class="st-h">{_e(st["f_title"])}</h3>')
+    try:
+        from .intake import formation
+        f = formation(ws.root)
+        counts, items = f["counts"], f["items"]
+        cards = []
+        for key, tier in (("from_data", "fact"), ("user_answers", "fact"), ("from_documents", "confirm"), ("needs_a_person", "none")):
+            extra = ""
+            if key == "needs_a_person":
+                kinds = [st.get("need_" + x.get("kind", ""), x.get("kind", "")) for x in items[key]]
+                extra = '<p class="st-chips">' + "".join(f"<span>{_e(k)}</span>" for k in kinds) + "</p>" if kinds else ""
+            cards.append(f'<div class="st-card {tier}"><b class="st-n">{counts[key]}</b><span class="st-l">{_e(st["f_" + key])}</span>'
+                         f'<small>{_e(st["f_" + key + "_t"])}</small>{extra}</div>')
+        out.append('<div class="st-cards">' + "".join(cards) + "</div>")
+    except (ValueError, KeyError, TypeError, OSError) as exc:
+        out.append(f'<p class="st-warn">{_e(st["f_unavailable"].format(err=exc))}</p>')
+
+    def section(title: str, count, body: str, open_: bool = False) -> str:
+        n = f' <span class="st-count">{count}</span>' if count is not None else ""
+        return f'<details class="st-sec"{" open" if open_ else ""}><summary>{_e(title)}{n}</summary>{body}</details>'
+
+    # measures: what each one is, and whether it may be added
+    rows = []
+    for name, m in measures.items():
+        add = ws.measure_additivity(name)
+        rows.append([f"<code>{_e(name)}</code>", _e(m.get("source", "")), _e(m.get("agg", "")),
+                     f'<span class="add {_e(add)}">{_e(st.get("add_" + add, add))}</span>', str(len(m.get("dimensions") or []))])
+    out.append(section(st["s_measures"], len(measures),
+                       _rows_table([st["c_measure"], st["c_table"], st["c_agg"], st["c_add"], st["c_dims"]], rows) if rows
+                       else f'<p class="st-none">{_e(st["empty"])}</p>', True))
+
+    # metrics and how far each can be trusted
+    rows = []
+    for name, m in metrics.items():
+        if m.get("kind") == "ratio":
+            make = st["make_ratio"].format(n=label((metrics.get(m.get("numerator")) or {}).get("label", m.get("numerator")), lang),
+                                           d=label((metrics.get(m.get("denominator")) or {}).get("label", m.get("denominator")), lang))
+        else:
+            make = st["make_measure"].format(m=m.get("measure", ""))
+        star = f' <span class="st-star">★ {_e(st["north"])}</span>' if model.get("north_star") == name else ""
+        tier = tier_of(m) if isinstance(m.get("source"), dict) else "none"
+        rows.append([f'{_e(label(m.get("label", name), lang))}{star}<br><code>{_e(name)}</code>', _e(make), _e(m.get("unit", "")),
+                     _tier_badge(tier, ui)])
+    out.append(section(st["s_metrics"], len(metrics),
+                       _rows_table([st["c_metric"], st["c_make"], st["c_unit"], st["c_trust"]], rows) if rows
+                       else f'<p class="st-none">{_e(st["empty"])}</p>', True))
+
+    # cut orders and rules: counts only
+    prios = {k: v for k, v in (model.get("priorities") or {}).items() if isinstance(v, dict)}
+    confirmed = sum(1 for v in prios.values() if v.get("status") == "confirmed")
+    tiles = [(st["r_priorities"], len(prios), st["r_priorities_detail"].format(c=confirmed, p=sum(1 for v in prios.values() if v.get("status") == "proposed"))),
+             (st["r_comparisons"], len(model.get("comparisons") or []), ""),
+             (st["r_identities"], len(model.get("identities") or []), ""),
+             (st["r_params"], len(ws.params), ""),
+             (st["r_tables"], len(ws.rules.get("tables") or []), "")]
+    body = '<div class="st-tiles">' + "".join(
+        f'<div class="st-tile"><b>{n}</b><span>{_e(k)}</span>' + (f"<small>{_e(d)}</small>" if d else "") + "</div>" for k, n, d in tiles) + "</div>"
+    out.append(section(st["s_rules"], None, body))
+
+    # the business world description: how many of each, and by trust tier
+    rows, world_total = [], 0
+    for key, name in (("entities", "w_entities"), ("relations", "w_relations"), ("mechanisms", "w_mechanisms"),
+                      ("events", "w_events"), ("actions", "w_actions")):
+        recs = [x for x in (world.get(key) or []) if isinstance(x, dict)]
+        by = {t: sum(1 for x in recs if tier_of(x) == t) for t in ("fact", "confirm", "inference", "retired")}
+        nosrc = sum(1 for x in recs if not isinstance(x.get("source"), dict))
+        world_total += len(recs)
+        rows.append([_e(st[name]), f"<b>{len(recs)}</b>", *[str(by[t]) for t in ("fact", "confirm", "inference", "retired")], str(nosrc)])
+    out.append(section(st["s_world"], world_total,
+                       _rows_table([st["c_kind"], st["c_total"], ui["tier_fact"], ui["tier_confirm"], ui["tier_inference"],
+                                    ui["tier_retired"], st["c_nosrc"]], rows, "num")))
+
+    # corrections and regression cases are counted, never replayed
+    corr = _count_lines(ws.root / "corrections.jsonl")
+    reg = len(list((ws.root / "regressions").glob("*.yaml"))) if (ws.root / "regressions").is_dir() else 0
+    body = ('<div class="st-tiles">' f'<div class="st-tile"><b>{corr}</b><span>{_e(st["l_corrections"])}</span></div>'
+            f'<div class="st-tile"><b>{reg}</b><span>{_e(st["l_regressions"])}</span></div></div>'
+            f'<p class="st-note">{_e(st["l_note"])}</p>')
+    out.append(section(st["s_learn"], None, body))
+
+    # definition versions: the hash of each file now, set against the hashes the run recorded
+    rows = []
+    for fn in DEFINITION_FILES:
+        now = _file_hash(ws.root / fn)
+        was = (run_definitions or {}).get(fn)
+        if run_definitions is None:
+            state = ""
+        elif was == now:
+            state = f'<span class="same">{_e(st["v_same"])}</span>'
+        else:
+            state = f'<span class="changed">{_e(st["v_changed"])}</span>'
+        rows.append([f"<code>{_e(fn)}</code>", f"<code>{_e(now or st['v_none'])}</code>"]
+                    + ([f"<code>{_e(was or st['v_none'])}</code>", state] if run_definitions is not None else []))
+    head = [st["c_file"], st["v_now"]]
+    if run_definitions is not None:
+        head += [st["v_run"], ""]
+    out.append(section(st["s_versions"], None, _rows_table(head, rows)))
+
+    inner = "".join(out)
+    lead = f'<p class="st-lead">{_e(st["lead"])}</p>'
+    badge = f'<span class="st-badge">{_e(st["layer"])}</span>'
+    if collapsible:
+        return (f'<details class="structure" id="structure" open><summary>{badge} {_e(st["title"])}</summary>'
+                f'<div class="st-body">{lead}{inner}</div></details>')
+    return f'<section class="structure" id="structure"><h2>{badge} {_e(st["title"])}</h2>{lead}{inner}</section>'
+
+
+# ---------- the intake page: what was asked, what was answered ----------
+
+IN = {
+    "zh": {
+        "title": "接入：几个选择题", "layer": "输入阶段",
+        "lead": "表读完以后，机器只问它看不出来的事。实线是你已经回答的，虚线是还在等你回答的；每个问题旁边的虚线框是机器的建议。",
+        "progress": "已回答 {a} / {n}", "pending_n": "还有 {p} 个问题等你回答",
+        "all_done": "所有问题都已回答。", "answered": "已回答", "pending": "待回答",
+        "suggested": "建议", "kept": "采纳了建议", "changed": "改了建议（建议是「{s}」）", "no_suggest": "没有建议答案",
+        "evidence": "机器看到的", "tables": "读到的表", "rows": "{n} 行", "cols": "{n} 列", "main": "主表",
+        "extra": "另外的回答", "extra_t": "这些回答不在最初的问题单里（往往是上一步回答后才出现的追问）。",
+        "follow": "追问", "multi": "可多选", "none_q": "没有要问的问题。", "lang_name": "中文",
+        "legend_a": "实线：已回答", "legend_p": "虚线：待回答",
+    },
+    "en": {
+        "title": "Intake: a few multiple-choice questions", "layer": "Input phase",
+        "lead": "After reading the tables, the machine asks only what it cannot see. Solid cards are answered; dashed cards are waiting for you. The dashed chip on each question is the machine's suggestion.",
+        "progress": "Answered {a} of {n}", "pending_n": "{p} questions are waiting for your answer",
+        "all_done": "Every question is answered.", "answered": "answered", "pending": "to answer",
+        "suggested": "suggested", "kept": "kept the suggestion", "changed": "changed the suggestion (suggested: \"{s}\")", "no_suggest": "no suggested answer",
+        "evidence": "What the machine saw", "tables": "Tables read", "rows": "{n} rows", "cols": "{n} columns", "main": "main table",
+        "extra": "Other answers", "extra_t": "These answers are not in the first question list (usually follow-ups that appeared after an earlier answer).",
+        "follow": "follow-up", "multi": "pick any", "none_q": "There are no questions to ask.", "lang_name": "English",
+        "legend_a": "solid: answered", "legend_p": "dashed: to answer",
+    },
+}
+
+INTAKE_CSS = """
+:root{--ground:#F7F6F2;--card:#fff;--ink:#16302f;--ink-2:#3d5a58;--ink-3:#5b6b7d;--line:#d9dee3;--teal:#0f766e;--teal-bg:#e6f2f1;--warn:#8a5a12}
+*{box-sizing:border-box}body{margin:0;background:var(--ground);color:var(--ink);font:14px/24px -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans SC",Roboto,Arial,sans-serif}
+main{max-width:920px;margin:0 auto;padding:24px 16px 48px}
+h1{margin:0;font-size:22px;line-height:32px}.proj{margin:0;color:var(--ink-3);font-size:13px}
+.badge{display:inline-block;padding:0 8px;border-radius:999px;background:var(--teal);color:#fff;font-size:12px;line-height:20px;margin-right:8px;vertical-align:middle}
+.lead{margin:16px 0;color:var(--ink-2)}
+.bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;margin:16px 0;padding:8px 16px;border-radius:8px;background:var(--card);box-shadow:0 0 0 1px var(--line)}
+.meter{flex:1;min-width:160px;height:8px;border-radius:4px;background:var(--line);overflow:hidden}.meter i{display:block;height:100%;background:var(--teal)}
+.legend{display:flex;gap:16px;color:var(--ink-3);font-size:12px}
+.tables{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 16px}.tables span{padding:0 12px;border-radius:999px;background:var(--card);box-shadow:0 0 0 1px var(--line);font-size:13px}
+.tables b{color:var(--teal)}
+.q{margin:0 0 12px;padding:16px;border-radius:12px;background:var(--card)}
+.q.done{border:1.5px solid var(--teal)}.q.todo{border:1.5px dashed var(--ink-3)}
+.q h2{margin:0 0 4px;font-size:15px;line-height:24px;font-weight:600}.q .st{float:right;margin-left:8px;font-size:12px;color:var(--teal)}.q.todo .st{color:var(--warn)}
+.q .ev{margin:0 0 8px;font-size:12px;color:var(--ink-3)}
+.opts{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 0;padding:0;list-style:none}
+.opts li{padding:0 12px;border-radius:8px;font-size:13px;line-height:28px;background:var(--ground);border:1px solid var(--line)}
+.opts li.chosen{background:var(--teal-bg);border:1.5px solid var(--teal);font-weight:600}
+.opts li.sug{border:1.5px dashed var(--ink-2)}.opts li.chosen.sug{border-style:solid}
+.opts small{margin-left:4px;color:var(--ink-3);font-weight:400}
+.verdict{margin:8px 0 0;font-size:13px;color:var(--ink-2)}
+.extra{margin:24px 0 8px;font-size:15px}.extra-t{margin:0 0 8px;color:var(--ink-3);font-size:12px}
+.kv{margin:0 0 4px;font-size:13px}.kv code{background:var(--teal-bg);padding:0 4px;border-radius:4px}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+"""
+
+
+def _opt_value(o):
+    return o.get("value") if isinstance(o, dict) else o
+
+
+def _opt_label(o):
+    return str(o.get("label") or o.get("value")) if isinstance(o, dict) else str(o)
+
+
+def _as_list(v) -> list:
+    return list(v) if isinstance(v, (list, tuple)) else [v]
+
+
+def write_intake(ws_dir, answers: dict | None = None, out: Path | None = None) -> dict:
+    """W/intake.html from W/draft.json and the answers so far: which questions are answered (solid), which wait (dashed),
+    and what the machine suggested. Static, no script. A confirm round that fails (needs more answers) writes it too."""
+    root = Path(ws_dir)
+    draft = json.loads((root / "draft.json").read_text(encoding="utf-8"))
+    answers = {k: v for k, v in (answers or {}).items()}
+    lang = draft.get("language") if draft.get("language") in IN else "en"
+    t = IN[lang]
+    qs = [q for q in draft.get("questions", []) if isinstance(q, dict) and "id" in q]
+    given = lambda q: q["id"] in answers and answers[q["id"]] not in (None, "", [])  # noqa: E731
+    n_done = sum(1 for q in qs if given(q))
+    n_todo = len(qs) - n_done
+
+    name = root.name
+    proj = root / "project.yaml"
+    if proj.exists():
+        import yaml
+        name = label((yaml.safe_load(proj.read_text(encoding="utf-8")) or {}).get("name"), lang) or name
+
+    cards = []
+    for q in qs:
+        opts = q.get("options") or []
+        sug = q.get("suggested")
+        done = given(q)
+        chosen = [str(x) for x in _as_list(answers[q["id"]])] if done else []
+        lis = []
+        for o in opts:
+            v = str(_opt_value(o))
+            cls = " ".join(c for c, on in (("chosen", v in chosen), ("sug", sug is not None and v == str(sug))) if on)
+            tag = f"<small>{_e(t['suggested'])}</small>" if sug is not None and v == str(sug) else ""
+            lis.append(f'<li class="{cls}">{_e(_opt_label(o))}{tag}</li>')
+        for c in chosen:
+            if c not in [str(_opt_value(o)) for o in opts]:
+                lis.append(f'<li class="chosen">{_e(c)}</li>')
+        if done:
+            if sug is None:
+                verdict = t["no_suggest"]
+            elif [str(sug)] == chosen:
+                verdict = t["kept"]
+            else:
+                verdict = t["changed"].format(s=next((_opt_label(o) for o in opts if str(_opt_value(o)) == str(sug)), sug))
+        else:
+            verdict = ""
+        ev = f'<p class="ev">{_e(t["evidence"])}: {_e(q["evidence"])}</p>' if q.get("evidence") else ""
+        multi = f' <small>({_e(t["multi"])})</small>' if q.get("multi") else ""
+        cards.append(
+            f'<section class="q {"done" if done else "todo"}"><span class="st">{_e(t["answered"] if done else t["pending"])}</span>'
+            f'<h2>{_e(q.get("ask", q["id"]))}{multi}</h2>{ev}<ul class="opts">{"".join(lis)}</ul>'
+            + (f'<p class="verdict">{_e(verdict)}</p>' if verdict else "") + "</section>")
+
+    known = {q["id"] for q in qs}
+    extra = [(k, v) for k, v in answers.items() if k not in known]
+    extra_html = ""
+    if extra:
+        extra_html = (f'<h2 class="extra">{_e(t["extra"])}</h2><p class="extra-t">{_e(t["extra_t"])}</p>'
+                      + "".join(f'<p class="kv"><code>{_e(k)}</code> {_e(", ".join(str(x) for x in _as_list(v)))}</p>' for k, v in extra))
+
+    tables = ""
+    main = draft.get("main") or answers.get("main_table")
+    if isinstance(draft.get("tables"), dict):
+        chips = []
+        for tname, tb in draft["tables"].items():
+            bits = [t["rows"].format(n=format(tb.get("rows", 0), ",")), t["cols"].format(n=len(tb.get("profile") or []))]
+            if tname == main:
+                bits.append(t["main"])
+            chips.append(f'<span><b>{_e(tname)}</b> · {_e(" · ".join(bits))}</span>')
+        tables = f'<div class="tables" aria-label="{_e(t["tables"])}">' + "".join(chips) + "</div>"
+    elif draft.get("rows") is not None:
+        tables = f'<div class="tables"><span><b>{_e(Path(str(draft.get("data", ""))).name or name)}</b> · {_e(t["rows"].format(n=format(draft["rows"], ",")))}</span></div>'
+
+    pct_done = 100 if not qs else round(100 * n_done / len(qs))
+    status = t["all_done"] if qs and not n_todo else (t["pending_n"].format(p=n_todo) if n_todo else t["none_q"])
+    page = (f'<!doctype html><html lang="{lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
+            f'<title>{_e(name)} · {_e(t["title"])}</title><style>{INTAKE_CSS}</style></head><body><main>'
+            f'<h1><span class="badge">{_e(t["layer"])}</span>{_e(t["title"])}</h1><p class="proj">{_e(name)}</p>'
+            f'<p class="lead">{_e(t["lead"])}</p>{tables}'
+            f'<div class="bar" role="status"><b>{_e(t["progress"].format(a=n_done, n=len(qs)))}</b>'
+            f'<span class="meter"><i style="width:{pct_done}%"></i></span><span>{_e(status)}</span>'
+            f'<span class="legend"><span>{_e(t["legend_a"])}</span><span>{_e(t["legend_p"])}</span></span></div>'
+            f'{"".join(cards)}{extra_html}</main></body></html>')
+    path = Path(out or root / "intake.html")
+    path.write_text(page, encoding="utf-8")
+    return {"page": str(path), "lang": lang, "total": len(qs), "answered": n_done, "pending": n_todo, "extra_answers": len(extra)}
