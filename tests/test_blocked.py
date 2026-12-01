@@ -28,13 +28,22 @@ def heads(md):
 
 @pytest.fixture(scope="module")
 def blocked(tmp_path_factory):
+    """A real run where _reconcile is monkeypatched to a mismatch so blocked comes from step_checks."""
+    import aib.run as runmod
     tmp = tmp_path_factory.mktemp("blocked")
     ws = tmp / "ws"
     shutil.copytree(DEMO, ws, ignore=shutil.ignore_patterns("runs", "regressions", "corrections.jsonl", "docs"))
-    o = pd.read_csv(ws / "data" / "orders.csv.gz")
-    pd.concat([o, o[o["order_date"] == "2026-10-21"].head(5)]).to_csv(ws / "data" / "orders.csv.gz", index=False)
-    s = run(ws, {**WEEK, "id": "blk"}, out_dir=tmp / "out")
-    assert s["blocked"] and s["quality"]["suspect"]
+
+    def _bad_reconcile(ws, s):
+        return False, "Channel: groups add to 100.00, total is 200.00"
+
+    orig = runmod._reconcile
+    runmod._reconcile = _bad_reconcile
+    try:
+        s = run(ws, {**WEEK, "id": "blk"}, out_dir=tmp / "out")
+    finally:
+        runmod._reconcile = orig
+    assert s["blocked"] and any(c["check"] == "segments_add_up_to_total" and not c["pass"] for c in s["checks"])
     return s, tmp / "out", ws
 
 
@@ -55,9 +64,8 @@ def test_first_block_says_what_failed_and_that_no_number_is_a_finding_yet(blocke
     _, out, _ = blocked
     en, zh = md_of(out, "en").split("\n## ")[0], md_of(out, "zh").split("\n## ")[0]
     assert "no number" in en.lower() and "finding" in en.lower()
-    assert "order ids repeat" in en                       # plain words, not only the check id
+    assert "segments_add_up_to_total" in en or "groups add to" in en  # check name or plain words
     assert "没有一个数" in zh and "发现" in zh
-    assert "订单编号有重复" in zh
     assert zh.count("交付前自检没通过") == 1
 
 
@@ -90,6 +98,32 @@ def test_why_and_who_say_not_computed_because_the_check_failed(blocked):
     assert "Waiting for you" not in en and "待你确认" not in zh
 
 
+@pytest.fixture(scope="module")
+def data_suspect(tmp_path_factory):
+    """Create a run that fails a 'data' tier check (data_quality) but does NOT block."""
+    tmp = tmp_path_factory.mktemp("data_suspect")
+    ws = tmp / "ws"
+    shutil.copytree(DEMO, ws, ignore=shutil.ignore_patterns("runs", "regressions", "corrections.jsonl", "docs"))
+    o = pd.read_csv(ws / "data" / "orders.csv.gz")
+    pd.concat([o, o[o["order_date"] == "2026-10-21"].head(5)]).to_csv(ws / "data" / "orders.csv.gz", index=False)
+    s = run(ws, {**WEEK, "id": "ds"}, out_dir=tmp / "out")
+    assert not s["blocked"] and s.get("data_suspect", False)
+    return s, tmp / "out", ws
+
+
+def test_data_suspect_report_proceeds_but_flags_issues(data_suspect):
+    """Data tier failures (data_quality) don't block but do flag the report as suspect."""
+    s, out, _ = data_suspect
+    en, zh = md_of(out, "en"), md_of(out, "zh")
+    assert "Data in doubt" in en or "Data note" in en
+    assert "数据存疑" in zh or "数据提醒" in zh
+    assert "no number" not in en.lower()
+    # Plain words: the zh first block names the duplicated order ids.
+    head_zh = zh.split("\n## ")[0] if "\n## " in zh else zh
+    conc_zh = heads(zh).get("结论", zh)
+    assert "订单编号" in conc_zh or "重复" in conc_zh or "编号" in conc_zh
+
+
 def test_data_notes_in_a_blocked_report_do_not_promise_the_numbers_hold(tmp_path):
     root = tmp_path / "ws"
     shutil.copytree(DEMO, root, ignore=shutil.ignore_patterns("runs", "regressions", "corrections.jsonl", "docs"))
@@ -104,26 +138,20 @@ def test_data_notes_in_a_blocked_report_do_not_promise_the_numbers_hold(tmp_path
             c["status"] = "fail"
             c["days"] = [{"day": "2026-10-20", "ratio": 2.0}]
     en = report.render(Workspace(root), s, "en")
-    assert "Data note" in en and "stop the report" not in en and "conclusions stand" not in en
+    assert "Data note" in en and "conclusions stand" not in en
+    # Data-note lines themselves must not claim to stop the report (the evidence-tier label may say "do not stop").
+    assert all("stop the report" not in line for line in en.splitlines() if line.startswith("**Data note**"))
     zh = report.render(Workspace(root), s, "zh")
+    # Chinese: keep the strict whole-text assertion (evidence label uses「不挡报告」, not「不阻止出报告」).
     assert "数据提醒" in zh and "结论照常给出" not in zh and "不阻止出报告" not in zh
 
 
 def test_a_check_other_than_data_quality_blocks_with_one_voice(blocked):
-    s, _, ws_root = blocked
-    s = copy.deepcopy(s)
-    s["quality"]["suspect"] = False
-    s["quality"]["failed"] = []
-    for c in s["checks"]:
-        if c["check"] == "data_quality":
-            c.update({"pass": True, "detail": ""})
-        if c["check"] == "segments_add_up_to_total":
-            c.update({"pass": False, "detail": "Channel: groups add to 1.00, total is 2.00"})
-    s["blocked"] = True
-    en = report.render(Workspace(ws_root), s, "en")
+    """blocked fixture already comes from step_checks via monkeypatched _reconcile."""
+    s, out, _ = blocked
+    en = md_of(out, "en")
     head = en.split("\n## ")[0]
-    assert "Channel: groups add to 1.00, total is 2.00" in head and "no number" in head.lower()
-    assert "Data in doubt" not in en                      # the data-quality paragraph is only for a data-quality failure
+    assert ("groups add to" in head or "segments_add_up_to_total" in head) and "no number" in head.lower()
     assert "main cause" not in en.lower() and "What led" not in en
     assert "check failed" in heads(en)["Why"]
 

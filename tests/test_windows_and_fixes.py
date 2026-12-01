@@ -79,10 +79,13 @@ def test_unequal_months_are_compared_per_day(demo):
     assert s["qualify"]["total_base"] == pytest.approx(full / 30)
 
 
-def test_unequal_windows_without_per_day_are_blocked_with_a_way_out(demo):
+def test_unequal_windows_automatically_use_per_day(demo):
+    """Unequal windows now automatically set per_day=true instead of blocking."""
     s = run(demo, {"metric": "revenue", "current": ["2026-10-19", "2026-10-25"], "base": ["2025-10-20", "2025-10-27"]}, write=False)
     c = next(c for c in s["checks"] if c["check"] == "windows_same_length")
-    assert not c["pass"] and "per_day" in c["detail"]
+    assert c["pass"]  # passes because per_day is automatically set
+    assert s.get("per_day")
+    assert any("automatic" in str(n) for n in s.get("notes", []))
 
 
 def test_single_day_run_notes_the_weekday_alignment(demo):
@@ -124,15 +127,93 @@ def test_flat_history_report_says_flat(tmp_path):
         assert word in report.render(ws, s, lang)
 
 
-def test_second_order_without_a_base_does_not_crash(tmp_path):
+def test_second_order_without_a_base_flags_data_suspect(tmp_path):
+    """Missing base data flags data_suspect but doesn't block; report uses empty-base wording."""
+    from aib import report
+
     df = synth.orders(seed=2, start="2026-09-01")
     ws = Workspace(synth.workspace(tmp_path, df))
     s = run(ws, {"metric": "revenue", "current": ["2026-10-19", "2026-10-25"], "base": "yoy", "previous": True}, write=False)
-    assert s["blocked"]
+    assert not s["blocked"]  # data tier doesn't block
+    assert s.get("data_suspect", False)  # but it does flag data_suspect
     assert any(c["check"] == "base_has_data" and not c["pass"] for c in s["checks"])
+    zh = report.render(ws, s, "zh")
+    en = report.render(ws, s, "en")
+    assert "基期没有数据，无法比较" in zh
+    assert "交付前自检没通过" not in zh
+    assert "Base period has no data; cannot compare" in en
+    assert "pre-delivery check failed" not in en
+    # No headline change line under the conclusion.
+    after_zh = zh.split("## 结论", 1)[1].split("## ", 1)[0]
+    assert "→" not in after_zh and "多了" not in after_zh and "少了" not in after_zh
+    after_en = en.split("## Conclusion", 1)[1].split("## ", 1)[0]
+    assert "→" not in after_en
+    # Appendix: 9 delivery gates listed separately from evidence-tier checks; names are localized.
+    assert "证据类检查（不挡报告）" in zh
+    assert "Evidence checks (do not stop the report)" in en
+    gate_line = next(line for line in zh.splitlines() if line.startswith("- 交付前自检"))
+    evid_line = next(line for line in zh.splitlines() if line.startswith("- 证据类检查"))
+    assert "基期没有数据" in gate_line and "标存疑（不挡报告）" in gate_line
+    assert "未通过" not in gate_line.split("基期没有数据", 1)[1].split("；", 1)[0]
+    for phrase in ("每个变化集中的地方", "引用的原因能解释这次的变化", "外部事件没有被当成事实写",
+                   "每一步拆还是停"):
+        assert phrase not in gate_line
+        assert phrase in evid_line
+    # Full empty-base sentence once; later sections only point back.
+    assert zh.count("基期没有数据，无法比较") == 1
+    assert zh.count("见结论：基期没有数据") >= 1
+    # Non-blocked: "checks ran" uses flagged wording, not hard-fail wording.
+    assert "标存疑的：" in zh and "没通过的：" not in zh
+    assert "flagged (does not block):" in en and "failed:" not in en.split("pre-delivery checks ran", 1)[-1].split("\n", 1)[0]
+    # No English leftovers in the zh empty-base report.
+    assert "base total is zero" not in zh
+    assert "dimension_values_stable" not in zh and "calendar_complete" not in zh and "row_ratio" not in zh
+    assert "verdict=" not in zh and "within_usual_range" not in zh
 
 
-def test_new_category_with_no_base_does_not_crash(tmp_path, demo):
+def test_normal_report_appendix_uses_neutral_check_labels(demo):
+    """Passing checks use neutral labels, not failure wording, in the appendix."""
+    from aib import report
+
+    s = run(demo, {"metric": "revenue", "current": ["2026-10-19", "2026-10-25"], "base": "yoy"}, write=False)
+    assert not s["blocked"]
+    zh = report.render(demo, s, "zh")
+    en = report.render(demo, s, "en")
+    gate_zh = next(line for line in zh.splitlines() if line.startswith("- 交付前自检"))
+    gate_en = next(line for line in en.splitlines() if line.startswith("- Pre-delivery checks"))
+    assert "基期没有数据" not in gate_zh and "两期天数不同" not in gate_zh
+    assert "基期有数据" in gate_zh and "两期天数一致" in gate_zh
+    assert "has no data" not in gate_en and "different lengths" not in gate_en
+    assert "The base period has data" in gate_en and "equal footing" in gate_en
+
+
+def test_empty_base_outranks_unequal_windows_on_first_line(tmp_path):
+    """When the base is empty and the windows also differ in length, empty-base is the first line."""
+    from aib import report
+
+    # Second-order question with a 2025 base that has no rows; 25 vs 30 days also triggers auto per_day.
+    df = synth.orders(seed=35, start="2026-09-20")
+    ws = Workspace(synth.workspace(tmp_path, df))
+    s = run(ws, {"metric": "revenue",
+                 "current": ["2026-10-01", "2026-10-25"],
+                 "base": ["2025-09-01", "2025-09-30"],
+                 "previous": True}, write=False)
+    assert not s["blocked"]
+    assert any(c["check"] == "base_has_data" and not c["pass"] for c in s["checks"])
+    assert s.get("per_day") is True
+    assert (s.get("window_days") or [0, 0])[:2] == [25, 30]
+    for lang, heading, empty, per_day in (
+        ("zh", "## 结论", "基期没有数据，无法比较", "按日均比较"),
+        ("en", "## Conclusion", "Base period has no data; cannot compare", "daily averages"),
+    ):
+        text = report.render(ws, s, lang)
+        first = next(line for line in text.split(heading, 1)[1].splitlines() if line.strip())
+        assert empty in first
+        assert per_day not in first
+
+
+def test_new_category_with_no_base_flags_data_suspect(tmp_path, demo):
+    """New category with no base now flags data_suspect but doesn't block (data tier)."""
     root = tmp_path / "ws"
     shutil.copytree(demo.root, root, ignore=shutil.ignore_patterns("runs", "regressions", "corrections.jsonl", "docs"))
     o = pd.read_csv(root / "data" / "orders.csv.gz")
@@ -142,7 +223,8 @@ def test_new_category_with_no_base_does_not_crash(tmp_path, demo):
     pd.concat([o, new]).to_csv(root / "data" / "orders.csv.gz", index=False)
     s = run(Workspace(root), {"metric": "revenue", "current": ["2026-10-19", "2026-10-25"], "base": "yoy",
                               "compare": "app_vs_web", "filters": {"category": "candle"}}, write=False)
-    assert s["blocked"] and any(c["check"] == "base_has_data" and not c["pass"] for c in s["checks"])
+    assert not s["blocked"]  # data tier doesn't block
+    assert s.get("data_suspect", False) and any(c["check"] == "base_has_data" and not c["pass"] for c in s["checks"])
 
 
 # ---------- 7. metric tree ----------

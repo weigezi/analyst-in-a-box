@@ -12,7 +12,7 @@ Ask why a number moved. Get the cause, who should act, and a breakdown that adds
 <p align="center"><img src="docs/assets/session.en.png" width="720" alt="A session: 'Revenue fell year on year last week. Why?' Four checks pass, then the answer: revenue down 9.6%, the marketplace lost 79 thousand, the website gained 35 thousand, and a cause on record from 12 October."></p>
 <p align="center"><sub>Demo shop with generated data. <a href="docs/assets/demo.mp4">Watch the 76-second film</a> (on-screen text is in Chinese).</sub></p>
 
-**12 published attribution methods &nbsp;·&nbsp; 13 checks before a report goes out &nbsp;·&nbsp; 30 of 30 planted causes found on shops it was never tuned on &nbsp;·&nbsp; 178 tests**
+**12 published attribution methods &nbsp;·&nbsp; 9 pre-delivery checks, plus 4 evidence checks that never block the report &nbsp;·&nbsp; 30 of 30 planted causes found on shops it was never tuned on &nbsp;·&nbsp; 450 tests**
 
 <a id="install"></a>
 
@@ -26,7 +26,7 @@ Then ask your AI tool:
 
 > Here is our order table (path). Why did revenue fall last week?
 
-It asks what each column means instead of guessing from names, then answers in the same conversation.
+It asks what each column means instead of guessing from names, then answers in the same conversation. When it cannot tell whether a column can be summed directly (for example daily visitor counts), it stops and asks, and records the answer as user-provided.
 
 ## Two breakdowns, one total
 
@@ -34,7 +34,7 @@ Revenue fell 43,159. The skill splits that two ways and both add up to it: by fo
 
 <p align="center"><img src="docs/assets/split.en.png" width="460" alt="Breakdown tree from the total change of −43,159 down to the marketplace, with the cause on record and the channel manager's next step."></p>
 
-Scripts do all the arithmetic. They use methods published elsewhere (BEA contributions for sums, LMDI-I and Shapley for products, Kitagawa for ratios, among 12 in all), each with its citation in [`operators.md`](skills/analyst-in-a-box/references/operators.md). A report that fails any of its 12 pre-delivery checks is held back, with the failing check named.
+Scripts do all the arithmetic. They use methods published elsewhere (BEA contributions for sums, LMDI-I and Shapley for products, Kitagawa for ratios, among 12 in all), each with its citation in [`operators.md`](skills/analyst-in-a-box/references/operators.md). Pre-delivery checks are split into 6 Wrong checks (arithmetic invariants; a failure blocks the report), 3 Data checks (data quality; a failure flags the report as in doubt), and 4 Evidence checks (informational; each cause carries its evidence tier).
 
 ## A cause is a record, not a restated result
 
@@ -48,7 +48,17 @@ In the demo, the record reads: from 12 October the marketplace changed its fee t
 
 ## It says when the data is wrong
 
-Two missing days, or an order file loaded twice, and the report stops with the reason instead of a story. A quiet week is reported as quiet. This was tested on 15 trap cases: 12 with nothing planted (0 false alarms) and 3 with a real cause planted (0 misses).
+Three tiers of pre-delivery checks:
+
+| Tier | What it checks | What happens when one fails |
+|------|----------------|----------------------------|
+| **Wrong** | Arithmetic invariants (segments add up, contributions sum to 100%, ratios within bounds) | Report **blocked**; the page shows which check failed; no conclusions delivered |
+| **Data** | Data quality (enough days, no duplicate ids, and similar) | Report proceeds but first line flags **Data in doubt**; conclusions marked in doubt |
+| **Evidence** | Explanation quality (every slot explained or flagged, outside events labelled) | Informational; each cause carries its evidence tier |
+
+Unequal windows are not treated as in doubt: they are compared on daily averages automatically, and the first line states each period's day count. An empty base period is separate: the first line says the base has no data and cannot be compared, no change figures are printed, and no causes or owners are named.
+
+Two missing days, or an order file loaded twice, and the report flags it at the top instead of a story. Broken arithmetic stops the report outright. A quiet week is reported as quiet. This was tested on 15 trap cases: 12 with nothing planted (0 false alarms) and 3 with a real cause planted (0 misses).
 
 Pure noise is not free: over 300 noise-only weeks it still drilled into a single point 15 times for revenue (5.0%) and 7 times for order value (2.3%).
 
@@ -69,7 +79,7 @@ Give it what a shop's systems export (the orders table, a product list, a city l
 ## Who does what
 
 - **You** check that it understood your business (the tables, columns and joins it recognised, the causes it read from your documents) and correct a few spots.
-- **The scripts** recognise tables, columns and joins, compute every number and run every check.
+- **The scripts** recognise tables, columns and joins, compute every number and run every check. The run follows the two-phase, six-step skeleton in [`AGENTS.md`](AGENTS.md).
 - **The AI** understands the question, writes the explanation in plain words and proposes candidate causes from your documents.
 
 ## Measured
@@ -80,7 +90,7 @@ All of this was measured on generated data or one public dataset, not on a real 
 |---|---|
 | Planted causes found, 6 generated shops never tuned on, 5 questions each | 30 of 30 |
 | Trap cases (12 with nothing planted, 3 with a cause planted) | 0 false alarms, 0 misses |
-| Every breakdown sums to the total change | 178 tests pass, and the same check runs before each report |
+| Every breakdown sums to the total change | 450 tests pass, and the same check runs before each report |
 | Script time per question, Apple Silicon Mac | median 0.31 s (AI reading and writing time not included) |
 
 ## Try it

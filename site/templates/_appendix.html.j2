@@ -42,7 +42,13 @@
   </tbody></table>
   <h3>{{ "数据检查" if zh else "Data checks" }}</h3>
   <ul class="r-checks">{% for c in v.quality.checks %}<li class="{{ 'ok' if c.status == 'ok' else 'no' }}">{{ p(QCHECK[c.check]) }}<small>（{{ p(LEVEL[c.level]) }}）</small></li>{% endfor %}</ul>
-  <h3>{% if zh %}交出报告前的自检（{{ v.checks | selectattr("pass") | list | length }} / {{ v.checks | length }} 通过）{% else %}Self-checks before the report goes out ({{ v.checks | selectattr("pass") | list | length }} of {{ v.checks | length }} pass){% endif %}</h3>
-  <ul class="r-checks">{% for c in v.checks %}<li class="{{ 'ok' if c.pass else 'no' }}">{{ p(CHECK[c.check]) }}</li>{% endfor %}</ul>
+  {%- set gate_checks = v.checks | rejectattr("tier", "equalto", "evidence") | list -%}
+  {%- set evidence_checks = v.checks | selectattr("tier", "equalto", "evidence") | list -%}
+  <h3>{% if zh %}交出报告前的自检（{{ gate_checks | selectattr("pass") | list | length }} / {{ gate_checks | length }} 通过）{% else %}Self-checks before the report goes out ({{ gate_checks | selectattr("pass") | list | length }} of {{ gate_checks | length }} pass){% endif %}</h3>
+  <ul class="r-checks">{% for c in gate_checks %}<li class="{{ 'ok' if c.pass else 'no' }}">{{ p(CHECK[c.check]) }}</li>{% endfor %}</ul>
+  {% if evidence_checks %}
+  <h3>{% if zh %}证据类检查（不挡报告）{% else %}Evidence checks (do not stop the report){% endif %}</h3>
+  <ul class="r-checks">{% for c in evidence_checks %}<li class="{{ 'ok' if c.pass else 'no' }}">{{ p(CHECK[c.check]) }}</li>{% endfor %}</ul>
+  {% endif %}
   <p class="r-note">{% if zh %}每个数字都由脚本算出，构建于引擎版本 {{ data.meta.git_head }}。演示店「花果篮」是虚构的，数据由程序生成。{% else %}Every number is computed by a script, built from engine version {{ data.meta.git_head }}. The demo shop, Bloom &amp; Basket, is fictional and its data is generated.{% endif %}</p>
 </details>

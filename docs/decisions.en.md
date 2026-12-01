@@ -434,3 +434,33 @@ Decision date: 2026-11-27. Decided by: maintainer.
 **Files changed.** `draft.py`, `intake.py` (grain, `agg:` follow-up), `validate.py`, `run.py` (tree-wide ratio check), `workspace.py`, `defaults.py`, `report.py` (zh/en check name), `site/templates/_appendix.html.j2` (minimum template change so `site/build.py` finds the new check name).
 
 **Tests.** `tests/test_measure_additivity.py`.
+
+---
+
+## 2026-11-27: Six steps in the docs, phase labels in the run record, and three tiers of checks
+
+Decision date: 2026-11-27. Decided by: maintainer.
+
+**1. Two-phase six-step structure.** Documentation describes:
+- **Input phase** (no P-number): recognise tables and build the workspace (once, reused)
+- **Per-question phase**: P0 frame the question → P1 data health → P2 mathematical analysis → P3 real-world causes → P4 actions and owners → P5 report and store. If P1 finds the data insufficient or the question invalid, go back to P0.
+
+Each analysis step in `run.py` is tagged with its phase (P0–P5) in the run record, including the final `record` step as P5.
+
+**2. Three tiers of checks.** Pre-delivery checks are split into:
+- **wrong** (blocks report): workspace_valid, identities_computable, segments_add_up_to_total, every_decomposition_closes, contribution_shares_sum_to_100pct, ratios_within_bounds
+- **data** (flags data_suspect but doesn't block): data_quality, windows_same_length, base_has_data
+- **evidence** (informational only): every_slot_explained_or_flagged, explanations_fit_the_change, outside_events_not_stated_as_fact, every_cut_went_through_a_decision_table
+
+The `blocked` flag only triggers for `wrong` tier failures. Unknown check names default to the blocking (`wrong`) tier. `data_suspect` is a new flag for `data` tier failures.
+
+**3. Evidence tiers for causes.** Three evidence tiers:
+- Data-verified: `explained` status with citations that passed all checks
+- Sourced-to-confirm: `hypothesis` status from documents or system records
+- AI-inferred: defined in docs; the AI may propose a cause labelled AI-inferred, but must never make up numbers
+
+**4. Changes to AGENTS.md rule 5.** The old rule "A cause is a sourced record, not a restated result" is replaced with: "'Where it moved' (P2) is computed by scripts; 'why it moved' (P3) is a hypothesis ranked by evidence."
+
+**Files changed.** `AGENTS.md`, `AGENTS.zh.md`, `SKILL.md`, `SKILL.zh.md`, `run.py` (PHASES, CHECK_TIERS, phase labels, tier field, blocked/data_suspect), `report.py` (data-tier first line, suspect markers).
+
+**Tests.** Updated `test_adversarial.py`, `test_blocked.py`, and other files that asserted `blocked` for data-tier failures.
