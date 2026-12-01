@@ -154,7 +154,9 @@ def test_a_data_suspect_report_still_says_what_it_checked(tmp_path):
     assert not s["blocked"]  # data tier doesn't block
     assert s.get("data_suspect", False)  # but it does flag data_suspect
     en = (tmp_path / "out" / "report.en.md").read_text(encoding="utf-8")
-    assert "failed" in part(en, "en")  # the failed check is listed among what ran
+    # Non-blocked: listed as flagged, not as a hard failure.
+    assert "flagged (does not block)" in part(en, "en")
+    assert "failed:" not in part(en, "en")
 
 
 def test_nothing_in_the_section_is_a_claim_the_run_cannot_back(tmp_path):

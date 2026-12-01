@@ -162,6 +162,29 @@ def test_second_order_without_a_base_flags_data_suspect(tmp_path):
     # Full empty-base sentence once; later sections only point back.
     assert zh.count("基期没有数据，无法比较") == 1
     assert zh.count("见结论：基期没有数据") >= 1
+    # Non-blocked: "checks ran" uses flagged wording, not hard-fail wording.
+    assert "标存疑的：" in zh and "没通过的：" not in zh
+    assert "flagged (does not block):" in en and "failed:" not in en.split("pre-delivery checks ran", 1)[-1].split("\n", 1)[0]
+    # No English leftovers in the zh empty-base report.
+    assert "base total is zero" not in zh
+    assert "dimension_values_stable" not in zh and "calendar_complete" not in zh and "row_ratio" not in zh
+    assert "verdict=" not in zh and "within_usual_range" not in zh
+
+
+def test_normal_report_appendix_uses_neutral_check_labels(demo):
+    """Passing checks use neutral labels, not failure wording, in the appendix."""
+    from aib import report
+
+    s = run(demo, {"metric": "revenue", "current": ["2026-10-19", "2026-10-25"], "base": "yoy"}, write=False)
+    assert not s["blocked"]
+    zh = report.render(demo, s, "zh")
+    en = report.render(demo, s, "en")
+    gate_zh = next(line for line in zh.splitlines() if line.startswith("- 交付前自检"))
+    gate_en = next(line for line in en.splitlines() if line.startswith("- Pre-delivery checks"))
+    assert "基期没有数据" not in gate_zh and "两期天数不同" not in gate_zh
+    assert "基期有数据" in gate_zh and "两期天数一致" in gate_zh
+    assert "has no data" not in gate_en and "different lengths" not in gate_en
+    assert "The base period has data" in gate_en and "equal footing" in gate_en
 
 
 def test_empty_base_outranks_unequal_windows_on_first_line(tmp_path):
