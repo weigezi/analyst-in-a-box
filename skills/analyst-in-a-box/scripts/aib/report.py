@@ -7,6 +7,7 @@ Charts use the Okabe-Ito colour-blind-safe palette (M. Okabe & K. Ito, 2008, "Co
 from __future__ import annotations
 
 import math
+import re
 from pathlib import Path
 
 from .defaults import param
@@ -105,6 +106,8 @@ T = {
         "note_looks_like_rate": "{column} 的所有值都在 0 到 1 之间（{min} 到 {max}，{n:,} 行），像是比率而不是金额；比率加总没有意义，请确认它真的是可以相加的量",
         "note_repeats_per_entity": "{column} 对同一个 {entity} 在不同日期上几乎总是同一个值（{entities:,} 个里有 {pct} 如此），像是存量或价目而不是每次发生的金额；加总会把它每期重复算一次，请确认",
         "note_top_rows_concentrated": "最大 {n} 张单本期合计 {current_sum}，基期合计 {base_sum}；本期这 {n} 张的金额之和相当于本期增量的 {share}（金额÷增量，不等于它们贡献了这么多变化）",
+        "note_top_rows_concentrated_over": "最大 {n} 张单本期合计 {current_sum}，基期合计 {base_sum}；本期变化很小，这 {n} 张金额远大于增量（金额÷增量 = {share}），占比仅作参考，不等于它们贡献了这么多变化",
+        "err_windows_days": "本期 {cur} 天、基期 {base} 天，长度不同，不能直接比（请设 per_day: true 改比日均）",
         "data_note": "**数据说明**：{items}。这会影响怎么读这些数。",
         "quality_warn": "**数据提醒**：{items}。这些不影响下面的数怎么算，但值得核一下。",
         "quality_warn_blocked": "**数据提醒**：{items}。这一项单独不会拦住报告，要和上面没通过的自检一起看。",
@@ -296,6 +299,8 @@ T = {
         "note_looks_like_rate": "every value of {column} is between 0 and 1 ({min} to {max}, {n:,} rows), which looks like a rate, not an amount; rates cannot be added up, so confirm it is a quantity that adds",
         "note_repeats_per_entity": "{column} carries the same value for the same {entity} on different dates for {pct} of {entities:,} of them, which looks like a level (a balance, a price list) rather than an amount that happens each time; summing counts it again every period, so confirm",
         "note_top_rows_concentrated": "the largest {n} invoices total {current_sum} in the current period and {base_sum} in the base; their current sum is {share} of the period's change (amount ÷ change — not the same as how much they contributed)",
+        "note_top_rows_concentrated_over": "the largest {n} invoices total {current_sum} now and {base_sum} in the base; the period moved little, so their amount ÷ change ({share}) is only a reference — not how much they contributed",
+        "err_windows_days": "current has {cur} days, base has {base}; windows of different length are not comparable (re-run with per_day: true to compare daily averages)",
         "data_note": "**Data note**: {items}. This changes how to read these numbers.",
         "quality_warn": "**Data note**: {items}. This does not change how the numbers are computed, but it is worth a look.",
         "quality_warn_blocked": "**Data note**: {items}. This alone would not stop a report; read it together with the failed check above.",
@@ -515,13 +520,16 @@ def bar_svg(rows, title="", value_text=None):
         out.append(f'<text x="{left - 6}" y="{y + 17}" text-anchor="end">{_esc(lab)}</text>')
         out.append(f'<rect x="{x0:.1f}" y="{y + 5}" width="{max(x1 - x0, 1):.1f}" height="{h - 10}" fill="{color}"/>')
         txt = value_text(v) + (f" ({pct(sh, False)})" if sh is not None else "")
-        out.append(f'<text x="{left + span + 8:.1f}" y="{y + 17}" text-anchor="start">{_esc(txt)}</text>')
+        ink = UP if v >= 0 else DOWN_TEXT
+        out.append(f'<text x="{left + span + 8:.1f}" y="{y + 17}" text-anchor="start" fill="{ink}">{_esc(txt)}</text>')
     out.append(f'<line x1="{zero:.1f}" y1="{top}" x2="{zero:.1f}" y2="{top + h * len(rows)}" stroke="#555"/>')
     out.append("</svg>")
     return "\n".join(out)
 
 
 UP, DOWN, NEUTRAL = "#0072B2", "#D55E00", "#999999"  # Okabe-Ito blue / vermillion, and grey for totals
+# Vermillion text on light chart backgrounds needs a darker shade to clear 4.5:1 contrast.
+DOWN_TEXT = "#9A3F00"
 
 
 def waterfall_svg(ws, world, wf, lang):
@@ -557,10 +565,11 @@ def waterfall_svg(ws, world, wf, lang):
         color = NEUTRAL if kind == "total" else (UP if v >= 0 else DOWN)
         out.append(f'<rect x="{x:.1f}" y="{y0:.1f}" width="{bw * 0.7:.1f}" height="{max(y1 - y0, 1):.1f}" fill="{color}"/>')
         txt = fmt(v, unit) if kind == "total" else fmt(v, unit, True)
-        out.append(f'<text x="{x + bw * 0.35:.1f}" y="{y0 - 4:.1f}" text-anchor="middle">{_esc(txt)}</text>')
-        out.append(f'<text x="{x + bw * 0.35:.1f}" y="{H - bottom + 16}" text-anchor="middle">{_esc(lab)}</text>')
+        ink = "#1f2328" if kind == "total" else (UP if v >= 0 else DOWN_TEXT)
+        out.append(f'<text x="{x + bw * 0.35:.1f}" y="{y0 - 4:.1f}" text-anchor="middle" fill="{ink}">{_esc(txt)}</text>')
+        out.append(f'<text x="{x + bw * 0.35:.1f}" y="{H - bottom + 16}" text-anchor="middle" fill="#1f2328">{_esc(lab)}</text>')
     out.append(f'<line x1="{left}" y1="{y(0):.1f}" x2="{W - left}" y2="{y(0):.1f}" stroke="#555"/>')
-    out.append(f'<text x="{left - 4}" y="{y(0) + 4:.1f}" text-anchor="end" fill="#555">0</text>')
+    out.append(f'<text x="{left - 4}" y="{y(0) + 4:.1f}" text-anchor="end" fill="#424a53">0</text>')
     out.append("</svg>")
     return "\n".join(out)
 
@@ -605,7 +614,7 @@ def daily_svg(daily, lang, unit):
         day = daily["current"][i]["day"]
         out.append(f'<circle cx="{x(i):.1f}" cy="{y(cur[i]):.1f}" r="3" fill="{UP if g >= 0 else DOWN}"/>')
         if i in valued:
-            out.append(f'<text x="{x(i):.1f}" y="{H - bottom + 46}" text-anchor="middle" fill="{UP if g >= 0 else DOWN}">'
+            out.append(f'<text x="{x(i):.1f}" y="{H - bottom + 46}" text-anchor="middle" fill="{UP if g >= 0 else DOWN_TEXT}">'
                        f'{_esc(fmt(g, unit, True))}</text>')
         if i % date_every == 0:
             grey = ' fill="#999"' if day in ex else ""
@@ -613,7 +622,7 @@ def daily_svg(daily, lang, unit):
     out.append(f'<text x="{left - 6}" y="{y(hi) + 4:.1f}" text-anchor="end">{_esc(fmt(hi, unit))}</text>')
     out.append(f'<text x="{left - 6}" y="{y(lo) + 4:.1f}" text-anchor="end">{_esc(fmt(lo, unit))}</text>')
     out.append(f'<text x="{W - 200}" y="18" fill="{UP}">— {_esc(t["w_cur"])}</text>'
-               f'<text x="{W - 110}" y="18" fill="#777">- - {_esc(t["w_base"])}</text>')
+               f'<text x="{W - 110}" y="18" fill="#424a53">- - {_esc(t["w_base"])}</text>')
     out.append("</svg>")
     return "\n".join(out)
 
@@ -805,6 +814,7 @@ def _data_notes(s, lang) -> str:
     out = []
     for n in s.get("quality", {}).get("notes", []):
         d = dict(n)
+        share_raw = d.get("share_of_change")
         for k in ("share", "base_share", "share_of_change"):
             if d.get(k) is not None:
                 d["share" if k == "share_of_change" else k] = f"{d[k]:.1%}"
@@ -816,7 +826,11 @@ def _data_notes(s, lang) -> str:
         for k in ("current_sum", "base_sum", "change", "diff"):
             if k in d and isinstance(d[k], (int, float)):
                 d[k] = fmt(d[k], None)
-        out.append(t[f"note_{n['note']}"].format(**d))
+        key = f"note_{n['note']}"
+        # When amount÷change exceeds 100%, the ratio balloons on a quiet week — say so plainly.
+        if n.get("note") == "top_rows_concentrated" and share_raw is not None and share_raw > 1:
+            key = "note_top_rows_concentrated_over"
+        out.append(t[key].format(**d))
     return p["semi"].join(out)
 
 
@@ -939,17 +953,25 @@ def _check_status(t, c, hard_block: bool) -> str:
 
 
 def _error_text(t, err: str) -> str:
-    known = {
-        "base total is zero; growth is undefined": t["err_base_total_zero"],
-    }
-    if err in known:
-        return known[err]
-    # Common English fragments from check.detail → translate the lead-in for the report language.
-    loc = t.get("err_data_in_doubt", "data in doubt")
+    """Localise check.detail strings that the engine stores in English."""
+    if not err:
+        return ""
+    m = re.match(r"current has (\d+) days, base has (\d+)", err)
+    if m:
+        return t["err_windows_days"].format(cur=m.group(1), base=m.group(2))
     out = err
-    for en in ("Data in doubt", "data in doubt"):
-        if en in out:
-            out = out.replace(en, loc)
+    for en, loc in (
+        ("base total is zero; growth is undefined", t["err_base_total_zero"]),
+        ("Data in doubt", t["err_data_in_doubt"]),
+        ("data in doubt", t["err_data_in_doubt"]),
+    ):
+        out = out.replace(en, loc)
+    # Quality check ids in details such as "data in doubt: calendar_complete, row_ratio".
+    for name in ("calendar_complete", "key_unique", "row_ratio", "daily_volume_steady",
+                 "daily_value_steady", "no_single_row_dominates", "dimension_values_stable"):
+        label = t.get(f"dq_{name}")
+        if label:
+            out = re.sub(rf"\b{name}\b", label, out)
     return out
 
 

@@ -43,12 +43,16 @@ def test_r1_fires_when_share_exceeds_one(public_ws, tmp_path):
     note = next(n for n in s["quality"]["notes"] if n["note"] == "top_rows_concentrated")
     # Force a post-hoc check of the >1 path by synthesizing a smaller change
     from aib.quality import _top_rows_note
+    from aib import report
     from aib.workspace import Workspace
     fake = dict(next(c for c in s["quality"]["checks"] if c["check"] == "no_single_row_dominates"))
     fake["change"] = note["current_sum"] * 0.5  # share becomes ~2
     out = _top_rows_note(Workspace(ws), s["metric"], s["base"], s["current"], s.get("filters"), fake)
     assert out is not None
     assert out["share_of_change"] > 1.0
+    text = report._data_notes({"quality": {"notes": [out]}}, "zh")
+    assert "仅作参考" in text or "远大于增量" in text
+    assert "相当于本期增量的" not in text
 
 
 def test_r1_absent_when_share_below_threshold(public_ws, tmp_path):

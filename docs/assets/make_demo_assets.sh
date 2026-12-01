@@ -47,8 +47,7 @@ do_png() {
 
   BC="$ROOT/tools/browser-check"
   if [ ! -d "$BC/node_modules/playwright-core" ]; then
-    echo "installing playwright-core in tools/browser-check…"
-    (cd "$BC" && npm install --no-fund --no-audit)
+    die "playwright-core missing in tools/browser-check. Run: (cd tools/browser-check && npm install --no-fund --no-audit)"
   fi
   (cd "$ROOT" && node "$OUT/shot_png.mjs")
   ls -la "$OUT"/*.png

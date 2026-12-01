@@ -100,11 +100,49 @@ def test_check_cards_split_three_delivery_tiers(public_run):
 def test_clues_include_r1_and_r2_on_public_week(public_run):
     s, out, _ = public_run
     assert (s.get("narrative") or {}).get("rebound")
-    assert any(n.get("note") == "top_rows_concentrated" for n in s["quality"]["notes"])
+    note = next(n for n in s["quality"]["notes"] if n.get("note") == "top_rows_concentrated")
     page = (out / "report.zh.html").read_text(encoding="utf-8")
-    # three-lines clues must not say only 「没有」 while R1/R2 exist
-    assert "反弹" in page
-    assert "最大" in page and ("金额" in page or "张" in page)
+    block = re.search(r'<ol class="pyr">(.*?)</ol>', page, re.S)
+    assert block, "three-lines list missing"
+    items = re.findall(r"<li>(.*?)</li>", block.group(1), re.S)
+    assert len(items) == 3
+    clues = items[2]
+    assert "线索" in clues
+    assert "反弹" in clues, "R2 rebound must appear in the clues line"
+    assert "最大" in clues and "张" in clues, "R1 top-rows note must appear in the clues line"
+    if note.get("share_of_change", 0) > 1:
+        assert "仅作参考" in clues or "远大于增量" in clues
+    # The clues line must not be the empty placeholder.
+    assert not re.search(r"<b>线索</b>[^<]*没有(?:</|$)", clues)
+
+
+def test_clipped_unusual_below_line_is_not_drawn():
+    ui = reportpage.UI["zh"]
+    rng = {
+        "history": [{"change": 0.1, "window": ["2020-01-01", "2020-01-07"]},
+                    {"change": -0.2, "window": ["2020-01-08", "2020-01-14"]},
+                    {"change": 0.05, "window": ["2020-01-15", "2020-01-21"]}],
+        "current_change": 0.02,
+        "usual_range": [-0.1, 0.1],
+        "unusual_below": -1.0,
+        "unusual_above": 0.5,
+    }
+    svg = reportpage.range_svg(rng, ui, lambda x: f"{x:.0%}", below_clipped=True)
+    assert svg
+    assert svg.count('stroke="#cf222e"') == 1  # only the upper unusual line
+    assert "−100" not in svg and "-100" not in svg
+
+
+def test_structure_counts_are_integers_not_decimals(public_run):
+    _, out, _ = public_run
+    page = (out / "report.zh.html").read_text(encoding="utf-8")
+    # Intake cell wraps each count in .num before 「个数据来源 / 个指标 / 个维度」.
+    m = re.search(
+        r'class="num"[^>]*>\s*([\d,.]+).*?个数据来源.*?class="num"[^>]*>\s*([\d,.]+).*?个指标.*?class="num"[^>]*>\s*([\d,.]+).*?个维度',
+        page, re.S)
+    assert m, "intake source/metric/dimension counts missing"
+    for raw in m.groups():
+        assert "." not in raw, f"count shown as decimal: {raw}"
 
 
 def test_zh_and_en_have_same_panels(public_run):

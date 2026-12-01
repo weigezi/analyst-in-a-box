@@ -172,8 +172,8 @@ params:
     source:
       kind: demo_setting
       note: When the top quality_top_rows rows together carry at least this share of the change, a data note says so (never
-        a block). The share is sum(row amounts) / change, not each row's true contribution. example default, waiting for the
-        user to confirm
+        a block). The share is sum(row amounts) / change, not each row's true contribution; when it exceeds 100% the note
+        says the ratio is only a reference. example default, waiting for the user to confirm
     status: proposed
   quality_extreme_row_times:
     value: 20

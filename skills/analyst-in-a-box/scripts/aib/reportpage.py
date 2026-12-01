@@ -112,6 +112,8 @@ UI = {
         "how_data_ok": "checks 里 tier=data 且 pass 的条数", "how_data_n": "checks 里 tier=data 的条数",
         "how_evid_ok": "checks 里 tier=evidence 且 pass 的条数", "how_evid_n": "checks 里 tier=evidence 的条数",
         "how_writes": "这次提问写入工作区的条数（为 0）", "how_count_generic": "从多条字段数出来的",
+        "how_horiz": "公式拆的条数", "how_cuts": "切分刀数",
+        "how_cov_null": "record 里 coverage.share 为空，页面按 0% 显示",
         "clue_none": "没有",
     },
     "en": {
@@ -195,6 +197,8 @@ UI = {
         "how_data_ok": "checks with tier=data that pass", "how_data_n": "checks with tier=data",
         "how_evid_ok": "checks with tier=evidence that pass", "how_evid_n": "checks with tier=evidence",
         "how_writes": "rows this question wrote into the workspace (none)", "how_count_generic": "counted from several fields",
+        "how_horiz": "number of formula splits", "how_cuts": "number of cuts",
+        "how_cov_null": "coverage.share is null in the record; shown as 0%",
         "clue_none": "none",
     },
 }
@@ -424,7 +428,7 @@ def range_svg(rng: dict, ui: dict, value_text, below_clipped: bool = False) -> s
     y = lambda v: top + (H - top - bottom) * (1 - (v - lo) / (hi - lo))  # noqa: E731
     n = len(hist) + 1
     bw = (W - left - right) / n
-    out = [f'<svg viewBox="0 0 {W} {H}" width="{W}" height="{H}" font-family="sans-serif" font-size="11" role="img" '
+    out = [f'<svg viewBox="0 0 {W} {H}" width="{W}" height="{H}" font-family="sans-serif" font-size="12" role="img" '
            f'aria-label="{_e(ui["range_title"])}">']
     if usual:
         a, b = sorted((y(usual[0]), y(usual[1])))
@@ -577,8 +581,8 @@ def _stages(ws, s, lang, nums: Nums, writes: int) -> list:
     cell("p0", klass, body, gaps)
 
     # P1: data health
-    qn = nums.n(cc["q_ok"], "quality.checks[status==ok]", text=str(cc["q_ok"]), how="checks whose status is ok")
-    qt = nums.n(cc["q_n"], "quality.checks", text=str(cc["q_n"]), how="number of checks")
+    qn = nums.n(cc["q_ok"], "quality.checks[status==ok]", text=str(cc["q_ok"]), how=ui["how_qc_ok"])
+    qt = nums.n(cc["q_n"], "quality.checks", text=str(cc["q_n"]), how=ui["how_qc_n"])
     if q.get("status") == "not_checked":
         cell("p1", "empty", _e(ui["stage_empty_p1"]))
     else:
@@ -622,8 +626,9 @@ def _stages(ws, s, lang, nums: Nums, writes: int) -> list:
                 "\x01", nums.n(rb["base_change"], "narrative.rebound.base_change", text=pct(rb["base_change"]))))
         body = ui["p2_body"].format(
             chg=nums.n(chg, "qualify.current_change", text=chg_txt), verdict=_e(ui[_verdict_key(s)]),
-            z=nums.n(z, "qualify.robust_z", text=z_txt), h=nums.n(len(s.get("horizontal") or []), "horizontal", text=str(len(s.get("horizontal") or [])), how="number of formula splits"),
-            c=nums.n(len(s.get("cuts") or []), "cuts", text=str(len(s.get("cuts") or [])), how="number of cuts"))
+            z=nums.n(z, "qualify.robust_z", text=z_txt),
+            h=nums.n(len(s.get("horizontal") or []), "horizontal", text=str(len(s.get("horizontal") or [])), how=ui["how_horiz"]),
+            c=nums.n(len(s.get("cuts") or []), "cuts", text=str(len(s.get("cuts") or [])), how=ui["how_cuts"]))
         cell("p2", klass, body, gaps)
 
     # P3: real causes
@@ -978,7 +983,7 @@ def _summary(ws, s, lang, nums: Nums, out_dir, writes: int) -> str:
         count_card(ui["k_quality"], cc["q_ok"], cc["q_n"], "quality.checks[status==ok]", ui["how_qc_ok"],
                    "bad" if (s.get("quality") or {}).get("suspect") else "warn") if qstat != "not_checked" else _card(ui["k_quality"], "—", "miss", big=True),
         count_card(ui["k_wrong"], cc["w_ok"], cc["w_n"], "checks[tier==wrong & pass]", ui["how_wrong_ok"], "bad" if gate_bad else "warn"),
-        count_card(ui["k_data_tier"], cc["d_ok"], cc["d_n"], "checks[tier==data & pass]", ui["how_data_ok"], "warn" if data_bad else "warn"),
+        count_card(ui["k_data_tier"], cc["d_ok"], cc["d_n"], "checks[tier==data & pass]", ui["how_data_ok"], "warn" if data_bad else ""),
         count_card(ui["k_evidence"], cc["e_ok"], cc["e_n"], "checks[tier==evidence & pass]", ui["how_evid_ok"], "warn"),
     ]
     parts.append('<div class="cards c4">' + "".join(checks) + "</div>")
@@ -986,7 +991,7 @@ def _summary(ws, s, lang, nums: Nums, out_dir, writes: int) -> str:
     # coverage, fingerprint, writes
     cov = s.get("coverage") or {}
     if cov.get("share") is None:
-        cv = nums.n(cov.get("share"), "coverage.share", text=pct(0.0, False), how="the record has no share (null); shown as 0%")
+        cv = nums.n(cov.get("share"), "coverage.share", text=pct(0.0, False), how=ui["how_cov_null"])
         sub = _e(ui["cov_none"]) + (" " + _e(ui["cov_suspect"]) if cov.get("data_suspect") else "")
         klass = "warn"
     else:
@@ -1246,7 +1251,7 @@ def _trace(ws, s, lang, nums: Nums, stages: list, writes: int) -> str:
                          + (" · " + " ".join(cites) if cites else "") + "</li>")
     cov = s.get("coverage") or {}
     cov_txt = (nums.n(cov["share"], "coverage.share", text=pct(cov["share"], False)) if cov.get("share") is not None
-               else nums.n(None, "coverage.share", text=pct(0.0, False), how="the record has no share (null); shown as 0%") + " · " + _e(ui["cov_none"]))
+               else nums.n(None, "coverage.share", text=pct(0.0, False), how=ui["how_cov_null"]) + " · " + _e(ui["cov_none"]))
     out.append(_stage_block(by["p3"], [
         (ui["t_steps"], _steps_of(s, "P3")),
         (ui["t_command"], "<code>run.step_explain</code>"),

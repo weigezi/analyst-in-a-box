@@ -7,7 +7,7 @@
  * Uses playwright-core from tools/browser-check (not a skill dependency).
  */
 import { createRequire } from "node:module";
-import { existsSync, mkdirSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import path from "node:path";
 
@@ -31,14 +31,19 @@ if (!existsSync(path.join(dist, "index.html"))) {
 
 const file = (rel) => pathToFileURL(path.join(dist, rel)).href;
 
-async function shot(page, selector, dest, { pad = 8, full = false } = {}) {
+async function hideStickyChrome(page) {
+  // Sticky site nav / report tabs can overlay the element being shot.
+  await page.addStyleTag({
+    content: "header,.site-header,nav.tabs,nav.top,.gm-top{visibility:hidden!important;pointer-events:none!important}",
+  });
+}
+
+async function shot(page, selector, dest) {
   const loc = page.locator(selector).first();
-  await loc.waitFor({ state: "visible", timeout: 15000 });
-  if (full) {
-    await page.screenshot({ path: dest, fullPage: true });
-  } else {
-    await loc.screenshot({ path: dest });
-  }
+  await loc.waitFor({ state: "visible", timeout: 20000 });
+  await loc.scrollIntoViewIfNeeded();
+  await page.waitForTimeout(150);
+  await loc.screenshot({ path: dest });
   console.log("png:", dest);
 }
 
@@ -58,7 +63,7 @@ for (const [rel, dest] of [
   await page.close();
 }
 
-// split: breakdown tree on the revenue report
+// split: breakdown tree — hide sticky nav so it cannot cover the tree top
 for (const [rel, dest] of [
   ["reports/revenue_last_week.html", "split.zh.png"],
   ["en/reports/revenue_last_week.html", "split.en.png"],
@@ -66,6 +71,7 @@ for (const [rel, dest] of [
   const page = await ctx.newPage();
   await page.goto(file(rel));
   await page.evaluate(() => document.fonts.ready);
+  await hideStickyChrome(page);
   const sel = (await page.locator("#s-tree .tree-fig").count())
     ? "#s-tree .tree-fig"
     : (await page.locator("#s-tree .tree").count())
@@ -83,6 +89,7 @@ for (const [rel, dest] of [
   const page = await ctx.newPage();
   await page.goto(file(rel));
   await page.evaluate(() => document.fonts.ready);
+  await hideStickyChrome(page);
   const sel = (await page.locator(".gm-canvas, #view-tree, .graph").count()) ? ".gm-canvas, #view-tree, main" : "main";
   await shot(page, sel.split(",")[0].trim(), path.join(out, dest));
   await page.close();
@@ -114,36 +121,43 @@ for (const [rel, dest, home] of [
   await page.close();
 }
 
-// case HTML report tabs — prefer public.case (may be quiet); use revenue_last_week.case for richer sum
 async function caseShot(rel, tab, dest) {
   const page = await ctx.newPage();
   await page.goto(file(rel));
   await page.evaluate(() => document.fonts.ready);
-  // Switch tab via the same JS the page ships
   await page.evaluate((t) => {
     const b = document.querySelector(`nav.tabs button[data-t="${t}"]`);
     if (b) b.click();
     else if (typeof go === "function") go(t);
   }, tab);
   await page.waitForTimeout(300);
-  // Clip the active panel (avoids sticky header eating the top)
-  const panel = tab === "struct" ? "#t-struct" : "#t-sum";
   if (tab === "struct") {
-    // Let the knowledge-graph iframe paint before the shot.
+    // Scroll to the knowledge-graph iframe and wait until metric-tree nodes are drawn on #canvas
+    // (ignore the tiny legend swatches which are also <svg>).
+    const iframe = page.locator("iframe.network-embed.kg, iframe.network-embed").first();
+    await iframe.waitFor({ state: "attached", timeout: 15000 });
+    await iframe.scrollIntoViewIfNeeded();
     const frame = page.frameLocator("iframe.network-embed.kg, iframe.network-embed").first();
+    await frame.locator("#canvas .node").first().waitFor({ state: "attached", timeout: 25000 });
+    // Fit the tree into the iframe viewport so the shot is not a tiny strip in a white sea.
     try {
-      await frame.locator("body").waitFor({ state: "attached", timeout: 8000 });
-      await page.waitForTimeout(500);
+      await frame.locator("#zfit").click({ timeout: 3000 });
     } catch {
-      /* graph optional for the workspace crop */
+      /* zoom control optional */
     }
+    await page.waitForTimeout(600);
+    if (await page.locator("#t-struct .sec:has(iframe)").count()) {
+      await shot(page, "#t-struct .sec:has(iframe)", path.join(out, dest));
+    } else {
+      await shot(page, "#t-struct", path.join(out, dest));
+    }
+  } else {
+    await hideStickyChrome(page);
+    await shot(page, "#t-sum", path.join(out, dest));
   }
-  await shot(page, panel, path.join(out, dest));
   await page.close();
 }
 
-// report.*.png: prefer public.case — it is period-over-period so R1/R2 clues show in「三句话」.
-// workspace.*.png: demo-shop revenue case has a fuller structure layer.
 const reportZh = existsSync(path.join(dist, "reports/public.case.html"))
   ? "reports/public.case.html"
   : "reports/revenue_last_week.case.html";

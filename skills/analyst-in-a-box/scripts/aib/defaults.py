@@ -59,7 +59,8 @@ PARAMS = {
     "quality_top_rows": _p(5, note="How many extreme rows to list. " + EXAMPLE),
     "quality_top_rows_note_share": _p(0.4, note="When the top quality_top_rows rows together carry at least this share "
                                                 "of the change, a data note says so (never a block). The share is "
-                                                "sum(row amounts) / change, not each row's true contribution. " + EXAMPLE),
+                                                "sum(row amounts) / change, not each row's true contribution; when it "
+                                                "exceeds 100% the note says the ratio is only a reference. " + EXAMPLE),
     "quality_extreme_row_times": _p(20, note="A row is extreme when its effect is at least 20x the median row's; "
                                              "ordinary rows never count, however small the change. " + EXAMPLE),
     "quality_check_levels": _maint(

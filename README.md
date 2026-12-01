@@ -12,7 +12,7 @@ Ask why a number moved. Get the cause, who should act, and a breakdown that adds
 <p align="center"><img src="docs/assets/session.en.png" width="720" alt="A session: 'Revenue fell year on year last week. Why?' Data health 7 checks, 9 pre-delivery self-checks and 4 evidence checks all pass, then the answer: revenue down 9.6%, the marketplace lost 79 thousand, the website gained 35 thousand, and a cause on record from 12 October."></p>
 <p align="center"><sub>Demo shop with generated data. <a href="docs/assets/demo.mp4">Watch the 76-second film</a> (on-screen text is in Chinese).</sub></p>
 
-**12 published attribution methods &nbsp;·&nbsp; 7 data-health checks (P1) &nbsp;·&nbsp; 9 pre-delivery + 4 evidence checks (P5, three tiers) &nbsp;·&nbsp; every run writes a traceable HTML report &nbsp;·&nbsp; 30 of 30 planted causes found on shops it was never tuned on &nbsp;·&nbsp; 466 tests**
+**12 published attribution methods &nbsp;·&nbsp; 7 data-health checks (P1) &nbsp;·&nbsp; 9 pre-delivery + 4 evidence checks (P5, three tiers) &nbsp;·&nbsp; every run writes a traceable HTML report &nbsp;·&nbsp; 30 of 30 planted causes found on shops it was never tuned on &nbsp;·&nbsp; 472 tests**
 
 <a id="install"></a>
 
@@ -107,7 +107,7 @@ All of this was measured on generated data or one public dataset, not on a real 
 |---|---|
 | Planted causes found, 6 generated shops never tuned on, 5 questions each | 30 of 30 |
 | Trap cases (12 with nothing planted, 3 with a cause planted) | 0 false alarms, 0 misses |
-| Every breakdown sums to the total change | 466 tests pass, and the same check runs before each report |
+| Every breakdown sums to the total change | 472 tests pass, and the same check runs before each report |
 | Script time per question, Apple Silicon Mac | median 0.31 s (AI reading and writing time not included) |
 
 ## Try it

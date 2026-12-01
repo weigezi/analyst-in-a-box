@@ -113,27 +113,31 @@ for (const p of pages) {
     add(p, 1, "1440×900 first screen: conclusion with a number, cause and install command", pass, JSON.stringify(fold));
   }
   const texts = await page.evaluate(TEXT_PROBE);
-  // Case HTML is the skill report: it intentionally shows z / thresholds; SVG chart labels are 11px.
-  // Cover those pages for load / links / scroll; keep visitor-facing checks on marketing pages.
-  if (!isCaseHtml) {
-    const low = texts.filter((t) => t.ratio < 4.5 && t.opacity >= 1);
-    add(p, 3, "contrast ≥ 4.5:1", low.length === 0, low.slice(0, 5).map((t) => `${t.sel} “${t.s}” ${t.ratio}`).join("; "));
-  } else {
-    add(p, 3, "case HTML loaded (contrast/jargon checks apply to marketing pages)", true);
-  }
+  // Same contrast floor for marketing pages and offline case HTML.
+  const low = texts.filter((t) => t.ratio < 4.5 && t.opacity >= 1);
+  add(p, 3, "contrast ≥ 4.5:1", low.length === 0, low.slice(0, 5).map((t) => `${t.sel} “${t.s}” ${t.ratio}`).join("; "));
   const body = await page.evaluate(() => {
     document.querySelectorAll("details").forEach((d) => (d.open = true));
+    // Visible text only: ignore raw JSON dumps inside <pre> / details.raw.
+    document.querySelectorAll("pre, details.raw").forEach((el) => { el.remove(); });
     return document.body.innerText + " " + [...document.querySelectorAll("[title],[aria-label]")].map((e) => (e.title || "") + " " + e.getAttribute("aria-label")).join(" ");
   });
   if (!isCaseHtml) {
     const hits = BANNED.flatMap((re) => { const m = body.match(new RegExp(re.source, re.flags.includes("g") ? re.flags : re.flags + "g")); return m ? m : []; });
     add(p, 4, "no internal terms or field names", hits.length === 0, [...new Set(hits)].slice(0, 8).join(", "));
   } else {
-    // Smoke: case page must expose the six tabs and at least one dashed number with provenance.
-    const ok = await page.evaluate(() => document.querySelectorAll("nav.tabs button").length >= 6
+    // Case HTML is the skill report: allow Chinese UI wording, but ban raw engine field names in visible text.
+    // Ban raw snake_case engine ids and ascii key=value codes; allow Title-Case labels like Channel=Marketplace.
+    const CASE_BANNED = [
+      /\b(abs_share|base_share|top1_\w+|robust_z|usual_range|unusual_below|unusual_above|current_change|y_delta|label_key|dominant_\w+|explanatory_power|rest_\w+|top_change|mean_before|mean_after|onset|verdict_\w+|within_usual_range|unusual_low|unusual_high|spread_or_noise|single_point\w*|cut_spread|market_explains_little|same_weekdays_364_days|calendar_complete|key_unique|workspace_valid|row_ratio|ev_\w+|act_\w+|mech_\w+)\b/,
+      /\b[a-z][a-z0-9_]*=[a-z][a-z0-9_]+\b/,
+    ];
+    const hits = CASE_BANNED.flatMap((re) => { const m = body.match(new RegExp(re.source, re.flags.includes("g") ? re.flags : re.flags + "g")); return m ? m : []; });
+    const okTabs = await page.evaluate(() => document.querySelectorAll("nav.tabs button").length >= 6
       && document.querySelectorAll("span.num").length > 0
       && !!document.getElementById("t-sum"));
-    add(p, 4, "case HTML has tabs and provenance numbers", ok);
+    add(p, 4, "case HTML: no raw engine field names; tabs and provenance present", okTabs && hits.length === 0,
+      (!okTabs ? "tabs/provenance missing; " : "") + [...new Set(hits)].slice(0, 8).join(", "));
   }
   const shares = [...body.matchAll(/(?:占[^\d−+\-]{0,8}|share of [a-z ]{0,20})\s*([−+\-]?)(\d+(?:\.\d+)?)%/g)];
   const bad = shares.filter((m) => +m[2] > 100 || m[1]);
@@ -161,12 +165,9 @@ for (const p of pages) {
   const m = await open(narrow, p);
   const nar = await m.page.evaluate(() => ({ sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth }));
   add(p, 2, "390: no horizontal scroll", nar.sw <= nar.cw, `scrollWidth ${nar.sw}, clientWidth ${nar.cw}`);
-  if (!isCaseHtml) {
-    const small = (await m.page.evaluate(TEXT_PROBE)).filter((t) => t.size < 12);
-    add(p, 2, "390: no text under 12px", small.length === 0, small.slice(0, 5).map((t) => `${t.sel} “${t.s}” ${t.size}px`).join("; "));
-  } else {
-    add(p, 2, "390: case HTML no horizontal scroll (SVG labels may be 11px)", true);
-  }
+  const small = (await m.page.evaluate(TEXT_PROBE)).filter((t) => t.size < 12);
+  add(p, 2, "390: no text under 12px", small.length === 0, small.slice(0, 5).map((t) => `${t.sel} “${t.s}” ${t.size}px`).join("; "));
+
   const all = [...errors, ...m.errors];
   add(p, 5, "no console errors or missing files", all.length === 0, [...new Set(all)].slice(0, 5).join(" | "));
   await m.page.close();
