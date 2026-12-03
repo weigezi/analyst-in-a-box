@@ -2,132 +2,86 @@
 
 [English](README.md) · [在线演示](https://weigezi.github.io/analyst-in-a-box/) · [安装](#安装) · [试用者说明](docs/trial.zh.md)
 
-[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
-[![ci](https://github.com/weigezi/analyst-in-a-box/actions/workflows/ci.yml/badge.svg)](https://github.com/weigezi/analyst-in-a-box/actions/workflows/ci.yml)
-
-## 把你手上的几张表，一键变成会答题的 AI 分析师。
-
-问一句数字为什么变了，拿到原因、该谁行动，以及一份各项相加等于总变化的拆解。
-
-<p align="center"><img src="docs/assets/session.zh.png" width="720" alt="一次会话：「上周营收同比下滑，为什么？」数据体检 7 项、交付前自检 9 项、证据检查 4 项都通过，然后给出答案：营收同比 −9.6%，电商平台少了 7.9 万元，网页多了 3.5 万元，10 月 12 日起有一条原因记录。"></p>
-<p align="center"><sub>演示店，数据由程序生成。<a href="docs/assets/demo.mp4">看 76 秒短片</a>。</sub></p>
-
-**12 种公开发表的归因方法 &nbsp;·&nbsp; 7 项数据体检（P1）&nbsp;·&nbsp; 9 项交付前自检 + 4 项证据检查（P5，三档）&nbsp;·&nbsp; 每次运行都出一页可溯源的 HTML 报告 &nbsp;·&nbsp; 没调过参的店里，埋下的原因 30 个全找回 &nbsp;·&nbsp; 472 个测试**
+把订单、商品、流量、活动这类表放进一个文件夹，回答脚本列出的选择题，AI 工具就能完成一次「这个数为什么变了，接下来该谁去做什么」的分析。设计说明在[项目网站](https://weigezi.github.io/analyst-in-a-box/)，这份 README 只写怎么装、怎么复现、许可证和边界。
 
 <a id="安装"></a>
+## 安装
+
+需要：
+
+- 一个能加载 Agent Skills（带 `SKILL.md` 的文件夹）、并且能用终端的 AI 工具；
+- Python 3.10 或以上。缺 `pandas`、`pyyaml`、`openpyxl` 时，AI 工具会自己装；读 DuckDB 文件时另需 `duckdb`。
+
+安装：
 
 ```bash
 npx skills add weigezi/analyst-in-a-box
 ```
 
-需要一个能加载 Agent Skills、能用终端的 AI 工具，以及 Python 3.10 或以上（缺 `pandas`、`pyyaml`、`openpyxl` 会自己装）。如果默认的 `python3` 更旧（macOS 自带的是 3.9），让工具改用 `uv run --python 3.10 --with-requirements scripts/requirements.txt python scripts/aib_cli.py ...` 来跑脚本。跑这个仓库的测试、构建演示站需要 Python 3.11 或以上。
+没有 `npx` 时，把仓库里的 `skills/analyst-in-a-box/` 整个文件夹复制进你的 AI 工具的 skills 目录。
 
-然后问你的 AI 工具：
+第一次使用：把订单表（CSV、Excel、SQLite 或 DuckDB，至少要有一列日期、一列金额）的路径交给 AI 工具，问一句：
 
 > 这是我们的订单表（路径）。上周营收为什么跌了？
 
-它会问每一列是什么，不按列名猜，然后在同一次对话里给出答案。拿不准一列能不能直接相加时（例如按天记的访问量），它会停下来问，并把答案记成用户提供。
+它会逐列问你每一列是什么，拿不准一列能不能直接相加时会停下来问。回答完，同一次对话里给出第一份报告，并在工作目录里留下指标树、业务世界描述和纠正记录。
 
-## 几种拆法，一个总数
+不想先用自己的数据：克隆仓库，把 `demo/public/data/invoices.csv.gz`（一家英国网店 2010 到 2011 年的发票，UCI Online Retail，CC BY 4.0）交给 AI 工具，问「2011 年 10 月 3 日那一周营收为什么变了？」。
 
-营收少了 43,159。它拆几种，每种相加都等于这个数：按公式拆（转化率 −35,366，客单价 −17,084，访问量 +9,291），按渠道切（电商平台 −79,168，网页 +34,816，App +1,193），按品类再拆量、价、结构（量 −26,596、价 −3,339、结构 −13,223）。只在某一组特别突出的地方继续往下切，几组一起动的地方就停。
+在终端里直接用：
 
-<p align="center"><img src="docs/assets/split.zh.png" width="460" alt="拆解树：从总变化 −43,159 一路拆到电商平台，带原因记录和渠道负责人的下一步。"></p>
+```bash
+python3 skills/analyst-in-a-box/scripts/aib_cli.py init 你的数据.csv --workspace ./aib-workspace
+```
 
-所有计算都由脚本完成。用的是公开发表的方法（加法用 BEA 贡献度，乘法用 LMDI-I 和 Shapley，比率用 Kitagawa，一共 12 种），每种的出处写在 [`operators.zh.md`](skills/analyst-in-a-box/references/operators.zh.md)。
+如果默认的 `python3` 低于 3.10（macOS 自带的是 3.9），按下面的方式改用 3.10：在 `skills/analyst-in-a-box/` 目录下执行 `uv run --python 3.10 --with-requirements scripts/requirements.txt python scripts/aib_cli.py ...`。
 
-两套检查不要混：
+## 复现
 
-- **7 项数据体检（P1）**：这期数能不能信（天数、主键、极端行等），记在 `quality.checks`。
-- **13 项交付前检查（P5）**：再拆成三档——6 项「算错」档（算术恒等；有一项不过就拦报告）、3 项「数据」档（有一项不过就标存疑）、4 项「证据」档（只作参考，从不拦报告）。
+仓库的测试和演示站需要 Python 3.11 或以上，用 [uv](https://docs.astral.sh/uv/) 跑：
 
-## 每一步都看得见
+```bash
+git clone --depth 1 https://github.com/weigezi/analyst-in-a-box
+cd analyst-in-a-box
+uv run --frozen pytest -q
+```
 
-每次 `run` 都会写出一页可离线打开的 HTML 报告（`report.zh.html` / `report.en.html`），和原来的 Markdown 报告并存。页面分两层：
+`--frozen` 不改动 `uv.lock`。
 
-- **case 层（本次运行）**：一句话结论、报告全文、七格流程（录入 → P0–P5）、过程与 trace、每个关键数字的出处。
-- **结构层（工作区已沉淀）**：指标树、业务知识图、度量常识、纠正与回归、来源统计、版本——每道题都复用。
+只复现评测相关的四个文件，并看到汇总打印：
 
-数字可点开看「文件 · 字段路径」。
+```bash
+uv run --frozen pytest -q -s tests/test_demo_store.py tests/test_adversarial.py tests/test_heldout.py tests/test_public.py
+```
 
-<p align="center"><img src="docs/assets/report.zh.png" width="720" alt="HTML 报告「本次结论」页签：一句话结论、检验结果、覆盖度、报告指纹。"></p>
-<p align="center"><img src="docs/assets/workspace.zh.png" width="720" alt="HTML 报告「工作区已沉淀」页签：来源统计、度量常识、业务知识图。"></p>
+通过时，终端会打印未参与调参的种子（held-out）找回了几道题，以及陷阱题的误报率和漏报率。现有测试记载：6 个未参与调参的种子、每家 5 道题，30 个埋下的原因全部找回；15 道陷阱题误报 0、漏报 0。
 
-## 原因是一条记录，不是换个说法的结果
+各项评测对应的文件：
 
-「电商平台少了」说的是钱少在哪，没有说为什么。原因必须是一条带日期、带出处的记录，脚本再核对它能不能解释这一次的变化：
+| 评测 | 文件 | 内容 |
+|---|---|---|
+| 演示店的 5 道埋因题 | `demo/store/planted.yaml`、`demo/store/answer_key.py`、`tests/test_demo_store.py` | 数据由 `demo/store/generate.py` 生成（随机种子 20261030） |
+| 未参与调参的种子（held-out，用来检查规则是不是只对调参用的那一家店成立） | `tests/test_heldout.py` | 种子 101 到 106，重新生成六家店，重跑 5 道题 |
+| 陷阱题 15 道 | `tests/test_adversarial.py`、`tests/synth.py` | 12 道没埋原因，3 道埋了原因 |
+| 公开数据 | `tests/test_public.py`、`demo/public/` | 只检查能跑通、报告通过自检，没有标准答案 |
 
-- 两期里不一样；
-- 和变化从同一天开始；
-- 去掉它之后，其余渠道看起来正常（涨 10.8%，平时约 7.7%）。
+用真实运行结果构建演示站：
 
-演示里的记录是：10 月 12 日起，电商平台调整了费用条款，我们的商品失去了推荐位（出处：合作方合同记录，已确认）。这份工作区是手写的，所以记录里还写了负责人（渠道负责人）和下一步。由几张表和一份周报自动形成的工作区，会得到同一个主因，标「待确认」，负责人留空，等你补。
+```bash
+uv run --frozen python site/build.py
+```
 
-## 数据有问题，它会说
+改过演示站之后，还要跑 `node tools/browser-check/check.mjs` 和 `node tools/design-check/run.mjs`。检查中英文文档章节是否对应：`uv run --frozen python tools/bilingual_check.py`。
 
-交付前三档核对：
+## 许可
 
-| 档位 | 检查什么 | 没过怎么办 |
-|------|----------|-----------|
-| **算错** | 算术恒等（各段加起来等于总数、贡献率总和 100%、比例不超 [0,1]） | 报告**被拦**；页面上显示哪条核对没过；不给结论 |
-| **数据** | 数据质量（天数够不够、编号重不重等） | 报告照发，第一行标**数据存疑**；结论视为存疑 |
-| **证据** | 解释质量（每个槽有解释或已标记、外部事件已标明） | 仅供参考；每条原因带自己的证据档次 |
+代码和文档以 Apache-2.0 发布，见 [`LICENSE`](LICENSE)。`demo/public/` 里的数据来自 UCI Online Retail（Chen, D. (2015), https://doi.org/10.24432/C5BW33），沿用它自己的授权 CC BY 4.0，整理步骤和出处写在 `demo/public/README.zh.md`。
 
-时间窗不等长不算存疑：自动按日均比较，第一行写明两期各有几天。基期没有数据是另一件事：第一行写明无法比较，不打印变化数字，也不点名原因或负责人。
+## 边界
 
-少了两天，或订单导重了，报告第一行就标出来，而不是编故事。算术都对不上的直接拦住。平静的一周就报告为平静。这在 15 道陷阱题上测过：12 道没埋原因，误报 0；3 道埋了真原因，漏报 0。
-
-纯噪声也不是零代价：300 周纯噪声里，营收有 15 周（5.0%）、客单价有 7 周（2.3%）仍被当成单点往下钻。
-
-## 说一次，它就记住
-
-说一句「10 月 1 日起，新客买果篮送贺卡」。它把你的话记成一条带日期的记录，出处写你的原话，下次遇到这道题就引用，同时写出一道回归检查。客单价变化能被解释的比例从 0 到了 100%。把这条记录删掉，检查就不通过（1/1 变成 0/1）。
-
-<p align="center"><img src="docs/assets/learn.zh.png" width="760" alt="纠正前后：同一份报告在没有和有用户那句话时的对比，能被解释的比例从 0/1 到 1/1。"></p>
-
-它记下的东西按可信度分层。事实是你说的、业务系统里的记录、数据本身显示的。AI 推断是从文档里读出的、行业常识和猜测，在有人确认之前只是草稿。
-
-## 订单、商品、流量、活动这些表，直接长成业务知识图谱
-
-给它店里系统导出的订单表、商品表、城市对照表、流量表、活动日历、调价记录、节假日、天气和大盘指数，再加一份周报。脚本认出主表、查找表、表之间怎么连、哪些是事件表，每个判断都以选择题交回给你。演示里，9 张表（22.7 万笔订单）在店主答完选择题之后，脚本约 3 秒就变成能答题的工作区。它分两部分：**指标树**（什么往下拆成什么，每个指标按什么顺序切）和**业务世界描述**（实体、机制、带日期的事件、动作和负责人，每条带出处，以及什么数据出现就推翻它）。还在等你确认的条目画成虚线。录入时每答完一轮，就刷新一版这张图（`intake.html`），确认完写出 `knowledge.html`。
-
-<p align="center"><img src="docs/assets/world.zh.png" width="760" alt="演示店的业务世界描述：时间轴上的事件、机制、按维度分的实体、指标，以及指到负责人的动作。"></p>
-
-## 谁做什么
-
-- **你**看它对你业务的理解对不对（它认出的表、列和连接，从文档里读出的原因），不对就纠正几处。
-- **脚本**认出表、列和连接，算每一个数，跑每一道核对。一次运行按 [`AGENTS.zh.md`](AGENTS.zh.md) 里的两阶段、六步骨架走。
-- **AI**听懂问题，把解释写成大白话，从你的文档里提出候选原因。
-
-## 实测了什么
-
-以下全部在生成的数据或一份公开数据集上测得，不是真实业务。
-
-| 测了什么 | 结果 |
-|---|---|
-| 6 家生成的店（每家 5 道题），随机种子没调过参，埋下的原因找回 | 30 个，全部 |
-| 陷阱题（12 道没埋原因，3 道埋了原因） | 误报 0，漏报 0 |
-| 每种拆解都与总变化相加对得上 | 472 个测试全过，每份报告交付前也跑同样的核对 |
-| 脚本每道题耗时，Apple Silicon 的 Mac | 中位数 0.31 秒（不含 AI 工具读写的时间） |
-
-## 试试看
-
-- 演示店上能问的：为什么营收跌了；为什么华东比其他地区跌得多；为什么客单价降了；6 月是卖得多了还是卖得贵了；App 为什么比网页长得慢。
-- 订单、商品、流量这类多张表：放进同一个文件夹，有周报的话一起给。
-- 手上没有数据？克隆仓库（`git clone --depth 1 https://github.com/weigezi/analyst-in-a-box`），然后对你的 AI 工具说：「这是 `demo/public/data/invoices.csv.gz`，一家英国网店 2010 到 2011 年的发票（UCI Online Retail，CC BY 4.0）。2011 年 10 月 3 日那一周营收为什么变了？」这家店的周营收在 −57% 到 +85% 之间来回摆，所以大多数周（包括这一周的 +51%）的结论都是「在正常范围内，没有哪一组特别突出」。这也是一个结果：它告诉你这个变化不值得去追。跑完会写出 `report.zh.html`，打开即可看到每一步和出处。这份数据没有标准答案，它只能说明真实数据接得进、能出一份通过自检的报告，不能说明答案对不对。
-- 在终端里用：`python3 skills/analyst-in-a-box/scripts/aib_cli.py init 你的数据.csv --workspace ./aib-workspace`
-- 用真实运行结果构建演示站：`uv run python site/build.py`。跑测试：`uv run --frozen pytest`
-
-## 文档
-
-- [初心与设计](AGENTS.zh.md)：它为了什么、怎么算做到了、七根柱子。先读这个。
-- [试用者说明](docs/trial.zh.md)：拿自己的生意试，以及要寄回什么。
-- [决策记录](docs/decisions.zh.md)：为什么这样做。
-- [几张表到一个工作区](demo/intake/README.zh.md)和[公开数据集](demo/public/README.zh.md)。
-- [参与贡献](CONTRIBUTING.zh.md)和[安全](SECURITY.zh.md)。
-
-## 现状
-
-首个公开版本。已经测过：一家生成的演示店、另外六家生成的店、陷阱题，以及一份公开数据集（UCI Online Retail，CC BY 4.0）。这份数据集说明真实数据接得进、能出一份通过自检的报告；它没有答案，所以不能说明答案对不对。项目以外还没有人拿自己的生意试过，[试用者说明](docs/trial.zh.md)就是为了改变这一点。还没做：三阶问题，以及用户自己联网搜索以外的新闻来源。
-
-发现问题，或在自己的数据上试过？请开一个 issue。许可证：[Apache-2.0](LICENSE)。`demo/public` 里的数据沿用它自己的授权。
+- 只做经营分析，回答「这个数为什么变了，接下来该谁去做什么」。仓库的决策记录写的是不做 A/B 实验。
+- 不训练也不微调模型。知识存在使用者自己的工作目录里（`world.yaml`、`model.yaml`、`rules.yaml`、`corrections.jsonl`、`regressions/`），是可以读、可以改的文件。
+- 只在程序生成的演示数据和一份公开数据集上测过。项目以外还没有人拿自己的生意试过；公开数据没有标准答案，只能说明数据接得进、能出通过自检的报告，不能说明答案对不对。
+- 纯噪声不是零代价：300 周纯噪声里，营收有 15 周（5.0%）、客单价有 7 周（2.3%）仍被当成某一组突出而继续拆。
+- 什么算「一组特别突出」、什么算异常，由使用者定。第一次运行没有登记动作和负责人时，报告只列出承载变动的切片，不编负责人；采集演示形成的工作区里动作是 0 条。
+- 脚本在你的电脑上跑，你的 AI 工具会读到脚本打印出来的内容。把真实业务数据交给第三方的 AI 工具之前，先确认你接受这一点。
