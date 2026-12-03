@@ -1,8 +1,35 @@
 # analyst-in-a-box
 
-[中文](README.zh.md) · [Live demo](https://weigezi.github.io/analyst-in-a-box/) · [Install](#install) · [Trial guide](docs/trial.en.md)
+[中文](README.zh.md) · [Live demo](https://weigezi.github.io/analyst-in-a-box/en/) · [Install](#install) · [Trial guide](docs/trial.en.md)
 
-Put tables such as orders, products, traffic and campaigns in one folder, answer the multiple-choice questions the scripts list, and the AI tool can finish one analysis of why a number moved and who should act next. The design is explained on the [project site](https://weigezi.github.io/analyst-in-a-box/en/); this README covers only how to install it, how to reproduce the tests, the licence, and the current limits.
+**The aim is to use an analysis architecture to develop an existing AI into something like an analyst, at very low cost.**
+
+Put tables such as orders, products, traffic and campaigns in one folder, answer the multiple-choice questions the scripts list, and a ready-made AI tool can finish one analysis of why a number moved and who should act next, by intake, plus six steps (P0-P5). It does not train a new model. Very low cost is a goal, not yet shown.
+
+## Two starting assumptions
+
+- **Basics.** The knowledge an analyst already has before starting a job.
+- **Joining.** What they go through and learn when they enter a new business or company.
+
+## Three layers of knowledge
+
+For someone to go from zero to finishing an analysis like this, knowledge comes from three places:
+
+1. **What the skill ships with.** General facts and methods, plus scripts and checks.
+2. **What a person must provide.** Data, the meaning and definitions of each column, the business world, and who is responsible.
+3. **What grows with use.** Corrections, rules and regression checks, written into the workspace of this company or business over time. Tying question choice, scoring and further improvement into a loop is still planned.
+
+An analysis is intake, plus six steps (P0-P5): intake (once per company or business, before the analysis, with no step number), then frame the question, inspect the data, build the metric network, match a real-world cause, find actions and owners, and write the report. The architecture is explained on the [project site](https://weigezi.github.io/analyst-in-a-box/en/).
+
+## Why we think this can work
+
+**These are reasons in the design, not effects that have already been shown.** The four points below are a draft.
+
+- **Scripts compute.** Every number in the report is computed by a script. The skill tells the AI not to do the arithmetic itself; there is currently no check that verifies this.
+- **Parts add up.** The parts of a breakdown add up to the total change; if they do not, the report is blocked.
+- **Causes are sourced.** Every cause is a record with a source; a place without a cause is flagged.
+- **Corrections leave checks.** When a person makes a correction, a regression check is written, so a later run can tell whether what it was taught is still there.
+
 
 <a id="install"></a>
 ## Install

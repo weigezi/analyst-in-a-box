@@ -509,3 +509,21 @@ body.home .st-note { display: block; font-size: 12px; line-height: 20px; color: 
   body.home .hero { padding: 24px 0 32px; }
   body.home .mark { display: flex; margin: 8px 0 0; }
 }
+
+/* ---------- homepage story, assumptions, three layers ---------- */
+body.home .story { max-width: 42em; margin: 20px 0 0; }
+body.home .story .claim { margin: 0 0 16px; font-size: 20px; line-height: 32px; font-weight: 600; color: var(--ink); max-width: none; }
+body.home .story p { margin: 0 0 12px; color: var(--ink-2); font-size: 16px; line-height: 28px; }
+body.home .story p strong { color: var(--ink); font-weight: 600; }
+body.home .assumptions { margin: 0 0 12px; padding: 0; list-style: none; }
+body.home .assumptions li { margin: 0 0 8px; color: var(--ink-2); font-size: 16px; line-height: 28px; padding-left: 0; }
+body.home .assumptions li strong { display: inline-block; min-width: 3.5em; color: var(--ink); font-weight: 600; }
+:lang(en) body.home .assumptions li strong { min-width: 5em; }
+body.home .layers { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin: 24px 0 0; }
+body.home .layers .entry p { margin: 8px 0 0; }
+body.home .cols.two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin: 8px 0 0; }
+@media (max-width: 900px) {
+  body.home .layers, body.home .cols.two { grid-template-columns: minmax(0, 1fr); }
+}
+body.home .hero .story + .hero-row { margin-top: 20px; }
+body.home .lede { /* kept for other pages; home uses .story */ }
