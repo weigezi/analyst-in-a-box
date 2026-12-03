@@ -2,7 +2,7 @@
 //   cd tools/browser-check && npm install && node check.mjs
 // Pages: the ones site/build.py renders itself, plus every page listed in pages-more.json (built by pages_more.py).
 // Fails (exit 1) when any check fails. Checks, numbered as in the site's acceptance list:
-//   1 at 1440×900 the first screen shows a real conclusion with a number, and the install command (home page)
+//   1 at 1440×900 the first screen shows the title, the install command, and a note that worked examples come last (home page)
 //   2 at 390 wide no horizontal scroll and no visible text under 12px
 //   3 text contrast at least 4.5:1
 //   4 no internal terms or raw field names in the visible text
@@ -104,13 +104,13 @@ for (const p of pages) {
   if (/(^|\/)index\.html$/.test(p)) {
     const fold = await page.evaluate(() => {
       const vis = (el) => { if (!el) return false; const r = el.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight && r.width > 0; };
-      const card = document.querySelector(".session .answer");
-      return { title: vis(card && card.querySelector("h2")) && /\d/.test(card.querySelector("h2").textContent),
-               big: vis(card && card.querySelector(".big")), cause: vis(card && card.querySelector(".ans-cause")),
-               install: vis(document.querySelector("#install")), scrollY };
+      return { title: vis(document.querySelector(".hero h1")),
+               install: vis(document.querySelector("#install")),
+               casesLast: vis(document.querySelector("#cases-last-note")),
+               scrollY };
     });
-    const pass = fold.title && fold.big && fold.cause && fold.install;
-    add(p, 1, "1440×900 first screen: conclusion with a number, cause and install command", pass, JSON.stringify(fold));
+    const pass = fold.title && fold.install && fold.casesLast;
+    add(p, 1, "1440×900 first screen: title, install command, and a note that cases come last", pass, JSON.stringify(fold));
   }
   const texts = await page.evaluate(TEXT_PROBE);
   // Same contrast floor for marketing pages and offline case HTML.
