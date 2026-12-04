@@ -13,6 +13,8 @@ jobs:
       - uses: astral-sh/setup-uv@v5
       - name: Tests
         run: uv run --frozen pytest -q
+      - name: Site build
+        run: uv run --frozen python site/build.py
       - name: Documents exist in both languages
         run: uv run --frozen python tools/bilingual_check.py
 

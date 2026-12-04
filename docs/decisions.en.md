@@ -505,3 +505,15 @@ Decision date: 2026-12-04. Decided by: maintainer (implemented in this change).
 **Tests.** `tests/test_base_vs_cut_errors.py` (A–F, previous-window cases, denominator-zero-with-rows). Adversarial set unchanged; before/after check table in the pull request. Existing count expectations updated: `test_blocked` 13→14, `test_notchecked` 9→10, `test_reportpage` data 3→4, `test_report_v2` comment 3→4 data; `test_data_notes` keeps monthly/whole-month wording in the report body when the base is empty.
 
 **Newly caught empty windows.** A weekly window on a month-dated source (every row on the 1st) has row count 0; `base_has_data` now fails. Previously it could pass when no cut raised ValueError. Covered in `tests/test_data_notes.py`.
+
+---
+
+## 2026-12-04: Appendix treats a missing check status as not skipped
+
+Decision date: 2026-12-04. Decided by: maintainer (implemented in this change).
+
+**Problem.** After cut_errors began writing `status: skipped`, the site appendix template read `c.status` for every gate check under Jinja2 `StrictUndefined`. `step_checks` only sets `status` when a check is skipped; every other check has no `status` key, so `site/build.py` failed on the first ordinary check.
+
+**Decision.** Keep the data shape: only an explicit skip carries `status`. The appendix template treats a missing status the same way `report.py` and `reportpage.py` already do (`c.get("status") == "skipped"`): missing means not skipped. CI now runs `uv run --frozen python site/build.py` so a broken site build fails before merge.
+
+**Files.** `site/templates/_appendix.html.j2`, `.github/workflows/ci.yml`, `tests/test_site_appendix.py`, `docs/decisions.*`.
