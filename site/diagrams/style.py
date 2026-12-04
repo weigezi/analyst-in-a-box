@@ -1,37 +1,12 @@
-"""Diagram shared style. matplotlib only; CJK via a resolvable installed font (no hard-coded path)."""
+"""两张图共用的样式与小工具。只用 matplotlib；字体 Noto Sans CJK SC。"""
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from matplotlib.patches import FancyBboxPatch, FancyArrowPatch
 from matplotlib import font_manager
 
-CJK_CANDIDATES = (
-    "Noto Sans CJK SC",
-    "Noto Sans CJK JP",
-    "WenQuanYi Micro Hei",
-    "WenQuanYi Zen Hei",
-    "Droid Sans Fallback",
-    "Source Han Sans SC",
-    "Source Han Sans CN",
-)
-
-
-def require_cjk_font() -> str:
-    """Pick an installed CJK-capable font by family name. Raises with install hints if none."""
-    available = {f.name for f in font_manager.fontManager.ttflist}
-    for name in CJK_CANDIDATES:
-        if name in available:
-            plt.rcParams["font.family"] = [name, "DejaVu Sans"]
-            plt.rcParams["axes.unicode_minus"] = False
-            return name
-    raise SystemExit(
-        "No CJK font found for diagram text. Install one of: "
-        + ", ".join(CJK_CANDIDATES)
-        + " (e.g. apt install fonts-noto-cjk or fonts-wqy-microhei), then re-run."
-    )
-
-
-require_cjk_font()
+plt.rcParams["font.family"] = ["Noto Sans CJK SC", "DejaVu Sans"]
+plt.rcParams["axes.unicode_minus"] = False
 
 INK = "#1d2327"      # 正文
 SUB = "#5b666c"      # 次要文字

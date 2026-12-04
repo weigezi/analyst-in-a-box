@@ -444,15 +444,15 @@
 
 **决定。** 把两件事分开：
 
-1. **`base_has_data`（data 档）** — 只有本次运行需要的对比窗口，在当前筛选下对该指标为空才失败：非比率用 `Workspace.group_size` 看行数为 0；比率用 `Workspace.total` 看分母合计为 0。带 `previous: true` 时，基期和上期的基期都查；任一为空即失败。detail 写明窗口起止，以及是行数为 0 还是分母合计为 0（中英各一份）。
-2. **`cut_errors`（data 档，新增）** — 基期整体不为空、且 `s["errors"]` 里有切分失败时失败。detail 写出维度和原因。整个基期为空时，这项记为跳过（`status: skipped`，pass），detail 为「整个基期为空，不单独报某一刀」。某一刀算不出来的说明只写在数据说明里，每刀一行；结论和「为什么」「谁该做什么」照常出。
+1. **`base_has_data`（data 档）** — 只有本次运行需要的对比窗口，在当前筛选下对该指标为空才失败：非比率用 `Workspace.group_size` 看行数为 0；比率用 `Workspace.total` 看分母合计为 0。带 `previous: true` 时，查每一个对比窗口：基期、上期本身、上期的基期；任一为空即失败。detail 写明是哪个窗口（起止日期），以及是行数为 0 还是分母合计为 0（中英各一份）。
+2. **`cut_errors`（data 档，新增）** — 基期整体不为空、且 `s["errors"]` 里有切分失败时失败。detail 写出维度和原因（报告语言本地化）。整个基期为空时，这项记为跳过（`status: skipped`），附录显示「跳过」/ skipped，不写成通过。某一刀算不出来的说明只写在数据说明里；结论和「为什么」「谁该做什么」照常出。
 
-**边界。** 整体为空且某一刀也出错 → 只报 `base_has_data` 失败；`cut_errors` 跳过。基期不为空但每一刀都算不出来 → 结论仍给整体变化；「为什么」写所有切分维度在基期都算不出来并逐刀列原因；「谁该做什么」写先核对这些维度的基期数据再重新拆。`identities_computable` 只在整个基期为空时跳过（不再因为某一刀抛错就跳过）。
+**边界。** 整体为空且某一刀也出错 → 只报 `base_has_data` 失败；`cut_errors` 跳过。基期不为空但每一刀都算不出来 → 结论仍给整体变化；「为什么」写所有切分维度在基期都算不出来并逐刀列原因；「谁该做什么」写先核对这些维度的基期数据再重新拆。`identities_computable` 只在整个基期为空时跳过（不再因为某一刀抛错就跳过）。整个基期为空时，数据质量说明（例如按月源配非整月窗口）仍留在报告正文，写在「基期没有数据」之后。
 
 **数据档清单。** data_quality、windows_same_length、base_has_data、cut_errors。
 
-**文件。** `run.py`、`report.py`、`reportpage.py`、`site/templates/_appendix.html.j2`、`docs/decisions.*`、README、`tests/test_base_vs_cut_errors.py`、`site/diagrams/` 下的图。
+**文件。** `run.py`、`report.py`、`reportpage.py`、`site/templates/_appendix.html.j2`、`docs/decisions.*`、README、`tests/test_base_vs_cut_errors.py`、新建图 `site/diagrams/base_vs_cut_*.py` 与 `cut_error_flow.py`（不动共用的 `style.py` / `design_overview`）。
 
-**测试。** `tests/test_base_vs_cut_errors.py`（A–F）。对抗题保留；改前改后检查对照表写在拉取请求正文。
+**测试。** `tests/test_base_vs_cut_errors.py`（A–F、上期窗口、有行但分母为 0）。对抗题不改；改前改后对照表写在拉取请求正文。既有计数期望：`test_blocked` 13→14、`test_notchecked` 9→10、`test_reportpage` 数据档 3→4、`test_report_v2` 注释 3→4；`test_data_notes` 在基期为空时仍要求报告正文含按月/整月提示。
 
 **新抓到的「整体为空」。** 按月记日期的源（每条都是当月 1 号）配一周的窗口时，窗内行数为 0，现在 `base_has_data` 会失败；以前只要没有切分抛错就可能通过。见 `tests/test_data_notes.py`。

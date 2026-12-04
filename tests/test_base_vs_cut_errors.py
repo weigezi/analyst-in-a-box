@@ -100,6 +100,10 @@ def test_B_cut_error_not_empty_base(tmp_path):
     assert "See the conclusion" not in why_en
     assert "这一刀在基期算不出来" in zh
     assert "could not be computed in the base period" in en
+    assert "某一期的分母合计为 0，比率没有定义" in zh
+    assert "total denominator is zero in one period" in en
+    # Skipped wording is for empty-base only; this failure must not read as pass/skip.
+    assert "跳过" not in report._check_status(report.T["zh"], ce, False)
 
 
 def test_B_variant_misleading_column_name(tmp_path):
@@ -179,11 +183,15 @@ def test_E_empty_base_skips_cut_errors(tmp_path):
                  "previous": True}, write=False)
     bh, ce = _check(s, "base_has_data"), _check(s, "cut_errors")
     assert bh["pass"] is False
+    assert s["errors"], "a cut ValueError must still be recorded even when cut_errors is skipped"
     assert ce.get("status") == "skipped"
     assert "整个基期为空，不单独报某一刀" in ce["detail"]
+    assert report._check_status(report.T["zh"], ce, False) == "跳过"
+    assert report._check_status(report.T["en"], ce, False) == "skipped"
     zh = report.render(ws, s, "zh")
     assert "基期没有数据" in _first_conclusion_line(zh)
     assert "见结论：基期没有数据" in _section(zh, "为什么", "Why")
+    assert "跳过" in zh  # appendix self-check line for cut_errors
 
 
 # ---------- F: base not empty, every cut fails ----------
@@ -213,3 +221,65 @@ def test_F_all_cuts_fail_wording(tmp_path):
     who_en = _section(en, "谁该做什么", "Who should act")
     assert "先核对这些维度的基期数据，再重新拆" in who_zh
     assert "Check these dimensions' base period data, then run again" in who_en
+
+
+# ---------- previous:true windows ----------
+
+def test_previous_base_only_empty_fails_base_has_data(tmp_path):
+    """Data starts mid last-year week: current, base, and previous have rows; previous_base does not."""
+    # current 2026-10-19~25; base yoy 2025-10-20~26; previous 2026-10-12~18; previous_base 2025-10-13~19
+    df = synth.orders(seed=50, start="2025-10-20")
+    ws = Workspace(synth.workspace(tmp_path, df))
+    s = run(ws, {"metric": "revenue", "current": WEEK, "base": "yoy", "previous": True}, write=False)
+    bh = _check(s, "base_has_data")
+    assert bh["pass"] is False
+    assert "上期的基期" in bh["detail"] and "previous base" in bh["detail"]
+    assert "2025-10-13" in bh["detail"] and "2025-10-19" in bh["detail"]
+    # Only previous_base is empty: detail must not also claim base or previous are empty.
+    assert "基期（2025-10-20" not in bh["detail"]
+    assert "上期（2026-10-12" not in bh["detail"]
+    assert "previous period (2026-10-12" not in bh["detail"]
+
+
+def test_previous_period_itself_empty_fails_base_has_data(tmp_path):
+    """Gap only in the previous period week; current, base, and previous_base still have rows."""
+    df = synth.orders(seed=51, start="2025-01-01")
+    # Drop only the previous period (pop of current): 2026-10-12..2026-10-18
+    gap = (df["order_date"] >= "2026-10-12") & (df["order_date"] <= "2026-10-18")
+    df = df.loc[~gap].copy()
+    ws = Workspace(synth.workspace(tmp_path, df))
+    s = run(ws, {"metric": "revenue", "current": WEEK, "base": "yoy", "previous": True}, write=False)
+    bh = _check(s, "base_has_data")
+    assert bh["pass"] is False
+    assert ("上期（" in bh["detail"] or "previous period" in bh["detail"])
+    assert "2026-10-12" in bh["detail"] and "2026-10-18" in bh["detail"]
+
+
+# ---------- denominator zero with rows present ----------
+
+def test_denominator_zero_with_rows_present(tmp_path):
+    """Ratio whose denominator measure sums to 0 while the source still has rows."""
+    df = synth.orders(seed=52)
+    df["bonus"] = 0.0
+    # Current week has a positive bonus so current is defined; base bonus stays 0 with rows present.
+    df.loc[df["order_date"] >= WEEK[0], "bonus"] = 5.0
+    root = synth.workspace(tmp_path, df, dims=["channel"])
+    model = yaml.safe_load((root / "model.yaml").read_text(encoding="utf-8"))
+    model["measures"]["bonus_m"] = {
+        "source": "orders", "agg": "sum", "column": "bonus", "date": "order_date", "dimensions": ["channel"],
+    }
+    model["metrics"]["bonus"] = {"label": "Bonus", "measure": "bonus_m", "unit": "currency"}
+    model["metrics"]["rev_over_bonus"] = {
+        "label": "Rev/Bonus", "kind": "ratio", "numerator": "revenue", "denominator": "bonus",
+        "unit": "ratio",
+    }
+    (root / "model.yaml").write_text(yaml.safe_dump(model, allow_unicode=True, sort_keys=False), encoding="utf-8")
+    ws = Workspace(root)
+    assert ws.group_size("revenue_m", ("2025-10-20", "2025-10-26"))[0] > 0
+    assert float(ws.total("bonus", ("2025-10-20", "2025-10-26"))) == 0.0
+    s = run(ws, {"metric": "rev_over_bonus", "current": WEEK, "base": "yoy", "mode": "fixed",
+                 "dimensions": ["channel"]}, write=False)
+    bh = _check(s, "base_has_data")
+    assert bh["pass"] is False
+    assert "分母合计为 0" in bh["detail"] and "denominator sums to 0" in bh["detail"]
+    assert "row count is 0" not in bh["detail"] and "行数为 0" not in bh["detail"]

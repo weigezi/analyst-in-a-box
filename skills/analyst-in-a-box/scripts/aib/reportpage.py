@@ -756,6 +756,10 @@ def _banners(ws, s, lang, nums: Nums, st: dict) -> list:
         out.append(("bad", f'<b>{_e(ui["blocked_banner"])}</b><ul>{items}</ul>'))
     elif st["base_empty"]:
         out.append(("warn", _e(ui["base_empty_banner"])))
+        if st["quality_suspect"]:
+            # Same data-quality sentence the markdown report keeps when the base is empty.
+            qi = report._quality_items(s, lang).replace(" → ", " / ")
+            out.append(("bad", _e(ui["data_banner"].format(items=qi))))
     auto = next((n for n in s.get("notes", []) if isinstance(n, dict) and str(n.get("per_day", "")).startswith("automatic")), None)
     if auto and not st["blocked"]:
         n_cur, n_base = (s.get("window_days") or [0, 0])[:2]

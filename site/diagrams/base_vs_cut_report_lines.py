@@ -1,16 +1,22 @@
 """First 15 report lines before/after on the same invented cut-error case (figure 3).
 
-Run: python3 base_vs_cut_report_lines.py → ../assets/base_vs_cut_report_lines.png
+Run:
+  python3 base_vs_cut_report_lines.py
+  MAIN_CHECKOUT=/path/to/main python3 base_vs_cut_report_lines.py
+  python3 base_vs_cut_report_lines.py --main-checkout /path/to/main
 
 After column: real output from this checkout.
-Before column: real output from a sibling clone of main at /tmp/aib-main when present;
-otherwise reconstructed with the old rule (labelled).
+Before column: real output from MAIN_CHECKOUT / --main-checkout when that tree has aib;
+otherwise a labelled placeholder (not real code output).
 """
 from __future__ import annotations
 
-import importlib.util
+import argparse
+import os
+import subprocess
 import sys
 import tempfile
+import textwrap
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -25,7 +31,6 @@ from aib.workspace import Workspace  # noqa: E402
 
 OUT = Path(__file__).resolve().parent.parent / "assets" / "base_vs_cut_report_lines.png"
 WEEK = ["2026-10-19", "2026-10-25"]
-MAIN = Path("/tmp/aib-main")
 
 
 def make_df():
@@ -36,83 +41,63 @@ def make_df():
     return df
 
 
-def lines_from(ws_mod_run, ws_mod_report, tmp: Path) -> list[str]:
-    df = make_df()
-    ws = ws_mod_run.Workspace(synth.workspace(tmp, df, dims=["channel", "cohort"])) if hasattr(ws_mod_run, "Workspace") else Workspace(synth.workspace(tmp, df, dims=["channel", "cohort"]))
-    # Always use local Workspace for data; only swap run/report from main when available.
-    from aib.workspace import Workspace as W
-    ws = W(synth.workspace(tmp, df, dims=["channel", "cohort"]))
-    s = ws_mod_run.run(ws, {"metric": "aov", "current": WEEK, "base": "yoy", "mode": "fixed",
-                            "dimensions": ["cohort"]}, write=False)
-    text = ws_mod_report.render(ws, s, "zh")
-    return [ln for ln in text.splitlines() if ln.strip()][:15]
-
-
-def load_main_modules():
-    if not (MAIN / "skills/analyst-in-a-box/scripts/aib/run.py").exists():
-        return None
-    scripts = MAIN / "skills/analyst-in-a-box/scripts"
-    sys.path.insert(0, str(scripts))
-    sys.path.insert(0, str(MAIN / "tests"))
-    # Import under distinct names by path
-    import aib.run as main_run
-    import aib.report as main_report
-    # Force reload from main paths
-    import importlib
-    importlib.reload(main_run)
-    importlib.reload(main_report)
-    return main_run, main_report
-
-
-def main():
-    after_lines = []
+def after_lines() -> list[str]:
     with tempfile.TemporaryDirectory() as tmp:
-        df = make_df()
-        ws = Workspace(synth.workspace(Path(tmp), df, dims=["channel", "cohort"]))
+        ws = Workspace(synth.workspace(Path(tmp), make_df(), dims=["channel", "cohort"]))
         s = run(ws, {"metric": "aov", "current": WEEK, "base": "yoy", "mode": "fixed",
                      "dimensions": ["cohort"]}, write=False)
-        after_lines = [ln for ln in report.render(ws, s, "zh").splitlines() if ln.strip()][:15]
+        return [ln for ln in report.render(ws, s, "zh").splitlines() if ln.strip()][:15]
 
-    before_label = "改前（真实：main 检出）"
-    before_lines = None
-    if (MAIN / "skills/analyst-in-a-box/scripts/aib/run.py").exists():
-        # Run main checkout in a subprocess-like isolated import via file exec
-        import subprocess, json, textwrap
-        code = textwrap.dedent(f"""
-            import sys, tempfile
-            from pathlib import Path
-            sys.path.insert(0, {str(MAIN / 'skills/analyst-in-a-box/scripts')!r})
-            sys.path.insert(0, {str(MAIN / 'tests')!r})
-            import synth
-            from aib.run import run
-            from aib import report
-            from aib.workspace import Workspace
-            WEEK = {WEEK!r}
-            df = synth.orders(seed=41)
-            df["cohort"] = None
-            df.loc[df["order_date"] >= WEEK[0], "cohort"] = df.loc[df["order_date"] >= WEEK[0], "channel"].map(
-                {{"a": "c1", "b": "c2", "c": "c3"}})
-            with tempfile.TemporaryDirectory() as tmp:
-                ws = Workspace(synth.workspace(Path(tmp), df, dims=["channel", "cohort"]))
-                s = run(ws, {{"metric": "aov", "current": WEEK, "base": "yoy", "mode": "fixed",
-                             "dimensions": ["cohort"]}}, write=False)
-                text = report.render(ws, s, "zh")
-                lines = [ln for ln in text.splitlines() if ln.strip()][:15]
-                print("\\n".join(lines))
-        """)
-        proc = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True)
-        if proc.returncode == 0 and proc.stdout.strip():
-            before_lines = proc.stdout.strip().splitlines()
-        else:
-            before_label = "改前（未能跑 main；下面是说明，非真实输出）"
-            before_lines = ["[not real code output]", "旧规则：有 cut ValueError → base_has_data 失败",
-                            "结论第一行会写成「基期没有数据，无法比较。」",
-                            "「为什么」「谁该做什么」收成「见结论」。"]
-    else:
-        before_label = "改前（无 /tmp/aib-main；下面是说明，非真实输出）"
-        before_lines = ["[not real code output]", "旧规则：有 cut ValueError → base_has_data 失败",
-                        "结论第一行会写成「基期没有数据，无法比较。」",
-                        "「为什么」「谁该做什么」收成「见结论」。"]
+
+def before_lines(main_root: Path | None) -> tuple[str, list[str]]:
+    placeholder = (
+        "改前（无可用的 main 检出；下面是说明，非真实输出）",
+        ["[not real code output]",
+         "旧规则：有 cut ValueError → base_has_data 失败",
+         "结论第一行会写成「基期没有数据，无法比较。」",
+         "「为什么」「谁该做什么」收成「见结论」。"],
+    )
+    if main_root is None or not (main_root / "skills/analyst-in-a-box/scripts/aib/run.py").exists():
+        return placeholder
+    code = textwrap.dedent(f"""
+        import sys, tempfile
+        from pathlib import Path
+        sys.path.insert(0, {str(main_root / 'skills/analyst-in-a-box/scripts')!r})
+        sys.path.insert(0, {str(main_root / 'tests')!r})
+        import synth
+        from aib.run import run
+        from aib import report
+        from aib.workspace import Workspace
+        WEEK = {WEEK!r}
+        df = synth.orders(seed=41)
+        df["cohort"] = None
+        df.loc[df["order_date"] >= WEEK[0], "cohort"] = df.loc[df["order_date"] >= WEEK[0], "channel"].map(
+            {{"a": "c1", "b": "c2", "c": "c3"}})
+        with tempfile.TemporaryDirectory() as tmp:
+            ws = Workspace(synth.workspace(Path(tmp), df, dims=["channel", "cohort"]))
+            s = run(ws, {{"metric": "aov", "current": WEEK, "base": "yoy", "mode": "fixed",
+                         "dimensions": ["cohort"]}}, write=False)
+            text = report.render(ws, s, "zh")
+            print("\\n".join(ln for ln in text.splitlines() if ln.strip()][:15]))
+    """)
+    proc = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True)
+    if proc.returncode != 0 or not proc.stdout.strip():
+        return (
+            f"改前（未能跑 {main_root}；下面是说明，非真实输出）",
+            placeholder[1],
+        )
+    return f"改前（真实：{main_root}）", proc.stdout.strip().splitlines()
+
+
+def main(argv: list[str] | None = None):
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--main-checkout", default=os.environ.get("MAIN_CHECKOUT") or "",
+                   help="Path to a main-branch checkout for the before column (or set MAIN_CHECKOUT).")
+    args = p.parse_args(argv)
+    main_root = Path(args.main_checkout).expanduser() if args.main_checkout else None
+
+    after = after_lines()
+    before_label, before = before_lines(main_root)
 
     W, H = 1400, 920
     fig, ax = canvas(W, H)
@@ -125,8 +110,8 @@ def main():
 
     y = 760
     for i in range(15):
-        bl = before_lines[i] if i < len(before_lines) else ""
-        al = after_lines[i] if i < len(after_lines) else ""
+        bl = before[i] if i < len(before) else ""
+        al = after[i] if i < len(after) else ""
         ax.text(40, y, f"{i+1:02d}", fontsize=9, color=SUB, va="center")
         for k, ln in enumerate(wrap(bl, 40)[:2]):
             ax.text(70, y - k * 14, ln, fontsize=9.5, color=INK, va="center")

@@ -46,7 +46,7 @@
   {%- set gate_checks = v.checks | rejectattr("tier", "equalto", "evidence") | list -%}
   {%- set evidence_checks = v.checks | selectattr("tier", "equalto", "evidence") | list -%}
   <h3>{% if zh %}交出报告前的自检（{{ gate_checks | selectattr("pass") | list | length }} / {{ gate_checks | length }} 通过）{% else %}Self-checks before the report goes out ({{ gate_checks | selectattr("pass") | list | length }} of {{ gate_checks | length }} pass){% endif %}</h3>
-  <ul class="r-checks">{% for c in gate_checks %}<li class="{{ 'ok' if c.pass else 'no' }}">{{ p(CHECK[c.check]) }}</li>{% endfor %}</ul>
+  <ul class="r-checks">{% for c in gate_checks %}<li class="{{ 'skip' if c.status == 'skipped' else ('ok' if c.pass else 'no') }}">{{ p(CHECK[c.check]) }}{% if c.status == 'skipped' %} <small>（{% if zh %}跳过{% else %}skipped{% endif %}）</small>{% endif %}</li>{% endfor %}</ul>
   {% if evidence_checks %}
   <h3>{% if zh %}证据类检查（不挡报告）{% else %}Evidence checks (do not stop the report){% endif %}</h3>
   <ul class="r-checks">{% for c in evidence_checks %}<li class="{{ 'ok' if c.pass else 'no' }}">{{ p(CHECK[c.check]) }}</li>{% endfor %}</ul>

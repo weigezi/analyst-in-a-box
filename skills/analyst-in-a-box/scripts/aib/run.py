@@ -92,9 +92,13 @@ def _base_window_empty(ws, s, w: tuple) -> tuple:
 
 
 def _all_comparison_windows_check(ws, s) -> tuple:
-    """Every comparison window the run needs (base, and previous base when previous=true).
+    """Every comparison window the run needs.
 
-    Returns (all_ok, failed_windows). failed_windows entries: window, start, end, reason.
+    Always checks the base window. When previous=true (second_time), also checks the previous
+    period itself and that period's base. Any empty window fails base_has_data.
+
+    Returns (all_ok, failed_windows). Entries: window, start, end, reason.
+    window in {"base", "previous", "previous_base"}.
     """
     failed = []
     base_empty, base_reason = _base_window_empty(ws, s, s["base"])
@@ -105,10 +109,11 @@ def _all_comparison_windows_check(ws, s) -> tuple:
         how = s["config"].get("base", "yoy")
         w1 = shift_window(s["current"], "pop")
         b1 = shift_window(w1, how) if isinstance(how, str) else shift_window(s["base"], "pop")
-        prev_empty, prev_reason = _base_window_empty(ws, s, b1)
-        if prev_empty:
-            failed.append({"window": "previous_base", "start": str(b1[0]), "end": str(b1[1]),
-                           "reason": prev_reason})
+        for name, win in (("previous", w1), ("previous_base", b1)):
+            empty, reason = _base_window_empty(ws, s, win)
+            if empty:
+                failed.append({"window": name, "start": str(win[0]), "end": str(win[1]),
+                               "reason": reason})
     return len(failed) == 0, failed
 
 
@@ -849,8 +854,8 @@ def _base_has_data_detail(failed_windows: list) -> str:
         return ""
     zh_reason = {"row_count_zero": "行数为 0", "denominator_zero": "分母合计为 0"}
     en_reason = {"row_count_zero": "row count is 0", "denominator_zero": "denominator sums to 0"}
-    zh_win = {"base": "基期", "previous_base": "上期的基期"}
-    en_win = {"base": "base", "previous_base": "previous base"}
+    zh_win = {"base": "基期", "previous": "上期", "previous_base": "上期的基期"}
+    en_win = {"base": "base", "previous": "previous period", "previous_base": "previous base"}
     zh_parts, en_parts = [], []
     for fw in failed_windows:
         r = fw["reason"]

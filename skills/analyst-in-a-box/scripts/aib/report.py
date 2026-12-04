@@ -44,6 +44,7 @@ T = {
         "no_action": "还没有登记可做的动作。",
         "no_owner": "变动落在这里：{items}。这些地方还没有登记负责人，也没有登记动作。直接告诉我谁负责，我会记下来，下次不再问。", "coverage": "需要业务解释的地方：{e}/{n} 处有记录可引（覆盖率 {p}）。",
         "definitions": "口径版本", "decisions": "命中的规则", "checks": "交付前自检", "pass": "通过", "fail": "未通过",
+        "skipped": "跳过",
         "fail_data": "标存疑（不挡报告）", "fail_evidence": "未齐（不挡报告）",
         "blocked": "⚠️ 交付前自检没通过。下面没有一个数可以当作发现，请先处理这些问题：", "you_may_not_know": "你可能还不知道",
         "blocked_head": "**还不是发现。** 下面的数是按现有数据算出来的，没通过的自检处理好之前不下结论。",
@@ -69,6 +70,7 @@ T = {
         "check_every_cut_went_through_a_decision_table": "每一步拆还是停，都按事先写好的规则定",
         "ratios_within_bounds_block": "有比率超出了 [0, 1]（例如转化率超过 100%）。这通常说明分母把编号加起来了，而不是数不重复的个数。请先改度量的汇总方式，再跑报告。",
         "err_base_total_zero": "基期合计为 0，增长率没有定义",
+        "err_den_zero_period": "某一期的分母合计为 0，比率没有定义",
         "err_data_in_doubt": "数据存疑",
         "dq_calendar_complete": "日历完整度",
         "dq_key_unique": "订单编号唯一",
@@ -243,6 +245,7 @@ T = {
         "no_action": "No actions recorded yet.",
         "no_owner": "The movement sits here: {items}. No owner and no action is recorded for these yet. Tell me who owns it and I will record it and not ask again.", "coverage": "Places that need a business explanation: {e} of {n} can cite a record (coverage {p}).",
         "definitions": "Definitions version", "decisions": "Rules that fired", "checks": "Pre-delivery checks", "pass": "pass", "fail": "FAIL",
+        "skipped": "skipped",
         "fail_data": "flagged (does not block)", "fail_evidence": "incomplete (does not block)",
         "blocked": "⚠️ Pre-delivery checks failed. No number below is a finding yet; fix what failed first:", "you_may_not_know": "You may not know",
         "blocked_head": "**Not a finding yet.** The figures below are computed from the data as loaded; nothing is concluded until the failed check is fixed.",
@@ -268,6 +271,7 @@ T = {
         "check_every_cut_went_through_a_decision_table": "Every decision to go on or stop followed rules written down beforehand",
         "ratios_within_bounds_block": "A ratio went outside [0, 1] (for example a conversion rate above 100%). That usually means the denominator summed identifiers instead of counting distinct values. Fix how the measure is aggregated, then run again.",
         "err_base_total_zero": "base total is zero; growth is undefined",
+        "err_den_zero_period": "total denominator is zero in one period; the rate is undefined",
         "err_data_in_doubt": "data in doubt",
         "dq_calendar_complete": "Calendar complete",
         "dq_key_unique": "Key unique",
@@ -857,7 +861,7 @@ def _cut_errors_notes(s, lang) -> str:
     items = []
     for e in errors:
         dim = e.get("dimension", "?")
-        reason = e.get("error", "")
+        reason = _error_text(t, e.get("error", ""), lang)
         items.append(t["cut_error_item"].format(dim=dim, reason=reason))
     return p["semi"].join(items)
 
@@ -975,7 +979,9 @@ def _check_label(t, name: str, failed: bool = False) -> str:
 
 
 def _check_status(t, c, hard_block: bool) -> str:
-    """Pass / fail wording; data and evidence tiers say they do not block when the report was not hard-blocked."""
+    """Pass / fail / skipped wording; data and evidence tiers say they do not block when not hard-blocked."""
+    if c.get("status") == "skipped":
+        return t["skipped"]
     if c["pass"]:
         return t["pass"]
     if not hard_block and c.get("tier") == "data":
@@ -1006,6 +1012,7 @@ def _error_text(t, err: str, lang: str = "en") -> str:
     out = err
     for en, loc in (
         ("base total is zero; growth is undefined", t["err_base_total_zero"]),
+        ("total denominator is zero in one period; the rate is undefined", t["err_den_zero_period"]),
         ("Data in doubt", t["err_data_in_doubt"]),
         ("data in doubt", t["err_data_in_doubt"]),
     ):
@@ -1126,6 +1133,12 @@ def render(ws, s, lang="zh", out_dir: Path | None = None) -> str:
                          and str(n.get("per_day", "")).startswith("automatic")), None)
     if base_empty and not hard_block:
         L += [t["base_empty"], ""]
+        if quality_suspect:
+            # Keep the data-quality sentence that used to appear when base_has_data still
+            # passed (e.g. monthly source vs weekly window). Replace the row-count arrow so
+            # this paragraph is not mistaken for a headline change line (→ / rose / fell).
+            qi = _quality_items(s, lang).replace(" → ", " / ")
+            L += [t["suspect"].format(items=qi), ""]
     elif auto_per_day and not hard_block:
         n_cur, n_base = (s.get("window_days") or [0, 0])[:2]
         L += [t["per_day_auto"].format(cur=n_cur, base=n_base), ""]
