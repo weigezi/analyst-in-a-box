@@ -5,6 +5,7 @@
   "data_quality": ("数据检查没有拦下这份报告", "The data checks did not stop this report"),
   "windows_same_length": ("两段时间一样长", "Both periods are the same length"),
   "base_has_data": ("对比的那一段有数据", "The comparison period has data"),
+  "cut_errors": ("每一刀切分都能算出来", "Every cut by dimension can be computed"),
   "identities_computable": ("公式里的每一项都算得出来", "Every term of the formula can be computed"),
   "ratios_within_bounds": ("「部分÷整体」型比率没有超出 [0, 1]", "Part-over-whole ratios stay within [0, 1]"),
   "segments_add_up_to_total": ("各组加起来等于总数", "The groups add up to the total"),
@@ -45,7 +46,7 @@
   {%- set gate_checks = v.checks | rejectattr("tier", "equalto", "evidence") | list -%}
   {%- set evidence_checks = v.checks | selectattr("tier", "equalto", "evidence") | list -%}
   <h3>{% if zh %}交出报告前的自检（{{ gate_checks | selectattr("pass") | list | length }} / {{ gate_checks | length }} 通过）{% else %}Self-checks before the report goes out ({{ gate_checks | selectattr("pass") | list | length }} of {{ gate_checks | length }} pass){% endif %}</h3>
-  <ul class="r-checks">{% for c in gate_checks %}<li class="{{ 'ok' if c.pass else 'no' }}">{{ p(CHECK[c.check]) }}</li>{% endfor %}</ul>
+  <ul class="r-checks">{% for c in gate_checks %}<li class="{{ 'skip' if c.status == 'skipped' else ('ok' if c.pass else 'no') }}">{{ p(CHECK[c.check]) }}{% if c.status == 'skipped' %} <small>（{% if zh %}跳过{% else %}skipped{% endif %}）</small>{% endif %}</li>{% endfor %}</ul>
   {% if evidence_checks %}
   <h3>{% if zh %}证据类检查（不挡报告）{% else %}Evidence checks (do not stop the report){% endif %}</h3>
   <ul class="r-checks">{% for c in evidence_checks %}<li class="{{ 'ok' if c.pass else 'no' }}">{{ p(CHECK[c.check]) }}</li>{% endfor %}</ul>
