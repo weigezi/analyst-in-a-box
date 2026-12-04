@@ -1005,11 +1005,24 @@ def fingerprint(state: dict) -> str:
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:12]
 
 
-def run(ws: Workspace | str | Path, config: dict, out_dir: str | Path | None = None, write: bool = True) -> dict:
+def run(
+    ws: Workspace | str | Path,
+    config: dict,
+    out_dir: str | Path | None = None,
+    write: bool = True,
+    *,
+    gate_caller: str | None = None,
+) -> dict:
+    from .card import check_card_gate
+
     ws = ws if isinstance(ws, Workspace) else Workspace(ws)
+    card_block = check_card_gate(ws, config, gate_caller=gate_caller)
     s = {"config": dict(config), "steps": [], "decisions": [], "horizontal": [], "cuts": [], "slots": [],
          "gaps": [], "to_confirm": [], "notes": [], "actions": [], "checks": [], "blocked": False, "errors": [],
-         "definitions": {f: _hash(ws.root / f) for f in ("project.yaml", "model.yaml", "rules.yaml", "world.yaml")}}
+         "definitions": {f: _hash(ws.root / f) for f in ("project.yaml", "model.yaml", "rules.yaml", "world.yaml")},
+         "card": card_block}
+    if card_block.get("state") == "absent":
+        s["notes"].append({"card": "absent", "reason": card_block.get("reason") or "no exploration"})
     step = "frame"
     try:
         while step != "record":

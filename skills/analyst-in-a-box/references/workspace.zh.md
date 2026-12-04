@@ -166,3 +166,18 @@ actions:       # 谁能做什么
 | `demo_setting` | 虚构演示店的设定 |
 
 `status`：`confirmed`（已确认）、`proposed`（待确认）、`retired`（已作废，保留历史，不再引用）。
+
+## 7. 入职门控（E2）
+
+**E1**（`explore`）之后，工作区会在 `model.yaml` 和/或 `project.yaml`（`onboarding.E1_exploration`）带有探查标记。**分析命令**要等到 **E2**（`confirm-card` 且 `card: approve_direction`）把 `card_approval` 写入 `model.yaml`。
+`card.yaml` 仅用于展示；工具从不读回该文件。
+
+| 命令 | 已探查时是否门控？ |
+|---|---|
+| `run`、`followup` | 是 — 未完成 E2 方向确认时退出码 **4**（`card_not_approved`） |
+| `regress` | 否 — 以 `gate: regress` 重放（仅回归用例） |
+| `check`、`network`、`docs`、`coverage`、`correct`、`init`、`confirm`、`explore`、`confirm-card`、`propose`、`formation` | 否 |
+
+`record.json` 始终记录 `card`：状态（旧工作区为 `absent`，或 `approved`、回归重放为 `exempt`）、
+`approved_at`、`card_hash`、`data_changed_since_approval`，以及适用的 `exempt_reason`。
+无探查标记的旧工作区为 `card.state: absent`，报告页脚注明 `no exploration`。

@@ -216,7 +216,10 @@ def regress(ws_root) -> list[dict]:
     out = []
     for path in sorted((Path(ws_root) / "regressions").glob("*.yaml")):
         case = _load(path)
-        state = run(ws, case["run"], write=False) if case.get("run") else None
+        run_cfg = dict(case["run"]) if case.get("run") else None
+        if run_cfg is not None:
+            run_cfg = {**run_cfg, "gate": "regress"}
+        state = run(ws, run_cfg, write=False, gate_caller="regress") if run_cfg else None
         for e in case.get("expect", []):
             needs_run = any(k in e for k in ("slot", "first_cut", "actions_include"))
             if needs_run and state is None:

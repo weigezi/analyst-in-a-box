@@ -517,3 +517,11 @@ Decision date: 2026-12-04. Decided by: maintainer (implemented in this change).
 **Decision.** Keep the data shape: only an explicit skip carries `status`. The appendix template treats a missing status the same way `report.py` and `reportpage.py` already do (`c.get("status") == "skipped"`): missing means not skipped. CI now runs `uv run --frozen python site/build.py` so a broken site build fails before merge.
 
 **Files.** `site/templates/_appendix.html.j2`, `.github/workflows/ci.yml`, `tests/test_site_appendix.py`, `docs/decisions.*`.
+
+---
+
+## 2026-12-04: E2 confirm-card gate (C3)
+
+Decision date: 2026-12-04. Decided by: maintainer (onboarding PR).
+
+**Decision.** After E1 (`explore`), `run` and `followup` require `card_approval` in `model.yaml` from `confirm-card` with `card: approve_direction`. `ACCEPT_ALL_CONFIRMS=false`: approve_direction alone does not promote inferred items. Industry packs apply only when the user selects an industry on confirm-card. `card.yaml` is write-only display; hashes come from model definition content. CLI exit code 4 on block. `regress` passes `gate: regress` via `evolve.regress` only. Legacy workspaces without exploration markers are ungated (`card.state: absent`).

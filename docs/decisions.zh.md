@@ -468,3 +468,11 @@
 **决定。** 保持数据形态：只有显式跳过才带 `status`。附录模板与 `report.py`、`reportpage.py` 一致（`c.get("status") == "skipped"`）：缺失即未跳过。CI 增加 `uv run --frozen python site/build.py`，站点构建失败会在合并前拦住。
 
 **文件。** `site/templates/_appendix.html.j2`、`.github/workflows/ci.yml`、`tests/test_site_appendix.py`、`docs/decisions.*`。
+
+---
+
+## 2026-12-04：E2 confirm-card 门控（C3）
+
+决策日期：2026-12-04。决策人：维护者（入职 PR）。
+
+**决定。** E1（`explore`）之后，`run` 与 `followup` 须先有 `confirm-card` 且 `card: approve_direction` 写入的 `model.yaml` 内 `card_approval`。`ACCEPT_ALL_CONFIRMS=false`：仅 approve_direction 不会把 inferred 条目升为 confirmed。行业包仅在 confirm-card 上选定行业时套用。`card.yaml` 只写不读；指纹来自 model 中的定义内容。被挡时 CLI 退出码 4。`regress` 仅经 `evolve.regress` 传 `gate: regress` 豁免。无探查标记的旧工作区不门控（`card.state: absent`）。

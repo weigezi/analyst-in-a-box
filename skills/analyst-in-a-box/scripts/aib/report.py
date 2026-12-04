@@ -1512,5 +1512,7 @@ def render(ws, s, lang="zh", out_dir: Path | None = None) -> str:
     if evidence:
         L.append(f"- {t['evidence_checks']}{p['colon']}" + p["semi"].join(
             f"{_check_label(t, c['check'], failed=not c['pass'])} {_check_status(t, c, hard_block)}" for c in evidence))
+    from .card import append_card_footer
+    append_card_footer(L, s.get("card"), lang)
     L.append("")
     return "\n".join(L)

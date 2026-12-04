@@ -386,23 +386,40 @@ def _load_main_frame(ws: Workspace) -> pd.DataFrame:
     return ws.sources.frame(name)
 
 
-def render_card_yaml(exploration: dict, *, depth: str, lang: str) -> dict:
-    """C3.1 stub shape: sections only, no business-conclusion numbers."""
-    zh = lang == "zh"
+def render_card_yaml(model_like: dict, *, depth: str, lang: str) -> dict:
+    """C3.1 full card shape for display only (generated; edits are ignored). No business-conclusion numbers."""
+    from .card import card_definition_payload, most_uncertain_items
+
+    payload = card_definition_payload(model_like)
+    industry = model_like.get("industry") or {}
     return {
-        "generated": "# E1 hypothesis card stub (C3 confirm-card gate not implemented)",
+        "generated": "# generated; edits are ignored — use confirm-card with answers.yaml",
         "stage": "E1",
         "depth": depth,
         "sections": [
-            {"id": "purpose", "title": {"en": "Purpose", "zh": "目的"}, "body": exploration.get("purpose") or {}},
-            {"id": "must_answer", "title": {"en": "Must answer", "zh": "必答题"}, "body": exploration.get("must_answer") or {}},
-            {"id": "industry", "title": {"en": "Industry (optional)", "zh": "行业（可选）"}, "body": exploration.get("industry") or {}},
-            {"id": "families", "title": {"en": "Families", "zh": "切片族"}, "body": exploration.get("families") or {}},
+            {"id": "purpose", "title": {"en": "Purpose", "zh": "目的"}, "body": payload.get("purpose") or {}},
+            {"id": "process", "title": {"en": "Process", "zh": "过程"}, "body": payload.get("process") or {}},
+            {"id": "industry_prior", "title": {"en": "Industry (optional)", "zh": "行业（可选）"},
+             "body": {
+                 "options": payload.get("industry_prior", {}).get("options") or list(INDUSTRY_CARD_OPTIONS),
+                 "suggested": payload.get("industry_prior", {}).get("suggested"),
+                 "note": {"en": "Pack applies only after you select an option on confirm-card.",
+                          "zh": "仅当你在 confirm-card 里选中行业选项后才套用行业包。"},
+             }},
+            {"id": "must_answer", "title": {"en": "Must answer (ranked by uncertainty)", "zh": "必答题（按不确定度排序）"},
+             "body": payload.get("must_answer") or {}},
+            {"id": "families", "title": {"en": "Families", "zh": "切片族"}, "body": payload.get("families") or {}},
+            {"id": "decompositions", "title": {"en": "Decompositions", "zh": "分解式"}, "body": payload.get("decompositions") or []},
+            {"id": "route", "title": {"en": "Route dimension", "zh": "路径维度"}, "body": {"column": payload.get("route")}},
+            {"id": "most_uncertain", "title": {"en": "Most uncertain (≤3)", "zh": "最不确定（≤3）"},
+             "body": most_uncertain_items(model_like, limit=3)},
             {"id": "premortem", "title": {"en": "What could overturn this", "zh": "什么会推翻它"},
-             "body": exploration.get("premortem")},
-            {"id": "next", "title": {"en": "Next", "zh": "下一步"},
-             "body": {"en": "E2: confirm direction on this card (not implemented in C2)", "zh": "E2：在此卡上确认方向（C2 未实现）"}
-                     if not zh else {"zh": "E2：在此卡上确认方向（C2 未实现）", "en": "E2: confirm direction on this card (not implemented in C2)"}},
+             "body": payload.get("premortem")},
+            {"id": "approval", "title": {"en": "Approval", "zh": "确认"},
+             "body": {
+                 "en": "Run confirm-card --workspace <dir> --answers answers.yaml (card: approve_direction or not_yet; per-item confirm|edit|unknown).",
+                 "zh": "运行 confirm-card --workspace <目录> --answers answers.yaml（card: approve_direction 或 not_yet；条目 confirm|edit|unknown）。",
+             }},
         ],
     }
 
@@ -492,14 +509,14 @@ def explore(
     project["onboarding"] = onboarding
     _dump(ws_root / "project.yaml", project)
 
-    card = render_card_yaml(exploration, depth=depth, lang=ws.lang)
+    card = render_card_yaml(model, depth=depth, lang=ws.lang)
     card_path = ws_root / "card.yaml"
     _dump(card_path, card)
 
     next_msg = (
-        "入职 E1 已完成。向用户展示 card.yaml；E2 的 confirm-card 门控在 C3 实现。"
+        "入职 E1 已完成。向用户展示 card.yaml，收集答案后运行 confirm-card（E2）。"
         if ws.lang == "zh"
-        else "Onboarding E1 done. Show the user card.yaml; E2 confirm-card gate ships in C3."
+        else "Onboarding E1 done. Show the user card.yaml, then run confirm-card (E2) with their answers."
     )
     return {
         "exploration": marker,
@@ -509,10 +526,17 @@ def explore(
         "card": str(card_path.resolve()),
         "problems": [],
         "next": next_msg,
+        "confirm_card": next_after_explore(ws.lang),
     }
 
 
 def next_after_intake_confirm(lang: str) -> str:
     if lang == "zh":
-        return "运行 explore --workspace <目录> --file exploration.yaml [--depth full|minimal]：写入 E1 探查草稿与 card.yaml"
-    return "run explore --workspace <dir> --file exploration.yaml [--depth full|minimal] to store the E1 draft and card.yaml"
+        return "运行 explore --workspace <目录> --file exploration.yaml [--depth full|minimal]；再 confirm-card 完成 E2"
+    return "run explore --workspace <dir> --file exploration.yaml [--depth full|minimal], then confirm-card for E2"
+
+
+def next_after_explore(lang: str) -> str:
+    if lang == "zh":
+        return "向用户展示 card.yaml，写入 answers.yaml 后运行 confirm-card --workspace <目录> --answers answers.yaml"
+    return "show the user card.yaml, then confirm-card --workspace <dir> --answers answers.yaml"

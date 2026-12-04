@@ -184,3 +184,20 @@ the slice itself, compared sides). Mechanisms also need a matching metric; event
 | `demo_setting` | a setting of the fictional demo shop |
 
 `status`: `confirmed`, `proposed` (to confirm), `retired` (kept for history, never cited).
+
+## 7. Onboarding gate (E2)
+
+After **E1** (`explore`), workspaces carry an exploration marker in `model.yaml` and/or
+`project.yaml` (`onboarding.E1_exploration`). **Analysis commands are gated** until **E2**
+(`confirm-card` with `card: approve_direction`) writes `card_approval` into `model.yaml`.
+`card.yaml` is generated for display only; the tool never reads it back.
+
+| Command | Gated when explored? |
+|---|---|
+| `run`, `followup` | yes — exit code **4** (`card_not_approved`) until E2 direction is approved |
+| `regress` | no — replays with `gate: regress` (regression cases only) |
+| `check`, `network`, `docs`, `coverage`, `correct`, `init`, `confirm`, `explore`, `confirm-card`, `propose`, `formation` | no |
+
+`record.json` always records `card`: state (`absent` for legacy workspaces, `approved`, or `exempt` for regress),
+`approved_at`, `card_hash`, `data_changed_since_approval`, and `exempt_reason` when applicable.
+Legacy workspaces (no exploration marker) set `card.state: absent` and note `no exploration` in the report footer.

@@ -77,10 +77,12 @@ Goal: within one conversation the user sees an attribution that is correct and t
    `explore --workspace <dir> --file exploration.yaml [--depth full|minimal]`. It validates the draft, stores
    inferred items in `model.yaml`, and writes `card.yaml` — show the card up front; industry options appear mid-probe,
    and packs apply only after the user selects an industry on confirm (E2).
-5. Run a first analysis when ready: `run --workspace <dir> --config '<first_run as JSON>'`, then present the report (section 3).
-6. Offer, do not force: "Which dimension do you usually look at first?" Their answer is a `set_priority`
+5. **Onboarding E2:** `confirm-card --workspace <dir> --answers answers.yaml` (`card: approve_direction` records direction
+   in `model.yaml`; per-item `confirm`/`edit`/`unknown`). Explored workspaces block `run` with exit code 4 until E2 is done.
+6. Run a first analysis when ready: `run --workspace <dir> --config '<first_run as JSON>'`, then present the report (section 3).
+7. Offer, do not force: "Which dimension do you usually look at first?" Their answer is a `set_priority`
    correction (section 4). Further business knowledge is asked **when an answer needs it**, not as an upfront survey.
-7. If the user gives documents (weekly reports, reviews), **you read them**; the script never does. For every
+8. If the user gives documents (weekly reports, reviews), **you read them**; the script never does. For every
    event or mechanism that could explain a number, record it with
    `propose --workspace <dir> --doc <file> --file <proposals>`, each with the exact sentence it came from,
    copied as it is. A sentence not in the document is refused. Accepted ones are "from a document, to confirm",

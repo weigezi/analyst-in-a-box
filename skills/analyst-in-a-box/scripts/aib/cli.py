@@ -3,6 +3,7 @@
   init      <data...> --workspace W       profile a table, or a folder / several tables, and write the confirmation questions
   confirm   --workspace W --answers A     turn the answers into a workspace (onboarding E0); next step is explore (E1)
   explore   --workspace W --file F        load exploration.yaml, validate, store E1 draft and card.yaml
+  confirm-card --workspace W --answers A  E2: confirm hypothesis card direction; writes card_approval on approve_direction
   propose   --workspace W --doc D (--quote Q --json E | --file P)   record causes an AI tool read in a document
   formation --workspace W                 where every part of the workspace came from
   check     --workspace W                 list every problem in the workspace
@@ -24,7 +25,8 @@ from pathlib import Path
 
 import yaml
 
-from . import docs_gen, draft, evolve, explore, followup, intake, netpage
+from . import confirm_card, docs_gen, draft, evolve, explore, followup, intake, netpage
+from .card import CardNotApproved, card_not_approved_message
 from .followup import NoSlotError
 from .run import run
 from .validate import all_problems
@@ -58,6 +60,17 @@ def cmd_explore(a):
         out = explore.explore(a.workspace, a.file, depth=a.depth)
     except explore.ExploreError as exc:
         _out({"ok": False, "error": exc.error_id, "message": str(exc), "details": exc.details})
+        return 1
+    _out({"ok": True, **out})
+    return 0
+
+
+def cmd_confirm_card(a):
+    answers = _load_json_or_yaml(a.answers)
+    try:
+        out = confirm_card.confirm_card(a.workspace, answers)
+    except confirm_card.ConfirmCardError as exc:
+        _out({"ok": False, "error": exc.error_id, "message": str(exc)})
         return 1
     _out({"ok": True, **out})
     return 0
@@ -110,6 +123,14 @@ def cmd_check(a):
     return 0 if not p else 1
 
 
+def _card_blocked_response(ws_path, exc: CardNotApproved):
+    lang = Workspace(ws_path).lang
+    msg = card_not_approved_message(exc.reasons, lang)
+    print(msg, file=sys.stderr)
+    _out({"ok": False, "error": CardNotApproved.error_id, "reasons": exc.reasons, "message": msg})
+    return 4
+
+
 def cmd_run(a):
     cfg = _load_json_or_yaml(a.config) if a.config else {}
     if a.metric:
@@ -128,7 +149,10 @@ def cmd_run(a):
         cfg["filters"] = dict(x.split("=", 1) for x in a.filter)
     if a.question:
         cfg["question"] = a.question
-    s = run(a.workspace, cfg, out_dir=a.out)
+    try:
+        s = run(a.workspace, cfg, out_dir=a.out)
+    except CardNotApproved as exc:
+        return _card_blocked_response(a.workspace, exc)
     out = Path(s["out_dir"])
     _out({"run_id": s["run_id"], "out_dir": s["out_dir"], "blocked": s["blocked"], "coverage": s["coverage"],
           "gaps": s["gaps"], "to_confirm": s["to_confirm"],
@@ -139,7 +163,10 @@ def cmd_run(a):
 
 def cmd_followup(a):
     cfg = followup.config(a.from_dir, a.slot, a.dimensions.split(",") if a.dimensions else None)
-    s = run(a.workspace, cfg, out_dir=a.out)
+    try:
+        s = run(a.workspace, cfg, out_dir=a.out)
+    except CardNotApproved as exc:
+        return _card_blocked_response(a.workspace, exc)
     out = Path(s["out_dir"])
     _out({"run_id": s["run_id"], "followed": cfg["parent_run"], "slot": cfg["parent_slot"], "filters": cfg["filters"],
           "out_dir": s["out_dir"], "blocked": s["blocked"], "coverage": s["coverage"], "gaps": s["gaps"],
@@ -251,6 +278,10 @@ def _main(argv):
     p.add_argument("--file", required=True, help="exploration.yaml drafted after intake")
     p.add_argument("--depth", choices=["full", "minimal"], default="full")
     p.set_defaults(fn=cmd_explore)
+    p = commands.add_parser("confirm-card", help="E2: confirm hypothesis card and write card_approval")
+    p.add_argument("--workspace", required=True)
+    p.add_argument("--answers", required=True, help="a JSON/YAML file or string")
+    p.set_defaults(fn=cmd_confirm_card)
     for name, fn in (("check", cmd_check), ("regress", cmd_regress), ("coverage", cmd_coverage)):
         p = commands.add_parser(name)
         p.add_argument("--workspace", required=True)
