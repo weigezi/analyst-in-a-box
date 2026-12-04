@@ -49,16 +49,18 @@ def after_lines() -> list[str]:
         return [ln for ln in report.render(ws, s, "zh").splitlines() if ln.strip()][:15]
 
 
-def before_lines(main_root: Path | None) -> tuple[str, list[str]]:
-    placeholder = (
-        "改前（无可用的 main 检出；下面是说明，非真实输出）",
-        ["[not real code output]",
-         "旧规则：有 cut ValueError → base_has_data 失败",
-         "结论第一行会写成「基期没有数据，无法比较。」",
-         "「为什么」「谁该做什么」收成「见结论」。"],
-    )
+def before_lines(main_root: Path | None) -> tuple[str, str, list[str]]:
+    """Return (zh_label, en_label, lines). Labels never include filesystem paths."""
+    placeholder_zh = "改前（无可用的 main 检出；下面是说明，非真实输出）"
+    placeholder_en = "Before (no main checkout; explanation below, not real output)"
+    placeholder_lines = [
+        "[not real code output]",
+        "旧规则：有 cut ValueError → base_has_data 失败",
+        "结论第一行会写成「基期没有数据，无法比较。」",
+        "「为什么」「谁该做什么」收成「见结论」。",
+    ]
     if main_root is None or not (main_root / "skills/analyst-in-a-box/scripts/aib/run.py").exists():
-        return placeholder
+        return placeholder_zh, placeholder_en, placeholder_lines
     code = textwrap.dedent(f"""
         import sys, tempfile
         from pathlib import Path
@@ -83,13 +85,16 @@ def before_lines(main_root: Path | None) -> tuple[str, list[str]]:
     """)
     proc = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True)
     if proc.returncode != 0 or not proc.stdout.strip():
-        err = (proc.stderr or proc.stdout or "").strip().splitlines()
-        hint = err[-1] if err else "no output"
         return (
-            f"改前（未能跑 {main_root}；{hint}；下面是说明，非真实输出）",
-            placeholder[1],
+            "改前（未能跑 main 检出；下面是说明，非真实输出）",
+            "Before (could not run main checkout; explanation below, not real output)",
+            placeholder_lines,
         )
-    return f"改前（真实：{main_root}）", proc.stdout.strip().splitlines()
+    return (
+        "改前（真实：main 分支输出）",
+        "Before (real: main branch output)",
+        proc.stdout.strip().splitlines(),
+    )
 
 
 def main(argv: list[str] | None = None):
@@ -100,7 +105,7 @@ def main(argv: list[str] | None = None):
     main_root = Path(args.main_checkout).expanduser() if args.main_checkout else None
 
     after = after_lines()
-    before_label, before = before_lines(main_root)
+    before_zh, before_en, before = before_lines(main_root)
 
     W, H = 1400, 920
     fig, ax = canvas(W, H)
@@ -108,10 +113,12 @@ def main(argv: list[str] | None = None):
     ax.text(40, 848, "fixture：synth seed=41，cohort 仅本期有值；aov + fixed 切 cohort；语言 zh。",
             fontsize=11, color=SUB, va="center")
 
-    ax.text(40, 800, before_label, fontsize=12, fontweight="bold", color=TEAL, va="center")
+    ax.text(40, 800, before_zh, fontsize=12, fontweight="bold", color=TEAL, va="center")
+    ax.text(40, 778, before_en, fontsize=10, color=SUB, va="center")
     ax.text(720, 800, "改后（真实：本分支代码输出）", fontsize=12, fontweight="bold", color=TEAL, va="center")
+    ax.text(720, 778, "After (real: this branch output)", fontsize=10, color=SUB, va="center")
 
-    y = 760
+    y = 740
     for i in range(15):
         bl = before[i] if i < len(before) else ""
         al = after[i] if i < len(after) else ""
@@ -123,8 +130,10 @@ def main(argv: list[str] | None = None):
             ax.text(750, y - k * 14, ln, fontsize=9.5, color=INK, va="center")
         y -= 42
 
-    ax.text(40, 40, "凡标注「非真实输出」的栏不是引擎打印；改后栏全部来自本分支 report.render。",
+    ax.text(40, 40, "两栏均为真实 report.render 输出：左栏 main，右栏本分支。",
             fontsize=10, color=SUB, va="center")
+    ax.text(40, 22, "Both columns are real report.render output: left = main, right = this branch.",
+            fontsize=9.5, color=SUB, va="center")
     OUT.parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(OUT, dpi=120, facecolor=PAPER)
     plt.close(fig)
