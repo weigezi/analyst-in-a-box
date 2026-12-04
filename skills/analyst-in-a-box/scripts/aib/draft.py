@@ -553,7 +553,6 @@ def build_metrics(specs: list, id_spec: dict | None, template: str, said: dict, 
                         "unit": "count" if sp["role"] in ("quantity", "visits", "records") else "currency",
                         "role": sp["role"], "source": said, "status": "confirmed"}
         by_role.setdefault(sp["role"], col)
-    had_visits = "visits" in by_role
     if "visits" not in by_role and "records" in by_role:
         by_role["visits"] = by_role["records"]    # conversion = orders / (the records counted), when no column was called visits
     tpl = yaml.safe_load((TEMPLATES / f"{template}.yaml").read_text(encoding="utf-8"))
@@ -582,7 +581,12 @@ def build_metrics(specs: list, id_spec: dict | None, template: str, said: dict, 
         resolve = lambda x: by_role.get(x, x)  # noqa: E731
         num, den = (resolve(x) for x in f["ratio"])
 
-        is_records_as_visits = (records_as_visits or not had_visits) and "visits" in f["needs"] and by_role.get("visits") == by_role.get("records")
+        # Row-count stand-in takes precedence over the grain check when intake says so.
+        is_records_as_visits = (
+            records_as_visits
+            and "visits" in f["needs"]
+            and by_role.get("visits") == by_role.get("records")
+        )
         if is_records_as_visits:
             ratio_status = "proposed"
             ratio_reason = {"en": "denominator uses row count in place of visits", "zh": "分母用行数顶替访问数"}

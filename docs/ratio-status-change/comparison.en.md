@@ -8,7 +8,7 @@
 |--------|--------|-------|
 | `per_id` (Average order value) | `status: "confirmed"` | `status: "proposed"`, `status_reason: {"en": "not yet confirmed by user", "zh": "尚未经人确认"}` |
 | `margin` (Margin rate) | `status: "confirmed"` | `status: "proposed"`, `status_reason: {"en": "not yet confirmed by user", "zh": "尚未经人确认"}` |
-| `conversion` (Conversion rate) | `status: "confirmed"` | `status: "proposed"`, `status_reason: {"en": "not yet confirmed by user", "zh": "尚未经人确认"}` |
+| `conversion` (Conversion rate) | `status: "confirmed"` | `status: "proposed"`, `status_reason: {"en": "grain cannot be determined", "zh": "粒度无法判断"}` |
 | `per_unit` (Average price per unit) | `status: "confirmed"` | `status: "proposed"`, `status_reason: {"en": "not yet confirmed by user", "zh": "尚未经人确认"}` |
 
 ### Special cases

@@ -8,7 +8,7 @@
 |------|--------|--------|
 | `per_id`（客单价） | `status: "confirmed"` | `status: "proposed"`, `status_reason: {"en": "not yet confirmed by user", "zh": "尚未经人确认"}` |
 | `margin`（毛利率） | `status: "confirmed"` | `status: "proposed"`, `status_reason: {"en": "not yet confirmed by user", "zh": "尚未经人确认"}` |
-| `conversion`（转化率） | `status: "confirmed"` | `status: "proposed"`, `status_reason: {"en": "not yet confirmed by user", "zh": "尚未经人确认"}` |
+| `conversion`（转化率） | `status: "confirmed"` | `status: "proposed"`, `status_reason: {"en": "grain cannot be determined", "zh": "粒度无法判断"}` |
 | `per_unit`（平均单价） | `status: "confirmed"` | `status: "proposed"`, `status_reason: {"en": "not yet confirmed by user", "zh": "尚未经人确认"}` |
 
 ### 特殊情况
