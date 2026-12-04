@@ -13,6 +13,7 @@
   regress   --workspace W                 replay every regression case
   docs      --workspace W                 rebuild the readable Markdown pages
   coverage  --workspace W                 how many explanations could cite a record, run by run
+  record-finding --workspace W --from RUN_DIR --file F   store observations from a run into world.yaml findings
   network   --workspace W [--lang zh|en]  write knowledge.html: structure-layer page (graph + sources, measures, rules, world, versions)
 """
 
@@ -25,7 +26,7 @@ from pathlib import Path
 
 import yaml
 
-from . import confirm_card, docs_gen, draft, evolve, explore, followup, intake, netpage
+from . import confirm_card, docs_gen, draft, evolve, explore, findings, followup, intake, netpage
 from .card import CardNotApproved, card_not_approved_message
 from .followup import NoSlotError
 from .run import run
@@ -147,6 +148,8 @@ def cmd_run(a):
         cfg["dimensions"] = a.dimensions.split(",")
     if a.filter:
         cfg["filters"] = dict(x.split("=", 1) for x in a.filter)
+    if a.scope:
+        cfg["scope"] = a.scope
     if a.question:
         cfg["question"] = a.question
     try:
@@ -193,6 +196,18 @@ def cmd_docs(a):
 
 def cmd_network(a):
     _out(netpage.write(Workspace(a.workspace), a.out, a.lang))
+
+
+def cmd_record_finding(a):
+    spec = _load_json_or_yaml(a.file)
+    try:
+        out = findings.record_finding(a.workspace, a.from_dir, spec)
+    except findings.FindingsError as exc:
+        _out({"ok": False, "error": exc.error_id, "message": str(exc)})
+        return 1
+    knowledge = netpage.write(Workspace(a.workspace))
+    _out({**out, "knowledge": knowledge.get("page")})
+    return 0
 
 
 def cmd_coverage(a):
@@ -305,9 +320,15 @@ def _main(argv):
     p.add_argument("--previous", action="store_true", help="second order: compare with the previous window's change")
     p.add_argument("--dimensions", help="comma-separated cut order for this run")
     p.add_argument("--filter", action="append", help="dimension=value, repeatable")
+    p.add_argument("--scope", help="named scope id from model.yaml scopes")
     p.add_argument("--question")
     p.add_argument("--out")
     p.set_defaults(fn=cmd_run)
+    p = commands.add_parser("record-finding", help="record AI observations from a run into world.yaml findings")
+    p.add_argument("--workspace", required=True)
+    p.add_argument("--from", dest="from_dir", required=True, help="run folder containing record.json")
+    p.add_argument("--file", required=True, help="YAML/JSON with findings: [{observation, numbers, ...}]")
+    p.set_defaults(fn=cmd_record_finding)
     p = commands.add_parser("followup", help="ask inside one cause of an earlier run")
     p.add_argument("--workspace", required=True)
     p.add_argument("--from", dest="from_dir", required=True, help="the earlier run's folder (it holds record.json)")

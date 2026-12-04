@@ -100,6 +100,20 @@ def model_problems(ws: Workspace) -> list[str]:
             p.append(f"{w}: unknown segment_by dimension")
         if len(c.get("sides", [])) != 2:
             p.append(f"{w}: needs exactly two sides")
+    for sid, sc in (ws.model.get("scopes") or {}).items():
+        w = f"scope {sid}"
+        if not isinstance(sc, dict):
+            p.append(f"{w}: must be a mapping")
+            continue
+        for part in ("include", "exclude"):
+            block = sc.get(part) or {}
+            if not isinstance(block, dict):
+                p.append(f"{w}: {part} must be a mapping of dimension to value list")
+                continue
+            for d in block:
+                if d not in dims:
+                    p.append(f"{w}: unknown dimension '{d}' in {part}")
+        _check_source(w, sc, p)
     return p
 
 

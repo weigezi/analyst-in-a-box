@@ -111,6 +111,25 @@ def window(start, end) -> tuple:
     return (dt.date.fromisoformat(str(start)), dt.date.fromisoformat(str(end)))
 
 
+def _as_filter_values(val):
+    if isinstance(val, (list, tuple, set)):
+        return list(val)
+    return [val]
+
+
+def resolve_run_slice(ws: "Workspace", config: dict) -> tuple[dict, dict]:
+    """Include/exclude for a run: named scope plus equality filters from config."""
+    include: dict = {}
+    exclude: dict = {}
+    scope_id = config.get("scope")
+    if scope_id:
+        sc = ws.scope(scope_id)
+        include.update(dict(sc.get("include") or {}))
+        exclude.update(dict(sc.get("exclude") or {}))
+    include.update(dict(config.get("filters") or {}))
+    return include, exclude
+
+
 def shift_window(w: tuple, how: str) -> tuple:
     """The base for a window. Rules and their names live in windows.base; this keeps the 0.1 call signature."""
     from .windows import base
@@ -128,6 +147,7 @@ class Workspace:
         self.external = Sources(self.project.get("external", {}), self.root)
         # Set by run for the length of one run, then reset: days left out of every window, and per-day scaling.
         self.exclude_days: frozenset = frozenset()
+        self.run_exclude: dict = {}
         self.per_day = False
         self._daily: dict = {}
         self._unique: dict = {}
@@ -166,6 +186,12 @@ class Workspace:
     @property
     def dimensions(self):
         return self.model.get("dimensions", {})
+
+    def scope(self, scope_id: str) -> dict:
+        scopes = self.model.get("scopes") or {}
+        if scope_id not in scopes:
+            raise KeyError(f"unknown scope {scope_id}")
+        return require_usable_definition(scopes[scope_id], what="scope")
 
     @property
     def params(self):
@@ -247,14 +273,28 @@ class Workspace:
                 "limit": limit, "headline": "once" if answer == "once" else "each", "answer": answer,
                 "reason": defaults.PARAMS["copies_second_number_min_diff"]["source"]["note"]}
 
+    def _exclude_fcols(self, name: str) -> dict:
+        exc = self.run_exclude or {}
+        return {self.column(name, k): _as_filter_values(v) for k, v in exc.items()}
+
+    def _apply_slice_filters(self, df, fcols: dict, xcols: dict):
+        d = df
+        for col, val in fcols.items():
+            d = d[d[col].isin(_as_filter_values(val))]
+        for col, vals in xcols.items():
+            if col in d.columns:
+                d = d[~d[col].isin(vals)]
+        return d
+
     def _daily_frame(self, name, cols, fcols, once=False):
         """Day x group table of one measure, cached: window totals become slices of it."""
-        key = (name, tuple(cols), tuple(sorted((k, str(v)) for k, v in fcols.items())), once)
+        xcols = self._exclude_fcols(name)
+        key = (name, tuple(cols), tuple(sorted((k, str(v)) for k, v in fcols.items())),
+               tuple(sorted((k, str(v)) for k, v in xcols.items())), once)
         if key not in self._daily:
             m = self.measures[name]
             d = self.sources.frame_once(m["source"]) if once else self.sources.frame(m["source"])
-            for col, val in fcols.items():
-                d = d[d[col].isin(val if isinstance(val, (list, tuple, set)) else [val])]
+            d = self._apply_slice_filters(d, fcols, xcols)
             if m.get("where_filled"):
                 d = d[d[m["where_filled"]].notna()]
             g = d.groupby([m["date"], *cols], dropna=True)
@@ -268,6 +308,7 @@ class Workspace:
         once = self._reading(name, copies) == "once"
         cols = [self.column(name, d) for d in (by or [])]
         fcols = {self.column(name, k): v for k, v in (filters or {}).items()}
+        xcols = self._exclude_fcols(name)
         if self._additive_by_day(name):
             import pandas as pd
             f = self._daily_frame(name, cols, fcols, once)
@@ -282,6 +323,8 @@ class Workspace:
         if self.exclude_days:
             import pandas as pd
             df = df[~df[m["date"]].isin([pd.Timestamp(x) for x in self.exclude_days])]
+        if xcols:
+            df = self._apply_slice_filters(df, {}, xcols)
         return aggregate(df, m["agg"], m.get("column"), m["date"], w, cols, fcols, m.get("where_filled"))
 
     def excluding(self, days):
@@ -360,7 +403,11 @@ class Workspace:
         if self.exclude_days:
             d = d[~d[m["date"]].isin([pd.Timestamp(x) for x in self.exclude_days])]
         for k, v in (filters or {}).items():
-            d = d[d[self.column(measure, k)].isin(v if isinstance(v, (list, tuple, set)) else [v])]
+            d = d[d[self.column(measure, k)].isin(_as_filter_values(v))]
+        for k, v in (self.run_exclude or {}).items():
+            col = self.column(measure, k)
+            if col in d.columns:
+                d = d[~d[col].isin(_as_filter_values(v))]
         cols = [self.column(measure, x) for x in (by or [])]
         unit = self._count_unit(m)
         if unit is None:

@@ -90,6 +90,12 @@ def _mask_filters(ws, df: pd.DataFrame, measure: str, filters: dict) -> pd.Serie
             return pd.Series(False, index=df.index)
         vals = list(val) if isinstance(val, (list, tuple, set)) else [val]
         mask &= df[col].isin(vals)
+    for key, val in (getattr(ws, "run_exclude", None) or {}).items():
+        col = _col(ws, measure, key)
+        if col not in df.columns:
+            return pd.Series(False, index=df.index)
+        vals = list(val) if isinstance(val, (list, tuple, set)) else [val]
+        mask &= ~df[col].isin(vals)
     return mask
 
 

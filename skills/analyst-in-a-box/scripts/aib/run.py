@@ -146,7 +146,11 @@ def step_frame(ws, s):
         base, rule = window(*how), None
     else:
         base, rule = windows.base(cur, how)
-    s.update(metric=c["metric"], current=cur, base=base, filters=dict(c.get("filters") or {}),
+    from .workspace import resolve_run_slice
+    incl, excl = resolve_run_slice(ws, c)
+    ws.run_exclude = dict(excl)
+    s.update(metric=c["metric"], current=cur, base=base, filters=incl, exclude_filters=dict(excl),
+             scope=c.get("scope"),
              order="second_sides" if c.get("compare") else "second_time" if c.get("previous") else "first")
     if rule:
         s["notes"].append({"window": rule})
@@ -1107,11 +1111,16 @@ def run(
             step = nxt
     finally:
         # one run's excluded days and per-day scaling must not leak into the next run on the same workspace
-        ws.exclude_days, ws.per_day = frozenset(), False
+        ws.exclude_days, ws.per_day, ws.run_exclude = frozenset(), False, {}
     s["steps"].append({"step": "record", "next": None, "phase": "P5"})
     s["run_id"] = config.get("id") or f"{s['metric']}-{s['current'][0]}-{s['current'][1]}"
     s["created_at"] = dt.datetime.now().isoformat(timespec="seconds")
     s["fingerprint"] = fingerprint(s)
+    from .findings import earlier_findings, sync_candidates
+
+    s["earlier_findings"] = earlier_findings(ws, s["run_id"])
+    if write and explored_workspace(ws):
+        sync_candidates(ws, s)
     if write:
         from . import report, reportpage
         out = Path(out_dir) if out_dir else ws.root / "runs" / s["run_id"]

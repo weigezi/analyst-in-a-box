@@ -15,7 +15,7 @@ from pathlib import Path
 
 import yaml
 
-from .workspace import MODEL_BUCKETS, PROMOTE_SOURCE_BUCKETS, Workspace
+from .workspace import MODEL_BUCKETS, PROMOTE_SOURCE_BUCKETS, Workspace, window
 
 KINDS = {"add_mechanism": "mechanisms", "add_event": "events", "add_action": "actions"}
 
@@ -126,6 +126,28 @@ def apply(ws_root, correction: dict, today: dt.date | None = None) -> dict:
         _dump(world_p, world)
         target = correction["entity"]
         expect.append({"alias": correction["alias"], "dimension": ent.get("dimension"), "resolves_to": target})
+    elif kind == "add_scope":
+        model = _load(model_p)
+        scopes = model.setdefault("scopes", {})
+        entry = dict(correction["entry"])
+        sid = entry.pop("id", None) or _next_id(set(scopes), "scope", _hint(entry))
+        entry.pop("hint", None)
+        entry.setdefault("include", {})
+        entry.setdefault("exclude", {})
+        entry["source"] = entry.get("source") or source
+        entry["status"] = entry.get("status") or "confirmed"
+        scopes[sid] = entry
+        _dump(model_p, model)
+        target = sid
+        run_cfg = correction.get("run") or {}
+        expect.append({"scope_resolves_to_same_rows": {
+            "id": sid,
+            "include": dict(entry.get("include") or {}),
+            "exclude": dict(entry.get("exclude") or {}),
+            "metric": run_cfg.get("metric"),
+            "current": run_cfg.get("current"),
+            "base": run_cfg.get("base"),
+        }})
     elif kind == "set_priority":
         model = _load(model_p)
         pr = model.setdefault("priorities", {}).setdefault(correction["metric"], {})
@@ -142,6 +164,8 @@ def apply(ws_root, correction: dict, today: dt.date | None = None) -> dict:
         target = correction["name"]
         expect.append({"param": correction["name"], "equals": correction["value"]})
     elif kind in ("confirm", "retire"):
+        from . import findings as findings_mod
+
         world, model = _load(world_p), _load(model_p)
         bucket_name = correction["bucket"]
         where, block, entry, is_map = _find_bucket_entry(world, model, bucket_name, correction["id"])
@@ -153,6 +177,10 @@ def apply(ws_root, correction: dict, today: dt.date | None = None) -> dict:
             if prev:
                 entry["history"].append({"previous_source": prev})
             entry["source"] = {"kind": "user", "date": today.isoformat(), "quote": quote}
+        if kind == "confirm" and bucket_name == "candidates" and correction.get("family"):
+            findings_mod.promote_candidate_dimension(root, entry, str(correction["family"]))
+        if kind == "retire" and bucket_name == "candidates":
+            findings_mod.undo_candidate_promotion(root, entry)
         if where == "model":
             _dump(model_p, model)
         else:
@@ -199,13 +227,51 @@ def check(ws: Workspace, state: dict | None, expectation: dict) -> tuple[bool, s
         got = ws.params.get(e["param"], {}).get("value")
         return got == e["equals"], f"{e['param']} = {got}"
     if "status_of" in e:
-        got = next((x.get("status") for k in ("mechanisms", "events", "actions") for x in ws.world.get(k, [])
-                    if x["id"] == e["status_of"]), None)
+        got = None
+        for k in ("mechanisms", "events", "actions", "candidates", "findings"):
+            got = next((x.get("status") for x in ws.world.get(k, []) if x.get("id") == e["status_of"]), None)
+            if got is not None:
+                break
+        if got is None:
+            for mb in ("families", "decompositions", "scopes"):
+                block = ws.model.get(mb) or {}
+                if isinstance(block, dict) and e["status_of"] in block:
+                    got = block[e["status_of"]].get("status")
+                    break
         return got == e["equals"], f"status {got}"
     if "alias" in e:
         from .explain import World
         got = World(ws).entity_for(e["dimension"], e["alias"])
         return got == e["resolves_to"], f"alias resolves to {got}"
+    if "scope_resolves_to_same_rows" in e:
+        spec = e["scope_resolves_to_same_rows"]
+        metric = spec.get("metric")
+        if not metric or metric not in ws.metrics:
+            return False, f"metric {metric!r} missing for scope check"
+        sc = ws.scope(spec["id"])
+        inc_s, exc_s = dict(sc.get("include") or {}), dict(sc.get("exclude") or {})
+        inc_e, exc_e = dict(spec.get("include") or {}), dict(spec.get("exclude") or {})
+        if inc_s != inc_e or exc_s != exc_e:
+            return False, f"stored scope {inc_s}/{exc_s} != expected {inc_e}/{exc_e}"
+
+        def rows(w_cfg, include, exclude):
+            w = window(*w_cfg) if isinstance(w_cfg, (list, tuple)) else w
+            measure = ws.metrics[metric]["measure"]
+            prev = ws.run_exclude
+            try:
+                ws.run_exclude = dict(exclude)
+                n, _ = ws.group_size(measure, w, filters=include)
+                return n
+            finally:
+                ws.run_exclude = prev
+
+        cur, base = spec.get("current"), spec.get("base")
+        if not cur or not base:
+            return False, "scope check needs current and base windows"
+        for w in (cur, base):
+            if rows(w, inc_s, exc_s) != rows(w, inc_e, exc_e):
+                return False, f"row count mismatch in window {w}"
+        return True, "scope resolves to same rows"
     return False, f"unknown expectation {e}"
 
 
