@@ -83,6 +83,9 @@ def clean(df: pd.DataFrame, derive: list | None = None, exclude_rows: dict | Non
     for col, values in (exclude_rows or {}).items():
         if col in df.columns:
             df = df[~df[col].astype(str).isin([str(v) for v in values])]
+    for c in df.columns:
+        if pd.api.types.is_datetime64_any_dtype(df[c]) and getattr(df[c].dt, "tz", None) is not None:
+            df[c] = df[c].dt.tz_convert(None)
     return df.drop_duplicates() if drop_duplicates else df
 
 
@@ -166,7 +169,10 @@ class Sources:
             if spec.get("rename"):
                 df = df.rename(columns=spec["rename"])
             for col in spec.get("date_columns", []):
-                df[col] = pd.to_datetime(df[col]).dt.normalize()
+                s = pd.to_datetime(df[col])
+                if getattr(s.dt, "tz", None) is not None:
+                    s = s.dt.tz_convert(None)
+                df[col] = s.dt.normalize()
             self._cache[name] = df
         return self._cache[name]
 
@@ -177,6 +183,32 @@ class Sources:
         if key not in self._cache:
             self._cache[key] = self.frame(name).drop_duplicates()
         return self._cache[key]
+
+    def overlay_column(self, name: str, column: str, values):
+        """Temporarily add a column to one cached source. The original frame is restored on exit, including on raise."""
+        import contextlib
+
+        @contextlib.contextmanager
+        def cm():
+            base = self.frame(name)
+            series = values if isinstance(values, pd.Series) else pd.Series(values, index=base.index)
+            saved = self._cache[name]
+            once_key = ("once", name)
+            had_once = once_key in self._cache
+            saved_once = self._cache.get(once_key)
+            over = saved.copy()
+            over[column] = series.reindex(over.index).to_numpy()
+            self._cache[name] = over
+            self._cache.pop(once_key, None)
+            try:
+                yield over
+            finally:
+                self._cache[name] = saved
+                if had_once:
+                    self._cache[once_key] = saved_once
+                else:
+                    self._cache.pop(once_key, None)
+        return cm()
 
     def _join(self, name, spec):
         """A base table with attribute columns looked up from other tables by a key.
@@ -210,11 +242,23 @@ AGGS = {"sum", "count", "count_distinct", "mean", "min", "max"}
 EXACT_COPIES = ("every_row", "once", "unknown")
 
 
+def _align_date_window(df: pd.DataFrame, date_col: str, window: tuple) -> tuple[pd.DataFrame, pd.Timestamp, pd.Timestamp]:
+    """Compare window bounds to date_col even when the column is timezone-aware."""
+    start, end = pd.Timestamp(window[0]), pd.Timestamp(window[1])
+    col = df[date_col]
+    if pd.api.types.is_datetime64_any_dtype(col) and getattr(col.dt, "tz", None) is not None:
+        col = col.dt.tz_convert(None)
+        df = df.assign(**{date_col: col})
+        start = start.tz_localize(None) if start.tzinfo else start
+        end = end.tz_localize(None) if end.tzinfo else end
+    return df, start, end
+
+
 def aggregate(df: pd.DataFrame, agg: str, column: str | None, date_col: str,
               window: tuple, by: list | None = None, filters: dict | None = None,
               where_filled: str | None = None) -> pd.Series | float:
     """Aggregate one measure over a date window [start, end] inclusive, optionally grouped."""
-    start, end = pd.Timestamp(window[0]), pd.Timestamp(window[1])
+    df, start, end = _align_date_window(df, date_col, window)
     d = df[(df[date_col] >= start) & (df[date_col] <= end)]
     if where_filled:
         d = d[d[where_filled].notna()]

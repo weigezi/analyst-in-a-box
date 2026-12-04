@@ -1,0 +1,19 @@
+category: adversarial
+name: tiny_denominator
+expect: unsure
+blocked: false
+first_cut:
+  dimension: category
+  rule: stated_order
+cuts_order:
+- dimension: category
+  role: layer
+  top1: big2
+slot_ids: []
+numbers:
+  total_base: 98.88339
+  total_cur: 101.36399
+  robust_z: 2.708601
+  cut0_top1_key: big2
+  cut0_top1_abs_share: 0.177438
+  cut0_top2_cum_abs_share: 0.183726

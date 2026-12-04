@@ -1,0 +1,19 @@
+category: adversarial
+name: week_loaded_twice
+expect: suspect
+blocked: false
+first_cut:
+  dimension: channel
+  rule: highest_score
+cuts_order:
+- dimension: channel
+  role: layer
+  top1: a
+slot_ids: []
+numbers:
+  total_base: 205584.63
+  total_cur: 432615.42
+  robust_z: 28.109301
+  cut0_top1_key: a
+  cut0_top1_abs_share: 0.532098
+  cut0_top2_cum_abs_share: 0.785499

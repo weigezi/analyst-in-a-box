@@ -63,3 +63,13 @@
 
 所以用户给出一个原因时，再问一句「从什么时候开始的？」。「新客第一单总是买得小」是真的，但回答不了今年客单价为什么降了。
 把它记成 `period: both`，再问这段时间发生了什么。
+
+## 5. 发现与候选
+
+呈现报告之后，用 `record-finding --workspace <目录> --from <run_dir> --file findings.yaml` 把**发现**
+追加进 `world.yaml`：每条需要 `observation`（中/英）和 `numbers`（标签 → 该次运行 `record.json` 里的路径）。
+命令会拒绝未解析的路径和被拦住的运行。来源为 `outside_network`、`post_card` 的条目不会自动升格为事实；用户须用 `correct` 的 `confirm`。
+
+探查过的运行还会把 `outside_network.top` 合并成**候选**（在 `world.yaml` 里按**维度键**去重；同一候选 id 下汇总多次 `seen_in`）。候选保持 `proposed`，直到用户在假设卡上回答或用 `correct` 升格。
+
+`record.json` 里的 `revise_card_suggested` 只是报告正文里的**提示**（网络外格子单独量比网络内那一块动得更大时）。它**不是**一条发现，`record-finding` 不会写入它。

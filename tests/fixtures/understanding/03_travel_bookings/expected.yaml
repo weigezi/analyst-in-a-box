@@ -1,0 +1,67 @@
+table_id: 03_travel_bookings
+grain: booking
+key:
+- booking_id
+relations_true: []
+relations_false:
+- a: booking_id
+  b: ticket_id
+  kind: same
+planted_outside_column: supplier
+planted_top_value: sup_x
+planted_share_of_change: 1.0848349341
+planted_period_change: 38907.67
+acceptable_date_columns:
+- booking_date
+- departure_date
+cut_eligible_count: 4
+other_cap: 3
+cut_eligible_columns:
+- route
+- supplier
+- product_type
+- status
+layer0_dimension: route
+residual:
+  delta_t: 35865.06
+  sets:
+    A:
+      value: 42780.26
+      share: 1.1928116111
+    B:
+      value: 1503.74
+      share: 0.0419277146
+    C:
+      value: 2018.77
+      share: 0.0562879304
+    D:
+      value: 4514.5
+      share: 0.1258745977
+    E:
+      value: -14952.21
+      share: -0.4169018538
+  d_standalone: 38907.67
+  closure_gap: 1.5e-11
+  closure_ok: true
+  layer0_dimension: route
+mix_shift: false
+traps:
+- cancelled_keep_amounts
+- two_date_columns
+- flawed_one_to_one_relation
+industry_expected:
+  template: travel
+  subtype: travel
+industry_card:
+  options:
+  - on-demand delivery
+  - ride-hailing
+  - travel
+  - freight
+  - pickup
+  - retail e-commerce
+  - saas
+  - none / not sure
+  suggested: travel
+  pack_applies_only_after_user_select: true
+  unset_means_no_pack: true

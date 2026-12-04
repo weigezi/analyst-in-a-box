@@ -1,0 +1,19 @@
+category: adversarial
+name: channel_renamed
+expect: warned
+blocked: false
+first_cut:
+  dimension: channel
+  rule: highest_score
+cuts_order:
+- dimension: channel
+  role: layer
+  top1: b2
+slot_ids: []
+numbers:
+  total_base: 207484.6
+  total_cur: 211366.7
+  robust_z: 0.399899
+  cut0_top1_key: b2
+  cut0_top1_abs_share: 0.502206
+  cut0_top2_cum_abs_share: 0.947503

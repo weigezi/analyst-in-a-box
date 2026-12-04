@@ -1,0 +1,23 @@
+category: heldout
+seed: 102
+case: revenue_last_week
+blocked: false
+first_cut:
+  dimension: channel
+  rule: stated_order
+cuts_order:
+- dimension: channel
+  role: layer
+  top1: marketplace
+- dimension: delivery
+  role: layer
+  top1: same_day
+slot_ids:
+- channel=marketplace
+numbers:
+  total_base: 455819.56
+  total_cur: 423248.87
+  robust_z: -4.084416
+  cut0_top1_key: marketplace
+  cut0_top1_abs_share: 0.643215
+  cut0_top2_cum_abs_share: 0.845319

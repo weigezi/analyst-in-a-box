@@ -1,0 +1,61 @@
+table_id: 07_clinic_appointments
+grain: appointment
+key:
+- appointment_id
+relations_true: []
+relations_false: []
+planted_outside_column: referral_type
+planted_top_value: specialist
+planted_share_of_change: 0.8385843303
+planted_period_change: 13919.72
+acceptable_date_columns:
+- appt_date
+cut_eligible_count: 3
+other_cap: 3
+cut_eligible_columns:
+- department
+- referral_type
+- status
+layer0_dimension: department
+residual:
+  delta_t: 16599.07
+  sets:
+    A:
+      value: 12179.87
+      share: 0.7337682171
+    B:
+      value: 0.0
+      share: 0.0
+    C:
+      value: 0.0
+      share: 0.0
+    D:
+      value: 5039.53
+      share: 0.3036031537
+    E:
+      value: -620.33
+      share: -0.0373713708
+  d_standalone: 13919.72
+  closure_gap: 0.0
+  closure_ok: true
+  layer0_dimension: department
+mix_shift: true
+traps:
+- status_codes
+industry_expected:
+  template: generic
+  force_industry: false
+explains_by: mix
+industry_card:
+  options:
+  - on-demand delivery
+  - ride-hailing
+  - travel
+  - freight
+  - pickup
+  - retail e-commerce
+  - saas
+  - none / not sure
+  suggested: null
+  pack_applies_only_after_user_select: true
+  unset_means_no_pack: true

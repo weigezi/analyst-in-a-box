@@ -1,0 +1,179 @@
+purpose:
+  decision:
+    en: decide next action on the metric
+    zh: 决定指标下一步动作
+  success:
+    en: find where the number moved
+    zh: 找到数字变动的位置
+  scope:
+    en: this table only
+    zh: 仅此表
+process:
+  event: stay
+  subject: stay
+  grain: one row is one hotel stay
+  key:
+  - stay_id
+  fact_kind: transaction
+  why: hotel
+must_answer:
+  grain:
+    answer:
+      en: stay
+      zh: 入住
+    evidence: id
+    confidence: high
+  key:
+    answer:
+      en: stay_id
+      zh: 入住号
+    evidence: unique
+    confidence: high
+  time_definition:
+    answer:
+      en: stay_date
+      zh: 入住日
+    evidence: column
+    confidence: high
+  amount_definition:
+    answer:
+      en: room revenue; tax sometimes included
+      zh: 房费；部分含税
+    evidence: amounts
+    confidence: low
+  status_meaning:
+    answer:
+      en: checked_out/no_show
+      zh: 已退/未到
+    evidence: status
+    confidence: medium
+industry:
+  template: travel
+  subtype: travel
+  confidence: high
+  why: room_class, property, ota
+  card_options:
+  - on-demand delivery
+  - ride-hailing
+  - travel
+  - freight
+  - pickup
+  - retail e-commerce
+  - saas
+  - none / not sure
+  suggested: travel
+  status: proposed
+  source:
+    kind: inferred
+    by: agent
+families:
+  time:
+    columns:
+    - stay_date
+    definition:
+      en: stay date
+      zh: 入住日
+    use: first_cut
+    confidence: high
+    chosen_date: stay_date
+    event_vs_record: event
+    timezone: unknown
+    yoy_alignment: same_date
+    values: []
+    hierarchy: []
+    relations: []
+  geography:
+    columns:
+    - property
+    definition:
+      en: property
+      zh: 门店
+    use: drill
+    confidence: high
+    values: []
+    hierarchy: []
+    relations: []
+  product:
+    columns:
+    - room_class
+    definition:
+      en: room class
+      zh: 房型
+    use: filter_only
+    confidence: medium
+    values: []
+    hierarchy: []
+    relations: []
+  channel:
+    columns:
+    - channel
+    definition:
+      en: booking channel
+      zh: 预订渠道
+    use: drill
+    confidence: high
+    values: []
+    hierarchy: []
+    relations: []
+  data_quality:
+    columns:
+    - status
+    definition:
+      en: stay status
+      zh: 入住状态
+    use: first_cut
+    confidence: medium
+    values: []
+    hierarchy: []
+    relations: []
+  other:
+    columns: []
+    coverage: unknown
+    definition:
+      en: none
+      zh: 无
+    use: filter_only
+    confidence: low
+    values: []
+    hierarchy: []
+    relations: []
+dimensions:
+  property:
+    family: geography
+    meaning:
+      en: property
+      zh: 门店
+    label:
+      en: property
+      zh: 门店
+    additive: true
+  room_class:
+    family: product
+    meaning:
+      en: room
+      zh: 房型
+    label:
+      en: room_class
+      zh: 房型
+    additive: true
+  channel:
+    family: channel
+    meaning:
+      en: channel
+      zh: 渠道
+    label:
+      en: channel
+      zh: 渠道
+    additive: true
+  status:
+    family: data_quality
+    meaning:
+      en: status
+      zh: 状态
+    label:
+      en: status
+      zh: 状态
+    additive: true
+premortem:
+  en: tax-included rows may inflate suite share
+  zh: 含税行可能抬高套房占比

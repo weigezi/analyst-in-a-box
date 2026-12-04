@@ -17,6 +17,7 @@ from . import judge, narrative, qualify, quality, search, windows
 from .defaults import param
 from .explain import World, dominant_term, external_checks, fit
 from .ops import additive, divisive, growth_accounting, multiplicative, pvm, second_order
+from .route import based_on_inferred, explored_tail, has_families, reach_of, route_drill, route_preference
 from .validate import all_problems, data_problems
 from .workspace import Workspace, label, shift_window, window
 
@@ -145,7 +146,11 @@ def step_frame(ws, s):
         base, rule = window(*how), None
     else:
         base, rule = windows.base(cur, how)
-    s.update(metric=c["metric"], current=cur, base=base, filters=dict(c.get("filters") or {}),
+    from .workspace import resolve_run_slice
+    incl, excl = resolve_run_slice(ws, c)
+    ws.run_exclude = dict(excl)
+    s.update(metric=c["metric"], current=cur, base=base, filters=incl, exclude_filters=dict(excl),
+             scope=c.get("scope"),
              order="second_sides" if c.get("compare") else "second_time" if c.get("previous") else "first")
     if rule:
         s["notes"].append({"window": rule})
@@ -341,7 +346,13 @@ def step_horizontal(ws, s):
     for x in leaves:
         if ws.metrics[x].get("kind") != "ratio":
             continue
-        dims = [d for d in ((pr.get(x) or {}).get("order") or sorted(ws.metric_dimensions(x))) if d in ws.metric_dimensions(x) and d not in f]
+        prx = pr.get(x) or {}
+        stated_x = bool(s["config"].get("dimensions") or (prx.get("order") and prx.get("status") == "confirmed"))
+        if has_families(ws) and not stated_x:
+            seq = route_preference(ws, x)
+        else:
+            seq = prx.get("order") or sorted(ws.metric_dimensions(x))
+        dims = [d for d in seq if d in ws.metric_dimensions(x) and d not in f]
         if not dims:
             continue
         try:
@@ -400,13 +411,38 @@ def _slot(ws, s, dim, value, path, filters, cut_index, extra=()):
             "path": [list(p) for p in path], "filters": dict(filters), "cut": cut_index, "extra": list(extra)}
 
 
-def _cut(ws, s, dim, scope, path, role, cand=None, candidates=None):
+def _analysis_errors(errors) -> list:
+    """Cut failures. Outside-network scan and residual failures are recorded, and do not fail delivery checks."""
+    return [e for e in errors or [] if not e.get("outside_network") and not e.get("residual")]
+
+
+def _stamp_cut(ws, cut, rule):
+    """Record rule, reach and whether the definition is still inferred. Legacy cuts stay unchanged."""
+    if not has_families(ws) or cut is None:
+        return cut
+    dim = cut.get("dimension")
+    cut["rule"] = rule
+    if isinstance(dim, str):
+        cut["reach"] = reach_of(ws, dim)
+        cut["based_on_inferred"] = based_on_inferred(ws, dim)
+    else:
+        cut["reach"] = "unsupported"
+        cut["based_on_inferred"] = False
+    return cut
+
+
+def _cut(ws, s, dim, scope, path, role, cand=None, candidates=None, rule=None):
     """Cut once: exact decomposition, small-group ranking for ratios, each group's z and size, then the gate."""
     m = s["metric"]
     try:
         res = (cand or {}).get("_res") or search.decompose(ws, m, dim, s["base"], s["current"], scope)[1]
     except ValueError as exc:
-        s["errors"].append({"dimension": dim, "filters": dict(scope), "error": str(exc)})
+        err = {"dimension": dim, "filters": dict(scope), "error": str(exc)}
+        if has_families(ws):
+            err["rule"] = rule
+            err["reach"] = "unsupported"
+            err["based_on_inferred"] = based_on_inferred(ws, dim) if isinstance(dim, str) else False
+        s["errors"].append(err)
         return None
     if search.is_ratio(ws, m) and s["config"].get("shrink", param(ws, "shrink_ratio_segments")):
         search.shrink_ranking(ws, m, dim, s["base"], s["current"], scope, res)
@@ -417,6 +453,7 @@ def _cut(ws, s, dim, scope, path, role, cand=None, candidates=None):
            "gate": g, "role": role}
     if candidates is not None:
         cut["candidates"] = [search.public(c) for c in candidates]
+    _stamp_cut(ws, cut, rule)
     s["cuts"].append(cut)
     return cut
 
@@ -432,7 +469,24 @@ def _order(ws, s):
     # Only an order the user gave (in this run, or confirmed in model.yaml) fixes the first cut;
     # a proposed order is just the list of candidates.
     stated = bool(s["config"].get("dimensions") or (pr.get("order") and pr.get("status") == "confirmed"))
-    return [d for d in order if d in allowed], stated, pr
+    order = [d for d in order if d in allowed]
+    # No stated order, but the workspace has families: fixed/each walk the route. Drill mode
+    # re-scores each layer (see step_vertical) so a weak family can be skipped.
+    if has_families(ws) and not stated:
+        order = [d for d in route_preference(ws, m) if d in allowed]
+    return order, stated, pr
+
+
+def _finish_cuts(ws, s, nxt):
+    """Explored runs always record the outside-network scan, the residual, and coverage."""
+    if explored_workspace(ws):
+        explored_tail(ws, s)
+    return nxt
+
+
+def explored_workspace(ws) -> bool:
+    from .card import workspace_explored
+    return workspace_explored(ws)
 
 
 def step_vertical(ws, s):
@@ -450,7 +504,17 @@ def step_vertical(ws, s):
     s["config_used"] = {"mode": mode, "max_depth": depth, "top_k": top_k}
     if mode == "each":
         _each(ws, s, order)
-        return "explain"
+        return _finish_cuts(ws, s, "explain")
+    if has_families(ws) and not stated and mode == "drill":
+        path = route_drill(ws, s, depth, top_k, lambda dim, filters, path, cand, cands, rule: _cut(
+            ws, s, dim, filters, path, "layer", cand, cands, rule=rule))
+        for x in s["slots"]:
+            x["leaf"] = False
+        if s["slots"]:
+            s["slots"][-1]["leaf"] = True
+        if len(path) >= 2:
+            _cross_check(ws, s, path)
+        return _finish_cuts(ws, s, "explain")
     filters, path = dict(s["filters"]), []
     for layer in range(depth):
         left = [d for d in order if d not in filters]
@@ -475,7 +539,7 @@ def step_vertical(ws, s):
         if layer == 0:
             s["notes"].append({"first_cut": {"dimension": dim, "rule": rule}})
         cand = next((c for c in cands or [] if c["dimension"] == dim), None)
-        cut = _cut(ws, s, dim, filters, path, "layer", cand, (cands or [])[:top_k] if cands else None)
+        cut = _cut(ws, s, dim, filters, path, "layer", cand, (cands or [])[:top_k] if cands else None, rule=rule)
         if cut is None or cut["decision"]["then"].get("action") != "drill":
             break
         key = cut["result"]["top1_key"]
@@ -488,7 +552,7 @@ def step_vertical(ws, s):
         s["slots"][-1]["leaf"] = True
     if len(path) >= 2:
         _cross_check(ws, s, path)
-    return "explain"
+    return _finish_cuts(ws, s, "explain")
 
 
 def _cross_check(ws, s, path):
@@ -496,7 +560,7 @@ def _cross_check(ws, s, path):
     layers describe one cell, and the report can say so from both sides."""
     (d1, v1), (d2, v2) = path[-2], path[-1]
     scope = {**s["filters"], **{d: v for d, v in path[:-2]}, d2: v2}
-    cut = _cut(ws, s, d1, scope, path[-1:], "cross_check")
+    cut = _cut(ws, s, d1, scope, path[-1:], "cross_check", rule="cross_check")
     if cut is not None:
         cut["confirms"] = cut["result"]["top1_key"] == v1
         s["slots"][-1]["cross_check"] = {"cut": len(s["cuts"]) - 1, "confirms": cut["confirms"]}
@@ -521,7 +585,7 @@ def _each(ws, s, order):
     for dim in order:
         if dim in s["filters"]:
             continue
-        cut = _cut(ws, s, dim, s["filters"], [], "each")
+        cut = _cut(ws, s, dim, s["filters"], [], "each", rule="each")
         if cut and cut["decision"]["then"].get("action") == "drill":
             s["slots"].append(_slot(ws, s, dim, cut["result"]["top1_key"], [], s["filters"], len(s["cuts"]) - 1))
     for x in s["slots"]:
@@ -558,17 +622,22 @@ def step_second_sides(ws, s):
         else:
             res = second_order.across_sides(sa, sb, label=comp["id"], names=(a, b))
     except ValueError as exc:
-        s["errors"].append({"dimension": seg, "filters": dict(s["filters"]), "error": str(exc)})
-        return "explain"
+        err = {"dimension": seg, "filters": dict(s["filters"]), "error": str(exc)}
+        if has_families(ws):
+            err.update(rule="second_sides", reach="unsupported", based_on_inferred=based_on_inferred(ws, seg))
+        s["errors"].append(err)
+        return _finish_cuts(ws, s, "explain")
     res["comparison"] = comp["id"]
     g = search.gate(ws, s, res, "second")
     hit = _decide(ws, "stop.cut", {"result": res, "cut": g}, s) or {"then": {"action": "stop"}}
-    s["cuts"].append({"dimension": seg, "path": [], "filters": dict(s["filters"]), "sides": [a, b],
-                      "side_dimension": dim, "result": res, "decision": hit, "gate": g, "role": "layer"})
+    cut = {"dimension": seg, "path": [], "filters": dict(s["filters"]), "sides": [a, b],
+           "side_dimension": dim, "result": res, "decision": hit, "gate": g, "role": "layer"}
+    _stamp_cut(ws, cut, "second_sides")
+    s["cuts"].append(cut)
     if hit["then"].get("action") == "drill":
         s["slots"].append({**_slot(ws, s, seg, res["top1_key"], [], s["filters"], len(s["cuts"]) - 1,
                                    extra=[(dim, a), (dim, b)]), "leaf": True})
-    return "explain"
+    return _finish_cuts(ws, s, "explain")
 
 
 def step_second_time(ws, s):
@@ -577,23 +646,33 @@ def step_second_time(ws, s):
     w1 = shift_window(w2, "pop")
     b1 = shift_window(w1, how) if isinstance(how, str) else shift_window(b2, "pop")
     pr = (ws.model.get("priorities") or {}).get(m, {})
-    seg = (s["config"].get("dimensions") or pr.get("order") or sorted(ws.metric_dimensions(m)))[0]
+    stated = bool(s["config"].get("dimensions") or (pr.get("order") and pr.get("status") == "confirmed"))
+    if has_families(ws) and not stated:
+        pref = [d for d in route_preference(ws, m) if d in ws.metric_dimensions(m)]
+        seg = pref[0] if pref else sorted(ws.metric_dimensions(m))[0]
+    else:
+        seg = (s["config"].get("dimensions") or pr.get("order") or sorted(ws.metric_dimensions(m)))[0]
     s1 = ws.segments(m, seg, b1, w1, s["filters"])
     s2 = ws.segments(m, seg, b2, w2, s["filters"])
     fn = second_order.across_time_rate if ws.metrics[m].get("kind") == "ratio" else second_order.across_time
     try:
         res = fn(s1, s2, label=seg)
     except ValueError as exc:
-        s["errors"].append({"dimension": seg, "filters": dict(s["filters"]), "error": str(exc)})
-        return "explain"
+        err = {"dimension": seg, "filters": dict(s["filters"]), "error": str(exc)}
+        if has_families(ws):
+            err.update(rule="second_time", reach="unsupported", based_on_inferred=based_on_inferred(ws, seg))
+        s["errors"].append(err)
+        return _finish_cuts(ws, s, "explain")
     res["previous_window"], res["previous_base"] = [w1[0], w1[1]], [b1[0], b1[1]]
     g = search.gate(ws, s, res, "second")
     hit = _decide(ws, "stop.cut", {"result": res, "cut": g}, s) or {"then": {"action": "stop"}}
-    s["cuts"].append({"dimension": seg, "path": [], "filters": dict(s["filters"]), "result": res, "decision": hit,
-                      "gate": g, "role": "layer"})
+    cut = {"dimension": seg, "path": [], "filters": dict(s["filters"]), "result": res, "decision": hit,
+           "gate": g, "role": "layer"}
+    _stamp_cut(ws, cut, "second_time")
+    s["cuts"].append(cut)
     if hit["then"].get("action") == "drill":
         s["slots"].append({**_slot(ws, s, seg, res["top1_key"], [], s["filters"], len(s["cuts"]) - 1), "leaf": True})
-    return "explain"
+    return _finish_cuts(ws, s, "explain")
 
 
 def _anchor(ws, s, slot):
@@ -893,6 +972,7 @@ def step_checks(ws, s):
 
     def add(name, ok, detail="", status=None):
         tier = CHECK_TIERS.get(name, "wrong")
+        # Only an explicit skip carries status (main decision 2026-12-04); the appendix uses c.get("status").
         entry = {"check": name, "pass": bool(ok), "detail": detail, "tier": tier}
         if status is not None:
             entry["status"] = status
@@ -915,11 +995,12 @@ def step_checks(ws, s):
         _base_has_data_detail(failed_windows) if not windows_ok else "")
 
     # cut_errors: same data tier as base_has_data. When the base window is empty, skip it.
+    cut_errs = _analysis_errors(s["errors"])
     if base_window_empty:
-        add("cut_errors", True, _cut_errors_detail(s["errors"], True), status="skipped")
+        add("cut_errors", True, _cut_errors_detail(cut_errs, True), status="skipped")
     else:
-        add("cut_errors", not s["errors"],
-            _cut_errors_detail(s["errors"], False) if s["errors"] else "")
+        add("cut_errors", not cut_errs,
+            _cut_errors_detail(cut_errs, False) if cut_errs else "")
 
     # identities_computable only when the base window is not empty (a single cut error no longer skips it)
     if not s["problems"] and not base_window_empty:
@@ -1000,16 +1081,29 @@ def fingerprint(state: dict) -> str:
 
     Stable across rewrites of the same run; recomputing from record.json strips those two fields too.
     """
-    payload = {k: v for k, v in state.items() if k not in ("created_at", "fingerprint")}
+    payload = {k: v for k, v in state.items() if k not in ("created_at", "fingerprint", "earlier_findings")}
     raw = json.dumps(payload, ensure_ascii=False, sort_keys=True, default=str)
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:12]
 
 
-def run(ws: Workspace | str | Path, config: dict, out_dir: str | Path | None = None, write: bool = True) -> dict:
+def run(
+    ws: Workspace | str | Path,
+    config: dict,
+    out_dir: str | Path | None = None,
+    write: bool = True,
+    *,
+    gate_caller: str | None = None,
+) -> dict:
+    from .card import check_card_gate
+
     ws = ws if isinstance(ws, Workspace) else Workspace(ws)
+    card_block = check_card_gate(ws, config, gate_caller=gate_caller)
     s = {"config": dict(config), "steps": [], "decisions": [], "horizontal": [], "cuts": [], "slots": [],
          "gaps": [], "to_confirm": [], "notes": [], "actions": [], "checks": [], "blocked": False, "errors": [],
-         "definitions": {f: _hash(ws.root / f) for f in ("project.yaml", "model.yaml", "rules.yaml", "world.yaml")}}
+         "definitions": {f: _hash(ws.root / f) for f in ("project.yaml", "model.yaml", "rules.yaml", "world.yaml")},
+         "card": card_block}
+    if card_block.get("state") == "absent":
+        s["notes"].append({"card": "absent", "reason": card_block.get("reason") or "no exploration"})
     step = "frame"
     try:
         while step != "record":
@@ -1018,11 +1112,16 @@ def run(ws: Workspace | str | Path, config: dict, out_dir: str | Path | None = N
             step = nxt
     finally:
         # one run's excluded days and per-day scaling must not leak into the next run on the same workspace
-        ws.exclude_days, ws.per_day = frozenset(), False
+        ws.exclude_days, ws.per_day, ws.run_exclude = frozenset(), False, {}
     s["steps"].append({"step": "record", "next": None, "phase": "P5"})
     s["run_id"] = config.get("id") or f"{s['metric']}-{s['current'][0]}-{s['current'][1]}"
     s["created_at"] = dt.datetime.now().isoformat(timespec="seconds")
     s["fingerprint"] = fingerprint(s)
+    from .findings import earlier_findings, sync_candidates
+
+    s["earlier_findings"] = earlier_findings(ws, s["run_id"])
+    if write and explored_workspace(ws):
+        sync_candidates(ws, s)
     if write:
         from . import report, reportpage
         out = Path(out_dir) if out_dir else ws.root / "runs" / s["run_id"]

@@ -1,0 +1,19 @@
+category: site
+case: june_price_volume
+kind: pvm
+blocked: false
+first_cut:
+  dimension: channel
+  rule: stated_order
+cuts_order:
+- dimension: channel
+  role: layer
+  top1: marketplace
+slot_ids: []
+numbers:
+  total_base: 1954438.25
+  total_cur: 2186895.56
+  robust_z: 9.418219
+  cut0_top1_key: marketplace
+  cut0_top1_abs_share: 0.346056
+  cut0_top2_cum_abs_share: 0.678368

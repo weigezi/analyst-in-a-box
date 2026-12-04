@@ -5,21 +5,22 @@
 工作目录是一个文件夹，存一家公司自己的知识。skill 读这些文件；只通过 `confirm`（第一次使用）和 `correct`（学习）去写。
 演示店里有一份完整的例子。
 
-目录：1 文件 · 2 project.yaml · 3 model.yaml · 4 rules.yaml · 5 world.yaml · 6 出处和状态
+目录：1 文件 · 2 project.yaml · 3 model.yaml · 4 rules.yaml · 5 world.yaml · 6 出处和状态 · 7 入职门控（E2）
 
 ## 1. 文件
 
 | 文件 | 装什么 | 谁写 |
 |---|---|---|
 | `project.yaml` | 名称、语言、数据来源、外部来源 | `confirm`，或手写 |
-| `model.yaml` | 方法层：度量、指标、公式、维度、切分顺序、对比 | `confirm`、`correct`，结构可手改 |
+| `model.yaml` | 方法层：度量、指标、公式、维度、切分顺序、对比；E1 之后还有 `exploration`、`families`、`industry`、`card_approval` | `confirm`、`explore`、`confirm-card`、`correct`，结构可手改 |
 | `rules.yaml` | 带出处的命名阈值、决策表 | `confirm`、`correct` |
-| `world.yaml` | 实体、关系、机制、事件、动作和负责人 | `confirm`、`correct` |
+| `world.yaml` | 实体、关系、机制、事件、动作和负责人；运行后有 `findings` 与 `candidates` | `confirm`、`correct`、`record-finding`、探查过的 `run` |
 | `corrections.jsonl` | 每一条纠正，带用户原话 | `correct` |
 | `regressions/*.yaml` | 每条纠正一道可重放的回归题 | `correct` |
 | `runs/<id>/` | `record.json`、`report.zh.md`、`report.en.md`、`report.zh.html`、`report.en.html`、`charts/` | `run` |
 | `knowledge.html` | 结构层页面（图 + 来源统计、度量、规则、版本） | `network`、成功的 `confirm`、`correct` |
 | `intake.html` | 当前答案的录入进度画面 | `confirm` 每一轮（含退出码 3） |
+| `card.yaml` | E1（`explore`）生成的假设卡展示；只写不读 | `explore` |
 | `docs/` | 从 YAML 生成的、带链接的可读页面 | `docs` |
 
 ## 2. project.yaml
@@ -88,6 +89,7 @@ comparisons:         # 二阶，比维度两侧
   `each` 每个维度都从头切一遍，再把是同一个原因的槽位合并；`fixed` 照 `order` 原样切，不打分。`proposed` 状态的顺序只当候选清单。`confirm` 会把用户选的维度，按他选的顺序，给每个指标写成一条 `proposed` 顺序。整体数字落在平常范围内时（用的是停止判断里同一个 `overall_quiet` 信号），什么都没动，得分说明不了任何事，这时由用户自己关心的东西决定先看什么：`proposed` 或 `confirmed` 顺序里的第一个维度先切，得分照常留在记录里。数字真的动了，就是得分最高的先切；没有顺序时由得分决定（得分相同按字母顺序）。这次运行用哪条规则选出第一刀，记在 `notes` 的 `first_cut` 里（`quiet_user_order`、`highest_score`、`stated_order` 或 `fixed_order`）。
 - `pvm`（0.2）：`[{metric: revenue, quantity: orders, dimension: category}]`，给这个指标的每道一阶题加一份量、结构、价格的拆解。
 - 公式会一直展开到叶子（`revenue` → `orders × aov`，`orders` → `visits × cr`）。某个因子没法按题目的过滤条件切时，就停在那一层。
+- **E1**（`explore`）之后，`exploration` 记录阶段与探查；`families` 与可选 `industry` 存入职草稿（E2 之前为 `inferred`）。**`card_approval`** 只由 **E2** 的 `confirm-card` 写入。
 
 ## 4. rules.yaml
 
@@ -143,6 +145,8 @@ events:        # 什么时候发生了什么；end 可省略（省略 = 还在�
 actions:       # 谁能做什么
   - {id: act_1, entities: [ch_marketplace], action: {en: "...", zh: "..."}, owner: {en: Channel manager, zh: 渠道负责人},
      source: {kind: user}, status: confirmed}
+findings:      # 绑定某次运行的观察；数字从 record.json 路径解析（见 learning.zh.md）
+candidates:    # 网络外维度按键去重；seen_in 汇总每次运行的最强格子
 ```
 
 `refuted_by` 用大白话写清：什么数据出现，就说明这条记录是错的。每次引用都会把它印在下面，让读的人知道该去核对什么；
@@ -166,3 +170,18 @@ actions:       # 谁能做什么
 | `demo_setting` | 虚构演示店的设定 |
 
 `status`：`confirmed`（已确认）、`proposed`（待确认）、`retired`（已作废，保留历史，不再引用）。
+
+## 7. 入职门控（E2）
+
+**E1**（`explore`）之后，工作区会在 `model.yaml` 和/或 `project.yaml`（`onboarding.E1_exploration`）带有探查标记。**分析命令**要等到 **E2**（`confirm-card` 且 `card: approve_direction`）把 `card_approval` 写入 `model.yaml`。
+`card.yaml` 仅用于展示；工具从不读回该文件。
+
+| 命令 | 已探查时是否门控？ |
+|---|---|
+| `run`、`followup` | 是 — 未完成 E2 方向确认时退出码 **4**（`card_not_approved`） |
+| `regress` | 否 — 以 `gate: regress` 重放（仅回归用例） |
+| `check`、`network`、`docs`、`coverage`、`correct`、`init`、`confirm`、`explore`、`confirm-card`、`propose`、`formation` | 否 |
+
+`record.json` 始终记录 `card`：状态（旧工作区为 `absent`，或 `approved`、回归重放为 `exempt`）、
+`approved_at`、`card_hash`、`data_changed_since_approval`，以及适用的 `exempt_reason`。
+无探查标记的旧工作区为 `card.state: absent`，报告页脚注明 `no exploration`。

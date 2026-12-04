@@ -1,0 +1,23 @@
+category: adversarial
+name: new_product_without_base
+expect: find
+blocked: false
+first_cut:
+  dimension: category
+  rule: highest_score
+cuts_order:
+- dimension: category
+  role: layer
+  top1: fresh
+- dimension: channel
+  role: layer
+  top1: a
+slot_ids:
+- category=fresh
+numbers:
+  total_base: 205386.29
+  total_cur: 273996.63
+  robust_z: 17.588853
+  cut0_top1_key: fresh
+  cut0_top1_abs_share: 0.909563
+  cut0_top2_cum_abs_share: 0.992705

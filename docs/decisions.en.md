@@ -517,3 +517,31 @@ Decision date: 2026-12-04. Decided by: maintainer (implemented in this change).
 **Decision.** Keep the data shape: only an explicit skip carries `status`. The appendix template treats a missing status the same way `report.py` and `reportpage.py` already do (`c.get("status") == "skipped"`): missing means not skipped. CI now runs `uv run --frozen python site/build.py` so a broken site build fails before merge.
 
 **Files.** `site/templates/_appendix.html.j2`, `.github/workflows/ci.yml`, `tests/test_site_appendix.py`, `docs/decisions.*`.
+
+---
+
+## 2026-12-04: Onboarding E1 drafts, data checks, and user confirmation
+
+Decision date: 2026-12-04. Decided by: maintainer (onboarding PR).
+
+**Decision.** **E1** (`explore`) may draft families, dimensions, relations, and must-answer items from shape and evidence only (`source.kind: inferred`, `status: proposed` on the hypothesis card). The AI does not promote drafts to definitions in conversation. Scripts run **data checks** on exploration relations and key grain; failures **retire** the item with a `check` code in `model.yaml`. **E2** (`confirm-card`) is where the user confirms, edits, or marks `unknown` per item; only answered `confirm`/`edit` lines become `user` + `confirmed`. Industry choices are **options on the card mid-probe**; template **packs apply only after** the user selects an industry on confirm-card (**unset = no pack**). `ACCEPT_ALL_CONFIRMS=false` is **locked** in code.
+
+---
+
+## 2026-12-04: One hypothesis card, one direction confirmation (E2)
+
+Decision date: 2026-12-04. Decided by: maintainer (onboarding PR).
+
+**Decision.** Each explored workspace gets **one** hypothesis card (`card.yaml`, write-only). A single `card: approve_direction` records **direction**, not facts: inferred/default lines the user did not individually confirm stay drafts. `run` and `followup` require that approval (`card_approval` in `model.yaml`); CLI exit code **4** on block. `regress` passes `gate: regress` via `evolve.regress` only. Legacy workspaces without exploration markers are ungated (`card.state: absent`). Hashes come from model definition content, not from reading `card.yaml` back.
+
+---
+
+## 2026-12-04: P2 route, outside-network scan, and residual (C4)
+
+Decision date: 2026-12-04. Decided by: maintainer (onboarding PR).
+
+**Decision.** P2 uses the E2 network as a route, not a boundary. When the workspace has families and the user did not state an order, the next cut is data quality, then formula factors, then a ratio's own split, then a drill in family order (a confirmed order, else the selected industry pack, else the default). `other` and `filter_only` are not drilled. A family is skipped when the best score outside it is at least twice the best score inside it, and strictly greater; if every family is skipped, the cut falls back to the highest score. Every cut on a workspace that has families records `rule`, `reach` (`in_network`, `outside_network`, or `unsupported`), and `based_on_inferred`. A workspace with no families keeps today's pure score. Those cuts do not gain reach labels.
+
+An explored run then scans every cut-eligible single column the route did not cut. The top three by share of change are kept, and surprise is the Jensen-Shannon distance already used to score a cut. The report always has "Checked outside the network". A scan that raises is recorded as `status: error` and the run continues; that entry does not fail `cut_errors` and does not by itself mark the report suspect. The first line and the conclusion paragraph name only `reach: in_network`. Outside numbers stay in the outside, alternative, and residual sections, with the label "outside the network, definitions unverified".
+
+The residual splits the in-window change into five disjoint sets, A through E, by writing a transient `__residual_set` column and reading the totals back through `Workspace.total`. The column and the daily and unique caches are cleared on the way out, including when a later step raises. An additive measure, and a ratio whose parts are additive and share a source and a date, must close. A measure that does not add, or a ratio across two sources, is `unsupported`. `revise_card_suggested` is a **report prompt only** (not a finding): when outside cells measured on their own move more than set A, the Alternative/Residual sections say the hypothesis card should be revised. Multi-column outside pairs are deferred. `tests/test_understanding_eval.py` exercises these paths on frozen fixtures (C7).

@@ -1,0 +1,27 @@
+id: retail
+label: {en: Retail e-commerce, zh: 零售电商}
+signals:
+  - sku
+  - product
+  - payment
+  - channel
+  - web
+  - app
+  - store
+  - cart
+  - order_line
+  - refund
+family_order: [time, product, channel, geography, people, other, data_quality]
+product_hierarchy:
+  - {role: sku, en: SKU / item, zh: SKU / 单品}
+  - {role: category, en: Category, zh: 品类}
+time_points:
+  - {role: order_date, en: Order / event date, zh: 下单 / 事件日}
+geography_roles:
+  - {role: region, en: Region, zh: 大区}
+  - {role: city, en: City, zh: 城市}
+decompositions:
+  - role: line_amount
+    kind: additive
+    en: Line amounts sum to revenue
+    zh: 行金额加总为营收

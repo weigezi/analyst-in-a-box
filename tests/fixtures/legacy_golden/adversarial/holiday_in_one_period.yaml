@@ -1,0 +1,19 @@
+category: adversarial
+name: holiday_in_one_period
+expect: quiet
+blocked: false
+first_cut:
+  dimension: region
+  rule: highest_score
+cuts_order:
+- dimension: region
+  role: layer
+  top1: y
+slot_ids: []
+numbers:
+  total_base: 59886.64
+  total_cur: 59856.49
+  robust_z: -0.492658
+  cut0_top1_key: y
+  cut0_top1_abs_share: 0.498398
+  cut0_top2_cum_abs_share: 0.961028

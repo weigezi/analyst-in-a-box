@@ -1,0 +1,62 @@
+table_id: 01_retail_orders
+grain: order_line
+key:
+- order_line_id
+relations_true: []
+relations_false: []
+planted_outside_column: payment_method
+planted_top_value: card
+planted_share_of_change: 0.3
+planted_period_change: 300.0
+acceptable_date_columns:
+- order_date
+cut_eligible_count: 5
+other_cap: 3
+cut_eligible_columns:
+- region
+- payment_method
+- channel
+- product
+- status
+layer0_dimension: region
+residual:
+  delta_t: 1000.0
+  sets:
+    A:
+      value: 550.0
+      share: 0.55
+    B:
+      value: 50.0
+      share: 0.05
+    C:
+      value: 50.0
+      share: 0.05
+    D:
+      value: 300.0
+      share: 0.3
+    E:
+      value: 50.0
+      share: 0.05
+  d_standalone: 300.0
+  closure_gap: 0.0
+  closure_ok: true
+  layer0_dimension: region
+mix_shift: false
+traps:
+- refund_negative_amounts
+industry_expected:
+  template: retail
+  subtype: retail e-commerce
+industry_card:
+  options:
+  - on-demand delivery
+  - ride-hailing
+  - travel
+  - freight
+  - pickup
+  - retail e-commerce
+  - saas
+  - none / not sure
+  suggested: retail e-commerce
+  pack_applies_only_after_user_select: true
+  unset_means_no_pack: true

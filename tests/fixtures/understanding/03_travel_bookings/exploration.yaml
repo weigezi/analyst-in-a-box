@@ -1,0 +1,175 @@
+purpose:
+  decision:
+    en: decide next action on the metric
+    zh: 决定指标下一步动作
+  success:
+    en: find where the number moved
+    zh: 找到数字变动的位置
+  scope:
+    en: this table only
+    zh: 仅此表
+process:
+  event: booking
+  subject: booking
+  grain: one row is one booking
+  key:
+  - booking_id
+  fact_kind: transaction
+  why: travel booking
+must_answer:
+  grain:
+    answer:
+      en: booking
+      zh: 预订
+    evidence: booking_id
+    confidence: high
+  key:
+    answer:
+      en: booking_id
+      zh: 预订号
+    evidence: unique
+    confidence: high
+  time_definition:
+    answer:
+      en: booking_date counts; departure is travel time
+      zh: 以 booking_date 为准
+    evidence: two dates
+    confidence: medium
+  amount_definition:
+    answer:
+      en: fare amount; cancelled rows keep amount
+      zh: 票价；取消仍保留金额
+    evidence: status
+    confidence: low
+  status_meaning:
+    answer:
+      en: confirmed or cancelled
+      zh: 确认或取消
+    evidence: values
+    confidence: medium
+industry:
+  template: travel
+  subtype: travel
+  confidence: high
+  why: route, departure_date, supplier, flight/hotel product_type
+  card_options:
+  - on-demand delivery
+  - ride-hailing
+  - travel
+  - freight
+  - pickup
+  - retail e-commerce
+  - saas
+  - none / not sure
+  suggested: travel
+  status: proposed
+  source:
+    kind: inferred
+    by: agent
+families:
+  time:
+    columns:
+    - booking_date
+    - departure_date
+    definition:
+      en: booking and departure
+      zh: 预订与出发
+    use: first_cut
+    confidence: medium
+    chosen_date: booking_date
+    event_vs_record: event
+    timezone: unknown
+    yoy_alignment: same_date
+    values: []
+    hierarchy: []
+    relations: []
+  geography:
+    columns:
+    - route
+    definition:
+      en: origin-destination
+      zh: 起终点
+    use: drill
+    confidence: high
+    values: []
+    hierarchy: []
+    relations:
+    - &id001
+      a: booking_id
+      b: ticket_id
+      kind: same
+  product:
+    columns:
+    - product_type
+    definition:
+      en: flight or hotel
+      zh: 机票或酒店
+    use: drill
+    confidence: high
+    values: []
+    hierarchy: []
+    relations: []
+  other:
+    columns:
+    - supplier
+    definition:
+      en: supplier
+      zh: 供应商
+    use: filter_only
+    confidence: low
+    values: []
+    hierarchy: []
+    relations: []
+  data_quality:
+    columns:
+    - status
+    definition:
+      en: booking status
+      zh: 预订状态
+    use: first_cut
+    confidence: medium
+    values: []
+    hierarchy: []
+    relations: []
+dimensions:
+  route:
+    family: geography
+    meaning:
+      en: route
+      zh: 航线
+    label:
+      en: route
+      zh: 航线
+    additive: true
+  product_type:
+    family: product
+    meaning:
+      en: type
+      zh: 类型
+    label:
+      en: product_type
+      zh: 产品类型
+    additive: true
+  supplier:
+    family: other
+    meaning:
+      en: supplier
+      zh: 供应商
+    label:
+      en: supplier
+      zh: 供应商
+    additive: true
+  status:
+    family: data_quality
+    meaning:
+      en: status
+      zh: 状态
+    label:
+      en: status
+      zh: 状态
+    additive: true
+premortem:
+  en: cancelled amounts or booking vs departure date may overturn the split
+  zh: 取消仍计金额或预订/出发日期选错可能推翻拆分
+relations:
+- *id001

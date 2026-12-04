@@ -1,0 +1,123 @@
+purpose:
+  decision:
+    en: decide next action on the metric
+    zh: 决定指标下一步动作
+  success:
+    en: find where the number moved
+    zh: 找到数字变动的位置
+  scope:
+    en: this table only
+    zh: 仅此表
+process:
+  event: meter_day
+  subject: reading
+  grain: meter-day reading
+  key:
+  - reading_id
+  fact_kind: periodic_snapshot
+  why: energy
+must_answer:
+  grain:
+    answer:
+      en: meter-day
+      zh: 表计-日
+    evidence: id
+    confidence: high
+  key:
+    answer:
+      en: reading_id
+      zh: 读数号
+    evidence: unique
+    confidence: high
+  time_definition:
+    answer:
+      en: event_time not record_time
+      zh: 用事件时间而非入账时间
+    evidence: two times
+    confidence: medium
+  amount_definition:
+    answer:
+      en: kWh value
+      zh: 电量价值
+    evidence: amount
+    confidence: medium
+  status_meaning: unknown
+industry:
+  template: generic
+  confidence: low
+  why: utility readings without retail/travel text
+  card_options:
+  - on-demand delivery
+  - ride-hailing
+  - travel
+  - freight
+  - pickup
+  - retail e-commerce
+  - saas
+  - none / not sure
+  suggested: null
+  status: proposed
+  source:
+    kind: inferred
+    by: agent
+families:
+  time:
+    columns:
+    - event_time
+    - record_time
+    definition:
+      en: event vs record
+      zh: 事件与入账
+    use: first_cut
+    confidence: medium
+    chosen_date: event_time
+    event_vs_record: event
+    timezone: unknown
+    yoy_alignment: same_date
+    values: []
+    hierarchy: []
+    relations: []
+  product:
+    columns:
+    - meter
+    definition:
+      en: meter
+      zh: 表计
+    use: drill
+    confidence: medium
+    values: []
+    hierarchy: []
+    relations: []
+  other:
+    columns:
+    - tariff
+    definition:
+      en: tariff band
+      zh: 电价档
+    use: filter_only
+    confidence: low
+    values: []
+    hierarchy: []
+    relations: []
+dimensions:
+  meter:
+    family: product
+    meaning:
+      en: meter
+      zh: 表计
+    label:
+      en: meter
+      zh: 表计
+    additive: true
+  tariff:
+    family: other
+    meaning:
+      en: tariff
+      zh: 电价档
+    label:
+      en: tariff
+      zh: 电价档
+    additive: true
+premortem:
+  en: using record_time instead of event_time would shift the periods
+  zh: 若用入账时间而非事件时间，对比窗口会错位

@@ -1,0 +1,24 @@
+id: saas
+label: {en: SaaS / subscription, zh: SaaS / 订阅}
+signals:
+  - subscription
+  - plan
+  - mrr
+  - arr
+  - churn
+  - seat
+  - tenant
+  - account
+  - trial
+family_order: [time, product, people, channel, geography, other, data_quality]
+product_hierarchy:
+  - {role: plan, en: Plan / tier, zh: 套餐 / 档位}
+time_points:
+  - {role: subscription_start, en: Subscription start, zh: 订阅开始}
+geography_roles:
+  - {role: region, en: Region, zh: 区域}
+decompositions:
+  - role: recurring_amount
+    kind: additive
+    en: Recurring charges sum to revenue
+    zh: 周期性费用加总为收入

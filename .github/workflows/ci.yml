@@ -1,5 +1,6 @@
 name: ci
 
+# pull_request covers every PR synchronize (including empty commits / tip retriggers).
 on:
   push:
     branches: [main]

@@ -1,0 +1,24 @@
+seed: 20260412
+base:
+- '2026-09-01'
+- '2026-09-07'
+cur:
+- '2026-10-01'
+- '2026-10-07'
+generator: make_fixtures.py
+umbrella:
+  en: onboarding
+  zh: 入职
+steps:
+  E0:
+    en: E0 intake
+    zh: E0 交表认数
+  E1:
+    en: E1 probe and questions
+    zh: E1 问答探查
+  E2:
+    en: E2 confirm and write the network
+    zh: E2 确认建网
+note: Understanding fixtures cover E1 exploration drafts; E2 writes the network after
+  confirm. Analysis remains AIB P0–P5; P2 uses the E2 network as a route, not a boundary.
+  Not S2. Not E10/E11/E12.

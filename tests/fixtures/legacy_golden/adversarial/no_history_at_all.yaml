@@ -1,0 +1,18 @@
+category: adversarial
+name: no_history_at_all
+expect: unsure
+blocked: false
+first_cut:
+  dimension: channel
+  rule: highest_score
+cuts_order:
+- dimension: channel
+  role: layer
+  top1: a
+slot_ids: []
+numbers:
+  total_base: 212915.21
+  total_cur: 189461.34
+  cut0_top1_key: a
+  cut0_top1_abs_share: 0.679671
+  cut0_top2_cum_abs_share: 0.849415

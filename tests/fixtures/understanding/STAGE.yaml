@@ -1,0 +1,22 @@
+# Onboarding (入职) — umbrella name only for steps E0–E2; not a fourth stage.
+# Not S2. Not E10/E11/E12. After E2, per-question analysis remains AIB P0–P5.
+# P2 uses the E2 network as a high-priority route, not a boundary.
+umbrella:
+  en: onboarding
+  zh: 入职
+steps:
+  E0:
+    en: E0 intake
+    zh: E0 交表认数
+    summary_en: The user provides tables; the tool inspects fields and values.
+    summary_zh: 用户交表；工具认字段与取值。
+  E1:
+    en: E1 probe and questions
+    zh: E1 问答探查
+    summary_en: Explore while asking; offer industry options when evidence appears; one hypothesis card.
+    summary_zh: 边探查边提问；有证据时给出行业选项；产出一张分解假设卡。
+  E2:
+    en: E2 confirm and write the network
+    zh: E2 确认建网
+    summary_en: User confirms direction; write the reusable knowledge network. Unedited items stay inferred (ACCEPT_ALL_CONFIRMS=false).
+    summary_zh: 用户确认方向后写入可复用知识网络；未改动的条目保持 inferred（ACCEPT_ALL_CONFIRMS=false）。

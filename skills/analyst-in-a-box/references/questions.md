@@ -48,3 +48,10 @@ the first-order answer first.
 
 `--filter dim=value` (repeatable) restricts the whole run. `--dimensions a,b` overrides the cut order for
 this run only; to change it for good, record a `set_priority` correction instead.
+
+## 6. Onboarding gate before `run`
+
+If the workspace went through **E1** (`explore`), **`run` and `followup` exit with code 4** until **E2**
+(`confirm-card` with `card: approve_direction`) writes `card_approval` in `model.yaml`. Say so plainly and
+run `confirm-card` first. Legacy workspaces without an exploration marker are not gated. `regress` replays with
+`gate: regress` only.

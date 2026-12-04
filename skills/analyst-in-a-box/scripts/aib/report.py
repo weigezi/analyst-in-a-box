@@ -198,6 +198,28 @@ T = {
         "ga_expansion": "老客多买", "ga_contraction": "老客少买", "ga_churned": "流失", "ga_retained": "留下的部分",
         "ga_line": "增减比（新增÷流失）{q}，留住了基期的 {r}。没有客户编号的订单变化 {o}，不在上表里。",
         "tree": "按公式拆到底", "notchecked": "这份报告没有检查什么",
+        "definitions_unconfirmed": "口径未确认",
+        "outside_unverified": "网络外，未经口径验证",
+        "net_coverage": "网络覆盖", "outside_section": "网络外核对", "alternative": "另一条路", "residual": "残差",
+        "earlier_findings": "此前记录的发现", "earlier_findings_line": "（{run}）{text}",
+        "out_ok": "路线没有切的、可以单列切开的列，都核对过了。",
+        "out_none": "网络里没有漏到外面的、可以单列切开的列。",
+        "out_partial": "网络外有一部分可以单列切开的列核对过了，其余跳过了。",
+        "out_all_skipped": "网络外可以单列切开的列，这一次都没能切开。",
+        "out_error": "网络外核对没有完成。这次运行继续往下走了。",
+        "out_line": "`{dim}` = {key}，占变化 {share}，意外程度（JS）{surprise}。{label}",
+        "out_skipped": "跳过 `{dim}`：{reason}",
+        "cov_order": "切片族顺序（{source}）：{order}。",
+        "cov_dims": "网络内维度：{dims}。", "cov_drilled": "这次沿网络切了：{drilled}。",
+        "cov_share": "网络内那一块占变化 {share}。", "cov_none": "无",
+        "alt_line": "网络外最强的一列是 `{dim}` = {key}，占变化 {share}，意外程度（JS）{surprise}。{label}",
+        "alt_none": "网络外没有一列更显眼。",
+        "res_intro": "变化拆成五个互不重叠的集合。A 是网络内的格子，B 是网络内维度有空值的行，C 是第一刀的取值只在一个时期出现，D 是还没被前面认领的网络外格子，E 是剩下的。",
+        "res_unsupported": "这个指标不能拆成加总后等于总变化的互不重叠集合，所以这里不给残差分账。",
+        "res_unstable": "五个集合加起来和总变化对不齐，超过了通常的舍入误差。这组残差不稳定。",
+        "res_revise": "网络外的格子单独量，比网络内那一块动得更大。假设卡值得改一改。",
+        "res_line": "{name}：{value}（占变化 {share}）",
+        "res_stand": "网络外格子单独量的变化：{value}。{label}",
         "nc_used": "用到的：{items}。", "nc_cut": "切的维度：{cut}。", "nc_not_cut": "能切但这次没切：{rest}。", "nc_no_cut": "这次没有切任何维度。",
         "nc_as_is": "数字就是上面这些列原样加出来的，所以算毛额，除非列本身或下面的剔除规则已经把退款和退货排除在外。数字只来自上面列出的表。",
         "nc_removed": "计数前剔除的行：{items}。",
@@ -405,6 +427,29 @@ T = {
         "ga_expansion": "Bought more", "ga_contraction": "Bought less", "ga_churned": "Lost", "ga_retained": "Kept",
         "ga_line": "Quick ratio (gains ÷ losses) {q}; {r} of the base was kept. Orders without a customer id changed by {o} and are not in the table.",
         "tree": "Whole formula tree", "notchecked": "What this report did not check",
+        "definitions_unconfirmed": "definitions unconfirmed",
+        "outside_unverified": "outside the network, definitions unverified",
+        "net_coverage": "Network coverage", "outside_section": "Checked outside the network",
+        "alternative": "Alternative", "residual": "Residual",
+        "earlier_findings": "Earlier findings", "earlier_findings_line": "({run}) {text}",
+        "out_ok": "Every cut-eligible single column the route did not cut was checked.",
+        "out_none": "No cut-eligible single column sat outside the network.",
+        "out_partial": "Some cut-eligible columns outside the network were checked; others were skipped.",
+        "out_all_skipped": "No cut-eligible column outside the network could be cut.",
+        "out_error": "The outside-network scan did not finish. The run continued.",
+        "out_line": "`{dim}` = {key}, share of change {share}, surprise (JS) {surprise}. {label}",
+        "out_skipped": "Skipped `{dim}`: {reason}",
+        "cov_order": "Family order ({source}): {order}.",
+        "cov_dims": "In-network dimensions: {dims}.", "cov_drilled": "Drilled along the network: {drilled}.",
+        "cov_share": "In-network share of the change: {share}.", "cov_none": "none",
+        "alt_line": "Strongest column outside the network: `{dim}` = {key}, share of change {share}, surprise (JS) {surprise}. {label}",
+        "alt_none": "No column outside the network stood out.",
+        "res_intro": "The change is split into five disjoint sets. A is the in-network cells, B is blank on an in-network dimension, C is a first-cut value seen in only one period, D is an outside cell not already claimed, and E is the rest.",
+        "res_unsupported": "This measure cannot be split into disjoint sets that add up to the change, so no residual partition is reported.",
+        "res_unstable": "The five sets do not add up to the change within ordinary rounding. Treat the split as unstable.",
+        "res_revise": "Measured on their own, the outside cells move more than the in-network cells. The hypothesis card should be revised.",
+        "res_line": "{name}: {value} ({share} of the change)",
+        "res_stand": "Outside cells measured on their own: {value}. {label}",
         "nc_used": "Used: {items}.", "nc_cut": "Cut by: {cut}.", "nc_not_cut": "Could be cut by but was not: {rest}.", "nc_no_cut": "No cut was made.",
         "nc_as_is": "The number is those columns taken as they are, so it is gross unless the column itself or a removal rule below already leaves refunds and returns out. The numbers come only from the tables listed above.",
         "nc_removed": "Removed before counting: {items}.",
@@ -432,9 +477,11 @@ T = {
 
 SOURCE_KINDS = {
     "zh": {"user": "用户原话", "document": "文档", "data": "数据推出", "system_record": "系统记录",
-           "general_knowledge": "通用常识", "demo_setting": "演示设定", "formula": "公式"},
+           "general_knowledge": "通用常识", "demo_setting": "演示设定", "formula": "公式",
+           "inferred": "AI 推断", "default": "未作答默认值"},
     "en": {"user": "user's words", "document": "document", "data": "inferred from data", "system_record": "system record",
-           "general_knowledge": "general knowledge", "demo_setting": "demo setting", "formula": "formula"},
+           "general_knowledge": "general knowledge", "demo_setting": "demo setting", "formula": "formula",
+           "inferred": "AI inference", "default": "unanswered default"},
 }
 WEEKDAY_NAMES = {"zh": ["周一", "周二", "周三", "周四", "周五", "周六", "周日"],
                  "en": ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]}
@@ -857,10 +904,15 @@ def _data_notes(s, lang) -> str:
     return p["semi"].join(out)
 
 
+def _analysis_errors(s) -> list:
+    """Cut failures that belong in the conclusion. Scan and residual failures have their own section."""
+    return [e for e in s.get("errors") or [] if not e.get("outside_network") and not e.get("residual")]
+
+
 def _cut_errors_notes(s, lang) -> str:
     """Generate data note text for cut errors when base is not empty."""
     t, p = T[lang], PUNCT[lang]
-    errors = s.get("errors", [])
+    errors = _analysis_errors(s)
     if not errors:
         return ""
     base_empty = any(c["check"] == "base_has_data" and not c["pass"] for c in s.get("checks", []))
@@ -876,7 +928,7 @@ def _cut_errors_notes(s, lang) -> str:
 
 def _all_cuts_failed(s) -> bool:
     """Check if no cut succeeded (all dimensions failed)."""
-    return bool(s.get("errors")) and not s.get("cuts")
+    return bool(_analysis_errors(s)) and not s.get("cuts")
 
 
 def _empty_windows_lead(s, lang, see: bool = False) -> str:
@@ -1143,6 +1195,94 @@ def _not_checked(ws, s, lang):
     return [f"## {t['notchecked']}", "", *[f"- {x}" for x in L], ""]
 
 
+def _route_sections(ws, s, lang, unit) -> list:
+    """Explored runs: coverage, outside-network scan, alternative, residual. Absent on legacy runs."""
+    if "outside_network" not in s and "network_coverage" not in s:
+        return []
+    t, p = T[lang], PUNCT[lang]
+    L: list[str] = []
+    cov = s.get("network_coverage") or {}
+    L += [f"## {t['net_coverage']}", ""]
+    order = cov.get("family_order") or []
+    L.append(t["cov_order"].format(
+        source=cov.get("family_order_source") or t["cov_none"],
+        order=p["comma"].join(order) if order else t["cov_none"]))
+    dims = cov.get("in_network_dimensions") or []
+    drilled = cov.get("drilled") or []
+    L.append(t["cov_dims"].format(dims=p["comma"].join(f"`{d}`" for d in dims) if dims else t["cov_none"]))
+    L.append(t["cov_drilled"].format(drilled=p["comma"].join(f"`{d}`" for d in drilled) if drilled else t["cov_none"]))
+    L.append(t["cov_share"].format(share=pct(cov.get("in_network_share"), False)))
+    L.append("")
+
+    block = s.get("outside_network") or {"status": "error"}
+    L += [f"## {t['outside_section']}", ""]
+    status = block.get("status")
+    if status == "error":
+        L.append(t["out_error"])
+    elif status == "all_skipped":
+        L.append(t["out_all_skipped"])
+    elif status == "partial":
+        L.append(t["out_partial"])
+    elif not block.get("columns"):
+        L.append(t["out_none"])
+    else:
+        L.append(t["out_ok"])
+    for col in block.get("top") or []:
+        surprise = col.get("surprise")
+        sur = "—" if surprise is None else f"{float(surprise):.3f}"
+        L.append("- " + t["out_line"].format(
+            dim=col.get("dimension"), key=col.get("top1_key"),
+            share=pct(col.get("share_of_change"), False), surprise=sur, label=t["outside_unverified"]))
+    for sk in block.get("skipped") or []:
+        L.append("- " + t["out_skipped"].format(dim=sk.get("dimension"), reason=sk.get("reason")))
+    L.append("")
+
+    alt = s.get("alternative") or {}
+    L += [f"## {t['alternative']}", ""]
+    if alt.get("dimension"):
+        surprise = alt.get("surprise")
+        sur = "—" if surprise is None else f"{float(surprise):.3f}"
+        L.append(t["alt_line"].format(
+            dim=alt.get("dimension"), key=alt.get("top1_key"),
+            share=pct(alt.get("share_of_change"), False), surprise=sur, label=t["outside_unverified"]))
+    else:
+        L.append(t["alt_none"])
+    if alt.get("revise_card_suggested"):
+        L.append(t["res_revise"])
+    L.append("")
+
+    res = s.get("residual") or {}
+    L += [f"## {t['residual']}", ""]
+    if res.get("status") in ("unsupported", "error") or res.get("sets") and all(
+            (res["sets"].get(n) or {}).get("value") is None for n in "ABCDE"):
+        L.append(t["res_unsupported"] if res.get("status") != "error" else t["out_error"])
+    else:
+        L.append(t["res_intro"])
+        for name in "ABCDE":
+            item = (res.get("sets") or {}).get(name) or {}
+            line = t["res_line"].format(name=name, value=fmt(item.get("value"), unit, True),
+                                        share=pct(item.get("share"), False))
+            if name == "D":
+                line = f"{line} {t['outside_unverified']}"
+            L.append(f"- {line}")
+        if res.get("d_standalone") is not None:
+            L.append(t["res_stand"].format(value=fmt(res.get("d_standalone"), unit, True), label=t["outside_unverified"]))
+        if res.get("unstable"):
+            L.append(t["res_unstable"])
+        if res.get("revise_card_suggested"):
+            L.append(t["res_revise"])
+    L.append("")
+
+    earlier = s.get("earlier_findings") or []
+    if earlier:
+        L += [f"## {t['earlier_findings']}", ""]
+        for item in earlier:
+            text = label(item.get("observation") or item.get("claim"), lang)
+            L.append("- " + t["earlier_findings_line"].format(run=item.get("run_id", "?"), text=text))
+        L.append("")
+    return L
+
+
 def render(ws, s, lang="zh", out_dir: Path | None = None) -> str:
     t, world, m = T[lang], World(ws), s["metric"]
     unit = ws.metrics[m].get("unit")
@@ -1202,21 +1342,25 @@ def render(ws, s, lang="zh", out_dir: Path | None = None) -> str:
     if hard_block:
         L += [t["blocked_head"], ""]
     period = f"{s['current'][0]}~{s['current'][1]} {t['vs']} {s['base'][0]}~{s['base'][1]}"
-    first = s["cuts"][0]["result"] if s["cuts"] and not blocked else None
+    first_cut = s["cuts"][0] if s["cuts"] and not blocked else None
+    first = first_cut["result"] if first_cut else None
     head = f"**{mlab}**{p['open']}{period}{p['close']}"
     n = {} if blocked else (s.get("narrative") or {})
     mark = t["in_doubt_mark"] if (data_suspect or quality_suspect) and not hard_block else ""
     ratio = ws.metrics[m].get("kind") == "ratio"
     d_all = q["total_cur"] - q["total_base"]
     if not base_empty:
-        if s["order"] == "second_sides" and first:
+        if s["order"] == "second_sides" and first and first_cut.get("reach") != "outside_network":
             a, b = (seg_label(ws, world, s["cuts"][0]["side_dimension"], v, lang) for v in s["cuts"][0]["sides"])
             L.append(head + p["colon"] + t["gap_a_b"].format(a=a, b=b, ga=pct(first["growth_a"]), gb=pct(first["growth_b"]), gap=pp(first["gap"])) + mark)
         else:
             L.append(_headline(t, p, mlab, period, unit, ratio, q["total_base"], q["total_cur"]) + mark)
-    if not blocked and first and first.get("larger_effect") in ("structure", "rate", "mix", "performance"):
+    if not blocked and first and first_cut.get("reach") != "outside_network" and first.get("larger_effect") in ("structure", "rate", "mix", "performance"):
         L += ["", t[f"larger_{first['larger_effect']}"] + mark]
     top = None if blocked else leaf_slot(s)
+    if top is not None and s["cuts"][top["cut"]].get("reach") == "outside_network":
+        # The headline names only what the network claimed. Outside numbers stay in their own section.
+        top = None
     if top and not top.get("merged_from"):
         cut = s["cuts"][top["cut"]]
         r = cut["result"]
@@ -1282,6 +1426,8 @@ def render(ws, s, lang="zh", out_dir: Path | None = None) -> str:
                 if c.get("explains") in ("cannot_explain_change", "why_mix_matters", "term_mismatch"):
                     L.append(f"> 「{entry_text(find_entry(ws, c['id']), lang).rstrip('。.')}」{_fit_line(c, ws, lang)}" if lang == "zh" else
                              f"> \"{entry_text(find_entry(ws, c['id']), lang).rstrip('。.')}\": {_fit_line(c, ws, lang)}")
+        if cut.get("based_on_inferred"):
+            L.append(t["definitions_unconfirmed"])
     ro = [] if blocked else _ruled_out(ws, s, n, lang, unit)
     if ro:
         L += ["", t["ruled_out"].format(items=p["semi"].join(ro))]
@@ -1361,6 +1507,10 @@ def render(ws, s, lang="zh", out_dir: Path | None = None) -> str:
         dl = label(ws.dimensions[cut["dimension"]].get("label", cut["dimension"]), lang)
         scope = " / ".join(f"{label(ws.dimensions[k].get('label', k), lang)}={seg_label(ws, world, k, val, lang)}" for k, val in cut["filters"].items())
         L += [f"### {i + 1}. {dl}" + (f"{p['open']}{scope}{p['close']}" if scope else ""), ""]
+        if cut.get("reach") == "outside_network":
+            L += [t["outside_unverified"], ""]
+        elif cut.get("based_on_inferred"):
+            L += [t["definitions_unconfirmed"], ""]
         L += _cut_table(ws, world, cut, unit, lang)
         if not blocked:
             L += _cut_verdict(ws, world, s, cut, lang)
@@ -1426,15 +1576,18 @@ def render(ws, s, lang="zh", out_dir: Path | None = None) -> str:
 
     if len(L) == start:
         reason = ""
-        if s["errors"]:
+        errs = _analysis_errors(s)
+        if errs:
             def _err_dim(e):
                 d = e.get("dimension") or "?"
                 return label(ws.dimensions[d].get("label", d), lang) if d in ws.dimensions else d
             reason = (": " if lang == "en" else "：") + p["semi"].join(
-                f"{_err_dim(e)}{p['colon']}{_error_text(t, e['error'], lang)}" for e in s["errors"][:2])
+                f"{_err_dim(e)}{p['colon']}{_error_text(t, e['error'], lang)}" for e in errs[:2])
         elif not ws.metric_dimensions(m):
             reason = t["no_breakdown_dims"]
         L += [t["no_breakdown"].format(reason=reason), ""]
+
+    L += _route_sections(ws, s, lang, unit)
 
     L += [f"## {t['why']}", ""]
     # One entry per cause: a drill path is one cause seen at growing precision, so only its last step is listed.
@@ -1454,7 +1607,7 @@ def render(ws, s, lang="zh", out_dir: Path | None = None) -> str:
         L += [_empty_windows_lead(s, lang, see=True), ""]
     elif all_cuts_failed:
         L += [t["all_cuts_failed_why"], ""]
-        for e in s.get("errors", []):
+        for e in _analysis_errors(s):
             dim = e.get("dimension", "?")
             reason = _error_text(t, e.get("error", ""), lang)
             L.append(f"- {t['cut_error_item'].format(dim=dim, reason=reason)}")
@@ -1510,5 +1663,8 @@ def render(ws, s, lang="zh", out_dir: Path | None = None) -> str:
     if evidence:
         L.append(f"- {t['evidence_checks']}{p['colon']}" + p["semi"].join(
             f"{_check_label(t, c['check'], failed=not c['pass'])} {_check_status(t, c, hard_block)}" for c in evidence))
+    from .card import append_card_footer, append_suggestion_match_footer
+    append_card_footer(L, s.get("card"), lang)
+    append_suggestion_match_footer(L, ws, lang)
     L.append("")
     return "\n".join(L)

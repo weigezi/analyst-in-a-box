@@ -1,0 +1,10 @@
+category: adversarial
+name: second_order_with_empty_base
+expect: data
+blocked: false
+first_cut: null
+cuts_order: []
+slot_ids: []
+numbers:
+  total_base: 0.0
+  total_cur: 213079.88

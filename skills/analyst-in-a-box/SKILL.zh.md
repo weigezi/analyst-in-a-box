@@ -22,11 +22,29 @@
 ## 先读这几条
 
 1. **不要自己算数。** 告诉用户的每个数都来自脚本输出。模型做拆解计算容易出错；脚本会检查每次拆解的各项之和是否等于总变化。
-2. **不要从列名或业务词的字面猜它是什么意思。** 工作目录里没有的，就问。猜错一列，后面所有结果都会悄悄跟着错。
+2. **不要把列名当成定义。** E0 交表认数之后，`explore`（E1）可以根据形态与证据起草假设，并以 `inferred` / `proposed` 写在假设卡上；用户在 E2 确认前，推断不会变成指标、过滤或阈值定义。
 3. **阈值属于用户。** 「什么算单点」「什么算异常」是业务判断。工作目录会连同出处一起存下来；不要在对话里自己编一个。
 4. **外部事件只是推测。** 天气、新闻、竞品只能证明时间对得上。怎么措辞由运行结果决定（三道检查：时间、影响的那一块、量级）。
 5. **用户教你的东西一律走 `correct`。** 它会带着用户原话记下来，并生成一道回归题，skill 就不会悄悄忘掉。
 6. **原因是按证据分档的假设。** 「变在哪」（P2）由脚本算；「为什么变」（P3）是假设：数据已验证、有出处待确认、AI 推断。可以提假设，必须标档次。
+
+## 两条硬规矩
+
+1. **脚本算数，你负责解释。** 引用的每个数都来自脚本输出；不自己编算术，也不根据列名臆断定定义。
+2. **列名不是定义。** E0 之后 E1 可以在假设卡上起草；用户在 E2 确认。`ACCEPT_ALL_CONFIRMS=false`（已锁定）：一次 `approve_direction` 只确认**方向**——没改动的条目保持 `inferred` / `default`。
+
+`explore` 之后**先展示** `card.yaml`（用户答 E2 之前）。行业选项在探查中途出现；知识包仅在 `confirm-card` 上选定行业后生效（未选 = 无包）。
+
+## 门控命令（已探查的工作区）
+
+E1 之后工作区带有 `onboarding.E1_exploration`。在 E2 把带 `card: approve_direction` 的 `card_approval` 写入 `model.yaml` 之前：
+
+| 命令 | 会被挡？ |
+|---|---|
+| `run`、`followup` | 是 — 退出码 **4**（`card_not_approved`） |
+| `regress` | 否 — 仅经 `evolve.regress` 传 `gate: regress` |
+| `init`、`confirm`、`explore`、`confirm-card`、`check`、`network`、`docs`、`coverage`、`correct`、`propose`、`formation`、`record-finding` | 否 |
+| 旧工作区（无探查标记） | `run` / `followup` 不门控（`card.state: absent`） |
 
 ## 怎么跑脚本
 
@@ -51,9 +69,14 @@ python3 scripts/aib_cli.py <命令> --workspace <目录> ...
    每道题带着建议答案和依据给用户看；用户确认之前，什么都不进工作目录。细节见 [references/intake.zh.md](references/intake.zh.md)。
 2. 把这些问题**做成选择题**，一次问几个，用用户的语言。不要根据列名预先替用户选；把脚本给的例子一起给用户看，方便他认出是哪一列。
 3. 把答案按问题的 `id` 写进一个 JSON 文件，运行 `confirm --workspace <目录> --answers <文件>`。它会写好工作目录，并返回 `first_run`。
-4. 跑它：`run --workspace <目录> --config '<first_run 的 JSON>'`，然后按第 3 节呈现报告。
-5. 可以问，但不要强求：「你一般先看哪个维度？」他的回答记成一条 `set_priority` 纠正（第 4 节）。业务知识**用到时才问**，不要开头就做一轮问卷。
-6. 用户给了文档（周报、复盘）时，**你自己读**，脚本不读文档。读到能解释数字的事件或机制，就用 `propose --workspace <目录> --doc <文件> --file <候选>`
+   每当用户说「全部接受建议」而不是逐题挑选时，给那些答案加上 `"_via": {"<问题 id>": "bulk_accept"}`（缺省视为 `picked`）。
+   在 `ACCEPT_ALL_CONFIRMS=false` 时，批量接受的阈值仍存为 `kind: default, status: proposed`。
+4. **入职 E1：** 起草 `exploration.yaml`（探查问题与切片族），再运行
+   `explore --workspace <目录> --file exploration.yaml [--depth full|minimal]`。脚本校验草稿，把推断项写入 `model.yaml` 并生成 `card.yaml`——先展示假设卡；行业选项在探查中途出现，知识包仅在用户在 E2 确认卡上选定行业后才生效。
+5. **入职 E2：** `confirm-card --workspace <目录> --answers answers.yaml`（`card: approve_direction` 在 `model.yaml` 记录方向；条目用 `confirm`/`edit`/`unknown`）。已探查的工作区在 E2 完成前 `run` 退出码 4。
+6. 准备好后再跑第一次分析：`run --workspace <目录> --config '<first_run 的 JSON>'`，然后按第 3 节呈现报告。
+7. 可以问，但不要强求：「你一般先看哪个维度？」他的回答记成一条 `set_priority` 纠正（第 4 节）。更多业务知识**用到时才问**，不要开头就做一轮问卷。
+8. 用户给了文档（周报、复盘）时，**你自己读**，脚本不读文档。读到能解释数字的事件或机制，就用 `propose --workspace <目录> --doc <文件> --file <候选>`
    记下来，每一条都带上它所在的那一句原文，原样照抄。原文对不上的会被拒收；收下的标「来自文档，待确认」，用户确认之前不算已解释。
    可以提原因，标成 AI 推断，不编数字。文档里的原句原样照抄，不改写。
 
@@ -83,6 +106,12 @@ python3 scripts/aib_cli.py <命令> --workspace <目录> ...
 对话里先讲结论，再把 HTML 路径给用户打开。按用户的语言给报告；报告已经按
 结论 → 算不算异常 → 拆解 → 为什么 → 谁该做什么 排好。数字原样用，不要换一种舍入，也不要重算。告诉用户图在哪。
 结构主导和指标主导怎么讲、占比超过 100% 怎么讲、推测怎么讲，见 [references/report.zh.md](references/report.zh.md)。
+
+向用户呈现报告之后，把用户认可的观察用
+`record-finding --workspace <目录> --from <run_dir> --file findings.yaml` 记下。每条发现需要
+`observation`（中/英）和 `numbers`（标签对应那次运行 `record.json` 里的路径）。命令会拒绝
+未解析的路径和被拦住的运行；数字带着 `numbers_resolved` 存盘；来源为 `outside_network`、
+`post_card` 的条目不会自动升格为事实。
 
 然后处理运行结果里说缺的东西：
 

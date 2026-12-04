@@ -36,19 +36,35 @@ order are listed in the detail panel, not drawn.
 
 ## 3. Trust tiers
 
-The tier of a card or link comes only from `source.kind` and `status` of its own record:
+The tier of a card or link comes only from `source.kind` and `status` of its own record.
+There is one trust scale. Additive fields such as `confidence`, `check`, `edge`, `origin` and
+`numbers_resolved` do not change a tier.
 
 | Tier | Rule | Look |
 |---|---|---|
 | Fact | `source.kind` is `user`, `system_record`, `data` or `formula`, and `status` is `confirmed` | solid outline, blue fill, tick |
-| To confirm | `status` is `proposed`, or `source.kind` is `document` | dashed outline, "to confirm" badge, the quoted sentence in the panel |
-| AI inference | `source.kind` is `general_knowledge` or `demo_setting` | dotted outline, light fill, "inference" badge |
+| To confirm | `status` is `proposed`, or `source.kind` is `document` or `default` | dashed outline, "to confirm" badge, the quoted sentence in the panel |
+| AI inference | `source.kind` is `general_knowledge`, `demo_setting` or `inferred` | dotted outline, light fill, "inference" badge |
 | Retired | `status` is `retired` (wins over the others) | grey, struck through |
 | No source recorded | a metric that no formula record names; there is no claim for a person to confirm | neutral grey dash-dot outline, "no source" badge |
 
-Inference stays inference even when marked `confirmed`. A record with no usable source is shown as "to confirm", never
+How new onboarding (入职 E0–E2) items land in those tiers:
+
+| What the item is | `source.kind` | `status` | Tier |
+|---|---|---|---|
+| An exploration item the AI proposed, untouched | `inferred` | `proposed` | AI inference |
+| Same item, the user confirmed or edited it | `user` (with quote) | `confirmed` | fact |
+| An unanswered threshold or choice | `default` | `proposed` | to confirm |
+| An outside-network candidate or a finding, not yet answered | `inferred` | `proposed` | AI inference |
+| Same, the user confirmed it | `user` (with quote) | `confirmed` | fact |
+| Anything retired | any | `retired` | retired |
+| An exploration item that failed its data check | `inferred` | `retired` (failed `check` kept) | retired |
+
+Inference stays inference even when marked `confirmed` (that sentence is about records whose kind is still an inference kind). A record with no usable source is shown as "to confirm", never
 as a fact. A metric has no source of its own: it takes the weakest tier of the formulas it appears in, and says so. A metric that appears in no formula is "no source recorded": the model uses it, but no record says where it came from.
 A dimension takes the weakest tier of the cut orders that name it. The legend explains the tiers and a switch hides AI inference.
+
+`ACCEPT_ALL_CONFIRMS` is false: passing the whole hypothesis card only confirms direction; items the user did not edit or individually tick stay `inferred` / `default`. A `bulk_accept` answer (when the user asked to accept all suggestions) is stored the same way. The visible check is a count: the report footer and `intake.html` show **matches suggestion N / chosen by hand M** over questions that have a suggested answer (N = `bulk_accept` or answer equals the suggestion; M = the rest). `_via` is never listed as an extra answer on the intake page.
 
 A demo workspace's settings (`demo_setting`) are shown as AI inference on purpose, until a person confirms them.
 

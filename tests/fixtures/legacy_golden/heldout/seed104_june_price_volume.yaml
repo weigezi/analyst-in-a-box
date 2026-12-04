@@ -1,0 +1,19 @@
+category: heldout
+seed: 104
+case: june_price_volume
+blocked: false
+first_cut:
+  dimension: channel
+  rule: stated_order
+cuts_order:
+- dimension: channel
+  role: layer
+  top1: web
+slot_ids: []
+numbers:
+  total_base: 1954601.79
+  total_cur: 2188797.93
+  robust_z: 3.374916
+  cut0_top1_key: web
+  cut0_top1_abs_share: 0.378478
+  cut0_top2_cum_abs_share: 0.720602

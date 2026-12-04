@@ -1,0 +1,23 @@
+category: demo_public
+run:
+  metric: revenue
+  current:
+  - '2011-11-28'
+  - '2011-12-04'
+  base: pop
+blocked: false
+first_cut:
+  dimension: market
+  rule: quiet_user_order
+cuts_order:
+- dimension: market
+  role: layer
+  top1: domestic
+slot_ids: []
+numbers:
+  total_base: 316412.16
+  total_cur: 324370.83
+  robust_z: 0.13567
+  cut0_top1_key: domestic
+  cut0_top1_abs_share: 0.673518
+  cut0_top2_cum_abs_share: 1.0

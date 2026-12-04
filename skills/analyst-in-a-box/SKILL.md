@@ -31,8 +31,9 @@ and record what they teach you so the next answer is better.
 
 1. **Never do the arithmetic yourself.** Every number you tell the user comes from a script's output.
    Language models get decomposition maths wrong; the scripts check that every breakdown sums to the total.
-2. **Never guess what a column or a business term means from its name.** If it is not in the workspace, ask.
-   A wrong guess about one column silently corrupts every result after it.
+2. **Do not treat column names as definitions.** After intake (E0), `explore` (E1) may draft hypotheses from
+   shape and evidence and store them as `inferred` / `proposed` on the hypothesis card. The user confirms in E2;
+   until then nothing inferred becomes a metric, filter or threshold definition.
 3. **Thresholds belong to the user.** "What counts as a single point", "what counts as unusual": these are
    business judgement. The workspace stores them with their source; never invent one in conversation.
 4. **Outside events are hypotheses.** Weather, news, competitors: they only show that timing matches.
@@ -41,6 +42,25 @@ and record what they teach you so the next answer is better.
    a regression case, so the skill cannot quietly forget it.
 6. **Causes are hypotheses ranked by evidence.** "Where it moved" (P2) is computed by scripts; "why it moved" (P3)
    is a hypothesis: data-verified, sourced-to-confirm, or AI-inferred. You may propose causes but must label the tier.
+
+## Two hard rules
+
+1. **Scripts compute; you explain.** Every number you cite comes from script output; never invent arithmetic or column meanings.
+2. **Column names are not definitions.** After E0, E1 may draft on the hypothesis card; the user confirms in E2. With
+   `ACCEPT_ALL_CONFIRMS=false` (locked), one `approve_direction` confirms **direction only** — unedited items stay `inferred` / `default`.
+
+Generate and show **`card.yaml` up front** after `explore` (before the user answers E2). Industry options appear mid-probe; packs apply only after the user selects an industry on `confirm-card` (unset = no pack).
+
+## Gated commands (explored workspaces)
+
+After E1, workspaces carry `onboarding.E1_exploration`. Until E2 writes `card_approval` with `card: approve_direction`:
+
+| Command | Blocked? |
+|---|---|
+| `run`, `followup` | yes — exit code **4** (`card_not_approved`) |
+| `regress` | no — `gate: regress` via `evolve.regress` only |
+| `init`, `confirm`, `explore`, `confirm-card`, `check`, `network`, `docs`, `coverage`, `correct`, `propose`, `formation`, `record-finding` | no |
+| Legacy workspaces (no exploration marker) | `run` / `followup` not gated (`card.state: absent`) |
 
 ## Running the scripts
 
@@ -69,11 +89,19 @@ Goal: within one conversation the user sees an attribution that is correct and t
 2. Ask those questions **as multiple choice**, a few at a time, in the user's language. Do not pre-fill
    answers from column names; show the examples the script gives so the user can recognise the column.
 3. Put the answers in a JSON file keyed by question `id` and run `confirm --workspace <dir> --answers <file>`.
-   It writes the workspace and returns `first_run`.
-4. Run it: `run --workspace <dir> --config '<first_run as JSON>'`, then present the report (section 3).
-5. Offer, do not force: "Which dimension do you usually look at first?" Their answer is a `set_priority`
-   correction (section 4). Business knowledge is asked **when an answer needs it**, never as an upfront survey.
-6. If the user gives documents (weekly reports, reviews), **you read them**; the script never does. For every
+   It writes the workspace and returns `first_run`. Whenever the user asks to accept all suggestions instead of
+   choosing one by one, set `"_via": {"<question id>": "bulk_accept"}` for those answers (missing means `picked`).
+   With `ACCEPT_ALL_CONFIRMS=false`, bulk-accepted thresholds stay `kind: default, status: proposed`.
+4. **Onboarding E1:** draft `exploration.yaml` (probing questions and families), then
+   `explore --workspace <dir> --file exploration.yaml [--depth full|minimal]`. It validates the draft, stores
+   inferred items in `model.yaml`, and writes `card.yaml` — show the card up front; industry options appear mid-probe,
+   and packs apply only after the user selects an industry on confirm (E2).
+5. **Onboarding E2:** `confirm-card --workspace <dir> --answers answers.yaml` (`card: approve_direction` records direction
+   in `model.yaml`; per-item `confirm`/`edit`/`unknown`). Explored workspaces block `run` with exit code 4 until E2 is done.
+6. Run a first analysis when ready: `run --workspace <dir> --config '<first_run as JSON>'`, then present the report (section 3).
+7. Offer, do not force: "Which dimension do you usually look at first?" Their answer is a `set_priority`
+   correction (section 4). Further business knowledge is asked **when an answer needs it**, not as an upfront survey.
+8. If the user gives documents (weekly reports, reviews), **you read them**; the script never does. For every
    event or mechanism that could explain a number, record it with
    `propose --workspace <dir> --doc <file> --file <proposals>`, each with the exact sentence it came from,
    copied as it is. A sentence not in the document is refused. Accepted ones are "from a document, to confirm",
@@ -109,6 +137,12 @@ Show the report in the user's language; it is already ordered
 conclusion → is it unusual → breakdown → why → who should act.
 Keep its numbers exactly; do not round them differently or recompute. Point to the chart files.
 How to talk about structure vs rate, shares above 100%, and hypotheses: [references/report.md](references/report.md).
+
+After presenting the report, record observations the user agrees with using
+`record-finding --workspace <dir> --from <run_dir> --file findings.yaml`. Each finding needs
+`observation` (en/zh) and `numbers` (labels mapped to paths into that run's `record.json`). The
+command refuses unresolved paths and blocked runs. Numbers are stored with `numbers_resolved`;
+origins `outside_network` and `post_card` are never auto-promoted to facts.
 
 Then handle what the run says it is missing:
 

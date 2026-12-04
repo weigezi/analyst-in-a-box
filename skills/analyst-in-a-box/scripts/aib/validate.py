@@ -100,6 +100,20 @@ def model_problems(ws: Workspace) -> list[str]:
             p.append(f"{w}: unknown segment_by dimension")
         if len(c.get("sides", [])) != 2:
             p.append(f"{w}: needs exactly two sides")
+    for sid, sc in (ws.model.get("scopes") or {}).items():
+        w = f"scope {sid}"
+        if not isinstance(sc, dict):
+            p.append(f"{w}: must be a mapping")
+            continue
+        for part in ("include", "exclude"):
+            block = sc.get(part) or {}
+            if not isinstance(block, dict):
+                p.append(f"{w}: {part} must be a mapping of dimension to value list")
+                continue
+            for d in block:
+                if d not in dims:
+                    p.append(f"{w}: unknown dimension '{d}' in {part}")
+        _check_source(w, sc, p)
     return p
 
 
@@ -184,6 +198,43 @@ def data_problems(ws: Workspace, w: tuple, filters: dict | None = None) -> list[
         except Exception as exc:  # report, do not hide: the user must see which identity cannot be computed
             p.append(f"identity {ident.get('id')}: cannot compute ({exc})")
     return p
+
+
+def _walk_user_sources(obj, where: str, out: list):
+    if isinstance(obj, dict):
+        src = obj.get("source")
+        if isinstance(src, dict) and src.get("kind") == "user":
+            if not str(src.get("quote") or "").strip():
+                out.append(f"{where}: kind user without quote")
+        for k, v in obj.items():
+            if k in ("source", "history", "alias_sources"):
+                continue
+            _walk_user_sources(v, f"{where}.{k}" if where else k, out)
+    elif isinstance(obj, list):
+        for i, v in enumerate(obj):
+            label = v.get("id", i) if isinstance(v, dict) else i
+            _walk_user_sources(v, f"{where}[{label}]", out)
+
+
+def provenance_issues(ws: Workspace) -> list[str]:
+    """Every kind:user item without a quote. Reported by check; does not by itself fail check."""
+    out = []
+    _walk_user_sources(ws.model, "model", out)
+    _walk_user_sources(ws.rules, "rules", out)
+    _walk_user_sources(ws.world, "world", out)
+    # params often nest value/source/status
+    for name, prm in (ws.rules.get("params") or {}).items():
+        src = (prm or {}).get("source") if isinstance(prm, dict) else None
+        if isinstance(src, dict) and src.get("kind") == "user" and not str(src.get("quote") or "").strip():
+            line = f"rules.params.{name}: kind user without quote"
+            if line not in out:
+                out.append(line)
+    return out
+
+
+def check(ws: Workspace, data_window: tuple | None = None) -> dict:
+    """Problems (fail check) plus provenance notes (do not fail check alone)."""
+    return {"problems": all_problems(ws, data_window), "provenance": provenance_issues(ws)}
 
 
 def all_problems(ws: Workspace, data_window: tuple | None = None) -> list[str]:

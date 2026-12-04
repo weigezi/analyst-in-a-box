@@ -1,0 +1,8 @@
+id: generic
+label: {en: Generic / not sure, zh: 通用 / 不确定}
+signals: []
+family_order: [time, product, geography, channel, people, other, data_quality]
+product_hierarchy: []
+time_points: []
+geography_roles: []
+decompositions: []

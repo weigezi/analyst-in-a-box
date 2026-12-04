@@ -1,0 +1,60 @@
+table_id: 05_ad_impressions
+grain: impression_day
+key:
+- imp_day_id
+relations_true: []
+relations_false: []
+planted_outside_column: placement
+planted_top_value: video
+planted_share_of_change: 1.3840835216
+planted_period_change: 3180.2685
+acceptable_date_columns:
+- day
+cut_eligible_count: 3
+other_cap: 3
+cut_eligible_columns:
+- campaign
+- placement
+- device
+layer0_dimension: campaign
+residual:
+  delta_t: 2297.7432
+  sets:
+    A:
+      value: 1177.1419
+      share: 0.5123035072
+    B:
+      value: 0.0
+      share: 0.0
+    C:
+      value: 0.0
+      share: 0.0
+    D:
+      value: 1540.2402
+      share: 0.6703273891
+    E:
+      value: -419.6389
+      share: -0.1826308963
+  d_standalone: 3180.2685
+  closure_gap: 0.0
+  closure_ok: true
+  layer0_dimension: campaign
+mix_shift: true
+traps: []
+industry_expected:
+  template: generic
+  force_industry: false
+explains_by: mix
+industry_card:
+  options:
+  - on-demand delivery
+  - ride-hailing
+  - travel
+  - freight
+  - pickup
+  - retail e-commerce
+  - saas
+  - none / not sure
+  suggested: null
+  pack_applies_only_after_user_select: true
+  unset_means_no_pack: true

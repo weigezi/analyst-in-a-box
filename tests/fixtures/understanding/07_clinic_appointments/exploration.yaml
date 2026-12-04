@@ -1,0 +1,142 @@
+purpose:
+  decision:
+    en: decide next action on the metric
+    zh: 决定指标下一步动作
+  success:
+    en: find where the number moved
+    zh: 找到数字变动的位置
+  scope:
+    en: this table only
+    zh: 仅此表
+process:
+  event: appointment
+  subject: appointment
+  grain: one row is one appointment
+  key:
+  - appointment_id
+  fact_kind: transaction
+  why: clinic
+must_answer:
+  grain:
+    answer:
+      en: appointment
+      zh: 预约
+    evidence: id
+    confidence: high
+  key:
+    answer:
+      en: appointment_id
+      zh: 预约号
+    evidence: unique
+    confidence: high
+  time_definition:
+    answer:
+      en: appt_date
+      zh: 预约日
+    evidence: column
+    confidence: high
+  amount_definition:
+    answer:
+      en: fee
+      zh: 费用
+    evidence: amount
+    confidence: medium
+  status_meaning: unknown
+industry:
+  template: generic
+  confidence: low
+  why: clinic-like but no strong retail/travel/saas text
+  card_options:
+  - on-demand delivery
+  - ride-hailing
+  - travel
+  - freight
+  - pickup
+  - retail e-commerce
+  - saas
+  - none / not sure
+  suggested: null
+  status: proposed
+  source:
+    kind: inferred
+    by: agent
+families:
+  time:
+    columns:
+    - appt_date
+    definition:
+      en: appointment date
+      zh: 预约日
+    use: first_cut
+    confidence: high
+    chosen_date: appt_date
+    event_vs_record: event
+    timezone: unknown
+    yoy_alignment: same_date
+    values: []
+    hierarchy: []
+    relations: []
+  product:
+    columns:
+    - department
+    definition:
+      en: department
+      zh: 科室
+    use: drill
+    confidence: medium
+    values: []
+    hierarchy: []
+    relations: []
+  other:
+    columns:
+    - referral_type
+    definition:
+      en: referral
+      zh: 转诊
+    use: filter_only
+    confidence: low
+    values: []
+    hierarchy: []
+    relations: []
+  data_quality:
+    columns:
+    - status
+    definition:
+      en: status codes
+      zh: 状态码
+    use: first_cut
+    confidence: low
+    values: []
+    hierarchy: []
+    relations: []
+dimensions:
+  department:
+    family: product
+    meaning:
+      en: dept
+      zh: 科室
+    label:
+      en: department
+      zh: 科室
+    additive: true
+  referral_type:
+    family: other
+    meaning:
+      en: referral
+      zh: 转诊
+    label:
+      en: referral_type
+      zh: 转诊类型
+    additive: true
+  status:
+    family: data_quality
+    meaning:
+      en: code
+      zh: 码
+    label:
+      en: status
+      zh: 状态
+    additive: true
+premortem:
+  en: referral mix or status codes may overturn department first cut
+  zh: 转诊结构或状态码可能推翻以科室为先的拆分

@@ -16,13 +16,15 @@ import json
 import re
 from pathlib import Path
 
+import yaml
+
 from .report import SOURCE_KINDS
 from .workspace import Workspace, label
 
 TEMPLATES = Path(__file__).resolve().parents[2] / "templates" / "network"
 
 FACT_KINDS = ("user", "system_record", "data", "formula")
-INFERENCE_KINDS = ("general_knowledge", "demo_setting")
+INFERENCE_KINDS = ("general_knowledge", "demo_setting", "inferred")
 TIERS = ("fact", "confirm", "inference", "retired", "none")
 _WEAKNESS = {"fact": 0, "confirm": 1, "inference": 2}
 
@@ -52,6 +54,7 @@ UI = {
         "zoom_in": "Zoom in", "zoom_out": "Zoom out", "zoom_fit": "Fit to screen",
         "kind_metric": "Metric", "kind_north": "North star", "kind_dimension": "Cut", "kind_entity": "Entity",
         "kind_outside": "Outside party", "kind_mechanism": "Mechanism", "kind_event": "Event", "kind_action": "Action",
+        "kind_finding": "Finding", "kind_candidate": "Outside candidate",
         "edge_formula": "Formula", "edge_cut": "Cut order", "edge_relation": "Relation", "edge_about": "Link",
         "empty_tree": "model.yaml has no metrics to draw yet.", "empty_world": "world.yaml has no entries yet.",
         "footer": "Drawn only from model.yaml and world.yaml in this workspace. The page adds nothing of its own.",
@@ -90,6 +93,7 @@ UI = {
         "zoom_in": "放大", "zoom_out": "缩小", "zoom_fit": "适应屏幕",
         "kind_metric": "指标", "kind_north": "北极星指标", "kind_dimension": "维度", "kind_entity": "实体",
         "kind_outside": "外部方", "kind_mechanism": "机制", "kind_event": "事件", "kind_action": "动作",
+        "kind_finding": "发现", "kind_candidate": "网络外候选",
         "edge_formula": "公式", "edge_cut": "切分顺序", "edge_relation": "关系", "edge_about": "关联",
         "empty_tree": "model.yaml 里还没有可画的指标。", "empty_world": "world.yaml 里还没有内容。",
         "footer": "只画这个工作目录里 model.yaml 和 world.yaml 的内容，页面自己不添加任何东西。",
@@ -364,6 +368,19 @@ def _world(ws: Workspace, lang: str, ui: dict) -> dict:
         text = label(x.get("action"), lang)
         nodes.append(base(x, "action", _shorten(text, lang), f"{ui['kind_action']} · {owner}", [_fact(ui["owner"], owner)], text))
 
+    for x in w.get("findings", []):
+        text = label(x.get("observation") or x.get("claim"), lang)
+        facts = [_fact(ui["date"], str(x.get("recorded_at") or x.get("run_id") or ""))]
+        nodes.append(base(x, "finding", _shorten(text, lang), ui.get("kind_finding", "Finding"), facts, text))
+
+    for x in w.get("candidates", []):
+        dim = x.get("dimension") or x.get("column") or x.get("id")
+        text = label((ws.dimensions.get(dim) or {}).get("label", dim), lang) if dim else str(x.get("id"))
+        facts = [_fact(ui["dimension"], text)]
+        if x.get("family"):
+            facts.append(_fact("family", str(x["family"])))
+        nodes.append(base(x, "candidate", _shorten(text, lang), ui.get("kind_candidate", "Candidate"), facts, text))
+
     for r in w.get("relations", []):
         s, o = f"entity:{r.get('subject')}", f"entity:{r.get('object')}"
         if r.get("subject") in ents and r.get("object") in ents:
@@ -454,6 +471,7 @@ def render(ws: Workspace, lang: str | None = None, data: dict | None = None, str
     page = (TEMPLATES / "network.html").read_text(encoding="utf-8")
     page = re.sub(r"\{\{(\w+)\}\}", lambda m: html.escape(str(words.get(m.group(1), m.group(0)))), page)
     # structure, style, script and data go in after the placeholders are filled, so a {{...}} inside a user's text is never read as one
+    page = page.replace("<!--KNOWLEDGE-->", knowledge_panel_html(ws, data["lang"]))
     page = page.replace("<!--STRUCTURE-->", structure_html(ws, data["lang"]) if structure else "")
     page = page.replace("<!--STYLE-->", (TEMPLATES / "network.css").read_text(encoding="utf-8"))
     page = page.replace("<!--SCRIPT-->", (TEMPLATES / "network.js").read_text(encoding="utf-8"))
@@ -469,6 +487,25 @@ def write(ws: Workspace, out: Path | None = None, lang: str | None = None) -> di
 
 
 # ---------- the structure layer: what the workspace has already saved ----------
+
+KN = {
+    "zh": {
+        "title": "假设卡与记录", "layer": "可读知识",
+        "approval": "方向确认", "process": "过程", "industry": "行业", "must_answer": "必答题",
+        "families": "切片族", "decompositions": "分解式", "route": "路径", "findings": "发现",
+        "candidates": "网络外候选", "to_confirm": "待确认", "shape": "数据形状附录",
+        "none": "暂无", "approved": "已确认方向", "not_approved": "尚未确认方向",
+        "tier_counts": "可信程度计数（含推断与默认）",
+    },
+    "en": {
+        "title": "Hypothesis card and records", "layer": "Readable knowledge",
+        "approval": "Direction approval", "process": "Process", "industry": "Industry", "must_answer": "Must answer",
+        "families": "Families", "decompositions": "Decompositions", "route": "Route", "findings": "Findings",
+        "candidates": "Outside candidates", "to_confirm": "To confirm", "shape": "Shape appendix",
+        "none": "none yet", "approved": "direction approved", "not_approved": "direction not approved yet",
+        "tier_counts": "Trust counts (includes inference and default)",
+    },
+}
 
 ST = {
     "zh": {
@@ -494,6 +531,7 @@ ST = {
         "r_priorities": "切分顺序", "r_priorities_detail": "已确认 {c} · 待确认 {p}", "r_comparisons": "对比", "r_params": "具名参数",
         "r_tables": "判断规则表", "r_identities": "公式（恒等式）",
         "w_entities": "实体", "w_relations": "关系", "w_mechanisms": "机制", "w_events": "事件", "w_actions": "动作与负责人",
+        "w_candidates": "网络外候选", "w_findings": "发现",
         "c_kind": "类别", "c_total": "合计", "c_nosrc": "无出处",
         "l_corrections": "纠正记录", "l_regressions": "回归用例", "l_note": "这里只数文件，没有重新跑一遍。",
         "v_same": "和这次运行时一致", "v_changed": "这次运行之后改过", "v_run": "运行时", "v_now": "现在", "v_none": "没有这个文件", "c_file": "文件",
@@ -522,6 +560,7 @@ ST = {
         "r_priorities": "Cut orders", "r_priorities_detail": "{c} confirmed · {p} to confirm", "r_comparisons": "Comparisons", "r_params": "Named parameters",
         "r_tables": "Decision tables", "r_identities": "Formulas (identities)",
         "w_entities": "Entities", "w_relations": "Relations", "w_mechanisms": "Mechanisms", "w_events": "Events", "w_actions": "Actions and owners",
+        "w_candidates": "Outside candidates", "w_findings": "Findings",
         "c_kind": "Kind", "c_total": "Total", "c_nosrc": "No source",
         "l_corrections": "Corrections", "l_regressions": "Regression cases", "l_note": "Files are only counted here; nothing was run again.",
         "v_same": "same as when this was run", "v_changed": "changed since this was run", "v_run": "at run", "v_now": "now", "v_none": "no such file", "c_file": "File",
@@ -529,6 +568,96 @@ ST = {
     },
 }
 DEFINITION_FILES = ("project.yaml", "model.yaml", "rules.yaml", "world.yaml")
+
+
+def _iter_confirmables(ws: Workspace) -> list[dict]:
+    items: list[dict] = []
+    model = ws.model
+    for key in ("families", "decompositions", "scopes"):
+        block = model.get(key)
+        if isinstance(block, dict):
+            for iid, rec in block.items():
+                if isinstance(rec, dict):
+                    items.append({**rec, "id": rec.get("id", iid), "bucket": key})
+        elif isinstance(block, list):
+            for rec in block:
+                if isinstance(rec, dict):
+                    items.append({**rec, "bucket": key})
+    for key in ("dimension_fields",):
+        for col, rec in (model.get(key) or {}).items():
+            if isinstance(rec, dict):
+                items.append({**rec, "id": rec.get("id", col), "bucket": key})
+    for key in ("candidates", "findings", "mechanisms", "events", "actions"):
+        for rec in ws.world.get(key) or []:
+            if isinstance(rec, dict):
+                items.append({**rec, "bucket": key})
+    return items
+
+
+def _tier_counts(ws: Workspace) -> dict[str, int]:
+    counts = {t: 0 for t in TIERS}
+    for rec in _iter_confirmables(ws):
+        t = tier_of(rec)
+        counts[t] = counts.get(t, 0) + 1
+    return counts
+
+
+def _kv_block(title: str, body: str, open_: bool = True) -> str:
+    o = " open" if open_ else ""
+    return f'<details class="kn-sec"{o}><summary>{_e(title)}</summary><div class="kn-body">{body}</div></details>'
+
+
+def _pre(data) -> str:
+    if data is None:
+        return f'<p class="kn-none">{_e("—")}</p>'
+    text = yaml.safe_dump(data, allow_unicode=True, sort_keys=False, width=100) if isinstance(data, (dict, list)) else str(data)
+    return f"<pre class=\"kn-pre\">{_e(text)}</pre>"
+
+
+def knowledge_panel_html(ws: Workspace, lang: str | None = None) -> str:
+    """Card-first readable sections for explored workspaces; collapsed shape appendix."""
+    from .card import workspace_explored
+
+    lang = lang or ws.lang
+    lang = lang if lang in KN else "en"
+    kn, ui = KN[lang], UI[lang]
+    if not workspace_explored(ws):
+        return ""
+
+    model = ws.model
+    approval = model.get("card_approval") or {}
+    appr_text = kn["approved"] if approval.get("approved_at") else kn["not_approved"]
+    appr_detail = approval.get("approved_at") or ""
+    counts = _tier_counts(ws)
+    tier_line = ", ".join(f'{_e(ui.get("tier_" + t, t))}: {counts[t]}' for t in ("fact", "confirm", "inference", "retired"))
+
+    route_col = None
+    for col, meta in (model.get("dimension_fields") or {}).items():
+        if col == "route" or (isinstance(meta, dict) and meta.get("route_hint")):
+            route_col = col
+            break
+
+    sections = [
+        _kv_block(kn["approval"], f"<p><b>{_e(appr_text)}</b> {_e(appr_detail)}</p><p class=\"kn-meta\">{_e(kn['tier_counts'])}: {_e(tier_line)}</p>", True),
+        _kv_block(kn["process"], _pre(model.get("process")), True),
+        _kv_block(kn["industry"], _pre(model.get("industry")), True),
+        _kv_block(kn["must_answer"], _pre(model.get("must_answer")), True),
+        _kv_block(kn["families"], _pre(model.get("families")), True),
+        _kv_block(kn["decompositions"], _pre(model.get("decompositions")), False),
+        _kv_block(kn["route"], _pre({"column": route_col}), False),
+        _kv_block(kn["findings"], _pre(ws.world.get("findings") or []), False),
+        _kv_block(kn["candidates"], _pre(ws.world.get("candidates") or []), False),
+    ]
+
+    to_confirm = [r for r in _iter_confirmables(ws) if tier_of(r) in ("confirm", "inference") and r.get("status") != "retired"]
+    tc_body = _pre(to_confirm) if to_confirm else f'<p class="kn-none">{_e(kn["none"])}</p>'
+    sections.append(_kv_block(kn["to_confirm"], tc_body, False))
+    sections.append(_kv_block(kn["shape"], _pre(model.get("profile")), False))
+
+    inner = "".join(sections)
+    return (f'<section class="knowledge-panel" id="knowledge">'
+            f'<h2 class="kn-title"><span class="kn-badge">{_e(kn["layer"])}</span> {_e(kn["title"])}</h2>'
+            f'{inner}</section>')
 
 
 def _e(x) -> str:
@@ -633,7 +762,8 @@ def structure_html(ws: Workspace, lang: str | None = None, writes: int | None = 
     # the business world description: how many of each, and by trust tier
     rows, world_total = [], 0
     for key, name in (("entities", "w_entities"), ("relations", "w_relations"), ("mechanisms", "w_mechanisms"),
-                      ("events", "w_events"), ("actions", "w_actions")):
+                      ("events", "w_events"), ("actions", "w_actions"), ("candidates", "w_candidates"),
+                      ("findings", "w_findings")):
         recs = [x for x in (world.get(key) or []) if isinstance(x, dict)]
         by = {t: sum(1 for x in recs if tier_of(x) == t) for t in ("fact", "confirm", "inference", "retired")}
         nosrc = sum(1 for x in recs if not isinstance(x.get("source"), dict))
@@ -691,6 +821,7 @@ IN = {
         "extra": "另外的回答", "extra_t": "这些回答不在最初的问题单里（往往是上一步回答后才出现的追问）。",
         "follow": "追问", "multi": "可多选", "none_q": "没有要问的问题。", "lang_name": "中文",
         "legend_a": "实线：已回答", "legend_p": "虚线：待回答",
+        "match_counts": "采纳建议 {n} / 手选 {m}",
     },
     "en": {
         "title": "Intake: a few multiple-choice questions", "layer": "Input phase",
@@ -702,6 +833,7 @@ IN = {
         "extra": "Other answers", "extra_t": "These answers are not in the first question list (usually follow-ups that appeared after an earlier answer).",
         "follow": "follow-up", "multi": "pick any", "none_q": "There are no questions to ask.", "lang_name": "English",
         "legend_a": "solid: answered", "legend_p": "dashed: to answer",
+        "match_counts": "matches suggestion {n} / chosen by hand {m}",
     },
 }
 
@@ -727,6 +859,7 @@ h1{margin:0;font-size:22px;line-height:32px}.proj{margin:0;color:var(--ink-3);fo
 .opts li.sug{border:1.5px dashed var(--ink-2)}.opts li.chosen.sug{border-style:solid}
 .opts small{margin-left:4px;color:var(--ink-3);font-weight:400}
 .verdict{margin:8px 0 0;font-size:13px;color:var(--ink-2)}
+.match-counts{margin:0 0 16px;font-size:13px;color:var(--ink-2)}
 .extra{margin:24px 0 8px;font-size:15px}.extra-t{margin:0 0 8px;color:var(--ink-3);font-size:12px}
 .kv{margin:0 0 4px;font-size:13px}.kv code{background:var(--teal-bg);padding:0 4px;border-radius:4px}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
@@ -797,11 +930,20 @@ def write_intake(ws_dir, answers: dict | None = None, out: Path | None = None) -
             + (f'<p class="verdict">{_e(verdict)}</p>' if verdict else "") + "</section>")
 
     known = {q["id"] for q in qs}
-    extra = [(k, v) for k, v in answers.items() if k not in known]
+    # `_via` is metadata for bulk_accept vs picked, not an answer — never list it as "extra".
+    extra = [(k, v) for k, v in answers.items() if k not in known and k != "_via"]
     extra_html = ""
     if extra:
         extra_html = (f'<h2 class="extra">{_e(t["extra"])}</h2><p class="extra-t">{_e(t["extra_t"])}</p>'
                       + "".join(f'<p class="kv"><code>{_e(k)}</code> {_e(", ".join(str(x) for x in _as_list(v)))}</p>' for k, v in extra))
+
+    from .workspace import suggestion_match_counts
+    match_n, match_m = suggestion_match_counts(qs, answers)
+    match_html = (
+        f'<p class="match-counts" data-match-n="{match_n}" data-match-m="{match_m}">'
+        f'{_e(t["match_counts"].format(n=match_n, m=match_m))}</p>'
+        if any(isinstance(q, dict) and q.get("suggested") is not None for q in qs) else ""
+    )
 
     tables = ""
     main = draft.get("main") or answers.get("main_table")
@@ -825,7 +967,10 @@ def write_intake(ws_dir, answers: dict | None = None, out: Path | None = None) -
             f'<div class="bar" role="status"><b>{_e(t["progress"].format(a=n_done, n=len(qs)))}</b>'
             f'<span class="meter"><i style="width:{pct_done}%"></i></span><span>{_e(status)}</span>'
             f'<span class="legend"><span>{_e(t["legend_a"])}</span><span>{_e(t["legend_p"])}</span></span></div>'
-            f'{"".join(cards)}{extra_html}</main></body></html>')
+            f'{match_html}{"".join(cards)}{extra_html}</main></body></html>')
     path = Path(out or root / "intake.html")
     path.write_text(page, encoding="utf-8")
-    return {"page": str(path), "lang": lang, "total": len(qs), "answered": n_done, "pending": n_todo, "extra_answers": len(extra)}
+    return {
+        "page": str(path), "lang": lang, "total": len(qs), "answered": n_done, "pending": n_todo,
+        "extra_answers": len(extra), "matches_suggestion": match_n, "chosen_by_hand": match_m,
+    }

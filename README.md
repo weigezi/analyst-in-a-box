@@ -4,7 +4,7 @@
 
 **The aim is to use an analysis architecture to develop an existing AI into something like an analyst, at very low cost.**
 
-Put tables such as orders, products, traffic and campaigns in one folder, answer the multiple-choice questions the scripts list, and a ready-made AI tool can finish one analysis of why a number moved and who should act next: intake first (name tables, link tables, name fields, build metrics), then six steps (P0-P5). It does not train a new model. Very low cost is a goal, not yet shown.
+Put tables such as orders, products, traffic and campaigns in one folder, answer the multiple-choice questions the scripts list, and a ready-made AI tool can finish one analysis of why a number moved and who should act next: **onboarding (入职) E0→E1→E2** once per workspace (intake, a hypothesis card, one direction confirmation), then the six analysis steps **P0–P5** on each question. It does not train a new model. Very low cost is a goal, not yet shown.
 
 ## Two starting assumptions
 
@@ -19,9 +19,13 @@ For someone to go from zero to finishing an analysis like this, knowledge comes 
 2. **What a person must provide.** Data, the meaning and definitions of each column, the business world, and who is responsible.
 3. **What grows with use.** Corrections, rules and regression checks, written into the workspace of this company or business over time. Tying question choice, scoring and further improvement into a loop is still planned.
 
-**Intake is four steps.** Name tables, link tables, name fields, and build metrics. Once per company or business, before the analysis, with no step number; nothing is written until the person confirms.
+**Onboarding (入职), not a fourth analysis stage:** **E0 intake** (`init` + `confirm`: name tables, link tables, name fields, build metrics) → **E1 probe and questions** (`explore`: probing questions, slice families, one hypothesis card, industry options mid-probe) → **E2 confirm and write the network** (`confirm-card` with `card: approve_direction`: **one confirmation for direction**, not for every inferred line; industry packs apply only after the user selects an industry; unset = no pack). Nothing is written until the person confirms at each gate.
 
-**Six steps (P0-P5).** Frame the question, check the data, break the math down, match a real-world cause, find actions and owners, write the report.
+**Six steps (P0–P5), per question.** Frame the question, check the data, break the math down (P2 uses the E2 network as a **high-priority route, not a boundary**), match a real-world cause, find actions and owners, write the report.
+
+**Two hard rules.** Scripts compute every number; the AI explains and proposes, never invents arithmetic. Column names are not definitions: E1 may draft hypotheses on the card as `inferred` / `proposed`; they do not become metrics, filters or thresholds until the user confirms in E2 (`ACCEPT_ALL_CONFIRMS=false` is locked: approving the whole card still only confirms direction).
+
+**Outside the network.** On explored workspaces each run checks single columns the route did not cut, records residual sets A–E, and always includes “Checked outside the network”. The headline and conclusion name only in-network cuts; outside numbers stay labelled “outside the network, definitions unverified”.
 
 **Four loops.** Back to P0 (partial), correction, ask when needed (partial), and documents to confirm. The partial ones are skill rules that no script enforces.
 

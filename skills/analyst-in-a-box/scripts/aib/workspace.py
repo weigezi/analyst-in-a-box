@@ -19,7 +19,129 @@ from . import defaults
 from .sources import AGGS, Sources, aggregate
 
 STATUSES = ("confirmed", "proposed", "retired")
-SOURCE_KINDS = ("user", "document", "data", "system_record", "general_knowledge", "demo_setting", "formula")
+SOURCE_KINDS = ("user", "document", "data", "system_record", "general_knowledge", "demo_setting", "formula",
+                "inferred", "default")
+
+# Policy switch (locked false): only items the user edited or individually ticked become confirmed.
+# Passing the whole hypothesis card, bulk-accepting suggestions, or leaving an item unanswered
+# leaves it inferred / default. Set True only to restore bulk-confirm behaviour.
+ACCEPT_ALL_CONFIRMS = False
+
+# Buckets where confirm also rewrites source to user+quote (E2 / corrections).
+PROMOTE_SOURCE_BUCKETS = frozenset({"families", "decompositions", "scopes", "candidates", "findings"})
+MODEL_BUCKETS = frozenset({"families", "decompositions", "scopes"})
+WORLD_BUCKETS = frozenset({"mechanisms", "events", "actions", "candidates", "findings", "entities", "relations"})
+
+
+class InferredNotADefinition(ValueError):
+    """An inferred, unconfirmed item cannot be used as a metric/filter/threshold definition."""
+
+    error_id = "inferred_not_a_definition"
+
+    def __init__(self, what: str = "item"):
+        self.what = what
+        super().__init__(f"error: {self.error_id}: inferred {what} is not a usable definition until confirmed")
+
+
+def accepted_status(via: str = "picked") -> str:
+    """Status for an answer the user accepted. `via` is picked | bulk_accept (from answers._via)."""
+    if via == "bulk_accept" and not ACCEPT_ALL_CONFIRMS:
+        return "proposed"
+    return "confirmed"
+
+
+def _answer_as_comparable(value) -> object:
+    """Normalize an answer or suggested value for equality (lists keep order; dicts sort keys)."""
+    if isinstance(value, dict):
+        return tuple(sorted((str(k), _answer_as_comparable(v)) for k, v in value.items()))
+    if isinstance(value, (list, tuple)):
+        return tuple(_answer_as_comparable(x) for x in value)
+    if value is None:
+        return None
+    return str(value)
+
+
+def answer_matches_suggestion(answer, suggested) -> bool:
+    if suggested is None:
+        return False
+    return _answer_as_comparable(answer) == _answer_as_comparable(suggested)
+
+
+def suggestion_match_counts(questions: list, answers: dict | None) -> tuple[int, int]:
+    """Visible check for `_via`: count questions that have a suggested answer.
+
+    N = bulk_accept or answer equals the suggestion (including a hand pick that matches).
+    M = the rest of those questions. Counts come from the answers themselves, not from `_via` alone.
+    """
+    answers = answers or {}
+    via_map = answers.get("_via") or {}
+    if not isinstance(via_map, dict):
+        via_map = {}
+    n = m = 0
+    for q in questions or []:
+        if not isinstance(q, dict) or "id" not in q:
+            continue
+        if "suggested" not in q or q.get("suggested") is None:
+            continue
+        qid = q["id"]
+        via = via_map.get(qid, "picked")
+        raw = answers.get(qid)
+        matched = via == "bulk_accept" or answer_matches_suggestion(raw, q.get("suggested"))
+        if matched:
+            n += 1
+        else:
+            m += 1
+    return n, m
+
+
+def suggestion_match_line(n: int, m: int, lang: str = "en") -> str:
+    if lang == "zh":
+        return f"采纳建议 {n} / 手选 {m}"
+    return f"matches suggestion {n} / chosen by hand {m}"
+
+
+def user_source(quote: str, today: str | None = None, *, quote_auto: bool = False, note: str | None = None) -> dict:
+    """Build a kind:user source. Quote must be non-empty for a real user claim."""
+    out = {"kind": "user", "date": today or dt.date.today().isoformat(), "quote": quote}
+    if quote_auto:
+        out["quote_auto"] = True
+    if note:
+        out["note"] = note
+    return out
+
+
+def default_source(note: str = "not answered; default", today: str | None = None) -> dict:
+    return {"kind": "default", "date": today or dt.date.today().isoformat(), "note": note}
+
+
+def require_usable_definition(item: dict | None, what: str = "item") -> dict:
+    """Refuse source.kind inferred unless status is confirmed. Proposed ratios and default thresholds pass."""
+    if not isinstance(item, dict):
+        raise InferredNotADefinition(what)
+    src = item.get("source") if isinstance(item.get("source"), dict) else {}
+    if src.get("kind") == "inferred" and item.get("status") != "confirmed":
+        raise InferredNotADefinition(what)
+    return item
+
+
+def threshold_from_answer(answers: dict, key: str, default_value, today: str) -> dict:
+    """Map a threshold/choice answer to {value, source, status}. unknown / missing / bulk_accept → default."""
+    via = (answers.get("_via") or {}).get(key, "picked")
+    missing = key not in answers
+    raw = answers.get(key, "unknown")
+    unknown = missing or raw in (None, "unknown", "don't know", "dont_know")
+    if unknown or (via == "bulk_accept" and not ACCEPT_ALL_CONFIRMS):
+        if via == "bulk_accept" and not unknown:
+            try:
+                value = float(raw)
+            except (TypeError, ValueError):
+                value = float(default_value)
+        else:
+            value = float(default_value)
+        return {"value": value, "source": default_source("not answered; default", today), "status": "proposed"}
+    value = float(raw) if not isinstance(raw, (int, float)) else float(raw)
+    src = user_source(f"{key}: {raw}", today, quote_auto=True)
+    return {"value": value, "source": src, "status": accepted_status(via)}
 
 
 def _read(path: Path, default):
@@ -39,6 +161,25 @@ def window(start, end) -> tuple:
     return (dt.date.fromisoformat(str(start)), dt.date.fromisoformat(str(end)))
 
 
+def _as_filter_values(val):
+    if isinstance(val, (list, tuple, set)):
+        return list(val)
+    return [val]
+
+
+def resolve_run_slice(ws: "Workspace", config: dict) -> tuple[dict, dict]:
+    """Include/exclude for a run: named scope plus equality filters from config."""
+    include: dict = {}
+    exclude: dict = {}
+    scope_id = config.get("scope")
+    if scope_id:
+        sc = ws.scope(scope_id)
+        include.update(dict(sc.get("include") or {}))
+        exclude.update(dict(sc.get("exclude") or {}))
+    include.update(dict(config.get("filters") or {}))
+    return include, exclude
+
+
 def shift_window(w: tuple, how: str) -> tuple:
     """The base for a window. Rules and their names live in windows.base; this keeps the 0.1 call signature."""
     from .windows import base
@@ -56,6 +197,7 @@ class Workspace:
         self.external = Sources(self.project.get("external", {}), self.root)
         # Set by run for the length of one run, then reset: days left out of every window, and per-day scaling.
         self.exclude_days: frozenset = frozenset()
+        self.run_exclude: dict = {}
         self.per_day = False
         self._daily: dict = {}
         self._unique: dict = {}
@@ -94,6 +236,12 @@ class Workspace:
     @property
     def dimensions(self):
         return self.model.get("dimensions", {})
+
+    def scope(self, scope_id: str) -> dict:
+        scopes = self.model.get("scopes") or {}
+        if scope_id not in scopes:
+            raise KeyError(f"unknown scope {scope_id}")
+        return require_usable_definition(scopes[scope_id], what="scope")
 
     @property
     def params(self):
@@ -175,16 +323,34 @@ class Workspace:
                 "limit": limit, "headline": "once" if answer == "once" else "each", "answer": answer,
                 "reason": defaults.PARAMS["copies_second_number_min_diff"]["source"]["note"]}
 
+    def _exclude_fcols(self, name: str) -> dict:
+        exc = self.run_exclude or {}
+        return {self.column(name, k): _as_filter_values(v) for k, v in exc.items()}
+
+    def _apply_slice_filters(self, df, fcols: dict, xcols: dict):
+        d = df
+        for col, val in fcols.items():
+            d = d[d[col].isin(_as_filter_values(val))]
+        for col, vals in xcols.items():
+            if col in d.columns:
+                d = d[~d[col].isin(vals)]
+        return d
+
     def _daily_frame(self, name, cols, fcols, once=False):
         """Day x group table of one measure, cached: window totals become slices of it."""
-        key = (name, tuple(cols), tuple(sorted((k, str(v)) for k, v in fcols.items())), once)
+        xcols = self._exclude_fcols(name)
+        key = (name, tuple(cols), tuple(sorted((k, str(v)) for k, v in fcols.items())),
+               tuple(sorted((k, str(v)) for k, v in xcols.items())), once)
         if key not in self._daily:
             m = self.measures[name]
             d = self.sources.frame_once(m["source"]) if once else self.sources.frame(m["source"])
-            for col, val in fcols.items():
-                d = d[d[col].isin(val if isinstance(val, (list, tuple, set)) else [val])]
+            d = self._apply_slice_filters(d, fcols, xcols)
             if m.get("where_filled"):
                 d = d[d[m["where_filled"]].notna()]
+            import pandas as pd
+            date_s = d[m["date"]]
+            if pd.api.types.is_datetime64_any_dtype(date_s) and getattr(date_s.dt, "tz", None) is not None:
+                d = d.assign(**{m["date"]: date_s.dt.tz_convert(None)})
             g = d.groupby([m["date"], *cols], dropna=True)
             s = g.size() if m["agg"] != "sum" else g[m["column"]].sum()
             s = s.astype(float)
@@ -196,10 +362,17 @@ class Workspace:
         once = self._reading(name, copies) == "once"
         cols = [self.column(name, d) for d in (by or [])]
         fcols = {self.column(name, k): v for k, v in (filters or {}).items()}
+        xcols = self._exclude_fcols(name)
         if self._additive_by_day(name):
             import pandas as pd
             f = self._daily_frame(name, cols, fcols, once)
-            part = f.loc[(f.index >= pd.Timestamp(w[0])) & (f.index <= pd.Timestamp(w[1]))]
+            start, end = pd.Timestamp(w[0]), pd.Timestamp(w[1])
+            if isinstance(f.index, pd.DatetimeIndex) and f.index.tz is not None:
+                start = start.tz_localize(None) if start.tzinfo is None else start.tz_convert(None)
+                end = end.tz_localize(None) if end.tzinfo is None else end.tz_convert(None)
+                f = f.copy()
+                f.index = f.index.tz_convert(None)
+            part = f.loc[(f.index >= start) & (f.index <= end)]
             if self.exclude_days:
                 part = part.loc[~part.index.isin([pd.Timestamp(x) for x in self.exclude_days])]
             if not cols:
@@ -210,6 +383,8 @@ class Workspace:
         if self.exclude_days:
             import pandas as pd
             df = df[~df[m["date"]].isin([pd.Timestamp(x) for x in self.exclude_days])]
+        if xcols:
+            df = self._apply_slice_filters(df, {}, xcols)
         return aggregate(df, m["agg"], m.get("column"), m["date"], w, cols, fcols, m.get("where_filled"))
 
     def excluding(self, days):
@@ -224,6 +399,32 @@ class Workspace:
                 yield self
             finally:
                 self.exclude_days = old
+        return cm()
+
+    def labeled_column(self, source: str, column: str, values):
+        """Add a transient label column for one calculation.
+
+        Registers the column as a dimension so filters can name it, then clears `_daily` and
+        `_unique` on the way out — including when the block raises — so the label cannot leak
+        into a later total.
+        """
+        import contextlib
+
+        @contextlib.contextmanager
+        def cm():
+            dims = self.model.setdefault("dimensions", {})
+            prev = dims.get(column)
+            dims[column] = {"column": column, "label": column}
+            try:
+                with self.sources.overlay_column(source, column, values):
+                    yield self
+            finally:
+                if prev is None:
+                    dims.pop(column, None)
+                else:
+                    dims[column] = prev
+                self._daily.clear()
+                self._unique.clear()
         return cm()
 
     def days_in(self, w: tuple) -> int:
@@ -262,7 +463,11 @@ class Workspace:
         if self.exclude_days:
             d = d[~d[m["date"]].isin([pd.Timestamp(x) for x in self.exclude_days])]
         for k, v in (filters or {}).items():
-            d = d[d[self.column(measure, k)].isin(v if isinstance(v, (list, tuple, set)) else [v])]
+            d = d[d[self.column(measure, k)].isin(_as_filter_values(v))]
+        for k, v in (self.run_exclude or {}).items():
+            col = self.column(measure, k)
+            if col in d.columns:
+                d = d[~d[col].isin(_as_filter_values(v))]
         cols = [self.column(measure, x) for x in (by or [])]
         unit = self._count_unit(m)
         if unit is None:

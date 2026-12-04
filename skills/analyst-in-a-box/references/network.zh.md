@@ -29,19 +29,34 @@ python scripts/aib_cli.py network --workspace <dir> [--lang zh|en] [--out FILE]
 
 ## 3. 可信程度
 
-节点或连线的档位只看它自己那条记录的 `source.kind` 和 `status`：
+节点或连线的档位只看它自己那条记录的 `source.kind` 和 `status`。
+可信程度只有这一套。附加字段（如 `confidence`、`check`、`edge`、`origin`、`numbers_resolved`）不改变档位。
 
 | 档位 | 规则 | 样子 |
 |---|---|---|
 | 事实 | `source.kind` 是 `user`、`system_record`、`data` 或 `formula`，且 `status` 是 `confirmed` | 实线轮廓、蓝色底、对勾 |
-| 待确认 | `status` 是 `proposed`，或 `source.kind` 是 `document` | 虚线轮廓、「待确认」标记，面板里引用原句 |
-| AI 推断 | `source.kind` 是 `general_knowledge` 或 `demo_setting` | 点线轮廓、浅色底、「推断」标记 |
+| 待确认 | `status` 是 `proposed`，或 `source.kind` 是 `document` 或 `default` | 虚线轮廓、「待确认」标记，面板里引用原句 |
+| AI 推断 | `source.kind` 是 `general_knowledge`、`demo_setting` 或 `inferred` | 点线轮廓、浅色底、「推断」标记 |
 | 已作废 | `status` 是 `retired`（优先于其他档） | 灰色、加删除线 |
 | 无出处记录 | 没有任何公式记录提到的指标；没有待人确认的说法 | 中性灰点划线轮廓、「无出处」标记 |
 
-即使标了 `confirmed`，推断仍然是推断。没有可用出处的记录显示为「待确认」，绝不当事实。
+入职（E0–E2）新条目如何落入以上档位：
+
+| 这条是什么 | `source.kind` | `status` | 档位 |
+|---|---|---|---|
+| AI 提出的探查条目，未改动 | `inferred` | `proposed` | AI 推断 |
+| 同一条，用户确认或编辑过 | `user`（带原话） | `confirmed` | 事实 |
+| 未作答的阈值或选项 | `default` | `proposed` | 待确认 |
+| 网络外候选或发现，尚未回答 | `inferred` | `proposed` | AI 推断 |
+| 同一条，用户确认过 | `user`（带原话） | `confirmed` | 事实 |
+| 任何已作废 | 任意 | `retired` | 已作废 |
+| 探查条目未通过数据核对 | `inferred` | `retired`（保留失败的 `check`） | 已作废 |
+
+即使标了 `confirmed`，推断仍然是推断（这句话只针对 kind 仍是推断类的记录）。没有可用出处的记录显示为「待确认」，绝不当事实。
 指标自己没有出处：取它所在公式里最弱的一档，并在面板里写明。没有出现在任何公式里的指标显示为「无出处记录」：模型里用到了它，但没有任何记录说明它从哪来。维度取提到它的切分顺序里最弱的一档。
 图例用大白话解释这几档，开关可以隐藏 AI 推断。
+
+`ACCEPT_ALL_CONFIRMS` 为 false：整张假设卡只确认方向；用户没有逐条编辑或勾选的条目保持 `inferred` / `default`。用户说「全部接受建议」时，答案里要标 `bulk_accept`，存储规则相同。可见核对是计数：报告页脚和 `intake.html` 显示 **采纳建议 N / 手选 M**（只统计有建议答案的题；N = `bulk_accept` 或答案等于建议，M = 其余）。`_via` 不会在接入页当成额外答案列出。
 
 演示工作目录的设定（`demo_setting`）有意显示为 AI 推断，直到有人确认。
 

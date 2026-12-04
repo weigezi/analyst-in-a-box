@@ -1,7 +1,9 @@
 """Command line. Every command prints JSON so the AI tool driving it can read the result.
 
   init      <data...> --workspace W       profile a table, or a folder / several tables, and write the confirmation questions
-  confirm   --workspace W --answers A     turn the answers into a workspace and suggest a first run
+  confirm   --workspace W --answers A     turn the answers into a workspace (onboarding E0); next step is explore (E1)
+  explore   --workspace W --file F        load exploration.yaml, validate, store E1 draft and card.yaml
+  confirm-card --workspace W --answers A  E2: confirm hypothesis card direction; writes card_approval on approve_direction
   propose   --workspace W --doc D (--quote Q --json E | --file P)   record causes an AI tool read in a document
   formation --workspace W                 where every part of the workspace came from
   check     --workspace W                 list every problem in the workspace
@@ -11,6 +13,7 @@
   regress   --workspace W                 replay every regression case
   docs      --workspace W                 rebuild the readable Markdown pages
   coverage  --workspace W                 how many explanations could cite a record, run by run
+  record-finding --workspace W --from RUN_DIR --file F   store observations from a run into world.yaml findings
   network   --workspace W [--lang zh|en]  write knowledge.html: structure-layer page (graph + sources, measures, rules, world, versions)
 """
 
@@ -23,7 +26,8 @@ from pathlib import Path
 
 import yaml
 
-from . import docs_gen, draft, evolve, followup, intake, netpage
+from . import confirm_card, docs_gen, draft, evolve, explore, findings, followup, intake, netpage
+from .card import CardNotApproved, card_not_approved_message
 from .followup import NoSlotError
 from .run import run
 from .validate import all_problems
@@ -48,7 +52,29 @@ def cmd_init(a):
     d = intake.init(a.data, a.workspace, a.lang, main=a.main)
     _out({"main": d["main"], "tables": {n: {"rows": t["rows"], "suggested_kind": t["suggested_kind"]} for n, t in d["tables"].items()},
           "links": d["links"], "questions": d["questions"],
-          "next": "ask every question as multiple choice (show the suggested answer and its evidence), then run confirm"})
+          "next": "ask every question as multiple choice (show the suggested answer and its evidence), then run confirm; "
+                  + explore.next_after_intake_confirm(a.lang)})
+
+
+def cmd_explore(a):
+    try:
+        out = explore.explore(a.workspace, a.file, depth=a.depth)
+    except explore.ExploreError as exc:
+        _out({"ok": False, "error": exc.error_id, "message": str(exc), "details": exc.details})
+        return 1
+    _out({"ok": True, **out})
+    return 0
+
+
+def cmd_confirm_card(a):
+    answers = _load_json_or_yaml(a.answers)
+    try:
+        out = confirm_card.confirm_card(a.workspace, answers)
+    except confirm_card.ConfirmCardError as exc:
+        _out({"ok": False, "error": exc.error_id, "message": str(exc)})
+        return 1
+    _out({"ok": True, **out})
+    return 0
 
 
 def cmd_confirm(a):
@@ -67,8 +93,10 @@ def cmd_confirm(a):
     page = netpage.write_intake(a.workspace, answers)
     knowledge = netpage.write(Workspace(a.workspace))
     # what confirm itself had to leave out (a dimension no link reaches) comes first: the workspace check cannot see it
+    lang = Workspace(a.workspace).lang
     _out({**out, "page": page.get("page"), "knowledge": knowledge.get("page"),
-          "problems": [*out.get("problems", []), *all_problems(Workspace(a.workspace))]})
+          "problems": [*out.get("problems", []), *all_problems(Workspace(a.workspace))],
+          "next": out.get("next") or explore.next_after_intake_confirm(lang)})
 
 
 def cmd_propose(a):
@@ -89,9 +117,19 @@ def cmd_formation(a):
 
 
 def cmd_check(a):
-    p = all_problems(Workspace(a.workspace))
-    _out({"ok": not p, "problems": p})
+    from . import validate
+    report = validate.check(Workspace(a.workspace))
+    p = report["problems"]
+    _out({"ok": not p, "problems": p, "provenance": report.get("provenance") or []})
     return 0 if not p else 1
+
+
+def _card_blocked_response(ws_path, exc: CardNotApproved):
+    lang = Workspace(ws_path).lang
+    msg = card_not_approved_message(exc.reasons, lang)
+    print(msg, file=sys.stderr)
+    _out({"ok": False, "error": CardNotApproved.error_id, "reasons": exc.reasons, "message": msg})
+    return 4
 
 
 def cmd_run(a):
@@ -110,9 +148,14 @@ def cmd_run(a):
         cfg["dimensions"] = a.dimensions.split(",")
     if a.filter:
         cfg["filters"] = dict(x.split("=", 1) for x in a.filter)
+    if a.scope:
+        cfg["scope"] = a.scope
     if a.question:
         cfg["question"] = a.question
-    s = run(a.workspace, cfg, out_dir=a.out)
+    try:
+        s = run(a.workspace, cfg, out_dir=a.out)
+    except CardNotApproved as exc:
+        return _card_blocked_response(a.workspace, exc)
     out = Path(s["out_dir"])
     _out({"run_id": s["run_id"], "out_dir": s["out_dir"], "blocked": s["blocked"], "coverage": s["coverage"],
           "gaps": s["gaps"], "to_confirm": s["to_confirm"],
@@ -123,7 +166,10 @@ def cmd_run(a):
 
 def cmd_followup(a):
     cfg = followup.config(a.from_dir, a.slot, a.dimensions.split(",") if a.dimensions else None)
-    s = run(a.workspace, cfg, out_dir=a.out)
+    try:
+        s = run(a.workspace, cfg, out_dir=a.out)
+    except CardNotApproved as exc:
+        return _card_blocked_response(a.workspace, exc)
     out = Path(s["out_dir"])
     _out({"run_id": s["run_id"], "followed": cfg["parent_run"], "slot": cfg["parent_slot"], "filters": cfg["filters"],
           "out_dir": s["out_dir"], "blocked": s["blocked"], "coverage": s["coverage"], "gaps": s["gaps"],
@@ -150,6 +196,18 @@ def cmd_docs(a):
 
 def cmd_network(a):
     _out(netpage.write(Workspace(a.workspace), a.out, a.lang))
+
+
+def cmd_record_finding(a):
+    spec = _load_json_or_yaml(a.file)
+    try:
+        out = findings.record_finding(a.workspace, a.from_dir, spec)
+    except findings.FindingsError as exc:
+        _out({"ok": False, "error": exc.error_id, "message": str(exc)})
+        return 1
+    knowledge = netpage.write(Workspace(a.workspace))
+    _out({**out, "knowledge": knowledge.get("page")})
+    return 0
 
 
 def cmd_coverage(a):
@@ -230,6 +288,15 @@ def _main(argv):
     p.add_argument("--workspace", required=True)
     p.add_argument("--answers", required=True, help="a JSON/YAML file or string")
     p.set_defaults(fn=cmd_confirm)
+    p = commands.add_parser("explore", help="E1: load exploration.yaml and write the hypothesis draft + card.yaml")
+    p.add_argument("--workspace", required=True)
+    p.add_argument("--file", required=True, help="exploration.yaml drafted after intake")
+    p.add_argument("--depth", choices=["full", "minimal"], default="full")
+    p.set_defaults(fn=cmd_explore)
+    p = commands.add_parser("confirm-card", help="E2: confirm hypothesis card and write card_approval")
+    p.add_argument("--workspace", required=True)
+    p.add_argument("--answers", required=True, help="a JSON/YAML file or string")
+    p.set_defaults(fn=cmd_confirm_card)
     for name, fn in (("check", cmd_check), ("regress", cmd_regress), ("coverage", cmd_coverage)):
         p = commands.add_parser(name)
         p.add_argument("--workspace", required=True)
@@ -253,9 +320,15 @@ def _main(argv):
     p.add_argument("--previous", action="store_true", help="second order: compare with the previous window's change")
     p.add_argument("--dimensions", help="comma-separated cut order for this run")
     p.add_argument("--filter", action="append", help="dimension=value, repeatable")
+    p.add_argument("--scope", help="named scope id from model.yaml scopes")
     p.add_argument("--question")
     p.add_argument("--out")
     p.set_defaults(fn=cmd_run)
+    p = commands.add_parser("record-finding", help="record AI observations from a run into world.yaml findings")
+    p.add_argument("--workspace", required=True)
+    p.add_argument("--from", dest="from_dir", required=True, help="run folder containing record.json")
+    p.add_argument("--file", required=True, help="YAML/JSON with findings: [{observation, numbers, ...}]")
+    p.set_defaults(fn=cmd_record_finding)
     p = commands.add_parser("followup", help="ask inside one cause of an earlier run")
     p.add_argument("--workspace", required=True)
     p.add_argument("--from", dest="from_dir", required=True, help="the earlier run's folder (it holds record.json)")

@@ -1,0 +1,27 @@
+category: heldout
+seed: 106
+case: aov_last_week
+blocked: false
+first_cut:
+  dimension: category
+  rule: stated_order
+cuts_order:
+- dimension: category
+  role: layer
+  top1: fruit_basket
+- dimension: customer_type
+  role: layer
+  top1: new
+- dimension: category
+  role: cross_check
+  top1: fruit_basket
+slot_ids:
+- category=fruit_basket
+- category=fruit_basket/customer_type=new
+numbers:
+  total_base: 207.045611
+  total_cur: 192.566705
+  robust_z: -2.889845
+  cut0_top1_key: fruit_basket
+  cut0_top1_abs_share: 0.654686
+  cut0_top2_cum_abs_share: 0.839998

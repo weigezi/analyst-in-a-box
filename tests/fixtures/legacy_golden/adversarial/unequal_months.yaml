@@ -1,0 +1,19 @@
+category: adversarial
+name: unequal_months
+expect: data
+blocked: false
+first_cut:
+  dimension: customer_type
+  rule: highest_score
+cuts_order:
+- dimension: customer_type
+  role: layer
+  top1: returning
+slot_ids: []
+numbers:
+  total_base: 29606.490667
+  total_cur: 30247.4288
+  robust_z: 1.082301
+  cut0_top1_key: returning
+  cut0_top1_abs_share: 0.764221
+  cut0_top2_cum_abs_share: 1.0

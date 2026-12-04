@@ -1,0 +1,19 @@
+category: adversarial
+name: two_value_dimension_quiet
+expect: quiet
+blocked: false
+first_cut:
+  dimension: customer_type
+  rule: stated_order
+cuts_order:
+- dimension: customer_type
+  role: layer
+  top1: returning
+slot_ids: []
+numbers:
+  total_base: 206277.35
+  total_cur: 205337.4
+  robust_z: -0.118604
+  cut0_top1_key: returning
+  cut0_top1_abs_share: 0.581896
+  cut0_top2_cum_abs_share: 1.0
