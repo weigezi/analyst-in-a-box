@@ -2,9 +2,10 @@
 
 [English](sample_output.en.md)
 
-由 `docs/ratio-status-change/generate_sample.py` 从实际 `build_metrics` 输出生成。
+"变更前"部分是手写的模拟数据，重现旧的行为。
+"变更后"部分由 `docs/ratio-status-change/generate_sample.py` 从实际 `build_metrics` 输出生成。
 
-## 变更前（status: confirmed，无 status_reason）
+## 变更前（手写模拟旧行为）
 
 ```yaml
 metrics:

@@ -637,8 +637,14 @@ def build_metrics(specs: list, id_spec: dict | None, template: str, said: dict, 
     return measures, metrics, identities, by_role
 
 
+class _NoAliasDumper(yaml.SafeDumper):
+    """YAML dumper that never emits anchors/aliases."""
+    def ignore_aliases(self, data):
+        return True
+
+
 def _dump(p: Path, data):
-    p.write_text(yaml.safe_dump(data, allow_unicode=True, sort_keys=False, width=120), encoding="utf-8")
+    p.write_text(yaml.dump(data, Dumper=_NoAliasDumper, allow_unicode=True, sort_keys=False, width=120), encoding="utf-8")
 
 
 def _additive_dims(df, id_col, dims):

@@ -1,7 +1,7 @@
 north_star: gross_profit
 measures:
   m_revenue:
-    label: &id002
+    label:
       zh: 营收
       en: Revenue
     source: orders
@@ -20,7 +20,7 @@ measures:
       by: shape
       why: decimal column (floats are amounts, not identifiers)
   m_gross_profit:
-    label: &id003
+    label:
       zh: 毛利
       en: Gross Profit
     source: orders
@@ -39,7 +39,7 @@ measures:
       by: shape
       why: decimal column (floats are amounts, not identifiers)
   m_visits:
-    label: &id005
+    label:
       zh: 访问量
       en: Visits
     source: traffic
@@ -58,38 +58,54 @@ measures:
     agg: count_distinct
     column: order_id
     date: order_date
-    dimensions: &id001
+    dimensions:
     - channel
     - category
     - region
     - city
     - delivery
     - customer_type
-    additive_over: *id001
+    additive_over:
+    - channel
+    - category
+    - region
+    - city
+    - delivery
+    - customer_type
     where_filled: revenue
 metrics:
   revenue:
-    label: *id002
+    label:
+      zh: 营收
+      en: Revenue
     measure: m_revenue
     unit: currency
     role: amount
-    source: &id004
+    source:
       kind: user
       date: '2026-10-31'
     status: confirmed
   gross_profit:
-    label: *id003
+    label:
+      zh: 毛利
+      en: Gross Profit
     measure: m_gross_profit
     unit: currency
     role: profit
-    source: *id004
+    source:
+      kind: user
+      date: '2026-10-31'
     status: confirmed
   visits:
-    label: *id005
+    label:
+      zh: 访问量
+      en: Visits
     measure: m_visits
     unit: count
     role: visits
-    source: *id004
+    source:
+      kind: user
+      date: '2026-10-31'
     status: confirmed
   id_count:
     label:
@@ -97,7 +113,9 @@ metrics:
       zh: 订单数
     measure: m_count
     unit: count
-    source: *id004
+    source:
+      kind: user
+      date: '2026-10-31'
     status: confirmed
   per_id:
     label:
@@ -111,7 +129,7 @@ metrics:
       kind: formula
       ref: templates/formulas/orders.yaml
     status: proposed
-    status_reason: &id006
+    status_reason:
       en: not yet confirmed by user
       zh: 尚未经人确认
   margin:
@@ -126,7 +144,7 @@ metrics:
       kind: formula
       ref: templates/formulas/orders.yaml
     status: proposed
-    status_reason: &id007
+    status_reason:
       en: not yet confirmed by user
       zh: 尚未经人确认
   conversion:
@@ -141,7 +159,7 @@ metrics:
       kind: formula
       ref: templates/formulas/orders.yaml
     status: proposed
-    status_reason: &id008
+    status_reason:
       en: grain cannot be determined
       zh: 粒度无法判断
 identities:
@@ -154,7 +172,9 @@ identities:
   source:
     kind: formula
   status: proposed
-  status_reason: *id006
+  status_reason:
+    en: not yet confirmed by user
+    zh: 尚未经人确认
 - id: gross_profit_by_margin
   left: gross_profit
   factors:
@@ -164,7 +184,9 @@ identities:
   source:
     kind: formula
   status: proposed
-  status_reason: *id007
+  status_reason:
+    en: not yet confirmed by user
+    zh: 尚未经人确认
 - id: id_count_by_conversion
   left: id_count
   factors:
@@ -174,7 +196,9 @@ identities:
   source:
     kind: formula
   status: proposed
-  status_reason: *id008
+  status_reason:
+    en: grain cannot be determined
+    zh: 粒度无法判断
 dimensions:
   channel:
     label:
