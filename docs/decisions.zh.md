@@ -456,3 +456,15 @@
 **测试。** `tests/test_base_vs_cut_errors.py`（A–F、上期窗口、有行但分母为 0）。对抗题不改；改前改后对照表写在拉取请求正文。既有计数期望：`test_blocked` 13→14、`test_notchecked` 9→10、`test_reportpage` 数据档 3→4、`test_report_v2` 注释 3→4；`test_data_notes` 在基期为空时仍要求报告正文含按月/整月提示。
 
 **新抓到的「整体为空」。** 按月记日期的源（每条都是当月 1 号）配一周的窗口时，窗内行数为 0，现在 `base_has_data` 会失败；以前只要没有切分抛错就可能通过。见 `tests/test_data_notes.py`。
+
+---
+
+## 2026-12-04：附录把缺失的检查 status 当作未跳过
+
+决定日期：2026-12-04。决定人：维护者（本改动实现）。
+
+**问题。** `cut_errors` 开始写入 `status: skipped` 之后，站点附录模板在 Jinja2 `StrictUndefined` 下对每一项交付前自检读 `c.status`。`step_checks` 只在跳过时写入 `status`；其余检查没有这个键，于是 `site/build.py` 在第一条普通检查上失败。
+
+**决定。** 保持数据形态：只有显式跳过才带 `status`。附录模板与 `report.py`、`reportpage.py` 一致（`c.get("status") == "skipped"`）：缺失即未跳过。CI 增加 `uv run --frozen python site/build.py`，站点构建失败会在合并前拦住。
+
+**文件。** `site/templates/_appendix.html.j2`、`.github/workflows/ci.yml`、`tests/test_site_appendix.py`、`docs/decisions.*`。
