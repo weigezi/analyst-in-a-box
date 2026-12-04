@@ -19,7 +19,18 @@ For someone to go from zero to finishing an analysis like this, knowledge comes 
 2. **What a person must provide.** Data, the meaning and definitions of each column, the business world, and who is responsible.
 3. **What grows with use.** Corrections, rules and regression checks, written into the workspace of this company or business over time. Tying question choice, scoring and further improvement into a loop is still planned.
 
-An analysis starts with intake, then the six steps (P0-P5). Intake is four steps: name tables, link tables, name fields, and build metrics (once per company or business, before the analysis, with no step number, written only after confirmation). Then come framing the question, the data-health check, the math breakdown, matching a real-world cause, finding actions and owners, and writing the report. The loops are back to P0 (partial: the skill says to return, but the run pipeline does not go back on its own), correction, ask when needed, and documents to confirm. Auto-selecting questions, scoring, and improving is still planned. The architecture is explained on the [project site](https://weigezi.github.io/analyst-in-a-box/en/).
+**Intake is four steps.** Name tables, link tables, name fields, and build metrics. Once per company or business, before the analysis, with no step number; nothing is written until the person confirms.
+
+**Six steps (P0-P5).** Frame the question, check the data, break the math down, match a real-world cause, find actions and owners, write the report.
+
+**Four loops.** Back to P0 (partial), correction, ask when needed (partial), and documents to confirm. The partial ones are skill rules that no script enforces.
+
+**Self-evolution.** Auto-selecting questions, scoring, and improving is still planned. The architecture is explained on the [project site](https://weigezi.github.io/analyst-in-a-box/en/).
+
+**Status marks.** *Present*: documented, and a script does it or checks it. *Partial*: only in part, or a skill rule that no script enforces. *Planned*: not in the repository yet. *Unverified*: no matching account found. Tags: Script, AI, Person say who does the step.
+
+<details>
+<summary>Show the full architecture diagram (four sections)</summary>
 
 ![Four intake steps: name tables, link tables, name fields, build metrics](site/assets/arch_full.intake.en.png)
 
@@ -29,7 +40,9 @@ An analysis starts with intake, then the six steps (P0-P5). Intake is four steps
 
 ![The self-evolution loop is still planned](site/assets/arch_full.plan.en.png)
 
-[Open the full diagram](site/assets/arch_full.en.png)
+</details>
+
+[Open the full diagram as one image](site/assets/arch_full.en.png)
 
 ## Why we think this can work
 

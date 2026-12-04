@@ -24,6 +24,7 @@
       <li><strong>入职。</strong>进入一个新业务、新公司时，会经历什么、要学什么。</li>
     </ul>
     <p><strong>极低成本是目标，还没有被证明。</strong>我们希望使用者只交出几张表，再回答一些选择题。</p>
+    <p><strong>还没有人在项目以外试过。</strong>只在程序生成的演示数据和一份公开数据集上跑过。</p>
   </div>
   {% else %}
   <h1>Turn the few tables you have into an AI analyst that answers questions, in one go.</h1>
@@ -36,6 +37,7 @@
       <li><strong>Joining.</strong> What they go through and learn when they enter a new business or company.</li>
     </ul>
     <p><strong>Very low cost is a goal, not yet shown.</strong> We want a user to need only a few tables, plus answers to some multiple-choice questions.</p>
+    <p><strong>Nobody outside the project has tried it.</strong> It has only run on program-generated demo data and one public dataset.</p>
   </div>
   {% endif %}
   <div class="hero-row">
@@ -54,29 +56,57 @@
     {% if zh %}
     <p><strong>怎么把人的分析写成知识。</strong>一次分析先做采集，再走六步（P0-P5）。知识分成三层：skill 自带的、需要人输入的、用着长出来的。</p>
     <p><strong>采集拆四件。</strong>认表、连表、认字段、建指标。一家公司或业务做一次，每步都是选择题，人确认后才写入。</p>
-    <p><strong>四个循环。</strong>回题、纠正、按需问、文档待确认。回题是部分：skill 有规定，运行管线不自动回到 P0。</p>
+    <p><strong>四个循环。</strong>回题、纠正、按需问、文档待确认。回题和按需问是部分：只在 skill 里规定，脚本不强制，运行管线也不自动回到 P0。</p>
     <p><strong>自进化。</strong>自动选题、打分、改进仍是规划，没有画成已有。</p>
     <p><strong>写成 skill。</strong>把采集、六步、循环和三层都写成知识，装进 skill 里去用。</p>
     {% else %}
     <p><strong>How we turn analysis into knowledge.</strong> An analysis starts with intake, then the six steps (P0-P5). Knowledge is split into three layers: what the skill ships with, what a person must provide, and what grows with use.</p>
     <p><strong>Intake is four steps.</strong> Name tables, link tables, name fields, and build metrics. Once per company or business; each step is a multiple-choice question, and nothing is written until the person confirms.</p>
-    <p><strong>Four loops.</strong> Back to P0, correction, ask when needed, and documents to confirm. Back to P0 is partial: the skill says to return, but the run pipeline does not go back on its own.</p>
+    <p><strong>Four loops.</strong> Back to P0, correction, ask when needed, and documents to confirm. Back to P0 and ask when needed are partial: they are skill rules only, no script enforces them, and the run pipeline does not go back to P0 on its own.</p>
     <p><strong>Self-evolution.</strong> Auto-selecting questions, scoring, and improving is still planned; it is not drawn as if it already exists.</p>
     <p><strong>Written as a skill.</strong> The intake, the six steps, the loops, and the three layers are written as knowledge and used as a skill.</p>
     {% endif %}
   </div>
   <figure class="design-fig arch-fig">
-    <a class="arch-full-link" href="{{ assets }}arch_full.{{ 'zh' if zh else 'en' }}.png">
-      <img class="arch-full-img" src="{{ assets }}arch_full.{{ 'zh' if zh else 'en' }}.png" width="1280" height="{{ 2774 if zh else 3358 }}" alt="{{ '完整架构图：采集四步，六步（P0-P5），四个循环，以及规划中的自进化' if zh else 'Full architecture: four intake steps, six steps (P0-P5), four loops, and planned self-evolution' }}">
+    <div class="legend arch-legend">
+      <span class="lg-k">{{ "状态" if zh else "Status" }}</span>
+      <span><span class="chip-have">{{ "有" if zh else "Present" }}</span> {{ "文档写了，脚本也做或检查" if zh else "Documented, and a script does it or checks it" }}</span>
+      <span><span class="chip-part">{{ "部分" if zh else "Partial" }}</span> {{ "只做到一部分；或只在 skill 里规定，脚本不强制" if zh else "Only in part; or a skill rule that no script enforces" }}</span>
+      <span><span class="chip-plan">{{ "规划" if zh else "Planned" }}</span> {{ "仓库里还没有" if zh else "Not in the repository yet" }}</span>
+      <span><span class="chip-unv">{{ "未验证" if zh else "Unverified" }}</span> {{ "仓库里没找到说明" if zh else "No matching account found in the repository" }}</span>
+    </div>
+    <div class="legend arch-legend">
+      <span class="lg-k">{{ "谁做" if zh else "Who" }}</span>
+      <span><span class="chip-who">{{ "脚本" if zh else "Script" }}</span> <span class="chip-who">AI</span> <span class="chip-who">{{ "人" if zh else "Person" }}</span></span>
+      <span class="lg-k">{{ "三层知识" if zh else "Three layers" }}</span>
+      <span>{{ "skill 自带、需要人输入、用着长出来" if zh else "Ships with skill, Person provides, Grows with use" }}</span>
+    </div>
+    <a class="arch-full-link arch-desk" href="{{ assets }}arch_full.{{ 'zh' if zh else 'en' }}.png">
+      <picture>
+        <source media="(max-width: 640px)" srcset="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==">
+        <img class="arch-full-img" src="{{ assets }}arch_full.{{ 'zh' if zh else 'en' }}.png" width="1280" height="{{ 2827 if zh else 3364 }}" alt="{{ '完整架构图：采集四步，六步（P0-P5），四个循环，以及规划中的自进化' if zh else 'Full architecture: four intake steps, six steps (P0-P5), four loops, and planned self-evolution' }}">
+      </picture>
     </a>
     <div class="arch-parts">
-      <img src="{{ assets }}arch_full.intake.{{ 'zh' if zh else 'en' }}.png" width="520" height="{{ 1601 if zh else 2234 }}" alt="{{ '采集四步：认表、连表、认字段、建指标' if zh else 'Four intake steps: name tables, link tables, name fields, build metrics' }}">
-      <img src="{{ assets }}arch_full.steps.{{ 'zh' if zh else 'en' }}.png" width="520" height="{{ 2421 if zh else 3253 }}" alt="{{ '六步（P0-P5），以及回题循环（部分）' if zh else 'Six steps (P0-P5), and the back-to-P0 loop (partial)' }}">
-      <img src="{{ assets }}arch_full.loops.{{ 'zh' if zh else 'en' }}.png" width="520" height="{{ 983 if zh else 1186 }}" alt="{{ '四个循环：回题、纠正、按需问、文档待确认' if zh else 'Four loops: back to P0, correction, ask when needed, documents to confirm' }}">
-      <img src="{{ assets }}arch_full.plan.{{ 'zh' if zh else 'en' }}.png" width="520" height="{{ 469 if zh else 614 }}" alt="{{ '自进化循环仍是规划' if zh else 'The self-evolution loop is still planned' }}">
+      <picture>
+        <source media="(min-width: 641px)" srcset="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==">
+        <img src="{{ assets }}arch_full.intake.{{ 'zh' if zh else 'en' }}.png" width="460" height="{{ 1806 if zh else 2263 }}" alt="{{ '采集四步：认表、连表、认字段、建指标' if zh else 'Four intake steps: name tables, link tables, name fields, build metrics' }}">
+      </picture>
+      <picture>
+        <source media="(min-width: 641px)" srcset="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==">
+        <img src="{{ assets }}arch_full.steps.{{ 'zh' if zh else 'en' }}.png" width="460" height="{{ 2713 if zh else 3508 }}" alt="{{ '六步（P0-P5），以及回题循环（部分）' if zh else 'Six steps (P0-P5), and the back-to-P0 loop (partial)' }}">
+      </picture>
+      <picture>
+        <source media="(min-width: 641px)" srcset="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==">
+        <img src="{{ assets }}arch_full.loops.{{ 'zh' if zh else 'en' }}.png" width="460" height="{{ 1041 if zh else 1273 }}" alt="{{ '四个循环：回题、纠正、按需问、文档待确认' if zh else 'Four loops: back to P0, correction, ask when needed, documents to confirm' }}">
+      </picture>
+      <picture>
+        <source media="(min-width: 641px)" srcset="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==">
+        <img src="{{ assets }}arch_full.plan.{{ 'zh' if zh else 'en' }}.png" width="460" height="{{ 469 if zh else 614 }}" alt="{{ '自进化循环仍是规划' if zh else 'The self-evolution loop is still planned' }}">
+      </picture>
     </div>
     <p class="arch-open">{% if zh %}<a href="{{ assets }}arch_full.zh.png">查看完整大图</a>（桌面整图，手机可放大）。{% else %}<a href="{{ assets }}arch_full.en.png">Open the full diagram</a> (the complete figure; pinch-zoom on a phone).{% endif %}</p>
-    <figcaption>{% if zh %}一次分析的顺序：采集拆成认表、连表、认字段、建指标（一家公司或业务一次，确认后才写入），然后是六步（P0-P5）。循环有回题（部分）、纠正、按需问、文档待确认。自动选题、打分、改进仍是规划。{% else %}The order of one analysis: intake is four steps: name tables, link tables, name fields, and build metrics (once per company or business, written only after confirmation); then the six steps (P0-P5). The loops are back to P0 (partial), correction, ask when needed, and documents to confirm. Auto-selecting questions, scoring, and improving is still planned.{% endif %}</figcaption>
+    <figcaption>{% if zh %}一次分析的顺序：采集拆成认表、连表、认字段、建指标（一家公司或业务一次，确认后才写入），然后是六步（P0-P5）。循环有回题（部分）、纠正、按需问（部分）、文档待确认。自动选题、打分、改进仍是规划。{% else %}The order of one analysis: intake is four steps: name tables, link tables, name fields, and build metrics (once per company or business, written only after confirmation); then the six steps (P0-P5). The loops are back to P0 (partial), correction, ask when needed (partial), and documents to confirm. Auto-selecting questions, scoring, and improving is still planned.{% endif %}</figcaption>
   </figure>
   <div class="layers">
     <div class="entry static">

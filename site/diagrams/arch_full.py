@@ -5,17 +5,20 @@ Run from this folder:
 
     python3 arch_full.py
     node render_arch_full.mjs
+    python3 compress_png.py
 
-Writes HTML under /tmp/arch_full_build/ and PNG under site/assets/:
-arch_full.{zh,en}.png (full diagram, 1280 wide) and
-arch_full.{intake,steps,loops,plan}.{zh,en}.png (narrow section images).
-Replaces the old layers_steps diagrams.
+Writes HTML under /tmp/arch_full_build/ (override with ARCH_HTML_DIR) and PNG under site/assets/:
+arch_full.{zh,en}.png (full diagram, 1280 CSS px wide, rendered at 1.5x) and
+arch_full.{intake,steps,loops,plan}.{zh,en}.png (460 CSS px wide section images, rendered at 2x).
+compress_png.py then reduces them to a 64-colour palette.
+Replaces the earlier flow-line figure on the homepage and in the READMEs.
 """
+import os
 from pathlib import Path
 
 DIAG = Path(__file__).resolve().parent
 ASSETS = DIAG.parent / "assets"
-HTML_DIR = Path("/tmp/arch_full_build")
+HTML_DIR = Path(os.environ.get("ARCH_HTML_DIR", "/tmp/arch_full_build"))
 
 # Status keys: present / partial / planned / unverified
 
@@ -107,8 +110,8 @@ COPY = {
         "legend_layer": "三层知识",
         "st": {"present": "有", "partial": "部分", "planned": "规划", "unverified": "未验证"},
         "st_hint": {
-            "present": "仓库有对应的文档或代码",
-            "partial": "只有一部分，或相近但不等同",
+            "present": "文档写了，脚本也做或检查",
+            "partial": "只做到一部分；或只在 skill 里规定，脚本不强制",
             "planned": "仓库里还没有，只是设想",
             "unverified": "本图未在仓库里找到对应说明",
         },
@@ -150,7 +153,7 @@ COPY = {
             {
                 "title": "建指标", "status": "present",
                 "detail": "用确认过的字段，建立指标和公式。",
-                "who": ["脚本", "人"], "who_line": "人确认后，脚本写入指标和公式。",
+                "who": ["脚本", "人"], "who_line": "人确认字段后，脚本按模板写出指标和公式。",
                 "layers": [
                     {"k": "skill 自带", "d": "按已确认的角色和模板写出公式。"},
                     {"k": "需要人输入", "d": "字段含义、口径和最关心的数由人定。"},
@@ -168,7 +171,7 @@ COPY = {
         "steps_row1": [
             {
                 "code": "P0", "title": "把问题问清楚", "status": "partial",
-                "detail": "哪个指标、怎么比。",
+                "detail": "哪个指标、怎么比。问清题靠对话，没有专门检查。",
                 "who": ["人", "AI", "脚本"], "who_line": "人出本题，AI 对成一次运行，脚本取时间窗。",
                 "layers": [
                     {"k": "skill 自带", "d": "同比取 364 天前的同星期。有规则和测试。", "status": "present"},
@@ -193,7 +196,7 @@ COPY = {
                 "layers": [
                     {"k": "skill 自带", "d": "先判异，再按公式和维度拆；该停就停。"},
                     {"k": "需要人输入", "d": "指标口径、切分顺序和异常规则，确认后写入。"},
-                    {"k": "用着长出来", "d": "纠正可改已写入的指标、切法和阈值。"},
+                    {"k": "用着长出来", "d": "纠正可改已写入的切分顺序和阈值。"},
                 ],
             },
         ],
@@ -205,7 +208,7 @@ COPY = {
                 "layers": [
                     {"k": "skill 自带", "d": "三档：数据已验证、有出处待确认、AI 推断。行业常识仅有类别、只当草稿。", "status": "partial"},
                     {"k": "需要人输入", "d": "业务世界和文档里的原因，确认后才写入。", "status": "present"},
-                    {"k": "用着长出来", "d": "纠正可改已写入的原因和业务世界。", "status": "present"},
+                    {"k": "用着长出来", "d": "纠正可新增、确认或作废原因，也能加别名。", "status": "present"},
                 ],
             },
             {
@@ -231,7 +234,7 @@ COPY = {
         ],
         "back_label": '<b>回题</b>（部分）数据不够或问题不成立，回到 P0。',
         "loops_label": "循环在哪",
-        "loops_sub": "实线是仓库里已有的做法。虚线框是规划，没有画进主流程。",
+        "loops_sub": "斜纹卡是只做到一部分的做法。虚线框是规划，没有画进主流程。",
         "loops": [
             {
                 "title": "回题", "status": "partial",
@@ -240,13 +243,13 @@ COPY = {
             },
             {
                 "title": "纠正", "status": "present",
-                "detail": "人纠正后，记下原话并生成回归用例，下次更准。",
+                "detail": "人纠正后，记下原话并生成回归用例，之后每次回归都会重跑。",
                 "route": "人 → correct → 工作目录和回归题 → 下一题。这是「用着长出来」那一环。",
             },
             {
-                "title": "按需问", "status": "present",
+                "title": "按需问", "status": "partial",
                 "detail": "业务知识在答案需要时才问，不是一开始问卷。",
-                "route": "解题中间，缺什么再问；可记成一条纠正。这是 skill 里的规定。",
+                "route": "解题中间，缺什么再问；可记成一条纠正。只在 skill 里规定，脚本不强制。",
             },
             {
                 "title": "文档待确认", "status": "present",
@@ -273,8 +276,8 @@ COPY = {
         "legend_layer": "Three layers",
         "st": {"present": "Present", "partial": "Partial", "planned": "Planned", "unverified": "Unverified"},
         "st_hint": {
-            "present": "Documented or implemented in the repository",
-            "partial": "Only in part, or close but not the same",
+            "present": "Documented, and a script does it or checks it",
+            "partial": "Only in part; or a skill rule that no script enforces",
             "planned": "Not in the repository yet; a design only",
             "unverified": "This draft did not find a matching account in the repository",
         },
@@ -316,7 +319,7 @@ COPY = {
             {
                 "title": "Build metrics", "status": "present",
                 "detail": "Build metrics and formulas from the confirmed fields.",
-                "who": ["Script", "Person"], "who_line": "After confirmation, the script writes metrics and formulas.",
+                "who": ["Script", "Person"], "who_line": "After the fields are confirmed, the script writes metrics and formulas from templates.",
                 "layers": [
                     {"k": "Ships with skill", "d": "Writes formulas from confirmed roles and a template."},
                     {"k": "Person provides", "d": "Meanings, definitions, and the main number are set by the person."},
@@ -334,7 +337,7 @@ COPY = {
         "steps_row1": [
             {
                 "code": "P0", "title": "Frame the question", "status": "partial",
-                "detail": "Which metric, and what comparison.",
+                "detail": "Which metric, and what comparison. Framing is a conversation; no dedicated check.",
                 "who": ["Person", "AI", "Script"], "who_line": "The person sets the question; the AI turns it into a run; the script takes the windows.",
                 "layers": [
                     {"k": "Ships with skill", "d": "Year-on-year uses the same weekdays 364 days earlier. This rule is tested.", "status": "present"},
@@ -359,7 +362,7 @@ COPY = {
                 "layers": [
                     {"k": "Ships with skill", "d": "Judge unusualness first, then break down by formula and dimension; stop where the rules say."},
                     {"k": "Person provides", "d": "Metric definitions, cut order and unusual-change rules are written after confirmation."},
-                    {"k": "Grows with use", "d": "A correction can change metrics, cut methods and thresholds already written."},
+                    {"k": "Grows with use", "d": "A correction can change the cut order and thresholds already written."},
                 ],
             },
         ],
@@ -371,7 +374,7 @@ COPY = {
                 "layers": [
                     {"k": "Ships with skill", "d": "Three tiers: data-verified, sourced to confirm, AI-inferred. Industry knowledge is a category only, a draft.", "status": "partial"},
                     {"k": "Person provides", "d": "The business world and causes from documents are written only after confirmation.", "status": "present"},
-                    {"k": "Grows with use", "d": "A correction can change causes and the business world already written.", "status": "present"},
+                    {"k": "Grows with use", "d": "A correction can add, confirm or retire a cause, and add an alias.", "status": "present"},
                 ],
             },
             {
@@ -397,7 +400,7 @@ COPY = {
         ],
         "back_label": '<b>Back to P0</b> (partial). If the data is insufficient or the question is invalid, go back to P0.',
         "loops_label": "Where the loops are",
-        "loops_sub": "Solid cards are practices already in the repository. The dashed box is planned and is not drawn into the main flow.",
+        "loops_sub": "Hatched cards are only partly in place. The dashed box is planned and is not drawn into the main flow.",
         "loops": [
             {
                 "title": "Back to P0", "status": "partial",
@@ -406,13 +409,13 @@ COPY = {
             },
             {
                 "title": "Correction", "status": "present",
-                "detail": "When the person corrects, their words are stored and a regression case is made, so the next answer is better.",
+                "detail": "When the person corrects, their words are stored and a regression case is made; every later regression run replays it.",
                 "route": "Person → correct → workspace and regression case → next question. This is the “grows with use” loop.",
             },
             {
-                "title": "Ask when needed", "status": "present",
+                "title": "Ask when needed", "status": "partial",
                 "detail": "Business knowledge is asked when an answer needs it, never as an upfront survey.",
-                "route": "During a question, ask only what is missing; it can be stored as a correction. This is a skill rule.",
+                "route": "During a question, ask only what is missing; it can be stored as a correction. Only a skill rule; no script enforces it.",
             },
             {
                 "title": "Documents to confirm", "status": "present",

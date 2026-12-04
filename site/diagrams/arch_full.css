@@ -6,6 +6,7 @@
   --teal: #1f5f6b;
   --teal-bg: #e6eff1;
   --hatch: #bcd2d7;
+  --hatch-soft: #dbe7ea;
   --paper: #fbfaf7;
   --dash: #7c868b;
   --gap: 14px;
@@ -185,7 +186,7 @@ h1 {
   min-width: 0;
 }
 .card.partial {
-  background: repeating-linear-gradient(-45deg, var(--hatch), var(--hatch) 3px, #fff 3px, #fff 7px);
+  background: repeating-linear-gradient(-45deg, var(--hatch-soft), var(--hatch-soft) 3px, #fff 3px, #fff 7px);
 }
 .card.planned {
   border: 1.5px dashed var(--dash);
@@ -256,7 +257,7 @@ h1 {
   white-space: nowrap;
 }
 .layer .d { color: var(--ink); }
-.layer .badge { margin-left: 0.4em; vertical-align: middle; }
+.layer .badge { margin: 0 0.5em 0 0.2em; vertical-align: middle; }
 
 /* arrows between cards, text never sits on the line */
 .arr {
@@ -400,10 +401,10 @@ h1 {
   color: var(--sub);
 }
 
-/* ---- narrow section pages: readable when shown at ~390 CSS px ---- */
+/* ---- narrow section pages: 460px canvas, type >= 20px; shown at ~340px on a 390px phone, so >= 14.7px ---- */
 .page.narrow {
-  width: 520px;
-  padding: 20px 16px 24px;
+  width: 460px;
+  padding: 20px 14px 24px;
   font-size: 20px;
 }
 .page.narrow h1 { font-size: 24px; line-height: 1.3; }

@@ -14,18 +14,19 @@ const require = createRequire(path.join(diag, '..', '..', 'tools', 'browser-chec
 const { chromium } = require('playwright-core');
 
 const assets = path.join(diag, '..', 'assets');
-const htmlDir = '/tmp/arch_full_build';
+const htmlDir = process.env.ARCH_HTML_DIR || '/tmp/arch_full_build';
+const chromePath = process.env.CHROME_PATH || '/usr/bin/google-chrome';
 
 const jobs = [];
 for (const lang of ['zh', 'en']) {
-  jobs.push({ html: `arch_full.${lang}.html`, png: `arch_full.${lang}.png`, width: 1280 });
+  jobs.push({ html: `arch_full.${lang}.html`, png: `arch_full.${lang}.png`, width: 1280, scale: 1.5 });
   for (const part of ['intake', 'steps', 'loops', 'plan']) {
-    jobs.push({ html: `arch_full.${part}.${lang}.html`, png: `arch_full.${part}.${lang}.png`, width: 520 });
+    jobs.push({ html: `arch_full.${part}.${lang}.html`, png: `arch_full.${part}.${lang}.png`, width: 460, scale: 2 });
   }
 }
 
 const browser = await chromium.launch({
-  executablePath: '/usr/bin/google-chrome',
+  executablePath: chromePath,
   args: ['--no-sandbox', '--disable-gpu', '--font-render-hinting=none'],
 });
 
@@ -35,7 +36,7 @@ for (const job of jobs) {
   const dest = path.join(assets, job.png);
   const page = await browser.newPage({
     viewport: { width: job.width, height: 900 },
-    deviceScaleFactor: 2,
+    deviceScaleFactor: job.scale,
   });
   await page.goto(pathToFileURL(src).href, { waitUntil: 'load' });
   await page.evaluate(() => document.fonts && document.fonts.ready);
