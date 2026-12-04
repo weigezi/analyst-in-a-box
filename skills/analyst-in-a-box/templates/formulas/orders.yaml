@@ -25,3 +25,13 @@ formulas:
     unit: ratio
     ratio: [id_count, visits]
     identity: {left: id_count, factors: [visits, conversion]}
+# Role-based decomposition hints for E1 explore (candidates; user confirms in E2).
+decompositions:
+  - role: line_amount
+    kind: additive
+    en: Line amounts sum to total revenue
+    zh: 行金额加总为营收
+  - role: identity_count
+    kind: distinct_count
+    en: Order or line counts are distinct keys, not summed rates
+    zh: 订单或行数为不重复键计数，不能对比率直接相加

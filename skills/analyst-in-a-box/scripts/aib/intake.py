@@ -941,8 +941,9 @@ def confirm(workspace, answers: dict, today: dt.date | None = None) -> dict:
               "questions": len(asked), "answered": sum(1 for x in asked if x in answers)}
     (ws / "intake.json").write_text(json.dumps({"draft": "draft.json", "answers": answers, "confirmed": record},
                                                ensure_ascii=False, indent=1, default=str), encoding="utf-8")
+    from . import explore
     return {"north_star": north, "metrics": list(metrics), "dimensions": dims, "intake": record, "problems": problems,
-            "first_run": draft.first_run(ws, north)}
+            "first_run": draft.first_run(ws, north), "next": explore.next_after_intake_confirm(lang)}
 
 
 def _follow_up(ws, d, q, message):

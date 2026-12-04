@@ -738,7 +738,9 @@ def confirm(workspace, answers: dict, today: dt.date | None = None) -> dict:
                 relations.append({"id": f"rel:{a}>{b}", "subject": a, "predicate": "belongs_to", "object": b,
                                   "source": {"kind": "data", "note": rel_note}, "status": rel_status})
     _dump(ws / "world.yaml", {"entities": entities, "relations": relations, "mechanisms": [], "events": [], "actions": []})
-    return {"north_star": north, "metrics": list(metrics), "dimensions": dims, "first_run": first_run(ws, north)}
+    from . import explore
+    return {"north_star": north, "metrics": list(metrics), "dimensions": dims, "first_run": first_run(ws, north),
+            "next": explore.next_after_intake_confirm(lang)}
 
 
 def first_run(workspace, metric) -> dict:

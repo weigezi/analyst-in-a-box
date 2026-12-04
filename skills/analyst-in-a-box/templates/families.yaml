@@ -1,0 +1,83 @@
+# E1 probe families (onboarding / 入职). IDs are stable; custom families need custom: true on the draft.
+families:
+  time:
+    label: {en: Time, zh: 时间}
+    six_q: true
+    uses: [first_cut, drill, filter_only]
+    questions:
+      en:
+        - Which date column is the event (what happened) vs record (when logged)?
+        - How are year-over-year windows aligned (same calendar date, same weekday, fiscal)?
+        - Are timestamps in a known timezone or unknown?
+      zh:
+        - 哪一列是事件时间、哪一列是入账/记录时间？
+        - 同比窗口怎么对齐（同日历日、同星期几、财年）？
+        - 时间戳是否已知时区？
+  geography:
+    label: {en: Geography, zh: 地理}
+    six_q: true
+    uses: [first_cut, drill, filter_only]
+    questions:
+      en:
+        - What grain is each geo column (country, region, city, route)?
+        - Is there a hierarchy (city within region)?
+        - Are origin and destination separate roles?
+      zh:
+        - 每个地理列的粒度是什么（国家、大区、城市、线路）？
+        - 是否存在层级（例如城市属于大区）？
+        - 起点与终点是否分开？
+  channel:
+    label: {en: Channel, zh: 渠道}
+    six_q: true
+    uses: [first_cut, drill, filter_only]
+    questions:
+      en:
+        - What channel taxonomy is in the data (web, app, store, partner)?
+        - Is channel stable over time or relabelled?
+      zh:
+        - 数据里的渠道分类是什么（网页、App、门店、合作方）？
+        - 渠道口径是否随时间变化或被重命名？
+  people:
+    label: {en: People, zh: 人}
+    six_q: true
+    uses: [drill, filter_only]
+    questions:
+      en:
+        - Who is counted (customer, account, user, member)?
+        - Is identity stable across rows?
+      zh:
+        - 统计的是谁（客户、账户、用户、会员）？
+        - 身份在各行之间是否稳定？
+  product:
+    label: {en: Product, zh: 商品}
+    six_q: true
+    uses: [first_cut, drill, filter_only]
+    questions:
+      en:
+        - What is the product hierarchy (SKU, category, brand)?
+        - Are bundles or kits encoded?
+      zh:
+        - 商品层级是什么（SKU、品类、品牌）？
+        - 是否包含组合装或套装编码？
+  other:
+    label: {en: Other slice candidates, zh: 其他切片候选}
+    six_q: true
+    uses: [filter_only, drill]
+    questions:
+      en:
+        - Which remaining columns are safe to cut by (not keys, not amounts, not dates)?
+        - How many distinct values per column?
+      zh:
+        - 还剩哪些列可以安全下钻（非键、非金额、非日期）？
+        - 每列有多少个不重复取值？
+  data_quality:
+    label: {en: Data quality, zh: 数据质量}
+    six_q: true
+    uses: [first_cut, filter_only]
+    questions:
+      en:
+        - What does status mean (paid, cancelled, refunded, unknown)?
+        - Are partial or duplicate rows expected?
+      zh:
+        - 状态含义是什么（已付、取消、退款、未知）？
+        - 是否会出现部分行或重复行？

@@ -1,0 +1,33 @@
+id: travel
+label: {en: Travel, zh: 旅游出行}
+signals:
+  - travel
+  - booking
+  - departure
+  - destination
+  - origin
+  - route
+  - flight
+  - hotel
+  - fare
+  - supplier
+  - itinerary
+family_order: [time, geography, product, channel, people, other, data_quality]
+candidate_slots:
+  time:
+    promote: [departure_date, departure, return_date, booking_date]
+  geography:
+    promote: [route, origin, destination, departure, arrival]
+product_hierarchy:
+  - {role: product_type, en: Flight / hotel / package, zh: 机票 / 酒店 / 套餐}
+time_points:
+  - {role: booking_date, en: Booking date, zh: 预订日}
+  - {role: departure_date, en: Departure / travel date, zh: 出发 / 出行日}
+geography_roles:
+  - {role: origin, en: Origin, zh: 出发地}
+  - {role: destination, en: Destination, zh: 目的地}
+decompositions:
+  - role: fare
+    kind: additive
+    en: Fare components sum to ticket revenue
+    zh: 票价分项加总为票务收入

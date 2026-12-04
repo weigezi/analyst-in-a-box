@@ -31,8 +31,9 @@ and record what they teach you so the next answer is better.
 
 1. **Never do the arithmetic yourself.** Every number you tell the user comes from a script's output.
    Language models get decomposition maths wrong; the scripts check that every breakdown sums to the total.
-2. **Never guess what a column or a business term means from its name.** If it is not in the workspace, ask.
-   A wrong guess about one column silently corrupts every result after it.
+2. **Do not treat column names as definitions.** After intake (E0), `explore` (E1) may draft hypotheses from
+   shape and evidence and store them as `inferred` / `proposed` on the hypothesis card. The user confirms in E2;
+   until then nothing inferred becomes a metric, filter or threshold definition.
 3. **Thresholds belong to the user.** "What counts as a single point", "what counts as unusual": these are
    business judgement. The workspace stores them with their source; never invent one in conversation.
 4. **Outside events are hypotheses.** Weather, news, competitors: they only show that timing matches.
@@ -72,10 +73,14 @@ Goal: within one conversation the user sees an attribution that is correct and t
    It writes the workspace and returns `first_run`. Whenever the user asks to accept all suggestions instead of
    choosing one by one, set `"_via": {"<question id>": "bulk_accept"}` for those answers (missing means `picked`).
    With `ACCEPT_ALL_CONFIRMS=false`, bulk-accepted thresholds stay `kind: default, status: proposed`.
-4. Run it: `run --workspace <dir> --config '<first_run as JSON>'`, then present the report (section 3).
-5. Offer, do not force: "Which dimension do you usually look at first?" Their answer is a `set_priority`
-   correction (section 4). Business knowledge is asked **when an answer needs it**, never as an upfront survey.
-6. If the user gives documents (weekly reports, reviews), **you read them**; the script never does. For every
+4. **Onboarding E1:** draft `exploration.yaml` (probing questions and families), then
+   `explore --workspace <dir> --file exploration.yaml [--depth full|minimal]`. It validates the draft, stores
+   inferred items in `model.yaml`, and writes `card.yaml` — show the card up front; industry options appear mid-probe,
+   and packs apply only after the user selects an industry on confirm (E2).
+5. Run a first analysis when ready: `run --workspace <dir> --config '<first_run as JSON>'`, then present the report (section 3).
+6. Offer, do not force: "Which dimension do you usually look at first?" Their answer is a `set_priority`
+   correction (section 4). Further business knowledge is asked **when an answer needs it**, not as an upfront survey.
+7. If the user gives documents (weekly reports, reviews), **you read them**; the script never does. For every
    event or mechanism that could explain a number, record it with
    `propose --workspace <dir> --doc <file> --file <proposals>`, each with the exact sentence it came from,
    copied as it is. A sentence not in the document is refused. Accepted ones are "from a document, to confirm",

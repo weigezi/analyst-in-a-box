@@ -1,7 +1,8 @@
 """Command line. Every command prints JSON so the AI tool driving it can read the result.
 
   init      <data...> --workspace W       profile a table, or a folder / several tables, and write the confirmation questions
-  confirm   --workspace W --answers A     turn the answers into a workspace and suggest a first run
+  confirm   --workspace W --answers A     turn the answers into a workspace (onboarding E0); next step is explore (E1)
+  explore   --workspace W --file F        load exploration.yaml, validate, store E1 draft and card.yaml
   propose   --workspace W --doc D (--quote Q --json E | --file P)   record causes an AI tool read in a document
   formation --workspace W                 where every part of the workspace came from
   check     --workspace W                 list every problem in the workspace
@@ -23,7 +24,7 @@ from pathlib import Path
 
 import yaml
 
-from . import docs_gen, draft, evolve, followup, intake, netpage
+from . import docs_gen, draft, evolve, explore, followup, intake, netpage
 from .followup import NoSlotError
 from .run import run
 from .validate import all_problems
@@ -48,7 +49,18 @@ def cmd_init(a):
     d = intake.init(a.data, a.workspace, a.lang, main=a.main)
     _out({"main": d["main"], "tables": {n: {"rows": t["rows"], "suggested_kind": t["suggested_kind"]} for n, t in d["tables"].items()},
           "links": d["links"], "questions": d["questions"],
-          "next": "ask every question as multiple choice (show the suggested answer and its evidence), then run confirm"})
+          "next": "ask every question as multiple choice (show the suggested answer and its evidence), then run confirm; "
+                  + explore.next_after_intake_confirm(a.lang)})
+
+
+def cmd_explore(a):
+    try:
+        out = explore.explore(a.workspace, a.file, depth=a.depth)
+    except explore.ExploreError as exc:
+        _out({"ok": False, "error": exc.error_id, "message": str(exc), "details": exc.details})
+        return 1
+    _out({"ok": True, **out})
+    return 0
 
 
 def cmd_confirm(a):
@@ -67,8 +79,10 @@ def cmd_confirm(a):
     page = netpage.write_intake(a.workspace, answers)
     knowledge = netpage.write(Workspace(a.workspace))
     # what confirm itself had to leave out (a dimension no link reaches) comes first: the workspace check cannot see it
+    lang = Workspace(a.workspace).lang
     _out({**out, "page": page.get("page"), "knowledge": knowledge.get("page"),
-          "problems": [*out.get("problems", []), *all_problems(Workspace(a.workspace))]})
+          "problems": [*out.get("problems", []), *all_problems(Workspace(a.workspace))],
+          "next": out.get("next") or explore.next_after_intake_confirm(lang)})
 
 
 def cmd_propose(a):
@@ -232,6 +246,11 @@ def _main(argv):
     p.add_argument("--workspace", required=True)
     p.add_argument("--answers", required=True, help="a JSON/YAML file or string")
     p.set_defaults(fn=cmd_confirm)
+    p = commands.add_parser("explore", help="E1: load exploration.yaml and write the hypothesis draft + card.yaml")
+    p.add_argument("--workspace", required=True)
+    p.add_argument("--file", required=True, help="exploration.yaml drafted after intake")
+    p.add_argument("--depth", choices=["full", "minimal"], default="full")
+    p.set_defaults(fn=cmd_explore)
     for name, fn in (("check", cmd_check), ("regress", cmd_regress), ("coverage", cmd_coverage)):
         p = commands.add_parser(name)
         p.add_argument("--workspace", required=True)
