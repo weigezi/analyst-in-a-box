@@ -302,8 +302,13 @@ def _relation_problems(df: pd.DataFrame, rel: dict | None, prefix: str) -> list[
 
 def grain_suspect(df: pd.DataFrame, key_cols: list, must_answer: dict) -> bool:
     """Key declared unique in must_answer but duplicates exist in data."""
-    key_ans = (must_answer.get("key") or {}).get("evidence") or ""
-    if "unique" not in str(key_ans).lower():
+    key_item = must_answer.get("key") or {}
+    key_ans = key_item.get("evidence") or ""
+    key_label = key_item.get("answer")
+    if isinstance(key_label, dict):
+        key_label = " ".join(str(key_label.get(k) or "") for k in ("en", "zh"))
+    claim = f"{key_ans} {key_label}"
+    if "unique" not in str(claim).lower():
         return False
     for c in key_cols:
         if c in df.columns and df[c].notna().any() and not df[c].is_unique:
@@ -500,6 +505,9 @@ def explore(
     model["dimension_fields"] = dim_out
     model["relations"] = rel_out
     model["decompositions"] = decomp_out
+    from .understanding import apply_relation_data_checks
+
+    apply_relation_data_checks(model, df)
     _dump(model_path, model)
 
     project = dict(ws.project)

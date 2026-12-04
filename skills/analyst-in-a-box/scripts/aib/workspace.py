@@ -297,6 +297,10 @@ class Workspace:
             d = self._apply_slice_filters(d, fcols, xcols)
             if m.get("where_filled"):
                 d = d[d[m["where_filled"]].notna()]
+            import pandas as pd
+            date_s = d[m["date"]]
+            if pd.api.types.is_datetime64_any_dtype(date_s) and getattr(date_s.dt, "tz", None) is not None:
+                d = d.assign(**{m["date"]: date_s.dt.tz_convert(None)})
             g = d.groupby([m["date"], *cols], dropna=True)
             s = g.size() if m["agg"] != "sum" else g[m["column"]].sum()
             s = s.astype(float)
@@ -312,7 +316,13 @@ class Workspace:
         if self._additive_by_day(name):
             import pandas as pd
             f = self._daily_frame(name, cols, fcols, once)
-            part = f.loc[(f.index >= pd.Timestamp(w[0])) & (f.index <= pd.Timestamp(w[1]))]
+            start, end = pd.Timestamp(w[0]), pd.Timestamp(w[1])
+            if isinstance(f.index, pd.DatetimeIndex) and f.index.tz is not None:
+                start = start.tz_localize(None) if start.tzinfo is None else start.tz_convert(None)
+                end = end.tz_localize(None) if end.tzinfo is None else end.tz_convert(None)
+                f = f.copy()
+                f.index = f.index.tz_convert(None)
+            part = f.loc[(f.index >= start) & (f.index <= end)]
             if self.exclude_days:
                 part = part.loc[~part.index.isin([pd.Timestamp(x) for x in self.exclude_days])]
             if not cols:
