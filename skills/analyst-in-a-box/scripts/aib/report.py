@@ -201,6 +201,7 @@ T = {
         "definitions_unconfirmed": "口径未确认",
         "outside_unverified": "网络外，未经口径验证",
         "net_coverage": "网络覆盖", "outside_section": "网络外核对", "alternative": "另一条路", "residual": "残差",
+        "earlier_findings": "此前记录的发现", "earlier_findings_line": "（{run}）{text}",
         "out_ok": "路线没有切的、可以单列切开的列，都核对过了。",
         "out_none": "网络里没有漏到外面的、可以单列切开的列。",
         "out_partial": "网络外有一部分可以单列切开的列核对过了，其余跳过了。",
@@ -430,6 +431,7 @@ T = {
         "outside_unverified": "outside the network, definitions unverified",
         "net_coverage": "Network coverage", "outside_section": "Checked outside the network",
         "alternative": "Alternative", "residual": "Residual",
+        "earlier_findings": "Earlier findings", "earlier_findings_line": "({run}) {text}",
         "out_ok": "Every cut-eligible single column the route did not cut was checked.",
         "out_none": "No cut-eligible single column sat outside the network.",
         "out_partial": "Some cut-eligible columns outside the network were checked; others were skipped.",
@@ -1270,6 +1272,14 @@ def _route_sections(ws, s, lang, unit) -> list:
         if res.get("revise_card_suggested"):
             L.append(t["res_revise"])
     L.append("")
+
+    earlier = s.get("earlier_findings") or []
+    if earlier:
+        L += [f"## {t['earlier_findings']}", ""]
+        for item in earlier:
+            text = label(item.get("observation") or item.get("claim"), lang)
+            L.append("- " + t["earlier_findings_line"].format(run=item.get("run_id", "?"), text=text))
+        L.append("")
     return L
 
 

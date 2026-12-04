@@ -89,6 +89,12 @@ python3 scripts/aib_cli.py <命令> --workspace <目录> ...
 结论 → 算不算异常 → 拆解 → 为什么 → 谁该做什么 排好。数字原样用，不要换一种舍入，也不要重算。告诉用户图在哪。
 结构主导和指标主导怎么讲、占比超过 100% 怎么讲、推测怎么讲，见 [references/report.zh.md](references/report.zh.md)。
 
+向用户呈现报告之后，把用户认可的观察用
+`record-finding --workspace <目录> --from <run_dir> --file findings.yaml` 记下。每条发现需要
+`observation`（中/英）和 `numbers`（标签对应那次运行 `record.json` 里的路径）。命令会拒绝
+未解析的路径和被拦住的运行；数字带着 `numbers_resolved` 存盘；来源为 `outside_network`、
+`post_card` 的条目不会自动升格为事实。
+
 然后处理运行结果里说缺的东西：
 
 - **`gaps`**：数据上看到了变化，但没人解释过。问一句大白话：「新客的客单价降了，你知道为什么吗？」把回答记下来（第 4 节），再跑一次。

@@ -221,11 +221,12 @@ def confirm_card(workspace: str | Path, answers: dict) -> dict:
             action = raw if isinstance(raw, str) else (raw.get("action") if isinstance(raw, dict) else "confirm")
             if action not in _ACTIONS:
                 raise ConfirmCardError("invalid_action", f"{key} action invalid")
-            # candidates live on world until C6; stash on model for E2
-            cands = model.setdefault("candidates", [])
+            world_path = ws.root / "world.yaml"
+            world = _read_model(world_path) if world_path.exists() else {}
+            cands = world.setdefault("candidates", [])
             if not isinstance(cands, list):
                 cands = []
-                model["candidates"] = cands
+                world["candidates"] = cands
             found = next((i for i, c in enumerate(cands) if isinstance(c, dict) and c.get("id") == cid), None)
             item = cands[found] if found is not None else {"id": cid}
             if action == "edit" and isinstance(raw, dict):
@@ -237,6 +238,7 @@ def confirm_card(workspace: str | Path, answers: dict) -> dict:
                 cands[found] = new_item
             else:
                 cands.append(new_item)
+            _dump(world_path, world)
             if action == "edit":
                 edited = True
             continue

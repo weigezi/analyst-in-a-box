@@ -1080,7 +1080,7 @@ def fingerprint(state: dict) -> str:
 
     Stable across rewrites of the same run; recomputing from record.json strips those two fields too.
     """
-    payload = {k: v for k, v in state.items() if k not in ("created_at", "fingerprint")}
+    payload = {k: v for k, v in state.items() if k not in ("created_at", "fingerprint", "earlier_findings")}
     raw = json.dumps(payload, ensure_ascii=False, sort_keys=True, default=str)
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:12]
 

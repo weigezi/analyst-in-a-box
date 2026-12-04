@@ -119,6 +119,12 @@ conclusion → is it unusual → breakdown → why → who should act.
 Keep its numbers exactly; do not round them differently or recompute. Point to the chart files.
 How to talk about structure vs rate, shares above 100%, and hypotheses: [references/report.md](references/report.md).
 
+After presenting the report, record observations the user agrees with using
+`record-finding --workspace <dir> --from <run_dir> --file findings.yaml`. Each finding needs
+`observation` (en/zh) and `numbers` (labels mapped to paths into that run's `record.json`). The
+command refuses unresolved paths and blocked runs. Numbers are stored with `numbers_resolved`;
+origins `outside_network` and `post_card` are never auto-promoted to facts.
+
 Then handle what the run says it is missing:
 
 - **`gaps`**: the data shows a change nobody has explained. Ask one plain question:
