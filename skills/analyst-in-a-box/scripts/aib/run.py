@@ -68,6 +68,50 @@ def _change(ws, metric, w, b, filters=None):
     return cur / base - 1 if base else None
 
 
+def _base_window_empty(ws, s, w: tuple) -> tuple:
+    """Whether a comparison window is empty for this metric under the run's filters.
+
+    Returns (is_empty, reason) with reason in {"row_count_zero", "denominator_zero", ""}.
+    Uses Workspace.total / group_size only (no separate read path).
+    - Ratio: empty when the denominator totals to 0 (or is NaN).
+    - Otherwise: empty when group_size on the measure is 0 (no rows in the window).
+    """
+    metric = s["metric"]
+    filters = s.get("filters") or {}
+    m = ws.metrics[metric]
+    if m.get("kind") == "ratio":
+        den_total = ws.total(m["denominator"], w, filters)
+        if den_total == 0 or (isinstance(den_total, float) and math.isnan(den_total)):
+            return True, "denominator_zero"
+        return False, ""
+    measure = m["measure"]
+    size, _unit = ws.group_size(measure, w, filters=filters)
+    if float(size) == 0:
+        return True, "row_count_zero"
+    return False, ""
+
+
+def _all_comparison_windows_check(ws, s) -> tuple:
+    """Every comparison window the run needs (base, and previous base when previous=true).
+
+    Returns (all_ok, failed_windows). failed_windows entries: window, start, end, reason.
+    """
+    failed = []
+    base_empty, base_reason = _base_window_empty(ws, s, s["base"])
+    if base_empty:
+        failed.append({"window": "base", "start": str(s["base"][0]), "end": str(s["base"][1]),
+                       "reason": base_reason})
+    if s.get("order") == "second_time":
+        how = s["config"].get("base", "yoy")
+        w1 = shift_window(s["current"], "pop")
+        b1 = shift_window(w1, how) if isinstance(how, str) else shift_window(s["base"], "pop")
+        prev_empty, prev_reason = _base_window_empty(ws, s, b1)
+        if prev_empty:
+            failed.append({"window": "previous_base", "start": str(b1[0]), "end": str(b1[1]),
+                           "reason": prev_reason})
+    return len(failed) == 0, failed
+
+
 def _op(ws, metric):
     return divisive if ws.metrics[metric].get("kind") == "ratio" else additive
 
@@ -799,12 +843,46 @@ def _check_ratios_within_bounds(ws, s) -> list:
     return issues
 
 
+def _base_has_data_detail(failed_windows: list) -> str:
+    """Bilingual detail for a failed base_has_data check (zh then en, joined by ' / ')."""
+    if not failed_windows:
+        return ""
+    zh_reason = {"row_count_zero": "行数为 0", "denominator_zero": "分母合计为 0"}
+    en_reason = {"row_count_zero": "row count is 0", "denominator_zero": "denominator sums to 0"}
+    zh_win = {"base": "基期", "previous_base": "上期的基期"}
+    en_win = {"base": "base", "previous_base": "previous base"}
+    zh_parts, en_parts = [], []
+    for fw in failed_windows:
+        r = fw["reason"]
+        zh_parts.append(f"{zh_win.get(fw['window'], fw['window'])}（{fw['start']} 至 {fw['end']}）"
+                        f"{zh_reason.get(r, r)}")
+        en_parts.append(f"{en_win.get(fw['window'], fw['window'])} ({fw['start']} to {fw['end']}): "
+                        f"{en_reason.get(r, r)}")
+    return "；".join(zh_parts) + " / " + "; ".join(en_parts)
+
+
+def _cut_errors_detail(errors: list, base_entirely_empty: bool) -> str:
+    """Bilingual detail for cut_errors (pass, fail, or skipped when the whole base is empty)."""
+    if base_entirely_empty:
+        return "整个基期为空，不单独报某一刀 / the whole base period is empty; individual cut errors are not reported separately"
+    parts_zh, parts_en = [], []
+    for e in errors:
+        dim = e.get("dimension", "?")
+        err_msg = e.get("error", "")
+        parts_zh.append(f"「{dim}」这一刀在基期算不出来：{err_msg}")
+        parts_en.append(f"cut by \"{dim}\" could not be computed in the base period: {err_msg}")
+    return "；".join(parts_zh) + " / " + "; ".join(parts_en)
+
+
 def step_checks(ws, s):
     checks = []
 
-    def add(name, ok, detail=""):
+    def add(name, ok, detail="", status=None):
         tier = CHECK_TIERS.get(name, "wrong")
-        checks.append({"check": name, "pass": bool(ok), "detail": detail, "tier": tier})
+        entry = {"check": name, "pass": bool(ok), "detail": detail, "tier": tier}
+        if status is not None:
+            entry["status"] = status
+        checks.append(entry)
 
     add("workspace_valid", not s["problems"], "; ".join(s["problems"][:5]))
     q = s["quality"]
@@ -814,20 +892,29 @@ def step_checks(ws, s):
     add("windows_same_length", n_cur == n_base or s.get("per_day"),
         f"current has {n_cur} days, base has {n_base}; a change between windows of different length is not comparable "
         "(re-run with per_day: true to compare daily averages)")
-    base_ok = not s["errors"]
-    add("base_has_data", base_ok, "; ".join(f"{e['dimension']}: {e['error']}" for e in s["errors"]))
-    if not s["problems"] and base_ok:
-        # Ratio metrics are defined as numerator / denominator, so an identity like revenue = orders x AOV holds by
-        # construction. This only proves every factor can be computed (no zero denominator, no missing source).
-        # Skip when base_has_data fails (base_ok is False) since the base data isn't reliable.
+
+    windows_ok, failed_windows = _all_comparison_windows_check(ws, s)
+    base_entirely_empty = not windows_ok
+    add("base_has_data", not base_entirely_empty,
+        _base_has_data_detail(failed_windows) if base_entirely_empty else "")
+
+    # cut_errors: same data tier as base_has_data. When the whole base is empty, skip it.
+    if base_entirely_empty:
+        add("cut_errors", True, _cut_errors_detail(s["errors"], True), status="skipped")
+    else:
+        add("cut_errors", not s["errors"],
+            _cut_errors_detail(s["errors"], False) if s["errors"] else "")
+
+    # identities_computable only when the whole base is not empty (a single cut error no longer skips it)
+    if not s["problems"] and not base_entirely_empty:
         dp = data_problems(ws, s["current"]) + data_problems(ws, s["base"])
         if s["filters"]:
             dp += data_problems(ws, s["current"], s["filters"]) + data_problems(ws, s["base"], s["filters"])
         add("identities_computable", not dp, "; ".join(dp[:5]))
-    
+
     ratio_issues = _check_ratios_within_bounds(ws, s)
     add("ratios_within_bounds", not ratio_issues, "; ".join(ratio_issues[:3]))
-    
+
     add("segments_add_up_to_total", *_reconcile(ws, s))
     bad = [r.get("label") for r in _results(s) if not r.get("closed")]
     add("every_decomposition_closes", not bad, ", ".join(map(str, bad)))
@@ -880,6 +967,7 @@ CHECK_TIERS = {
     "data_quality": "data",
     "windows_same_length": "data",
     "base_has_data": "data",
+    "cut_errors": "data",
     "every_slot_explained_or_flagged": "evidence",
     "explanations_fit_the_change": "evidence",
     "outside_events_not_stated_as_fact": "evidence",

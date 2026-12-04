@@ -56,6 +56,8 @@ T = {
         "check_windows_same_length_fail": "两期天数不同",
         "check_base_has_data": "基期有数据",
         "check_base_has_data_fail": "基期没有数据",
+        "check_cut_errors": "每一刀切分都能算出来",
+        "check_cut_errors_fail": "有维度在基期算不出来",
         "check_identities_computable": "公式里的每一项都算得出来",
         "check_ratios_within_bounds": "「部分÷整体」型比率没有超出 [0, 1]",
         "check_segments_add_up_to_total": "各组加起来等于总数",
@@ -98,6 +100,10 @@ T = {
         "data_tier_failed": "**数据存疑**：{items}。",
         "base_empty": "基期没有数据，无法比较。",
         "base_empty_see": "见结论：基期没有数据。",
+        "cut_errors_note": "**数据说明**：{items}。",
+        "cut_error_item": "「{dim}」这一刀在基期算不出来：{reason}",
+        "all_cuts_failed_why": "所有切分维度在基期都算不出来，暂时拆不到原因。",
+        "all_cuts_failed_who": "先核对这些维度的基期数据，再重新拆。",
         "evidence_checks": "证据类检查（不挡报告）",
         "per_day_auto": "两期天数不同（本期 {cur} 天、基期 {base} 天），按日均比较。",
         "in_doubt_mark": "（存疑）",
@@ -249,6 +255,8 @@ T = {
         "check_windows_same_length_fail": "The two periods have different lengths",
         "check_base_has_data": "The base period has data",
         "check_base_has_data_fail": "The base period has no data",
+        "check_cut_errors": "Every cut by dimension can be computed",
+        "check_cut_errors_fail": "Some dimensions could not be computed in the base period",
         "check_identities_computable": "Every term of the formula can be computed",
         "check_ratios_within_bounds": "Part-over-whole ratios stay within [0, 1]",
         "check_segments_add_up_to_total": "The groups add up to the total",
@@ -291,6 +299,10 @@ T = {
         "data_tier_failed": "**Data in doubt**: {items}.",
         "base_empty": "Base period has no data; cannot compare.",
         "base_empty_see": "See the conclusion: the base period has no data.",
+        "cut_errors_note": "**Data note**: {items}.",
+        "cut_error_item": "The cut by \"{dim}\" could not be computed in the base period: {reason}",
+        "all_cuts_failed_why": "No dimension could be cut in the base period; no breakdown is available.",
+        "all_cuts_failed_who": "Check these dimensions' base period data, then run again.",
         "evidence_checks": "Evidence checks (do not stop the report)",
         "per_day_auto": "The two periods have different lengths (current {cur} days, base {base} days); comparing daily averages.",
         "in_doubt_mark": " (in doubt)",
@@ -827,11 +839,32 @@ def _data_notes(s, lang) -> str:
             if k in d and isinstance(d[k], (int, float)):
                 d[k] = fmt(d[k], None)
         key = f"note_{n['note']}"
-        # When amount÷change exceeds 100%, the ratio balloons on a quiet week — say so plainly.
         if n.get("note") == "top_rows_concentrated" and share_raw is not None and share_raw > 1:
             key = "note_top_rows_concentrated_over"
         out.append(t[key].format(**d))
     return p["semi"].join(out)
+
+
+def _cut_errors_notes(s, lang) -> str:
+    """Generate data note text for cut errors when base is not empty."""
+    t, p = T[lang], PUNCT[lang]
+    errors = s.get("errors", [])
+    if not errors:
+        return ""
+    base_empty = any(c["check"] == "base_has_data" and not c["pass"] for c in s.get("checks", []))
+    if base_empty:
+        return ""
+    items = []
+    for e in errors:
+        dim = e.get("dimension", "?")
+        reason = e.get("error", "")
+        items.append(t["cut_error_item"].format(dim=dim, reason=reason))
+    return p["semi"].join(items)
+
+
+def _all_cuts_failed(s) -> bool:
+    """Check if no cut succeeded (all dimensions failed)."""
+    return bool(s.get("errors")) and not s.get("cuts")
 
 
 def _fit_line(c, ws, lang):
@@ -952,10 +985,21 @@ def _check_status(t, c, hard_block: bool) -> str:
     return t["fail"]
 
 
-def _error_text(t, err: str) -> str:
-    """Localise check.detail strings that the engine stores in English."""
+def _bilingual_half(detail: str, lang: str) -> str:
+    """Pick the zh or en half of a 'zh / en' detail stored by step_checks."""
+    if not detail:
+        return ""
+    if " / " in detail:
+        zh_half, en_half = detail.split(" / ", 1)
+        return zh_half if lang == "zh" else en_half
+    return detail
+
+
+def _error_text(t, err: str, lang: str = "en") -> str:
+    """Localise check.detail strings that the engine stores in English (or bilingual zh / en)."""
     if not err:
         return ""
+    err = _bilingual_half(err, lang)
     m = re.match(r"current has (\d+) days, base has (\d+)", err)
     if m:
         return t["err_windows_days"].format(cur=m.group(1), base=m.group(2))
@@ -966,7 +1010,6 @@ def _error_text(t, err: str) -> str:
         ("data in doubt", t["err_data_in_doubt"]),
     ):
         out = out.replace(en, loc)
-    # Quality check ids in details such as "data in doubt: calendar_complete, row_ratio".
     for name in ("calendar_complete", "key_unique", "row_ratio", "daily_volume_steady",
                  "daily_value_steady", "no_single_row_dominates", "dimension_values_stable"):
         label = t.get(f"dq_{name}")
@@ -1003,7 +1046,7 @@ def _blocked_items(s, lang):
             # Plain-language blocking sentence in the report language; keep the numeric detail after it.
             detail = t["ratios_within_bounds_block"] + ((" " + c["detail"]) if c.get("detail") else "")
         else:
-            detail = c["detail"]
+            detail = _error_text(t, c.get("detail") or "", lang)
         out.append(f"- {name}: {detail}" if detail else f"- {name}")
     return out
 
@@ -1107,6 +1150,9 @@ def render(ws, s, lang="zh", out_dir: Path | None = None) -> str:
     notes = _data_notes(s, lang)
     if notes:
         L += [t["data_note_blocked" if hard_block else "data_note"].format(items=notes), ""]
+    cut_error_notes = _cut_errors_notes(s, lang)
+    if cut_error_notes and not hard_block and not base_empty:
+        L += [t["cut_errors_note"].format(items=cut_error_notes), ""]
     if hard_block:
         L += [t["blocked_head"], ""]
     period = f"{s['current'][0]}~{s['current'][1]} {t['vs']} {s['base'][0]}~{s['base'][1]}"
@@ -1339,7 +1385,7 @@ def render(ws, s, lang="zh", out_dir: Path | None = None) -> str:
                 d = e.get("dimension") or "?"
                 return label(ws.dimensions[d].get("label", d), lang) if d in ws.dimensions else d
             reason = (": " if lang == "en" else "：") + p["semi"].join(
-                f"{_err_dim(e)}{p['colon']}{_error_text(t, e['error'])}" for e in s["errors"][:2])
+                f"{_err_dim(e)}{p['colon']}{_error_text(t, e['error'], lang)}" for e in s["errors"][:2])
         elif not ws.metric_dimensions(m):
             reason = t["no_breakdown_dims"]
         L += [t["no_breakdown"].format(reason=reason), ""]
@@ -1355,10 +1401,18 @@ def render(ws, s, lang="zh", out_dir: Path | None = None) -> str:
         for c in slot["citations"]:
             L += _cite_line(ws, c, lang, unit)
         L.append("")
+    all_cuts_failed = _all_cuts_failed(s)
     if hard_block:
         L += [t["blocked_why"], ""]
     elif base_empty:
         L += [t["base_empty_see"], ""]
+    elif all_cuts_failed:
+        L += [t["all_cuts_failed_why"], ""]
+        for e in s.get("errors", []):
+            dim = e.get("dimension", "?")
+            reason = e.get("error", "")
+            L.append(f"- {t['cut_error_item'].format(dim=dim, reason=reason)}")
+        L.append("")
     elif not s["slots"]:
         L += [_stop_line(ws, s["cuts"][0], lang) if s["cuts"] else t["no_breakdown_why"], ""]
 
@@ -1370,6 +1424,8 @@ def render(ws, s, lang="zh", out_dir: Path | None = None) -> str:
         L.append(t["blocked_who"])
     elif base_empty:
         L.append(t["base_empty_see"])
+    elif all_cuts_failed:
+        L.append(t["all_cuts_failed_who"])
     else:
         L += [f"- **{label(acts[a]['owner'], lang)}**{p['colon']}{label(acts[a]['action'], lang)}" for a in s["actions"]] or \
             [_no_owner_line(ws, world, s, unit, lang)]

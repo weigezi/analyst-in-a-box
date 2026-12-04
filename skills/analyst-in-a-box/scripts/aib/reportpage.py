@@ -616,7 +616,7 @@ def _stages(ws, s, lang, nums: Nums, writes: int) -> list:
         klass = "done"
         if s.get("errors"):
             klass = "part"
-            gaps.append(_e(ui["p2_gap_err"].format(what=p["semi"].join(f"{e.get('dimension')}: {report._error_text(t, e['error'])}" for e in s["errors"][:2]))))
+            gaps.append(_e(ui["p2_gap_err"].format(what=p["semi"].join(f"{e.get('dimension')}: {report._error_text(t, e['error'], lang)}" for e in s["errors"][:2]))))
         if not s.get("cuts") and not s.get("horizontal"):
             klass = "part"
             gaps.append(_e(ui["p2_gap_nobreak"].format(why=t["no_breakdown_dims"].lstrip("：: ") if not ws.metric_dimensions(s["metric"]) else ui["t_none"])))
@@ -771,8 +771,10 @@ def _banners(ws, s, lang, nums: Nums, st: dict) -> list:
     if warn:
         out.append(("warn", _e(ui["data_banner"].format(items=report._quality_items(s, lang, warn)))))
     notes = report._data_notes(s, lang)
-    if notes:
-        out.append(("warn", _e(ui["note_banner"].format(items=notes))))
+    cut_notes = report._cut_errors_notes(s, lang)
+    note_items = p["semi"].join(x for x in (notes, cut_notes) if x)
+    if note_items:
+        out.append(("warn", _e(ui["note_banner"].format(items=note_items))))
     return out
 
 
@@ -1059,7 +1061,7 @@ def _summary(ws, s, lang, nums: Nums, out_dir, writes: int) -> str:
             d = c.get("detail")
             if not d:
                 return ""
-            return " · " + _e(report._error_text(t, d) if isinstance(d, str) else d)
+            return " · " + _e(report._error_text(t, d, lang) if isinstance(d, str) else d)
         li = "".join(f'<li><b>{_e(report._check_label(t, c["check"], True))}</b> · {_e(report._check_status(t, c, st["hard_block"]))}'
                      + _detail(c) + "</li>" for c in failed)
         parts.append(f'<div class="sec"><h3>{_e(ui["checks_title"])}</h3><ul>{li}</ul></div>')

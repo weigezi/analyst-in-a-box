@@ -129,7 +129,7 @@ notes = [
     "常识＝不依赖某一家店的通用事实；方法＝做分析的步骤和算法；工具＝脚本、文件和页面。",
     "六步的对外名字与仓库不完全一致，框内小字是仓库里的叫法。仓库没有「认数据」这一步的正式名称，也没有「指标网络」这个词。",
     "P0 标「部分」：有 frame 步和说明文档，但没有专门针对「把问题问清楚」的测试，也没有独立的澄清模块。",
-    "P1 的 7 项数据体检（quality.py）与 P5 交付前检查里的「数据」档（3 项：data_quality、windows_same_length、base_has_data）不是同一套。",
+    "P1 的 7 项数据体检（quality.py）与 P5 交付前检查里的「数据」档（4 项：data_quality、windows_same_length、base_has_data、cut_errors）不是同一套。",
 ]
 for k, t in enumerate(notes):
     ax.text(40, 350 - k * 28, t, fontsize=10.6, color=SUB, va="center")
