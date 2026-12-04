@@ -432,9 +432,11 @@ T = {
 
 SOURCE_KINDS = {
     "zh": {"user": "用户原话", "document": "文档", "data": "数据推出", "system_record": "系统记录",
-           "general_knowledge": "通用常识", "demo_setting": "演示设定", "formula": "公式"},
+           "general_knowledge": "通用常识", "demo_setting": "演示设定", "formula": "公式",
+           "inferred": "AI 推断", "default": "未作答默认值"},
     "en": {"user": "user's words", "document": "document", "data": "inferred from data", "system_record": "system record",
-           "general_knowledge": "general knowledge", "demo_setting": "demo setting", "formula": "formula"},
+           "general_knowledge": "general knowledge", "demo_setting": "demo setting", "formula": "formula",
+           "inferred": "AI inference", "default": "unanswered default"},
 }
 WEEKDAY_NAMES = {"zh": ["周一", "周二", "周三", "周四", "周五", "周六", "周日"],
                  "en": ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]}

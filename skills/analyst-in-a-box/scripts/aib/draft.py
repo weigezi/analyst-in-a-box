@@ -364,7 +364,7 @@ def questions(prof: list[dict], fds: list[dict], lang: str = "zh", quiet: list[d
     qs.append({"id": "single_point_share",
                "ask": "一刀切下去，第一名占全部变动多少才算「单点」、值得往下钻？" if zh else
                       "After a cut, what share of all movement must the top segment carry to count as a single point worth drilling into?",
-               "options": [0.5, 0.6, 0.7, "own value"]})
+               "options": [0.5, 0.6, 0.7, "own value", "unknown"]})
     return qs
 
 
@@ -708,9 +708,10 @@ def confirm(workspace, answers: dict, today: dt.date | None = None) -> dict:
              "comparisons": []}
     _dump(ws / "model.yaml", model)
 
-    share = answers.get("single_point_share", 0.5)
+    from .workspace import threshold_from_answer
     rules = defaults.rules()
-    rules["params"]["single_point_min_share"] = {"value": float(share), "source": said, "status": "confirmed"}
+    thr = threshold_from_answer(answers, "single_point_share", 0.5, today)
+    rules["params"]["single_point_min_share"] = thr
     _dump(ws / "rules.yaml", rules)
 
     entities, relations = [], []
@@ -722,14 +723,20 @@ def confirm(workspace, answers: dict, today: dt.date | None = None) -> dict:
             entities.append({"id": f"{d}:{v}", "type": d, "dimension": d, "key": v, "label": v,
                              "source": {"kind": "data"}, "status": "confirmed"})
     ids = {e["id"] for e in entities}
+    from .workspace import ACCEPT_ALL_CONFIRMS
+    via_map = answers.get("_via") or {}
     for f in draft["belongs_to"]:
-        if answers.get(f"belongs:{f['child']}>{f['parent']}") != "yes" or f["child"] not in dims or f["parent"] not in dims:
+        qid = f"belongs:{f['child']}>{f['parent']}"
+        if answers.get(qid) != "yes" or f["child"] not in dims or f["parent"] not in dims:
             continue
+        bulk = via_map.get(qid) == "bulk_accept" and not ACCEPT_ALL_CONFIRMS
+        rel_status = "proposed" if bulk else "confirmed"
+        rel_note = "accepted in bulk" if bulk else "confirmed by the user"
         for c, p in df[[f["child"], f["parent"]]].dropna().drop_duplicates().itertuples(index=False):
             a, b = f"{f['child']}:{c}", f"{f['parent']}:{p}"
             if a in ids and b in ids:
                 relations.append({"id": f"rel:{a}>{b}", "subject": a, "predicate": "belongs_to", "object": b,
-                                  "source": {"kind": "data", "note": "confirmed by the user"}, "status": "confirmed"})
+                                  "source": {"kind": "data", "note": rel_note}, "status": rel_status})
     _dump(ws / "world.yaml", {"entities": entities, "relations": relations, "mechanisms": [], "events": [], "actions": []})
     return {"north_star": north, "metrics": list(metrics), "dimensions": dims, "first_run": first_run(ws, north)}
 

@@ -22,7 +22,7 @@ from .workspace import Workspace, label
 TEMPLATES = Path(__file__).resolve().parents[2] / "templates" / "network"
 
 FACT_KINDS = ("user", "system_record", "data", "formula")
-INFERENCE_KINDS = ("general_knowledge", "demo_setting")
+INFERENCE_KINDS = ("general_knowledge", "demo_setting", "inferred")
 TIERS = ("fact", "confirm", "inference", "retired", "none")
 _WEAKNESS = {"fact": 0, "confirm": 1, "inference": 2}
 

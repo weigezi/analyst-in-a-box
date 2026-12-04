@@ -69,7 +69,9 @@ Goal: within one conversation the user sees an attribution that is correct and t
 2. Ask those questions **as multiple choice**, a few at a time, in the user's language. Do not pre-fill
    answers from column names; show the examples the script gives so the user can recognise the column.
 3. Put the answers in a JSON file keyed by question `id` and run `confirm --workspace <dir> --answers <file>`.
-   It writes the workspace and returns `first_run`.
+   It writes the workspace and returns `first_run`. Whenever the user asks to accept all suggestions instead of
+   choosing one by one, set `"_via": {"<question id>": "bulk_accept"}` for those answers (missing means `picked`).
+   With `ACCEPT_ALL_CONFIRMS=false`, bulk-accepted thresholds stay `kind: default, status: proposed`.
 4. Run it: `run --workspace <dir> --config '<first_run as JSON>'`, then present the report (section 3).
 5. Offer, do not force: "Which dimension do you usually look at first?" Their answer is a `set_priority`
    correction (section 4). Business knowledge is asked **when an answer needs it**, never as an upfront survey.

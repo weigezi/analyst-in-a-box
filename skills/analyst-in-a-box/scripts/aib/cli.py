@@ -89,8 +89,10 @@ def cmd_formation(a):
 
 
 def cmd_check(a):
-    p = all_problems(Workspace(a.workspace))
-    _out({"ok": not p, "problems": p})
+    from . import validate
+    report = validate.check(Workspace(a.workspace))
+    p = report["problems"]
+    _out({"ok": not p, "problems": p, "provenance": report.get("provenance") or []})
     return 0 if not p else 1
 
 

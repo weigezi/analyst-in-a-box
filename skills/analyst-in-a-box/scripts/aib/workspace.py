@@ -19,7 +19,79 @@ from . import defaults
 from .sources import AGGS, Sources, aggregate
 
 STATUSES = ("confirmed", "proposed", "retired")
-SOURCE_KINDS = ("user", "document", "data", "system_record", "general_knowledge", "demo_setting", "formula")
+SOURCE_KINDS = ("user", "document", "data", "system_record", "general_knowledge", "demo_setting", "formula",
+                "inferred", "default")
+
+# Policy switch (locked false): only items the user edited or individually ticked become confirmed.
+# Passing the whole hypothesis card, bulk-accepting suggestions, or leaving an item unanswered
+# leaves it inferred / default. Set True only to restore bulk-confirm behaviour.
+ACCEPT_ALL_CONFIRMS = False
+
+# Buckets where confirm also rewrites source to user+quote (E2 / corrections).
+PROMOTE_SOURCE_BUCKETS = frozenset({"families", "decompositions", "scopes", "candidates", "findings"})
+MODEL_BUCKETS = frozenset({"families", "decompositions", "scopes"})
+WORLD_BUCKETS = frozenset({"mechanisms", "events", "actions", "candidates", "findings", "entities", "relations"})
+
+
+class InferredNotADefinition(ValueError):
+    """An inferred, unconfirmed item cannot be used as a metric/filter/threshold definition."""
+
+    error_id = "inferred_not_a_definition"
+
+    def __init__(self, what: str = "item"):
+        self.what = what
+        super().__init__(f"error: {self.error_id}: inferred {what} is not a usable definition until confirmed")
+
+
+def accepted_status(via: str = "picked") -> str:
+    """Status for an answer the user accepted. `via` is picked | bulk_accept (from answers._via)."""
+    if via == "bulk_accept" and not ACCEPT_ALL_CONFIRMS:
+        return "proposed"
+    return "confirmed"
+
+
+def user_source(quote: str, today: str | None = None, *, quote_auto: bool = False, note: str | None = None) -> dict:
+    """Build a kind:user source. Quote must be non-empty for a real user claim."""
+    out = {"kind": "user", "date": today or dt.date.today().isoformat(), "quote": quote}
+    if quote_auto:
+        out["quote_auto"] = True
+    if note:
+        out["note"] = note
+    return out
+
+
+def default_source(note: str = "not answered; default", today: str | None = None) -> dict:
+    return {"kind": "default", "date": today or dt.date.today().isoformat(), "note": note}
+
+
+def require_usable_definition(item: dict | None, what: str = "item") -> dict:
+    """Refuse source.kind inferred unless status is confirmed. Proposed ratios and default thresholds pass."""
+    if not isinstance(item, dict):
+        raise InferredNotADefinition(what)
+    src = item.get("source") if isinstance(item.get("source"), dict) else {}
+    if src.get("kind") == "inferred" and item.get("status") != "confirmed":
+        raise InferredNotADefinition(what)
+    return item
+
+
+def threshold_from_answer(answers: dict, key: str, default_value, today: str) -> dict:
+    """Map a threshold/choice answer to {value, source, status}. unknown / missing / bulk_accept → default."""
+    via = (answers.get("_via") or {}).get(key, "picked")
+    missing = key not in answers
+    raw = answers.get(key, "unknown")
+    unknown = missing or raw in (None, "unknown", "don't know", "dont_know")
+    if unknown or (via == "bulk_accept" and not ACCEPT_ALL_CONFIRMS):
+        if via == "bulk_accept" and not unknown:
+            try:
+                value = float(raw)
+            except (TypeError, ValueError):
+                value = float(default_value)
+        else:
+            value = float(default_value)
+        return {"value": value, "source": default_source("not answered; default", today), "status": "proposed"}
+    value = float(raw) if not isinstance(raw, (int, float)) else float(raw)
+    src = user_source(f"{key}: {raw}", today, quote_auto=True)
+    return {"value": value, "source": src, "status": accepted_status(via)}
 
 
 def _read(path: Path, default):

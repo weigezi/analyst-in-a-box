@@ -15,9 +15,16 @@ from pathlib import Path
 
 import yaml
 
-from .workspace import Workspace
+from .workspace import MODEL_BUCKETS, PROMOTE_SOURCE_BUCKETS, Workspace
 
 KINDS = {"add_mechanism": "mechanisms", "add_event": "events", "add_action": "actions"}
+
+
+class QuoteRequired(ValueError):
+    error_id = "quote_required"
+
+    def __init__(self):
+        super().__init__("error: quote_required: a non-empty quote is required for this correction")
 
 
 def _load(p: Path):
@@ -53,12 +60,43 @@ def _hint(entry: dict) -> str:
     return text.get("en") or next(iter(text.values()), "user") if isinstance(text, dict) else str(text)
 
 
+def _require_quote(correction: dict) -> str:
+    quote = correction.get("quote")
+    if quote is None or not str(quote).strip():
+        raise QuoteRequired()
+    return str(quote)
+
+
+def _find_bucket_entry(world: dict, model: dict, bucket: str, item_id: str):
+    """Locate an entry in world.yaml or model.yaml for the new/legacy buckets."""
+    if bucket in MODEL_BUCKETS or bucket in ("families", "decompositions", "scopes"):
+        block = (model or {}).get(bucket)
+        if isinstance(block, dict):
+            if item_id in block:
+                return "model", block, block[item_id], True
+            # list-shaped
+        if isinstance(block, list):
+            for i, x in enumerate(block):
+                if isinstance(x, dict) and x.get("id") == item_id:
+                    return "model", block, x, False
+        raise KeyError(bucket)
+    block = (world or {}).get(bucket)
+    if block is None:
+        raise KeyError(bucket)
+    if isinstance(block, list):
+        for x in block:
+            if isinstance(x, dict) and x.get("id") == item_id:
+                return "world", block, x, False
+    raise KeyError(item_id)
+
+
 def apply(ws_root, correction: dict, today: dt.date | None = None) -> dict:
     """Apply one correction. Returns {'correction': ..., 'regression': path}."""
     root = Path(ws_root)
     today = today or dt.date.today()
     kind = correction["type"]
-    source = {"kind": "user", "date": today.isoformat(), "quote": correction.get("quote", "")}
+    quote = _require_quote(correction)
+    source = {"kind": "user", "date": today.isoformat(), "quote": quote}
     world_p, model_p, rules_p = root / "world.yaml", root / "model.yaml", root / "rules.yaml"
     expect = []
 
@@ -104,12 +142,21 @@ def apply(ws_root, correction: dict, today: dt.date | None = None) -> dict:
         target = correction["name"]
         expect.append({"param": correction["name"], "equals": correction["value"]})
     elif kind in ("confirm", "retire"):
-        world = _load(world_p)
-        bucket = world[correction["bucket"]]
-        entry = next(x for x in bucket if x["id"] == correction["id"])
+        world, model = _load(world_p), _load(model_p)
+        bucket_name = correction["bucket"]
+        where, block, entry, is_map = _find_bucket_entry(world, model, bucket_name, correction["id"])
         entry["status"] = "confirmed" if kind == "confirm" else "retired"
         entry.setdefault("history", []).append({**source, "change": kind, "reason": correction.get("reason", "")})
-        _dump(world_p, world)
+        # New buckets: confirm also promotes source to user+quote. Legacy world buckets: status only.
+        if kind == "confirm" and bucket_name in PROMOTE_SOURCE_BUCKETS:
+            prev = entry.get("source")
+            if prev:
+                entry["history"].append({"previous_source": prev})
+            entry["source"] = {"kind": "user", "date": today.isoformat(), "quote": quote}
+        if where == "model":
+            _dump(model_p, model)
+        else:
+            _dump(world_p, world)
         target = correction["id"]
         expect.append({"status_of": target, "equals": entry["status"]})
         if kind == "retire" and correction.get("slot"):

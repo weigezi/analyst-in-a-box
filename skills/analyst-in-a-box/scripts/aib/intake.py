@@ -902,7 +902,8 @@ def confirm(workspace, answers: dict, today: dt.date | None = None) -> dict:
              "comparisons": []}
     draft._dump(ws / "model.yaml", model)
     rules = defaults.rules()
-    rules["params"]["single_point_min_share"] = {"value": float(answers.get("single_point_share", 0.5)), "source": said, "status": "confirmed"}
+    from .workspace import ACCEPT_ALL_CONFIRMS, threshold_from_answer
+    rules["params"]["single_point_min_share"] = threshold_from_answer(answers, "single_point_share", 0.5, today_s)
     draft._dump(ws / "rules.yaml", rules)
 
     entities, relations = [], []
@@ -913,14 +914,19 @@ def confirm(workspace, answers: dict, today: dt.date | None = None) -> dict:
         for v in sorted(map(str, vals)):
             entities.append({"id": f"{x}:{v}", "type": x, "dimension": x, "key": v, "label": v, "source": {"kind": "data"}, "status": "confirmed"})
     ids = {e["id"] for e in entities}
+    via_map = answers.get("_via") or {}
     for f in d["belongs_to"]:
-        if answers.get(f"belongs:{f['child']}>{f['parent']}") != "yes" or f["child"] not in dims or f["parent"] not in dims:
+        qid = f"belongs:{f['child']}>{f['parent']}"
+        if answers.get(qid) != "yes" or f["child"] not in dims or f["parent"] not in dims:
             continue
+        bulk = via_map.get(qid) == "bulk_accept" and not ACCEPT_ALL_CONFIRMS
+        rel_status = "proposed" if bulk else "confirmed"
+        rel_note = "accepted in bulk" if bulk else "confirmed by the user"
         for c, p in joined[[f["child"], f["parent"]]].dropna().drop_duplicates().itertuples(index=False):
             a, b = f"{f['child']}:{c}", f"{f['parent']}:{p}"
             if a in ids and b in ids:
                 relations.append({"id": f"rel:{a}>{b}", "subject": a, "predicate": "belongs_to", "object": b,
-                                  "source": {"kind": "data", "note": "confirmed by the user"}, "status": "confirmed"})
+                                  "source": {"kind": "data", "note": rel_note}, "status": rel_status})
     good = []
     for e in events:
         if all(x in ids for x in e["entities"]):

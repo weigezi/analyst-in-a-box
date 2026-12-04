@@ -51,6 +51,8 @@ python3 scripts/aib_cli.py <命令> --workspace <目录> ...
    每道题带着建议答案和依据给用户看；用户确认之前，什么都不进工作目录。细节见 [references/intake.zh.md](references/intake.zh.md)。
 2. 把这些问题**做成选择题**，一次问几个，用用户的语言。不要根据列名预先替用户选；把脚本给的例子一起给用户看，方便他认出是哪一列。
 3. 把答案按问题的 `id` 写进一个 JSON 文件，运行 `confirm --workspace <目录> --answers <文件>`。它会写好工作目录，并返回 `first_run`。
+   每当用户说「全部接受建议」而不是逐题挑选时，给那些答案加上 `"_via": {"<问题 id>": "bulk_accept"}`（缺省视为 `picked`）。
+   在 `ACCEPT_ALL_CONFIRMS=false` 时，批量接受的阈值仍存为 `kind: default, status: proposed`。
 4. 跑它：`run --workspace <目录> --config '<first_run 的 JSON>'`，然后按第 3 节呈现报告。
 5. 可以问，但不要强求：「你一般先看哪个维度？」他的回答记成一条 `set_priority` 纠正（第 4 节）。业务知识**用到时才问**，不要开头就做一轮问卷。
 6. 用户给了文档（周报、复盘）时，**你自己读**，脚本不读文档。读到能解释数字的事件或机制，就用 `propose --workspace <目录> --doc <文件> --file <候选>`
