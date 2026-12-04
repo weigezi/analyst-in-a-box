@@ -1,0 +1,106 @@
+"""Diagram: ratio metric grain check flow.
+
+Shows how the status and status_reason are determined for auto-built ratio metrics.
+"""
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+from matplotlib.patches import FancyBboxPatch, FancyArrowPatch
+
+try:
+    from .style import PAPER, INK, SUB, TEAL, TEAL_BG, LINE, canvas, arrow
+except ImportError:
+    from style import PAPER, INK, SUB, TEAL, TEAL_BG, LINE, canvas, arrow
+
+W, H = 900, 600
+BOX_W, BOX_H = 180, 50
+DECISION_W, DECISION_H = 200, 60
+
+
+def decision_box(ax, x, y, text, w=DECISION_W, h=DECISION_H):
+    """Diamond-shaped decision box."""
+    ax.add_patch(plt.Polygon([(x, y + h/2), (x + w/2, y + h), (x + w, y + h/2), (x + w/2, y)],
+                             fc="#fff8e1", ec="#f9a825", lw=1.5, zorder=2))
+    ax.text(x + w/2, y + h/2, text, ha="center", va="center", fontsize=9, color=INK, zorder=3)
+
+
+def result_box(ax, x, y, text, w=BOX_W, h=BOX_H, fc=TEAL_BG, ec=TEAL):
+    """Rounded result box."""
+    ax.add_patch(FancyBboxPatch((x, y), w, h, boxstyle="round,pad=0,rounding_size=8",
+                                fc=fc, ec=ec, lw=1.5, zorder=2))
+    lines = text.split("\n")
+    for i, line in enumerate(lines):
+        offset = (len(lines) - 1 - 2*i) * 7
+        ax.text(x + w/2, y + h/2 + offset, line, ha="center", va="center", fontsize=9, color=INK, zorder=3)
+
+
+def process_box(ax, x, y, text, w=BOX_W, h=BOX_H):
+    """Process box."""
+    ax.add_patch(FancyBboxPatch((x, y), w, h, boxstyle="round,pad=0,rounding_size=4",
+                                fc="white", ec=LINE, lw=1.2, zorder=2))
+    ax.text(x + w/2, y + h/2, text, ha="center", va="center", fontsize=9, color=INK, zorder=3)
+
+
+def main():
+    fig, ax = canvas(W, H)
+
+    ax.text(W/2, H - 30, "Ratio Metric Grain Check Flow", ha="center", va="top",
+            fontsize=14, fontweight="bold", color=INK)
+    ax.text(W/2, H - 50, "比率指标粒度检查流程", ha="center", va="top",
+            fontsize=12, color=SUB)
+
+    y_start = H - 100
+    x_center = W / 2
+
+    process_box(ax, x_center - BOX_W/2, y_start - BOX_H, "Build ratio metric\n构建比率指标")
+
+    y1 = y_start - BOX_H - 80
+    decision_box(ax, x_center - DECISION_W/2, y1, "Same source table?\n分子分母同一张表？")
+    arrow(ax, (x_center, y_start - BOX_H), (x_center, y1 + DECISION_H))
+
+    x_yes = x_center + 180
+    result_box(ax, x_yes, y1, "status: proposed\nreason: not yet confirmed\n原因：尚未经人确认",
+               fc=TEAL_BG, ec=TEAL)
+    arrow(ax, (x_center + DECISION_W/2, y1 + DECISION_H/2), (x_yes, y1 + BOX_H/2))
+    ax.text(x_center + DECISION_W/2 + 20, y1 + DECISION_H/2 + 10, "Yes", fontsize=9, color=TEAL)
+
+    y2 = y1 - 90
+    decision_box(ax, x_center - DECISION_W/2, y2, "Have grain/links info?\n有粒度/关联信息？")
+    arrow(ax, (x_center, y1), (x_center, y2 + DECISION_H))
+    ax.text(x_center + 10, y1 - 20, "No", fontsize=9, color="#c62828")
+
+    x_no_info = x_center - 220 - BOX_W
+    result_box(ax, x_no_info, y2, "status: proposed\nreason: grain cannot\nbe determined\n原因：粒度无法判断",
+               fc="#ffebee", ec="#c62828")
+    arrow(ax, (x_center - DECISION_W/2, y2 + DECISION_H/2), (x_no_info + BOX_W, y2 + BOX_H/2))
+    ax.text(x_center - DECISION_W/2 - 20, y2 + DECISION_H/2 + 10, "No", fontsize=9, color="#c62828")
+
+    y3 = y2 - 90
+    decision_box(ax, x_center - DECISION_W/2, y3, "Denominator from\ndownstream detail?\n分母来自下游明细？")
+    arrow(ax, (x_center, y2), (x_center, y3 + DECISION_H))
+    ax.text(x_center + 10, y2 - 20, "Yes", fontsize=9, color=TEAL)
+
+    x_downstream = x_center + 180
+    result_box(ax, x_downstream, y3, "status: proposed\nreason: denominator from\ndownstream detail\n原因：分母来自下游明细表",
+               fc="#ffebee", ec="#c62828")
+    arrow(ax, (x_center + DECISION_W/2, y3 + DECISION_H/2), (x_downstream, y3 + BOX_H/2))
+    ax.text(x_center + DECISION_W/2 + 20, y3 + DECISION_H/2 + 10, "Yes", fontsize=9, color="#c62828")
+
+    y4 = y3 - 90
+    result_box(ax, x_center - BOX_W/2, y4, "status: proposed\nreason: not yet confirmed\n原因：尚未经人确认",
+               fc=TEAL_BG, ec=TEAL)
+    arrow(ax, (x_center, y3), (x_center, y4 + BOX_H))
+    ax.text(x_center + 10, y3 - 20, "No", fontsize=9, color=TEAL)
+
+    ax.text(50, 50, "Note: All auto-built ratio metrics have status 'proposed'.\n"
+                    "注：所有自动构建的比率指标状态均为 proposed（待确认）。",
+            fontsize=9, color=SUB, va="bottom")
+
+    return fig
+
+
+if __name__ == "__main__":
+    fig = main()
+    fig.savefig("ratio_grain_check.png", dpi=150, bbox_inches="tight", facecolor=PAPER)
+    fig.savefig("ratio_grain_check.svg", format="svg", bbox_inches="tight", facecolor=PAPER)
+    print("Saved ratio_grain_check.png and ratio_grain_check.svg")
