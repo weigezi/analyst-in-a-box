@@ -972,14 +972,10 @@ def step_checks(ws, s):
 
     def add(name, ok, detail="", status=None):
         tier = CHECK_TIERS.get(name, "wrong")
-        # Always set status: the site appendix template (StrictUndefined) reads c.status on every gate check.
-        entry = {
-            "check": name,
-            "pass": bool(ok),
-            "detail": detail,
-            "tier": tier,
-            "status": status if status is not None else ("ok" if ok else "fail"),
-        }
+        # Only an explicit skip carries status (main decision 2026-12-04); the appendix uses c.get("status").
+        entry = {"check": name, "pass": bool(ok), "detail": detail, "tier": tier}
+        if status is not None:
+            entry["status"] = status
         checks.append(entry)
 
     add("workspace_valid", not s["problems"], "; ".join(s["problems"][:5]))
