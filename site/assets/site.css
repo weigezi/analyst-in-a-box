@@ -484,10 +484,23 @@ body.home .lastnote { margin: 0; font-size: 15px; line-height: 24px; color: var(
 body.home .design-fig { margin: 28px 0 0; background: var(--surface); border-radius: 12px; box-shadow: var(--ring), 0 12px 32px -12px var(--shadow-1); padding: 12px; }
 body.home .design-fig img { display: block; width: 100%; height: auto; }
 body.home .design-fig figcaption { font-size: 13px; line-height: 20px; color: var(--ink-3); padding: 8px 8px 4px; }
+body.home .arch-fig picture { display: block; }
+body.home .arch-full-link { display: block; }
+body.home .arch-parts { display: none; }
+body.home .arch-parts img { display: block; width: 100%; height: auto; }
+body.home .arch-open { margin: 8px 8px 0; font-size: 14px; line-height: 24px; color: var(--ink-2); }
+body.home .arch-legend { margin: 8px 8px 8px; }
+body.home .arch-legend .lg-k { font-weight: 600; color: var(--ink-3); }
+@media (max-width: 640px) {
+  body.home .arch-desk { display: none; }
+  body.home .arch-parts { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; margin: 0; }
+}
 body.home .legend { display: flex; flex-wrap: wrap; gap: 8px 16px; margin: 16px 0 0; font-size: 14px; line-height: 24px; color: var(--ink-2); }
 body.home .chip-have { display: inline-block; font-size: 12px; line-height: 20px; padding: 0 8px; border-radius: 4px; background: var(--r-ink); color: var(--on-dark); font-weight: 500; }
 body.home .chip-part { display: inline-block; font-size: 12px; line-height: 20px; padding: 0 8px; border-radius: 4px; color: var(--r-ink); box-shadow: inset 0 0 0 1px var(--r-ink); background: var(--pos-bg); font-weight: 500; }
 body.home .chip-plan { display: inline-block; font-size: 12px; line-height: 20px; padding: 0 8px; border-radius: 4px; background: var(--surface); color: var(--ink-3); border: 1px dashed var(--ink-3); font-weight: 500; }
+body.home .chip-unv { display: inline-block; font-size: 12px; line-height: 20px; padding: 0 8px; border-radius: 4px; background: var(--surface); color: var(--ink-3); border: 1px dotted var(--ink-3); font-weight: 500; }
+body.home .chip-who { display: inline-block; font-size: 12px; line-height: 20px; padding: 0 8px; border-radius: 999px; color: var(--r-ink); box-shadow: inset 0 0 0 1px var(--r-ink); font-weight: 500; }
 body.home .sec .mark { display: inline-flex; gap: 8px; align-items: center; margin-left: 8px; vertical-align: middle; }
 body.home .note-box { border: 1px dashed var(--neg); background: var(--neg-bg); color: var(--neg-ink); border-radius: 8px; padding: 12px 16px; font-size: 15px; line-height: 24px; margin: 0 0 20px; max-width: 60em; }
 body.home .who { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; margin: 8px 0 0; }
@@ -509,3 +522,21 @@ body.home .st-note { display: block; font-size: 12px; line-height: 20px; color: 
   body.home .hero { padding: 24px 0 32px; }
   body.home .mark { display: flex; margin: 8px 0 0; }
 }
+
+/* ---------- homepage story, assumptions, three layers ---------- */
+body.home .story { max-width: 42em; margin: 20px 0 0; }
+body.home .story .claim { margin: 0 0 16px; font-size: 20px; line-height: 32px; font-weight: 600; color: var(--ink); max-width: none; }
+body.home .story p { margin: 0 0 12px; color: var(--ink-2); font-size: 16px; line-height: 28px; }
+body.home .story p strong { color: var(--ink); font-weight: 600; }
+body.home .assumptions { margin: 0 0 12px; padding: 0; list-style: none; }
+body.home .assumptions li { margin: 0 0 8px; color: var(--ink-2); font-size: 16px; line-height: 28px; padding-left: 0; }
+body.home .assumptions li strong { display: inline-block; min-width: 3.5em; color: var(--ink); font-weight: 600; }
+:lang(en) body.home .assumptions li strong { min-width: 5em; }
+body.home .layers { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin: 24px 0 0; }
+body.home .layers .entry p { margin: 8px 0 0; }
+body.home .cols.two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin: 8px 0 0; }
+@media (max-width: 900px) {
+  body.home .layers, body.home .cols.two { grid-template-columns: minmax(0, 1fr); }
+}
+body.home .hero .story + .hero-row { margin-top: 20px; }
+body.home .lede { /* kept for other pages; home uses .story */ }

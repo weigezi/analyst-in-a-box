@@ -8,20 +8,37 @@
 {% set verdict_word = {"unusual_low": {"zh": "比平时低得多", "en": "Far below normal"},
                        "unusual_high": {"zh": "比平时高得多", "en": "Far above normal"},
                        "within_usual_range": {"zh": "在正常波动内", "en": "Within the usual range"}} %}
-{% block title %}{{ "analyst-in-a-box · 这个数为什么变了，接下来该谁去做什么" if zh else "analyst-in-a-box · Why did this number move, and who should act next" }}{% endblock %}
-{% block description %}{% if zh %}一个开源的经营分析 skill：把几张表放进一个文件夹，回答选择题，按六个步骤完成一次分析，报告里每个数字附出处。{% else %}An open-source business-analysis skill: put a few tables in a folder, answer multiple-choice questions, and follow six steps to a report in which every number carries its source.{% endif %}{% endblock %}
+{% block title %}{{ "analyst-in-a-box · 一键变成会答题的 AI 分析师" if zh else "analyst-in-a-box · an AI analyst that answers questions, in one go" }}{% endblock %}
+{% block description %}{% if zh %}希望用一套分析架构，以极低成本把现成的 AI 锻炼成分析师。知识分三层。一次分析先做采集（认表、连表、认字段、建指标），再走六步（P0-P5）。极低成本是目标，尚未证明。{% else %}The aim is to use an analysis architecture to develop an existing AI into something like an analyst, at very low cost. Three layers of knowledge. An analysis starts with intake (name tables, link tables, name fields, build metrics), then six steps (P0-P5). Very low cost is a goal, not yet shown.{% endif %}{% endblock %}
 {% block body_class %}home{% endblock %}
 {% block content %}
 <section class="hero" id="top"><div class="wrap">
   {% if zh %}
   <h1><span class="ph">把你手上的几张表，</span><br><span class="ph">一键变成会答题的 AI 分析师。</span></h1>
-  <p class="lede">把订单、商品、流量、活动这类表放进一个文件夹，回答脚本列出的选择题，AI 工具按下面这张图里的步骤，完成一次「这个数为什么变了，接下来该谁去做什么」的分析。</p>
-  <p class="lede">到目前为止，只在程序生成的演示数据和一份公开数据集上跑过，项目以外还没有人拿自己的生意试过。</p>
+  <div class="story">
+    <p class="claim">希望用一套架构，以极低成本，把现成的 AI 锻炼成分析师。</p>
+    <p><strong>要做什么。</strong>不另训模型。把人做分析的办法写成知识，交给现成的 AI 工具去用。</p>
+    <p><strong>两个起点假设。</strong></p>
+    <ul class="assumptions">
+      <li><strong>底子。</strong>分析师入行前，已经会哪些基础知识。</li>
+      <li><strong>入职。</strong>进入一个新业务、新公司时，会经历什么、要学什么。</li>
+    </ul>
+    <p><strong>极低成本是目标，还没有被证明。</strong>我们希望使用者只交出几张表，再回答一些选择题。</p>
+    <p><strong>还没有人在项目以外试过。</strong>只在程序生成的演示数据和一份公开数据集上跑过。</p>
+  </div>
   {% else %}
-  {# en-uncertain: English title is the existing site wording; it has not been separately confirmed. #}
   <h1>Turn the few tables you have into an AI analyst that answers questions, in one go.</h1>
-  <p class="lede">Put tables such as orders, products, traffic and campaigns in one folder, answer the multiple-choice questions the scripts list, and the AI tool follows the steps in the diagram below to finish one analysis of why a number moved and who should act next.</p>
-  <p class="lede">So far it has only been run on program-generated demo data and one public dataset. Nobody outside the project has tried it on their own business yet.</p>
+  <div class="story">
+    <p class="claim">The aim is to use an analysis architecture to develop an existing AI into something like an analyst, at very low cost.</p>
+    <p><strong>What we are trying to do.</strong> We do not train a new model. We write down how people analyse, as knowledge a ready-made AI tool can use.</p>
+    <p><strong>Two starting assumptions.</strong></p>
+    <ul class="assumptions">
+      <li><strong>Basics.</strong> The knowledge an analyst already has before starting a job.</li>
+      <li><strong>Joining.</strong> What they go through and learn when they enter a new business or company.</li>
+    </ul>
+    <p><strong>Very low cost is a goal, not yet shown.</strong> We want a user to need only a few tables, plus answers to some multiple-choice questions.</p>
+    <p><strong>Nobody outside the project has tried it.</strong> It has only run on program-generated demo data and one public dataset.</p>
+  </div>
   {% endif %}
   <div class="hero-row">
     <div>
@@ -32,54 +49,139 @@
     </div>
     <p class="lastnote" id="cases-last-note">{% if zh %}具体案例（演示店「花果篮」和公开数据 UCI Online Retail）放在本页最后一节。它们只用来说明这套设计跑通过一次，不是这个项目本身。{% else %}The worked examples (the demo shop Bloom &amp; Basket, and the public UCI Online Retail data) are in the last section of this page. They only show that this design has been run once; they are not the project itself.{% endif %}</p>
   </div>
-  <figure class="design-fig">
-    <img src="{{ assets }}design_overview.png" width="1600" height="1096" alt="{% if zh %}设计总图（草稿）：先采集建档，再按六步分析，每一步下面有常识、方法、工具三类知识，每个框标有、部分或规划中。{% else %}Design overview (draft): intake first, then six analysis steps, each with three kinds of knowledge (general facts, methods, and tools), marked present, partial, or planned.{% endif %}">
-    <figcaption>{% if zh %}设计总图（草稿）。左侧「采集」在六步之前，对应仓库的输入阶段（认表建档，无步骤编号）。P1 只是本题数据体检，与采集不是同一步。{% else %}Design overview (draft). Intake on the left comes before the six steps; it is the repository’s input stage (profile the tables, no step number). P1 is only the data-health check for this question, not the same step as intake.{% endif %}</figcaption>
-  </figure>
-  <div class="legend">
-    <span><span class="chip-have">{{ "有" if zh else "Present" }}</span> {{ "仓库里有对应的文档或代码" if zh else "Documented or implemented in the repository" }}</span>
-    <span><span class="chip-part">{{ "部分" if zh else "Partial" }}</span> {{ "只有一部分" if zh else "Only part of it is in place" }}</span>
-    <span><span class="chip-plan">{{ "规划中" if zh else "Planned" }}</span> {{ "仓库里还没有" if zh else "Not yet in the repository" }}</span>
-  </div>
 </div></section>
 
 <section class="sec" id="s1"><div class="wrap">
-  <div class="sec-h"><h2>{{ "1　要做成什么" if zh else "1　What this is for" }}<span class="mark"><span class="draft-tag">{{ "草稿" if zh else "Draft" }}</span></span></h2></div>
+  <div class="sec-h"><h2>{{ "1　采集四步，加六步（P0-P5）" if zh else "1　Four intake steps, plus six steps (P0-P5)" }}</h2>
+    {% if zh %}
+    <p><strong>怎么把人的分析写成知识。</strong>一次分析先做采集，再走六步（P0-P5）。知识分成三层：skill 自带的、需要人输入的、用着长出来的。</p>
+    <p><strong>采集拆四件。</strong>认表、连表、认字段、建指标。一家公司或业务做一次，每步都是选择题，人确认后才写入。</p>
+    <p><strong>四个循环。</strong>回题、纠正、按需问、文档待确认。回题和按需问是部分：只在 skill 里规定，脚本不强制，运行管线也不自动回到 P0。</p>
+    <p><strong>自进化。</strong>自动选题、打分、改进仍是规划，没有画成已有。</p>
+    <p><strong>写成 skill。</strong>把采集、六步、循环和三层都写成知识，装进 skill 里去用。</p>
+    {% else %}
+    <p><strong>How we turn analysis into knowledge.</strong> An analysis starts with intake, then the six steps (P0-P5). Knowledge is split into three layers: what the skill ships with, what a person must provide, and what grows with use.</p>
+    <p><strong>Intake is four steps.</strong> Name tables, link tables, name fields, and build metrics. Once per company or business; each step is a multiple-choice question, and nothing is written until the person confirms.</p>
+    <p><strong>Four loops.</strong> Back to P0, correction, ask when needed, and documents to confirm. Back to P0 and ask when needed are partial: they are skill rules only, no script enforces them, and the run pipeline does not go back to P0 on its own.</p>
+    <p><strong>Self-evolution.</strong> Auto-selecting questions, scoring, and improving is still planned; it is not drawn as if it already exists.</p>
+    <p><strong>Written as a skill.</strong> The intake, the six steps, the loops, and the three layers are written as knowledge and used as a skill.</p>
+    {% endif %}
+  </div>
+  <figure class="design-fig arch-fig">
+    <div class="legend arch-legend">
+      <span class="lg-k">{{ "状态" if zh else "Status" }}</span>
+      <span><span class="chip-have">{{ "有" if zh else "Present" }}</span> {{ "文档写了，脚本也做或检查" if zh else "Documented, and a script does it or checks it" }}</span>
+      <span><span class="chip-part">{{ "部分" if zh else "Partial" }}</span> {{ "只做到一部分；或只在 skill 里规定，脚本不强制" if zh else "Only in part; or a skill rule that no script enforces" }}</span>
+      <span><span class="chip-plan">{{ "规划" if zh else "Planned" }}</span> {{ "仓库里还没有" if zh else "Not in the repository yet" }}</span>
+      <span><span class="chip-unv">{{ "未验证" if zh else "Unverified" }}</span> {{ "仓库里没找到说明" if zh else "No matching account found in the repository" }}</span>
+    </div>
+    <div class="legend arch-legend">
+      <span class="lg-k">{{ "谁做" if zh else "Who" }}</span>
+      <span><span class="chip-who">{{ "脚本" if zh else "Script" }}</span> <span class="chip-who">AI</span> <span class="chip-who">{{ "人" if zh else "Person" }}</span></span>
+      <span class="lg-k">{{ "三层知识" if zh else "Three layers" }}</span>
+      <span>{{ "skill 自带、需要人输入、用着长出来" if zh else "Ships with skill, Person provides, Grows with use" }}</span>
+    </div>
+    <a class="arch-full-link arch-desk" href="{{ assets }}arch_full.{{ 'zh' if zh else 'en' }}.png">
+      <picture>
+        <source media="(max-width: 640px)" srcset="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==">
+        <img class="arch-full-img" src="{{ assets }}arch_full.{{ 'zh' if zh else 'en' }}.png" width="1280" height="{{ 2827 if zh else 3364 }}" alt="{{ '完整架构图：采集四步，六步（P0-P5），四个循环，以及规划中的自进化' if zh else 'Full architecture: four intake steps, six steps (P0-P5), four loops, and planned self-evolution' }}">
+      </picture>
+    </a>
+    <div class="arch-parts">
+      <picture>
+        <source media="(min-width: 641px)" srcset="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==">
+        <img src="{{ assets }}arch_full.intake.{{ 'zh' if zh else 'en' }}.png" width="460" height="{{ 1806 if zh else 2263 }}" alt="{{ '采集四步：认表、连表、认字段、建指标' if zh else 'Four intake steps: name tables, link tables, name fields, build metrics' }}">
+      </picture>
+      <picture>
+        <source media="(min-width: 641px)" srcset="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==">
+        <img src="{{ assets }}arch_full.steps.{{ 'zh' if zh else 'en' }}.png" width="460" height="{{ 2713 if zh else 3508 }}" alt="{{ '六步（P0-P5），以及回题循环（部分）' if zh else 'Six steps (P0-P5), and the back-to-P0 loop (partial)' }}">
+      </picture>
+      <picture>
+        <source media="(min-width: 641px)" srcset="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==">
+        <img src="{{ assets }}arch_full.loops.{{ 'zh' if zh else 'en' }}.png" width="460" height="{{ 1041 if zh else 1273 }}" alt="{{ '四个循环：回题、纠正、按需问、文档待确认' if zh else 'Four loops: back to P0, correction, ask when needed, documents to confirm' }}">
+      </picture>
+      <picture>
+        <source media="(min-width: 641px)" srcset="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==">
+        <img src="{{ assets }}arch_full.plan.{{ 'zh' if zh else 'en' }}.png" width="460" height="{{ 469 if zh else 614 }}" alt="{{ '自进化循环仍是规划' if zh else 'The self-evolution loop is still planned' }}">
+      </picture>
+    </div>
+    <p class="arch-open">{% if zh %}<a href="{{ assets }}arch_full.zh.png">查看完整大图</a>（桌面整图，手机可放大）。{% else %}<a href="{{ assets }}arch_full.en.png">Open the full diagram</a> (the complete figure; pinch-zoom on a phone).{% endif %}</p>
+    <figcaption>{% if zh %}一次分析的顺序：采集拆成认表、连表、认字段、建指标（一家公司或业务一次，确认后才写入），然后是六步（P0-P5）。循环有回题（部分）、纠正、按需问（部分）、文档待确认。自动选题、打分、改进仍是规划。{% else %}The order of one analysis: intake is four steps: name tables, link tables, name fields, and build metrics (once per company or business, written only after confirmation); then the six steps (P0-P5). The loops are back to P0 (partial), correction, ask when needed (partial), and documents to confirm. Auto-selecting questions, scoring, and improving is still planned.{% endif %}</figcaption>
+  </figure>
+  <div class="layers">
+    <div class="entry static">
+      <p class="e-tag">{{ "skill 自带" if zh else "What the skill ships with" }}</p>
+      <p>{% if zh %}常识和方法论，加上脚本和检查。装进支持 skill 的 AI 工具就能用。{% else %}General facts and methods, plus scripts and checks. They can be used once loaded into an AI tool that supports skills.{% endif %}</p>
+    </div>
+    <div class="entry static">
+      <p class="e-tag">{{ "需要人输入" if zh else "What a person must provide" }}</p>
+      <p>{% if zh %}数据、列含义和口径、业务世界、责任人。这些因每家公司或业务而不同。{% else %}Data, the meaning and definitions of each column, the business world, and who is responsible. These differ from company to company, or from one business to another.{% endif %}</p>
+    </div>
+    <div class="entry static">
+      <p class="e-tag">{{ "用着长出来" if zh else "What grows with use" }}</p>
+      <p>{% if zh %}纠正、规则、回归题，写进这家公司或业务的工作目录，会随使用变多。把选题、打分、再改进串成循环，仍是规划中。{% else %}Corrections, rules and regression checks, written into the workspace of this company or business and added to over time. Tying question choice, scoring and further improvement into a loop is still planned.{% endif %}</p>
+    </div>
+  </div>
+</div></section>
+
+
+<section class="sec" id="why"><div class="wrap">
+  <div class="sec-h"><h2>{{ "为什么能成" if zh else "Why we think this can work" }}<span class="mark"><span class="draft-tag">{{ "草稿" if zh else "Draft" }}</span></span></h2>
+    {% if zh %}
+    <p><strong>这是设计依据，不是已被证明的效果。</strong></p>
+    {% else %}
+    <p><strong>These are reasons in the design, not effects that have already been shown.</strong></p>
+    {% endif %}
+  </div>
   {% if zh %}
-  <p>AI 工具读这个 skill 后，按六步完成一次分析，报告里每个数字附出处。它不是另外训练出来的模型：第一版不做微调，知识都存在文件里。</p>
-  <p>这六步，每一步都配有三类知识：<b>常识</b>是不依赖某一家店的通用事实，<b>方法</b>是做分析的步骤和算法，<b>工具</b>是脚本、文件和页面。上面的设计总图就是这条主线。</p>
-  <p>它回答的问题只有一个：这个数为什么变了，接下来该谁去做什么。范围是经营分析。仓库的决策记录写的是不做 A/B 实验；目前没有这部分的设计。</p>
+  <ul class="assumptions">
+    <li><strong>脚本算数。</strong>报告里的每个数字由脚本算出；skill 规定 AI 不自己算，目前没有检查去核对。</li>
+    <li><strong>拆解可加总。</strong>拆解的各项加起来等于总变化；对不上，报告会被拦下。</li>
+    <li><strong>原因带出处。</strong>每条原因都是带出处的记录；没有原因的地方会标明。</li>
+    <li><strong>纠正留回归。</strong>人纠正一次，会留下一道回归题，用来检查教过的东西还在不在。</li>
+  </ul>
   {% else %}
-  {# en-uncertain: "skill" kept as in the existing site, not translated. #}
-  <p>After an AI tool reads this skill, it follows six steps to finish one analysis; every number in the report carries its source. It is not a separately trained model: the first version does not fine-tune anything; knowledge is stored in files.</p>
-  <p>Each of the six steps has three kinds of knowledge: <b>general facts</b> that do not depend on one shop, <b>methods</b> (the steps and algorithms of the analysis) and <b>tools</b> (scripts, files and pages). The diagram above is that spine.</p>
-  <p>It answers only one question: why did this number move, and who should act next. The scope is business analysis. The decision log says it does not do A/B experiments; there is no design for that part yet.</p>
+  <ul class="assumptions">
+    <li><strong>Scripts compute.</strong> Every number in the report is computed by a script. The skill tells the AI not to do the arithmetic itself; there is currently no check that verifies this.</li>
+    <li><strong>Parts add up.</strong> The parts of a breakdown add up to the total change; if they do not, the report is blocked.</li>
+    <li><strong>Causes are sourced.</strong> Every cause is a record with a source; a place without a cause is flagged.</li>
+    <li><strong>Corrections leave checks.</strong> When a person makes a correction, a regression check is written, so a later run can tell whether what it was taught is still there.</li>
+  </ul>
   {% endif %}
+</div></section>
+
+<section class="sec" id="s2"><div class="wrap">
+  <div class="sec-h"><h2>{{ "2　谁做什么" if zh else "2　Who does what" }}</h2>
+    {% if zh %}
+    <p>它回答的问题只有一个：这个数为什么变了，接下来该谁去做什么。范围是经营分析。仓库的决策记录写的是不做 A/B 实验；目前没有这部分的设计。</p>
+    {% else %}
+    <p>It answers only one question: why did this number move, and who should act next. The scope is business analysis. The decision log says it does not do A/B experiments; there is no design for that part yet.</p>
+    {% endif %}
+  </div>
   <div class="cols two">
     <div class="entry static"><p class="e-tag">{{ "使用者交出什么" if zh else "What the user hands over" }}</p>
       <p class="e-num tnum">{{ h.intake.tables }} {{ "张表" if zh else "tables" }} · {{ h.intake.asked }} {{ "道选择题" if zh else "questions" }}</p>
       <p>{% if zh %}采集演示记录在 <code>demo/intake/formation.zh.md</code>：{{ h.intake.tables }} 张表，脚本问了 {{ h.intake.asked }} 道选择题，之后形成一个能答题的工作区。数据由程序生成，不是真实业务。{% else %}The intake demo, recorded in <code>demo/intake/formation.md</code>, uses {{ h.intake.tables }} tables and {{ h.intake.asked }} multiple-choice questions, then forms a workspace that can answer questions. The data is generated, not a real business.{% endif %}</p>
     </div>
     <div class="entry static"><p class="e-tag">{{ "留在工作目录里的是什么" if zh else "What stays in the workspace" }}</p>
-      <p>{% if zh %}这一家的指标树、业务世界描述（实体、关系、机制、事件、动作和负责人）、规则、纠正记录和回归题（一条小检查：重跑后，教过的东西是否还在）。它们是文件，使用者能打开读，也能改。{% else %}This shop’s metric tree, business world description (entities, relations, mechanisms, events, actions and owners), rules, correction records, and regression checks (a small check that, on a re-run, what it was taught is still there). These are files the user can open, read and edit.{% endif %}</p>
+      <p>{% if zh %}这家公司或业务的指标树、业务世界描述（实体、关系、机制、事件、动作和负责人）、规则、纠正记录和回归题（一条小检查：重跑后，教过的东西是否还在）。它们是文件，使用者能打开读，也能改。{% else %}The metric tree of this company or business, the business world description (entities, relations, mechanisms, events, actions and owners), rules, correction records, and regression checks (a small check that, on a re-run, what it was taught is still there). These are files the user can open, read and edit.{% endif %}</p>
     </div>
   </div>
-  <h3>{{ "谁做什么" if zh else "Who does what" }}</h3>
   <div class="who">
-    <div class="entry static"><p class="e-tag">skill</p><p>{% if zh %}告诉 AI 工具按什么顺序做：先采集建档，再按 P0 到 P5 六步走完一次分析。{% else %}Tells the AI tool the order of work: profile the tables first, then run the six steps P0 to P5.{% endif %}</p></div>
-    <div class="entry static"><p class="e-tag">{{ "脚本" if zh else "Scripts" }}</p><p>{% if zh %}负责所有算术：认表、拆解、检查、写报告。每一个数字都由本机脚本算出，AI 不编数字。{% else %}Do all the arithmetic: reading tables, breaking numbers down, running checks, writing the report. Every number is computed by a local script; the AI does not invent figures.{% endif %}</p></div>
+    <div class="entry static"><p class="e-tag">skill</p><p>{% if zh %}告诉 AI 工具按什么顺序做：先采集（认表、连表、认字段、建指标），再走六步（P0-P5）。{% else %}Tells the AI tool the order of work: intake first (name tables, link tables, name fields, build metrics), then the six steps (P0-P5).{% endif %}</p></div>
+    <div class="entry static"><p class="e-tag">{{ "脚本" if zh else "Scripts" }}</p><p>{% if zh %}负责所有算术：认表、拆解、检查、写报告。报告里的每个数字由脚本算出。skill 规定 AI 不自己算，目前没有检查去核对。{% else %}Do all the arithmetic: reading tables, breaking numbers down, running checks, writing the report. Every number in the report is computed by a script. The skill tells the AI not to do the arithmetic itself; there is currently no check that verifies this.{% endif %}</p></div>
     <div class="entry static"><p class="e-tag">AI</p><p>{% if zh %}负责向人提问，并把脚本算出的结果写成解释；也可以从文档里提出候选原因，必须带原句。{% else %}Asks the user questions and writes the explanation of what the scripts computed. It may also propose candidate causes from documents, each with a verbatim quotation.{% endif %}</p></div>
     <div class="entry static"><p class="e-tag">{{ "人" if zh else "The user" }}</p><p>{% if zh %}负责确认（表和列的含义、文档里读出的原因）和纠正。纠正会留下带原话的记录，并生成一道回归题。{% else %}Confirms what the tables and columns mean, and whether causes read from documents are right, and makes corrections. A correction is stored with the user’s own words and adds a regression check.{% endif %}</p></div>
   </div>
 </div></section>
 
-<section class="sec" id="s2"><div class="wrap">
-  <div class="sec-h"><h2>{{ "2　每一步的判断原则" if zh else "2　Principles at each step" }}<span class="mark"><span class="draft-tag">{{ "草稿" if zh else "Draft" }}</span></span></h2>
-  <p>{% if zh %}这些原则都写在仓库的文档里。下面按步骤排列。采集在六步之前，一并列出。{% else %}These principles are already written in the repository’s documents. They are listed here by step. Intake comes before the six steps and is included.{% endif %}</p></div>
+<section class="sec" id="s3"><div class="wrap">
+  <div class="sec-h"><h2>{{ "3　每一步的判断原则" if zh else "3　Principles at each step" }}</h2>
+  <p>{{ "这些原则都写在仓库的文档里。下面按采集四步和六步（P0-P5）排列。采集在分析之前，每家公司或业务一次，不算 P 编号。" if zh else "These principles are already written in the repository’s documents. They are listed here across the four intake steps and the six steps (P0-P5). Intake comes before the analysis, once per company or business, and has no step number." }}</p></div>
   <ol class="principles">
-    <li>{% if zh %}<b>采集（六步之前）：确认前不写入工作目录，也不从列名猜字段含义。</b>脚本按表的形状推断，每条推断做成选择题，人确认之后才写入。{% else %}<b>Intake (before the six steps): nothing is written to the workspace until it is confirmed, and column meanings are not guessed from names.</b> Scripts infer from the shape of each table, each inference becomes a multiple-choice question, and only confirmed answers are written.{% endif %}<small>SKILL.zh.md{% if not zh %} / SKILL.md{% endif %}</small></li>
+    <li>{% if zh %}<b>采集（分析之前，不算 P 编号）：拆成认表、连表、认字段、建指标。</b>脚本按表的形状推断，每步做成选择题，确认前不写入，也不从列名猜字段含义。{% else %}<b>Intake (before the analysis, with no step number): four steps: name tables, link tables, name fields, and build metrics.</b> Scripts infer from the shape of each table, each step is a multiple-choice question, nothing is written until it is confirmed, and column meanings are not guessed from names.{% endif %}<small>SKILL.zh.md{% if not zh %} / SKILL.md{% endif %}</small></li>
     <li>{% if zh %}<b>P0 把问题问清楚：阶数等于比了几次。</b>一个指标变了是一阶；两侧对比或增速变化是二阶。{% else %}<b>P0, frame the question: the order of the question equals how many comparisons it makes.</b> A change in one metric is first-order; comparing two sides, or a change in growth, is second-order.{% endif %}<small>docs/decisions.zh.md{% if not zh %} / docs/decisions.en.md{% endif %}</small></li>
-    <li>{% if zh %}<b>P1 本题数据体检：先检查这一期的数据；数据不够或问题不成立，就回到 P0。</b>7 项体检查日历是否完整、主键是否唯一、每天条数和金额是否平稳、两期行数比、单行是否主导变化、维度值是否稳定。{% else %}<b>P1, data-health check: inspect this period’s data first; if the data are insufficient or the question does not stand, go back to P0.</b> Seven checks cover a complete calendar, unique keys, steady daily counts and amounts, a comparable number of rows in the two periods, whether one row dominates the change, and whether dimension values look stable.{% endif %}<small>SKILL.zh.md{% if not zh %} / SKILL.md{% endif %}</small></li>
+    <li>{% if zh %}<b>P1 本题数据体检：先检查这一期的数据；数据不够或问题不成立，就回到 P0（部分：skill 有规定，运行管线不自动回去）。</b>7 项体检查日历是否完整、主键是否唯一、每天条数和金额是否平稳、两期行数比、单行是否主导变化、维度值是否稳定。{% else %}<b>P1, data-health check: inspect this period’s data first; if the data are insufficient or the question does not stand, go back to P0 (partial: the skill says to return, but the run pipeline does not go back on its own).</b> Seven checks cover a complete calendar, unique keys, steady daily counts and amounts, a comparable number of rows in the two periods, whether one row dominates the change, and whether dimension values look stable.{% endif %}<small>SKILL.zh.md{% if not zh %} / SKILL.md{% endif %}</small></li>
     <li>{% if zh %}<b>P2 数学分析：先判断这一期算不算异常，再决定要不要拆。</b>在正常波动内停下来，本身是一个结论。公开数据上，有一周的结论是「在正常范围内，没有哪一组特别突出」。{% else %}<b>P2, mathematical analysis: first decide whether this period is unusual, then decide whether to break it down.</b> Stopping inside the usual range is itself a conclusion. On the public data, one week was reported as “within the usual range, nothing stands out”.{% endif %}<small>references/operators.zh.md{% if not zh %} / operators.md{% endif %}</small></li>
     <li>{% if zh %}<b>P2：拆有两个方向，且各项加起来等于总变化。</b>按公式拆因子（乘法用 LMDI，一种把总变化分到各个因子上、加起来仍等于总变化的算法；比率用 Kitagawa，把变化分成结构、各组水平和交叉三项），按维度切分；只在某一组突出时再切一层，几组一起动就停。{% else %}<b>P2: breakdowns run in two directions, and the parts add up to the total change.</b> By formula (multiplication uses LMDI, which splits the total change across factors so the parts still sum to the total; ratios use Kitagawa, which splits the change into mix, each group’s own level, and an interaction), and by dimension. It only cuts one more layer when a single group stands out; if several groups move together, it stops.{% endif %}<small>AGENTS.zh.md{% if not zh %} / AGENTS.md{% endif %}</small></li>
     <li>{% if zh %}<b>P2 和 P3：「变在哪」和「为什么变」分开。</b>前者由脚本在 P2 算；后者是 P3 里按证据分档的假设：数据已验证、有出处待确认、AI 推断。{% else %}<b>P2 and P3: “where it moved” and “why it moved” are kept apart.</b> The former is computed by scripts in P2; the latter is a hypothesis in P3, graded by evidence: verified in the data, sourced but still to be confirmed, or inferred by the AI.{% endif %}<small>SKILL.zh.md{% if not zh %} / SKILL.md{% endif %}</small></li>
@@ -89,35 +191,21 @@
   </ol>
 </div></section>
 
-<section class="sec" id="s3"><div class="wrap">
-  <div class="sec-h"><h2>{{ "3　需要哪些知识" if zh else "3　What knowledge is needed" }}<span class="mark"><span class="draft-tag">{{ "草稿" if zh else "Draft" }}</span></span></h2>
-  <p>{% if zh %}一个人（或读了这个 skill 的 AI）要完成一次这样的分析，需要哪些能力、哪些对业务的认知；每一类里，常识、方法、工具各装什么。按六步拆开的十八格表放在页末附录。{% else %}For a person (or an AI that has read this skill) to finish an analysis like this, what abilities and what knowledge of the business are needed, and what sits in general facts, methods and tools in each? The eighteen cells, one for each step and kind, are in the appendix at the end of the page.{% endif %}</p></div>
-  <div class="note-box">{% if zh %}<b>草稿：</b>这张表按「常识 / 方法 / 工具」×「能力 / 业务认知」排列，用仓库已有的内容填写。仓库里没有这套分类本身。「业务认知 × 常识」一格，仓库只有「行业常识」这个出处类别，没有内容，标为规划中。{% else %}<b>Draft:</b> this table is arranged as general facts / methods / tools against ability / business knowledge, filled from what is already in the repository. The repository itself does not define this classification. The cell “business knowledge × general facts” has only a source category called “industry common knowledge,” with no content, and is marked planned.{% endif %}</div>
-  <div class="scroll"><table class="d-table"><thead><tr><th>{{ "编号" if zh else "Id" }}</th><th>{{ "格子" if zh else "Cell" }}</th><th>{{ "一句话" if zh else "In one sentence" }}</th><th>{{ "状态" if zh else "Status" }}</th></tr></thead>
-  <tbody>
-    <tr><td class="nm">M1</td><td>{% if zh %}能力 × 常识{% else %}Ability × general facts{% endif %}</td><td>{% if zh %}知道金额可以相加，比率、单价、去重人数不能直接相加，并先问清每张表的一行是什么。{% else %}Know that amounts can be added, but rates, unit prices and distinct counts cannot be added directly, and first ask what one row of each table is.{% endif %}</td><td><span class="chip-have">{{ "有" if zh else "Present" }}</span></td></tr>
-    <tr><td class="nm">M2</td><td>{% if zh %}能力 × 方法{% else %}Ability × methods{% endif %}</td><td>{% if zh %}先判断这一期算不算异常，再按公式和维度拆，各项加起来等于总变化，该停的地方就停。{% else %}First decide whether this period is unusual, then break the change down by formula and by dimension, with the parts adding up to the total, and stop where the rules say to stop.{% endif %}</td><td><span class="chip-have">{{ "有" if zh else "Present" }}</span></td></tr>
-    <tr><td class="nm">M3</td><td>{% if zh %}能力 × 工具{% else %}Ability × tools{% endif %}</td><td>{% if zh %}会用 skill 自带的脚本读表、跑一次分析、写报告、记纠正、重放回归题。{% else %}Can use the skill’s scripts to read tables, run an analysis, write a report, record a correction and replay regression checks.{% endif %}</td><td><span class="chip-have">{{ "有" if zh else "Present" }}</span></td></tr>
-    <tr><td class="nm">M4</td><td>{% if zh %}业务认知 × 常识{% else %}Business knowledge × general facts{% endif %}</td><td>{% if zh %}仓库只有「行业常识」这个出处类别，没有内容。{% else %}The repository has only a source category called “industry common knowledge,” with no content.{% endif %}</td><td><span class="chip-plan">{{ "规划中" if zh else "Planned" }}</span><span class="st-note">{% if zh %}仅有出处类别{% else %}Category only{% endif %}</span></td></tr>
-    <tr><td class="nm">M5</td><td>{% if zh %}业务认知 × 方法{% else %}Business knowledge × methods{% endif %}</td><td>{% if zh %}把一家店的业务知识写成实体、关系、机制、事件、动作和负责人五类，每条带出处、状态和推翻条件；原因分三档。{% else %}Write a shop’s business knowledge as five kinds (entities, relations, mechanisms, events, actions and owners), each with a source, a status and a condition that would overturn it; grade causes in three evidence tiers.{% endif %}</td><td><span class="chip-have">{{ "有" if zh else "Present" }}</span></td></tr>
-    <tr><td class="nm">M6</td><td>{% if zh %}业务认知 × 工具{% else %}Business knowledge × tools{% endif %}</td><td>{% if zh %}一家店的知识放在它自己的工作目录里，并可生成一页知识图来看。{% else %}A shop’s knowledge lives in its own workspace, and can be opened as a knowledge page.{% endif %}</td><td><span class="chip-have">{{ "有" if zh else "Present" }}</span></td></tr>
-  </tbody></table></div>
-</div></section>
-
 <section class="sec" id="s4"><div class="wrap">
   <div class="sec-h"><h2>{{ "4　设计如何落地" if zh else "4　How the design is built" }}</h2>
-  <p>{% if zh %}下面逐项对照仓库。对外六步的名字和仓库不完全一致，右列写仓库的叫法。{% else %}Each row is checked against the repository. The public names of the six steps are not always the repository’s names; the right-hand column uses the repository’s wording.{% endif %}</p></div>
-  <h3>{{ "两个阶段，六步" if zh else "Two stages, six steps" }}</h3>
-  <div class="scroll"><table class="d-table"><thead><tr><th>{{ "对外的说法" if zh else "Public name" }}</th><th>{{ "仓库里的叫法和做法" if zh else "Name and practice in the repository" }}</th><th>{{ "状态" if zh else "Status" }}</th></tr></thead>
+  <p>{{ "下面逐项对照仓库。对外的步骤名字和仓库不完全一致，右列写仓库的叫法。" if zh else "Each row is checked against the repository. The public names of the steps are not always the repository’s names; the right-hand column uses the repository’s wording." }}</p></div>
+  <h3>{{ "采集四步，加六步（P0-P5）" if zh else "Four intake steps, plus six steps (P0-P5)" }}</h3>
+  <div class="scroll"><table class="d-table"><thead><tr><th>{{ "对外的说法" if zh else "Public name" }}</th><th>{{ "仓库里的叫法和做法" if zh else "Name and practice in the repository" }}</th></tr></thead>
   <tbody>
-    <tr><td>{% if zh %}采集：认表建档（六步之前）{% else %}Intake: profile the tables (before the six steps){% endif %}</td><td>{% if zh %}输入阶段，没有步骤编号：脚本按表的形状推断，每条推断做成选择题，确认前不写入工作目录。一家做一次，存档复用。{% else %}The input stage, with no step number: scripts infer from the shape of each table, each inference becomes a multiple-choice question, and nothing is written until it is confirmed. Done once per shop and reused.{% endif %}</td><td><span class="chip-have">{{ "有" if zh else "Present" }}</span></td></tr>
-    <tr><td>{% if zh %}P0 把问题问清楚{% else %}P0, frame the question{% endif %}</td><td>{% if zh %}把问题写成一次运行的配置：指标、时间窗、基期、过滤条件。专门检查这一步的测试没有。{% else %}Write the question as the configuration of one run: the metric, the window, the baseline, any filters. There is no test that specifically checks this step.{% endif %}</td><td><span class="chip-part">{{ "部分" if zh else "Partial" }}</span></td></tr>
-    <tr><td>{% if zh %}P1 认数据{% else %}P1, inspect the data{% endif %}</td><td>{% if zh %}本题数据体检 7 项。「认数据」不是仓库里的正式名称；认表建档属于采集，不在 P1。{% else %}Seven data-health checks for this question. “Inspect the data” is not a formal name in the repository; profiling the tables belongs to intake, not to P1.{% endif %}</td><td><span class="chip-have">{{ "有" if zh else "Present" }}</span></td></tr>
-    <tr><td>{% if zh %}P2 搭指标网络{% else %}P2, build the metric network{% endif %}</td><td>{% if zh %}数学分析：先判异，再按公式和维度拆，贡献度之和等于总变化。仓库对外叫「指标树」，没有「指标网络」这个名字。{% else %}Mathematical analysis: first decide whether the change is unusual, then break it down by formula and by dimension, with contributions summing to the total change. The repository’s public name is “metric tree,” not “metric network.”{% endif %}</td><td><span class="chip-have">{{ "有" if zh else "Present" }}</span></td></tr>
-    <tr><td>{% if zh %}P3 对上现实原因{% else %}P3, match a real-world cause{% endif %}</td><td>{% if zh %}原因是一条带日期和出处的记录，分三档证据；外部事件要通过时间、影响的那一块、量级三道检查。{% else %}A cause is a record with a date and a source, in three evidence tiers. An outside event must pass three checks: timing, the slice it affects, and magnitude.{% endif %}</td><td><span class="chip-have">{{ "有" if zh else "Present" }}</span></td></tr>
-    <tr><td>{% if zh %}P4 找动作和责任方{% else %}P4, find actions and owners{% endif %}</td><td>{% if zh %}动作和负责人写在工作目录里。没有登记时，只列出承载变动的切片，不编负责人。采集演示形成的工作区里动作是 0 条。{% else %}Actions and owners are written in the workspace. If none are registered, the report only lists the slices that carry the change and does not invent an owner. The workspace formed in the intake demo has 0 actions.{% endif %}</td><td><span class="chip-part">{{ "部分" if zh else "Partial" }}</span></td></tr>
-    <tr><td>{% if zh %}P5 出报告{% else %}P5, write the report{% endif %}</td><td>{% if zh %}写 Markdown 报告和离线 HTML 报告，交付前跑自检，结论沉淀进工作目录。{% else %}Write a Markdown report and an offline HTML report, run the pre-delivery checks, and store the conclusion in the workspace.{% endif %}</td><td><span class="chip-have">{{ "有" if zh else "Present" }}</span></td></tr>
+    <tr><td>{% if zh %}采集：认表、连表、认字段、建指标（分析之前，不算 P 编号）{% else %}Intake: name tables, link tables, name fields, build metrics (before the analysis, with no step number){% endif %}</td><td>{% if zh %}输入阶段，没有步骤编号，拆成四件事。脚本按表的形状推断，每步做成选择题，确认前不写入工作目录。一家公司或业务做一次，存档复用。{% else %}The input stage, with no step number, is four steps. Scripts infer from the shape of each table, each step is a multiple-choice question, and nothing is written until it is confirmed. Done once per company or business and reused.{% endif %}</td></tr>
+    <tr><td>{% if zh %}P0 把问题问清楚{% else %}P0, frame the question{% endif %}</td><td>{% if zh %}把问题写成一次运行的配置：指标、时间窗、基期、过滤条件。同比窗口规则有测试；对话里把问题问清楚本身没有专门测试，故这一步标「部分」。{% else %}Write the question as the configuration of one run: the metric, the window, the baseline, any filters. The year-on-year window rule is tested; there is no test of the conversation that frames the question, so this step is marked partial.{% endif %}</td></tr>
+    <tr><td>{% if zh %}P1 认数据{% else %}P1, inspect the data{% endif %}</td><td>{% if zh %}本题数据体检 7 项。「认数据」不是仓库里的正式名称；认表、连表、认字段、建指标属于采集，不在 P1。{% else %}Seven data-health checks for this question. “Inspect the data” is not a formal name in the repository; naming tables, linking them, naming fields and building metrics belong to intake, not to P1.{% endif %}</td></tr>
+    <tr><td>{% if zh %}P2 数学拆解{% else %}P2, math breakdown{% endif %}</td><td>{% if zh %}仓库叫「数学分析」：先判异，再按公式和维度拆，贡献度之和等于总变化。对外也叫「指标树」。{% else %}The repository’s name is “mathematical analysis”: first decide whether the change is unusual, then break it down by formula and by dimension, with contributions summing to the total change. The public name “metric tree” is also used.{% endif %}</td></tr>
+    <tr><td>{% if zh %}P3 对上现实原因{% else %}P3, match a real-world cause{% endif %}</td><td>{% if zh %}原因是一条带日期和出处的记录，分三档证据；外部事件要通过时间、影响的那一块、量级三道检查。{% else %}A cause is a record with a date and a source, in three evidence tiers. An outside event must pass three checks: timing, the slice it affects, and magnitude.{% endif %}</td></tr>
+    <tr><td>{% if zh %}P4 找动作和责任方{% else %}P4, find actions and owners{% endif %}</td><td>{% if zh %}动作和负责人写在工作目录里。没有登记时，只列出承载变动的切片，不编负责人。采集写入时动作是空的，这一步标「部分」。{% else %}Actions and owners are written in the workspace. If none are registered, the report only lists the slices that carry the change and does not invent an owner. Intake writes no actions, so this step is marked partial.{% endif %}</td></tr>
+    <tr><td>{% if zh %}P5 出报告{% else %}P5, write the report{% endif %}</td><td>{% if zh %}写 Markdown 报告和离线 HTML 报告，交付前跑自检，结论沉淀进工作目录。{% else %}Write a Markdown report and an offline HTML report, run the pre-delivery checks, and store the conclusion in the workspace.{% endif %}</td></tr>
   </tbody></table></div>
+
   <h3>{{ "结构层和案例层" if zh else "Structure layer and case layer" }}</h3>
   <p>{% if zh %}每次运行都写一页离线 HTML 报告，分两层：案例层是这道题的结论、过程和每个数字的出处；结构层是工作目录里已沉淀的指标树、业务知识图、度量常识、纠正与回归，每道题复用。{% else %}Every run writes an offline HTML report in two layers: the case layer is this question’s conclusion, the process, and the source of each number; the structure layer is the metric tree, business knowledge graph, measure rules, corrections and regression checks already stored in the workspace, reused by every question.{% endif %}</p>
   <h3>{{ "三档检查，和 7 项数据体检分开" if zh else "Three tiers of checks, apart from the seven data-health checks" }}</h3>
@@ -161,29 +249,20 @@
 </div></section>
 
 <section class="sec" id="s6"><div class="wrap">
-  <div class="sec-h"><h2>{{ "6　怎么改进" if zh else "6　How it improves" }}<span class="mark"><span class="draft-tag">{{ "规划中" if zh else "Planned" }}</span><span class="draft-tag">{{ "草稿" if zh else "Draft" }}</span></span></h2>
+  <div class="sec-h"><h2>{{ "6　怎么改进" if zh else "6　How it improves" }}<span class="mark"><span class="chip-plan">{{ "规划中" if zh else "Planned" }}</span></span></h2>
   <p>{% if zh %}不是微调模型。规划中的做法是：选几道题，用 golden dataset（一组带标准答案的题，用来给系统打分）对照打分，把失败的地方整理成人能审的提案，人审通过的才进知识。{% else %}This is not fine-tuning a model. The planned path is: pick a few questions, score the system against a golden dataset (a set of questions with standard answers), turn failures into proposals a person can review, and only write approved proposals into knowledge.{% endif %}</p></div>
   <div class="note-box">{% if zh %}<b>规划中：</b>「golden dataset」这个名字、这条循环在仓库里没有写成产品主线，也没有实现。下面分开写哪些已有，哪些还没有。{% else %}<b>Planned:</b> the name “golden dataset” and this loop have not been written as a product spine in the repository, and they are not implemented. What already exists, and what does not, is listed separately below.{% endif %}</div>
   <div class="cols two">
-    <div class="entry static"><p class="e-tag">{{ "已有" if zh else "Already present" }} <span class="chip-have">{{ "有" if zh else "Present" }}</span></p>
-      <p>{% if zh %}纠正后写一条回归题：一次纠正写进工作目录一个文件，带原话，同时生成一道回归题；重放全部回归题，有一条没过就说明教过的东西丢了。实现是 correct 命令。{% else %}After a correction, a regression check is written: the correction is stored in a workspace file with the user’s own words, and a check is added. Replaying all checks, if one fails, means something it was taught has been lost. This is the correct command.{% endif %}</p></div>
-    <div class="entry static"><p class="e-tag">{{ "题有，但没有串起来" if zh else "Questions exist, but are not yet a loop" }} <span class="chip-part">{{ "部分" if zh else "Partial" }}</span></p>
-      <p>{% if zh %}5 道埋因题、15 道陷阱题、6 个没调过参的 held-out 种子（未参与调参，用来检查规则是不是只对调参用的那一家店成立），各有对照标准答案的检查，分散在测试里，结果只是通过或失败的打印，没有落盘的打分表，也没有跨轮对比。{% else %}Five planted-cause questions, 15 trap cases, and six held-out seeds (not used for tuning, to check that the rules do not only hold on the shop they were tuned on) each have checks against a standard answer, spread across the tests. Results are pass/fail prints only: there is no saved score table, and no comparison across rounds.{% endif %}</p></div>
+    <div class="entry static"><p class="e-tag">{{ "已有" if zh else "Already present" }}</p>
+      <p>{{ "纠正后写一条回归题：一次纠正写进工作目录一个文件，带原话，同时生成一道回归题；重放全部回归题，有一条没过就说明教过的东西丢了。实现是 correct 命令（把纠正写入工作目录，并生成回归题）。" if zh else "After a correction, a regression check is written: the correction is stored in a workspace file with the user’s own words, and a check is added. Replaying all checks, if one fails, means something it was taught has been lost. This is the correct command (it writes the correction into the workspace and adds a regression check)." }}</p></div>
+    <div class="entry static"><p class="e-tag">{{ "题有，但还没有串成循环" if zh else "Questions exist, but are not yet a loop" }}</p>
+      <p>{{ "5 道埋因题、15 道陷阱题、6 个没调过参的 held-out 种子（未参与调参，用来检查规则是不是只对调参用的那一家店成立），各有对照标准答案的检查，分散在测试里，结果只是通过或失败的打印，没有落盘的打分表，也没有跨轮对比。" if zh else "Five planted-cause questions, 15 trap cases, and six held-out seeds (not used for tuning, to check that the rules do not only hold on the shop they were tuned on) each have checks against a standard answer, spread across the tests. Results are pass/fail prints only: there is no saved score table, and no comparison across rounds." }}</p></div>
   </div>
   <h3>{{ "规划中的循环" if zh else "The planned loop" }}</h3>
   <p>{% if zh %}AI 只出提案，不直接改知识。提案一页一条：哪一题、错在哪、建议改哪条知识、证据在哪里。人审后通过的才合入工作目录，并新增一道回归题。{% else %}The AI only writes proposals; it does not edit knowledge itself. Each proposal is one page: which question, what went wrong, which piece of knowledge to change, and where the evidence is. Only proposals approved after review are written into the workspace, and a new regression check is added.{% endif %}</p>
-  <figure class="design-fig">
-    <img src="{{ assets }}golden_loop.png" width="1600" height="985" alt="{% if zh %}golden dataset 自进化循环（规划中，草稿）：选几道题、程序打分、AI 出提案、人工审核、合入知识并新增回归题、回归对比。{% else %}Golden-dataset improvement loop (planned, draft): pick questions, score a run, the AI writes a proposal, a person reviews it, approved changes are written into knowledge with a new regression check, then rounds are compared.{% endif %}">
-    <figcaption>{% if zh %}golden dataset 自进化循环（规划中，草稿）。golden dataset 是一组带标准答案的题，用来给系统打分。每个环节标「已有 / 部分 / 规划中」。{% else %}Golden-dataset improvement loop (planned, draft). A golden dataset is a set of questions with standard answers, used to score the system. Each stage is marked present, partial or planned.{% endif %}</figcaption>
-  </figure>
-  <div class="legend">
-    <span><span class="chip-have">{{ "有" if zh else "Present" }}</span> {{ "仓库里有对应的文档或代码" if zh else "Documented or implemented in the repository" }}</span>
-    <span><span class="chip-part">{{ "部分" if zh else "Partial" }}</span> {{ "只有一部分" if zh else "Only part of it is in place" }}</span>
-    <span><span class="chip-plan">{{ "规划中" if zh else "Planned" }}</span> {{ "仓库里还没有" if zh else "Not yet in the repository" }}</span>
-  </div>
   <ul>
     <li>{% if zh %}还没有的环节：统一的选题清单；落盘的打分表；AI 把失败题总结成提案；提案队列和审核记录；跨轮的进步与退步对比。{% else %}Stages not yet present: a single list of chosen questions; a saved score table; an AI summary of failed questions into proposals; a proposal queue and a review record; a comparison of progress and regressions across rounds.{% endif %}</li>
-    <li>{% if zh %}相近的一个已有功能：propose 让 AI 读一份文档提出候选原因，但输入是文档，不是失败的题，并且收下的直接写进工作目录，标「待确认」。新循环要求提案存成单独的文件，审核通过前不碰工作目录。{% else %}A nearby feature already exists: propose lets the AI read a document and suggest candidate causes, but the input is a document, not a failed question, and accepted suggestions are written straight into the workspace, marked “to be confirmed.” The new loop requires proposals to live in their own files, and not to touch the workspace until they are approved.{% endif %}</li>
+    <li>{% if zh %}相近的一个已有功能：propose 命令（让 AI 读一份文档，提出候选原因）。它的输入是文档，不是失败的题，收下的直接写进工作目录，标「待确认」。新循环要求提案存成单独的文件，审核通过前不碰工作目录。{% else %}A nearby feature already exists: the propose command (it has the AI read a document and suggest candidate causes). Its input is a document, not a failed question, and accepted suggestions are written straight into the workspace, marked “to be confirmed.” The new loop requires proposals to live in their own files, and not to touch the workspace until they are approved.{% endif %}</li>
     <li>{% if zh %}尚未写明：「选几道题」由使用者为自己的业务选，还是由维护者为评测集选。{% else %}Not yet written down: whether “pick a few questions” is done by a user for their own business, or by a maintainer for the evaluation set.{% endif %}</li>
   </ul>
 </div></section>
@@ -203,31 +282,6 @@
   </div>
 </div></section>
 
-<section class="sec" id="appendix"><div class="wrap">
-  <div class="sec-h"><h2>{{ "附录　按六步拆开的十八格" if zh else "Appendix　Eighteen cells, one per step and kind" }}<span class="mark"><span class="draft-tag">{{ "草稿" if zh else "Draft" }}</span></span></h2>
-  <p>{% if zh %}与设计总图里每步下面的三个小框对应。图上把「认表建档」画在六步之前的采集框里；本表仍按十八格把采集类条目写在 P1 下。P4 × 常识、P3 × 常识标为规划中。{% else %}These cells match the three small boxes under each step in the design diagram. The diagram draws “profile the tables” in an intake box before the six steps; this table still files those items under P1, so that the eighteen cells stay one grid. P4 × general facts and P3 × general facts are marked planned.{% endif %}</p></div>
-  <div class="scroll"><table class="d-table"><thead><tr><th>{{ "编号" if zh else "Id" }}</th><th>{{ "格子" if zh else "Cell" }}</th><th>{{ "一句话" if zh else "In one sentence" }}</th><th>{{ "状态" if zh else "Status" }}</th></tr></thead>
-  <tbody>
-    <tr><td class="nm">S0a</td><td>P0 × {{ "常识" if zh else "facts" }}</td><td>{% if zh %}同比取往前 364 天的同样几个星期几，这样星期结构对得上。{% else %}A year-on-year baseline takes the same weekdays 364 days earlier, so the weekday mix lines up.{% endif %}</td><td><span class="chip-have">{{ "有" if zh else "Present" }}</span></td></tr>
-    <tr><td class="nm">S0b</td><td>P0 × {{ "方法" if zh else "methods" }}</td><td>{% if zh %}按「比了几次」定阶。{% else %}The order of the question equals how many comparisons it makes.{% endif %}</td><td><span class="chip-have">{{ "有" if zh else "Present" }}</span></td></tr>
-    <tr><td class="nm">S0c</td><td>P0 × {{ "工具" if zh else "tools" }}</td><td>{% if zh %}把问题写成一次运行的配置：指标、时间窗、基期。{% else %}Write the question as the configuration of one run: metric, window, baseline.{% endif %}</td><td><span class="chip-have">{{ "有" if zh else "Present" }}</span></td></tr>
-    <tr><td class="nm">S1a</td><td>P1 × {{ "常识" if zh else "facts" }}</td><td>{% if zh %}先问每张表的一行是什么，主键数不重复值，不数行数。{% else %}First ask what one row of each table is, and count distinct keys, not rows.{% endif %}</td><td><span class="chip-have">{{ "有" if zh else "Present" }}</span></td></tr>
-    <tr><td class="nm">S1b</td><td>P1 × {{ "方法" if zh else "methods" }}</td><td>{% if zh %}按表的形状推断并做成选择题；本题再做 7 项数据体检。{% else %}Infer from the shape of each table and turn each inference into a question; then run the seven data-health checks for this question.{% endif %}</td><td><span class="chip-have">{{ "有" if zh else "Present" }}</span></td></tr>
-    <tr><td class="nm">S1c</td><td>P1 × {{ "工具" if zh else "tools" }}</td><td>{% if zh %}采集和数据体检用的命令与脚本。{% else %}The commands and scripts used for intake and the data-health checks.{% endif %}</td><td><span class="chip-have">{{ "有" if zh else "Present" }}</span></td></tr>
-    <tr><td class="nm">S2a</td><td>P2 × {{ "常识" if zh else "facts" }}</td><td>{% if zh %}比率、去重数不能直接相加；部分除以整体型的比率不能超过 1。{% else %}Rates and distinct counts cannot be added directly; a part-over-whole rate cannot exceed 1.{% endif %}</td><td><span class="chip-have">{{ "有" if zh else "Present" }}</span></td></tr>
-    <tr><td class="nm">S2b</td><td>P2 × {{ "方法" if zh else "methods" }}</td><td>{% if zh %}先判异，再按公式和维度拆，用决策表决定再切一层还是停。{% else %}First decide whether the change is unusual, then break it down by formula and by dimension, and use a decision table to decide whether to cut one more layer or stop.{% endif %}</td><td><span class="chip-have">{{ "有" if zh else "Present" }}</span></td></tr>
-    <tr><td class="nm">S2c</td><td>P2 × {{ "工具" if zh else "tools" }}</td><td>{% if zh %}各种拆法脚本，以及判异、搜索和决策用的脚本。{% else %}The breakdown scripts, plus the scripts that judge unusual change, search, and decide when to stop.{% endif %}</td><td><span class="chip-have">{{ "有" if zh else "Present" }}</span></td></tr>
-    <tr><td class="nm">S3a</td><td>P3 × {{ "常识" if zh else "facts" }}</td><td>{% if zh %}仓库只有「行业常识」这个出处类别，没有内容。{% else %}The repository has only a source category called “industry common knowledge,” with no content.{% endif %}</td><td><span class="chip-plan">{{ "规划中" if zh else "Planned" }}</span></td></tr>
-    <tr><td class="nm">S3b</td><td>P3 × {{ "方法" if zh else "methods" }}</td><td>{% if zh %}原因按证据分三档；外部事件要过时间、影响的那一块、量级三道检查。{% else %}Grade causes in three evidence tiers; an outside event must pass checks on timing, the slice it affects, and magnitude.{% endif %}</td><td><span class="chip-have">{{ "有" if zh else "Present" }}</span></td></tr>
-    <tr><td class="nm">S3c</td><td>P3 × {{ "工具" if zh else "tools" }}</td><td>{% if zh %}工作目录里存放机制和事件；脚本引用并检查；也可从文档提出待确认的原因。{% else %}Mechanisms and events live in the workspace; scripts cite and check them; causes may also be proposed from documents, marked still to be confirmed.{% endif %}</td><td><span class="chip-have">{{ "有" if zh else "Present" }}</span></td></tr>
-    <tr><td class="nm">S4a</td><td>P4 × {{ "常识" if zh else "facts" }}</td><td>{% if zh %}仓库里没有「某类动作通常由谁负责」的通用说明。{% else %}The repository has no general account of who usually owns which kind of action.{% endif %}</td><td><span class="chip-plan">{{ "规划中" if zh else "Planned" }}</span></td></tr>
-    <tr><td class="nm">S4b</td><td>P4 × {{ "方法" if zh else "methods" }}</td><td>{% if zh %}没有登记动作时，只列出承载变动的切片，不编负责人。{% else %}If no action is registered, only list the slices that carry the change; do not invent an owner.{% endif %}</td><td><span class="chip-part">{{ "部分" if zh else "Partial" }}</span></td></tr>
-    <tr><td class="nm">S4c</td><td>P4 × {{ "工具" if zh else "tools" }}</td><td>{% if zh %}工作目录里记录动作和负责人，纠正命令可以新增，运行时引用已登记的。{% else %}The workspace records actions and owners; a correction can add one; a run cites what is already registered.{% endif %}</td><td><span class="chip-have">{{ "有" if zh else "Present" }}</span></td></tr>
-    <tr><td class="nm">S5a</td><td>P5 × {{ "常识" if zh else "facts" }}</td><td>{% if zh %}图的纵轴从零开始；升降措辞跟着未舍入变化的正负号走。{% else %}Chart vertical axes start at zero; words for rise or fall follow the sign of the unrounded change.{% endif %}</td><td><span class="chip-have">{{ "有" if zh else "Present" }}</span></td></tr>
-    <tr><td class="nm">S5b</td><td>P5 × {{ "方法" if zh else "methods" }}</td><td>{% if zh %}交付前自检分算错、数据、证据三档，只有算错档拦报告。{% else %}Pre-delivery checks come in arithmetic, data and evidence tiers; only the arithmetic tier blocks the report.{% endif %}</td><td><span class="chip-have">{{ "有" if zh else "Present" }}</span></td></tr>
-    <tr><td class="nm">S5c</td><td>P5 × {{ "工具" if zh else "tools" }}</td><td>{% if zh %}脚本写 Markdown 报告，以及分案例层和结构层两层的离线 HTML。{% else %}Scripts write a Markdown report and an offline HTML report in a case layer and a structure layer.{% endif %}</td><td><span class="chip-have">{{ "有" if zh else "Present" }}</span></td></tr>
-  </tbody></table></div>
-</div></section>
 {% endblock %}
 {% block scripts %}
 <script src="{{ root }}assets/fmt.js"></script>
