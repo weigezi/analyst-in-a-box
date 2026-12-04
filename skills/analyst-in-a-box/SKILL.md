@@ -43,6 +43,25 @@ and record what they teach you so the next answer is better.
 6. **Causes are hypotheses ranked by evidence.** "Where it moved" (P2) is computed by scripts; "why it moved" (P3)
    is a hypothesis: data-verified, sourced-to-confirm, or AI-inferred. You may propose causes but must label the tier.
 
+## Two hard rules
+
+1. **Scripts compute; you explain.** Every number you cite comes from script output; never invent arithmetic or column meanings.
+2. **Column names are not definitions.** After E0, E1 may draft on the hypothesis card; the user confirms in E2. With
+   `ACCEPT_ALL_CONFIRMS=false` (locked), one `approve_direction` confirms **direction only** — unedited items stay `inferred` / `default`.
+
+Generate and show **`card.yaml` up front** after `explore` (before the user answers E2). Industry options appear mid-probe; packs apply only after the user selects an industry on `confirm-card` (unset = no pack).
+
+## Gated commands (explored workspaces)
+
+After E1, workspaces carry `onboarding.E1_exploration`. Until E2 writes `card_approval` with `card: approve_direction`:
+
+| Command | Blocked? |
+|---|---|
+| `run`, `followup` | yes — exit code **4** (`card_not_approved`) |
+| `regress` | no — `gate: regress` via `evolve.regress` only |
+| `init`, `confirm`, `explore`, `confirm-card`, `check`, `network`, `docs`, `coverage`, `correct`, `propose`, `formation`, `record-finding` | no |
+| Legacy workspaces (no exploration marker) | `run` / `followup` not gated (`card.state: absent`) |
+
 ## Running the scripts
 
 All commands are run from this skill's folder and print JSON:

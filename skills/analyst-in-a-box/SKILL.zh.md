@@ -28,6 +28,24 @@
 5. **用户教你的东西一律走 `correct`。** 它会带着用户原话记下来，并生成一道回归题，skill 就不会悄悄忘掉。
 6. **原因是按证据分档的假设。** 「变在哪」（P2）由脚本算；「为什么变」（P3）是假设：数据已验证、有出处待确认、AI 推断。可以提假设，必须标档次。
 
+## 两条硬规矩
+
+1. **脚本算数，你负责解释。** 引用的每个数都来自脚本输出；不自己编算术，也不根据列名臆断定定义。
+2. **列名不是定义。** E0 之后 E1 可以在假设卡上起草；用户在 E2 确认。`ACCEPT_ALL_CONFIRMS=false`（已锁定）：一次 `approve_direction` 只确认**方向**——没改动的条目保持 `inferred` / `default`。
+
+`explore` 之后**先展示** `card.yaml`（用户答 E2 之前）。行业选项在探查中途出现；知识包仅在 `confirm-card` 上选定行业后生效（未选 = 无包）。
+
+## 门控命令（已探查的工作区）
+
+E1 之后工作区带有 `onboarding.E1_exploration`。在 E2 把带 `card: approve_direction` 的 `card_approval` 写入 `model.yaml` 之前：
+
+| 命令 | 会被挡？ |
+|---|---|
+| `run`、`followup` | 是 — 退出码 **4**（`card_not_approved`） |
+| `regress` | 否 — 仅经 `evolve.regress` 传 `gate: regress` |
+| `init`、`confirm`、`explore`、`confirm-card`、`check`、`network`、`docs`、`coverage`、`correct`、`propose`、`formation`、`record-finding` | 否 |
+| 旧工作区（无探查标记） | `run` / `followup` 不门控（`card.state: absent`） |
+
 ## 怎么跑脚本
 
 所有命令都在本 skill 文件夹里运行，输出 JSON：

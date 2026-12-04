@@ -118,3 +118,10 @@ in a question), the user's answers, from documents (to confirm), and what only a
 heading covers mechanisms beyond the documents, actions and owners, a confirmed cut order, comparisons,
 price-volume-mix, and readable names for codes. `demo/intake/` runs the whole intake on the demo shop's tables
 and compares the result with the hand-written workspace.
+
+## 5. Onboarding E0 (intake)
+
+**E0 intake** is this file's `init` + `confirm` flow (not a P-number). It ends with a workspace ready for
+**E1 probe and questions** (`explore` + `exploration.yaml`) and **E2 confirm and write the network**
+(`confirm-card`). Step order for a new company: **E0 → E1 → E2**, then **P0–P5** on each analysis question.
+After E2, P2 treats the network as a route, not a boundary (see [report.md](report.md) §7).

@@ -5,21 +5,22 @@
 A workspace is a folder holding one company's knowledge. The skill reads these files; it writes them only
 through `confirm` (first use) and `correct` (learning). A complete example lives in the demo shop.
 
-Contents: 1 Files · 2 project.yaml · 3 model.yaml · 4 rules.yaml · 5 world.yaml · 6 Sources and statuses
+Contents: 1 Files · 2 project.yaml · 3 model.yaml · 4 rules.yaml · 5 world.yaml · 6 Sources and statuses · 7 Onboarding gate (E2)
 
 ## 1. Files
 
 | File | Holds | Written by |
 |---|---|---|
 | `project.yaml` | name, language, data sources, outside sources | `confirm`, or by hand |
-| `model.yaml` | method layer: measures, metrics, formulas, dimensions, cut order, comparisons | `confirm`, `correct`, structure by hand |
+| `model.yaml` | method layer: measures, metrics, formulas, dimensions, cut order, comparisons; after E1 also `exploration`, `families`, `industry`, `card_approval` | `confirm`, `explore`, `confirm-card`, `correct`, structure by hand |
 | `rules.yaml` | named thresholds with sources, decision tables | `confirm`, `correct` |
-| `world.yaml` | entities, relations, mechanisms, events, actions and owners | `confirm`, `correct` |
+| `world.yaml` | entities, relations, mechanisms, events, actions and owners; `findings` and `candidates` after runs | `confirm`, `correct`, `record-finding`, explored `run` |
 | `corrections.jsonl` | every correction, with the user's words | `correct` |
 | `regressions/*.yaml` | one replayable case per correction | `correct` |
 | `runs/<id>/` | `record.json`, `report.zh.md`, `report.en.md`, `report.zh.html`, `report.en.html`, `charts/` | `run` |
 | `knowledge.html` | structure-layer page (graph + formation, measures, rules, versions) | `network`, successful `confirm`, `correct` |
 | `intake.html` | intake progress picture for the current answers | every `confirm` round (including exit code 3) |
+| `card.yaml` | hypothesis card display from E1 (`explore`); write-only | `explore` |
 | `docs/` | readable linked pages generated from the YAML | `docs` |
 
 ## 2. project.yaml
@@ -101,6 +102,8 @@ comparisons:         # second order across sides
   to every first-order question on that metric.
 - Identities are expanded to the leaves (`revenue` → `orders × aov`, `orders` → `visits × cr`). Expansion stops
   where a factor cannot be filtered the way the question is filtered.
+- After **E1** (`explore`), `exploration` records stage and probes; `families` and optional `industry` hold
+  onboarding drafts (`inferred` until E2). **`card_approval`** is written only by **E2** `confirm-card`.
 
 ## 4. rules.yaml
 
@@ -157,6 +160,8 @@ events:        # what happened, when; end is optional (missing = still going)
 actions:       # who can do what
   - {id: act_1, entities: [ch_marketplace], action: {en: "...", zh: "..."}, owner: {en: Channel manager, zh: 渠道负责人},
      source: {kind: user}, status: confirmed}
+findings:      # observations tied to a run; numbers resolved from record.json paths (see learning.md)
+candidates:    # outside-network dimensions deduped by key; seen_in aggregates each run's top cell
 ```
 
 `refuted_by` says, in plain words, what data would show the entry is wrong. It is printed under every citation so

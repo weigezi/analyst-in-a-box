@@ -44,3 +44,7 @@
 
 `--filter 维度=值`（可写多次）把整次运行限定在这一块。`--dimensions a,b` 只改这一次的切分顺序；
 想长期改，记一条 `set_priority` 纠正。
+
+## 6. `run` 之前的入职门控
+
+工作区走过 **E1**（`explore`）之后，在 **E2**（`confirm-card` 且 `card: approve_direction` 把 `card_approval` 写入 `model.yaml`）之前，**`run` 和 `followup` 退出码为 4**。用白话说明，先跑 `confirm-card`。没有探查标记的旧工作区不门控。`regress` 仅以 `gate: regress` 重放。

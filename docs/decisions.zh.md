@@ -471,11 +471,19 @@
 
 ---
 
-## 2026-12-04：E2 confirm-card 门控（C3）
+## 2026-12-04：E1 起草、数据校验与用户确认
 
 决策日期：2026-12-04。决策人：维护者（入职 PR）。
 
-**决定。** E1（`explore`）之后，`run` 与 `followup` 须先有 `confirm-card` 且 `card: approve_direction` 写入的 `model.yaml` 内 `card_approval`。`ACCEPT_ALL_CONFIRMS=false`：仅 approve_direction 不会把 inferred 条目升为 confirmed。行业包仅在 confirm-card 上选定行业时套用。`card.yaml` 只写不读；指纹来自 model 中的定义内容。被挡时 CLI 退出码 4。`regress` 仅经 `evolve.regress` 传 `gate: regress` 豁免。无探查标记的旧工作区不门控（`card.state: absent`）。
+**决定。** **E1**（`explore`）可以只凭形态与证据起草切片族、维度、关系与必答项（假设卡上 `source.kind: inferred`、`status: proposed`）。AI 不在对话里把草稿升格成定义。脚本对探查关系与键粒度做**数据校验**；不过的在 `model.yaml` 里**作废**并记下 `check`。用户在 **E2**（`confirm-card`）逐条 `confirm` / `edit` / `unknown`；只有答了 `confirm`/`edit` 的才写成 `user` + `confirmed`。行业在卡上**探查中途以选项出现**；模板**知识包仅在**用户在 confirm-card 选定行业后套用（**未选 = 无包**）。`ACCEPT_ALL_CONFIRMS=false` 在代码里**锁定**。
+
+---
+
+## 2026-12-04：一张假设卡、一次方向确认（E2）
+
+决策日期：2026-12-04。决策人：维护者（入职 PR）。
+
+**决定。** 每个探查过的工作区只有**一张**假设卡（`card.yaml`，只写不读）。一次 `card: approve_direction` 只记**方向**，不是事实：用户没有逐条确认过的 inferred/default 行仍是草稿。`run` 与 `followup` 须有此批准（`model.yaml` 里的 `card_approval`）；被挡时 CLI 退出码 **4**。`regress` 仅经 `evolve.regress` 传 `gate: regress` 豁免。无探查标记的旧工作区不门控（`card.state: absent`）。指纹来自 model 里的定义内容，不读回 `card.yaml`。
 
 ---
 
@@ -487,4 +495,4 @@
 
 探查过的运行接着核对路线没有切的、可以单列切开的每一列。按占变化的份额留下前三，意外程度用切分打分时已有的 Jensen-Shannon 距离。报告一定有「网络外核对」。核对过程抛错记为 `status: error`，运行继续；这一条不让 `cut_errors` 失败，也不单凭它把报告标成存疑。第一句和结论段只写 `reach: in_network`。网络外的数字留在网络外核对、另一条路和残差里，并标「网络外，未经口径验证」。
 
-残差把窗口内的变化拆成五个互不重叠的集合 A 到 E：写一个临时列 `__residual_set`，再经 `Workspace.total` 读回。离开时清掉这一列，以及按日和去重的缓存，后面的步骤抛错也清。可加的指标，以及分子分母都可加、且同一来源同一日期的比率，五个集合必须加总等于总变化。不能加总的指标，或横跨两个来源的比率，标为 `unsupported`。网络外格子单独量比集合 A 动得更大时，置 `revise_card_suggested`。多列组合的网络外核对以后再做。理解用的夹具要到 C7 才要求端到端通过。
+残差把窗口内的变化拆成五个互不重叠的集合 A 到 E：写一个临时列 `__residual_set`，再经 `Workspace.total` 读回。离开时清掉这一列，以及按日和去重的缓存，后面的步骤抛错也清。可加的指标，以及分子分母都可加、且同一来源同一日期的比率，五个集合必须加总等于总变化。不能加总的指标，或横跨两个来源的比率，标为 `unsupported`。`revise_card_suggested` 只是**报告里的提示**（不是一条发现）：网络外格子单独量比集合 A 动得更大时，另一条路与残差节写「假设卡值得改」。多列组合的网络外核对以后再做。`tests/test_understanding_eval.py` 在冻结夹具上端到端演练（C7）。

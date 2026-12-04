@@ -66,3 +66,17 @@ Two optional fields say whether an entry can explain a change. Ask the user rath
 
 So when the user offers a reason, also ask "since when?". "New customers always buy smaller first orders" is
 true, but it does not answer why the average fell this year. Record it with `period: both`, and ask what changed.
+
+## 5. Findings and candidates
+
+After you present a report, `record-finding --workspace W --from <run_dir> --file findings.yaml` appends
+**findings** to `world.yaml`: each needs `observation` (en/zh) and `numbers` (labels → paths in that run's
+`record.json`). The command refuses unresolved paths and blocked runs. Origins `outside_network` and
+`post_card` never auto-promote to facts; the user must `confirm` via `correct`.
+
+Explored runs also merge **candidates** from `outside_network.top` (deduped **by dimension key** in
+`world.yaml`; each `seen_in` run is aggregated under the same candidate id). Candidates stay `proposed` until
+the user answers on the hypothesis card or promotes them with `correct`.
+
+`revise_card_suggested` in `record.json` is only a **prompt** in the report text when outside cells move more
+than in-network set A. It is **not** a finding and is not written by `record-finding`.
