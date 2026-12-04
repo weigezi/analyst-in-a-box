@@ -449,7 +449,7 @@ Each analysis step in `run.py` is tagged with its phase (P0–P5) in the run rec
 
 **2. Three tiers of checks.** Pre-delivery checks are split into:
 - **wrong** (blocks report): workspace_valid, identities_computable, segments_add_up_to_total, every_decomposition_closes, contribution_shares_sum_to_100pct, ratios_within_bounds
-- **data** (flags data_suspect but doesn't block): data_quality, windows_same_length, base_has_data
+- **data** (flags data_suspect but doesn't block): data_quality, windows_same_length, base_has_data; later also cut_errors (see 2026-12-04)
 - **evidence** (informational only): every_slot_explained_or_flagged, explanations_fit_the_change, outside_events_not_stated_as_fact, every_cut_went_through_a_decision_table
 
 The `blocked` flag only triggers for `wrong` tier failures. Unknown check names default to the blocking (`wrong`) tier. `data_suspect` is a new flag for `data` tier failures.
@@ -481,4 +481,27 @@ Decision date: 2026-12-01. Decided by: maintainer (implemented in this change).
 
 **NoSlotError.** `followup.NoSlotError` inherits `ValueError` (not `KeyError`). Callers that only caught `KeyError` must also catch `NoSlotError` / `ValueError`. The CLI already treats `NoSlotError` specially with a bilingual message.
 
-**Report page check cards.** The summary cards count the three delivery tiers separately (6 wrong / 3 data / 4 evidence) and keep the 7 P1 data-health checks apart; they must not say “two blocking kinds”.
+**Report page check cards.** The summary cards count the three delivery tiers separately (6 wrong / data / 4 evidence; data was 3 items, then 4 after cut_errors) and keep the 7 P1 data-health checks apart; they must not say “two blocking kinds”.
+
+---
+
+## 2026-12-04: Empty base vs a cut that cannot be computed
+
+Decision date: 2026-12-04. Decided by: maintainer (implemented in this change).
+
+**Problem.** `base_has_data` used to mean “no ValueError from any cut”. One dimension that could not be decomposed (for example a ratio cut whose groups have a zero denominator in the base while the whole base still has rows) made the report say the whole base was empty, fold Why and Who into “see the conclusion”, and still print base values in the appendix tables.
+
+**Decision.** Split the two cases:
+
+1. **`base_has_data` (data tier)** — fails only when a comparison window the run needs is empty for the metric under the current filters: row count 0 via `Workspace.group_size` on the measure, or denominator total 0 for a ratio via `Workspace.total`. For `previous: true`, both the base and the previous base are checked; any empty window fails the check. Detail names the window dates and whether it was row count 0 or denominator 0 (Chinese and English).
+2. **`cut_errors` (data tier, new)** — fails when `s["errors"]` has cut failures and the whole base is not empty. Detail names each dimension and the error. When the whole base is empty, the check is recorded as skipped (`status: skipped`, pass) with detail “the whole base period is empty; individual cut errors are not reported separately”. Report wording for a cut failure goes only in the data-note lines, one line per cut; the conclusion and Why/Who still run.
+
+**Boundary cases.** Whole base empty and a cut also erred → only `base_has_data` fails; `cut_errors` skipped. Base not empty but every cut failed → conclusion still shows the overall change; Why says no dimension could be cut and lists each reason; Who says to check those dimensions’ base data and run again. `identities_computable` is skipped only when the whole base is empty (no longer skipped merely because one cut raised).
+
+**Tier list (data).** data_quality, windows_same_length, base_has_data, cut_errors.
+
+**Files.** `run.py`, `report.py`, `reportpage.py`, `site/templates/_appendix.html.j2`, `docs/decisions.*`, README, `tests/test_base_vs_cut_errors.py`, diagrams under `site/diagrams/`.
+
+**Tests.** `tests/test_base_vs_cut_errors.py` (A–F). Adversarial set kept; before/after check table in the pull request.
+
+**Newly caught empty windows.** A weekly window on a month-dated source (every row on the 1st) has row count 0; `base_has_data` now fails. Previously it could pass when no cut raised ValueError. Covered in `tests/test_data_notes.py`.

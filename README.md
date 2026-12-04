@@ -56,6 +56,8 @@ uv run --frozen pytest -q -s tests/test_demo_store.py tests/test_adversarial.py 
 
 When the tests pass, the terminal prints how many held-out seeds (seeds the rules were not tuned on) found the planted causes, and the false-alarm and miss rates on the trap cases. The current tests record: six untuned seeds, five questions each, all 30 planted causes found; 15 trap cases, 0 false alarms and 0 misses.
 
+Delivery check `base_has_data` means the comparison window itself is empty (no rows, or a ratio denominator of 0). A single dimension that cannot be cut is `cut_errors` instead, so the report does not claim the whole base is empty when appendix tables still show base values.
+
 Files for each evaluation:
 
 | What is tested | Files | Notes |

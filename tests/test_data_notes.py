@@ -50,15 +50,23 @@ def test_monthly_source_with_a_weekly_window_and_an_identity_says_so_instead_of_
 
 
 def test_monthly_source_with_a_weekly_window_says_it_is_monthly(tmp_path):
+    from aib import report as report_mod
+
     out = tmp_path / "out"
     s = run(monthly_workspace(tmp_path, identity=False), WEEK, out_dir=out)
     c = check(s, "row_ratio")
     assert c["status"] == "fail" and c["sources"][0]["monthly"] is True and c["sources"][0]["whole_months"] is False
     assert s["quality"]["suspect"]
+    # Weekly window on month-dated rows holds no rows: base_has_data now fails (was missed when
+    # base_has_data only looked at cut ValueErrors). Empty-base wording leads; quality monthly
+    # sentence still comes from the same helper the report uses when the base is not empty.
+    assert any(x["check"] == "base_has_data" and not x["pass"] for x in s["checks"])
     en = (out / "report.en.md").read_text(encoding="utf-8")
     zh = (out / "report.zh.md").read_text(encoding="utf-8")
-    assert "monthly" in en and "whole months" in en
-    assert "按月" in zh and "整月" in zh
+    assert "Base period has no data" in en
+    assert "基期没有数据" in zh
+    assert "monthly" in report_mod._quality_items(s, "en") and "whole months" in report_mod._quality_items(s, "en")
+    assert "按月" in report_mod._quality_items(s, "zh") and "整月" in report_mod._quality_items(s, "zh")
 
 
 def test_monthly_source_with_whole_months_is_not_flagged_as_monthly_mismatch(tmp_path):
