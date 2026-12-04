@@ -56,7 +56,7 @@ python scripts/aib_cli.py network --workspace <dir> [--lang zh|en] [--out FILE]
 指标自己没有出处：取它所在公式里最弱的一档，并在面板里写明。没有出现在任何公式里的指标显示为「无出处记录」：模型里用到了它，但没有任何记录说明它从哪来。维度取提到它的切分顺序里最弱的一档。
 图例用大白话解释这几档，开关可以隐藏 AI 推断。
 
-`ACCEPT_ALL_CONFIRMS` 为 false：整张假设卡只确认方向；用户没有逐条编辑或勾选的条目保持 `inferred` / `default`。用户说「全部接受建议」时，答案里要标 `bulk_accept`，存储规则相同。
+`ACCEPT_ALL_CONFIRMS` 为 false：整张假设卡只确认方向；用户没有逐条编辑或勾选的条目保持 `inferred` / `default`。用户说「全部接受建议」时，答案里要标 `bulk_accept`，存储规则相同。可见核对是计数：报告页脚和 `intake.html` 显示 **采纳建议 N / 手选 M**（只统计有建议答案的题；N = `bulk_accept` 或答案等于建议，M = 其余）。`_via` 不会在接入页当成额外答案列出。
 
 演示工作目录的设定（`demo_setting`）有意显示为 AI 推断，直到有人确认。
 

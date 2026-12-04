@@ -304,3 +304,73 @@ def test_skill_files_require_bulk_accept_when_user_accepts_all():
     assert "accept all suggestions" in en
     assert "bulk_accept" in zh
     assert "全部接受建议" in zh
+
+
+def test_suggestion_match_counts_n_and_m():
+    questions = [
+        {"id": "a", "suggested": "x"},
+        {"id": "b", "suggested": "y"},
+        {"id": "c", "suggested": "z"},
+        {"id": "d"},  # no suggestion — ignored
+    ]
+    answers = {
+        "a": "x",  # equals suggestion → N
+        "b": "other",  # hand choice → M
+        "c": "anything",
+        "_via": {"c": "bulk_accept"},  # bulk → N even if not equal
+    }
+    n, m = workspace.suggestion_match_counts(questions, answers)
+    assert n == 2
+    assert m == 1
+    assert workspace.suggestion_match_line(2, 1, "en") == "matches suggestion 2 / chosen by hand 1"
+    assert "采纳建议 2" in workspace.suggestion_match_line(2, 1, "zh")
+
+
+def test_intake_html_shows_match_counts_and_skips_via(tmp_path):
+    from aib import netpage
+
+    ws = tmp_path / "ws"
+    ws.mkdir()
+    (ws / "draft.json").write_text(json.dumps({
+        "language": "en",
+        "questions": [
+            {"id": "date_column", "ask": "date?", "options": ["d1", "d2"], "suggested": "d1"},
+            {"id": "north_star", "ask": "metric?", "options": ["revenue", "items"], "suggested": "revenue"},
+        ],
+        "rows": 3,
+        "data": "t.csv",
+    }), encoding="utf-8")
+    answers = {
+        "date_column": "d1",
+        "north_star": "items",
+        "_via": {"date_column": "picked"},
+    }
+    out = netpage.write_intake(ws, answers)
+    page = Path(out["page"]).read_text(encoding="utf-8")
+    assert "matches suggestion 1 / chosen by hand 1" in page
+    assert out["matches_suggestion"] == 1
+    assert out["chosen_by_hand"] == 1
+    assert "_via" not in page
+
+
+def test_report_footer_includes_suggestion_match_line(tmp_path):
+    from aib import card
+
+    ws = tmp_path / "ws"
+    ws.mkdir()
+    (ws / "draft.json").write_text(json.dumps({
+        "language": "en",
+        "questions": [
+            {"id": "date_column", "ask": "date?", "suggested": "invoice_date"},
+            {"id": "template", "ask": "template?", "suggested": "orders"},
+        ],
+    }), encoding="utf-8")
+    (ws / "intake.json").write_text(json.dumps({
+        "answers": {
+            "date_column": "invoice_date",
+            "template": "other",
+            "_via": {"template": "picked"},
+        },
+    }), encoding="utf-8")
+    line = card.suggestion_match_footer_line(ws, "en")
+    assert line == "matches suggestion 1 / chosen by hand 1"

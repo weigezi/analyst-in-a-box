@@ -236,6 +236,37 @@ def append_card_footer(lines: list[str], card: dict | None, lang: str) -> None:
         lines.append(line)
 
 
+def suggestion_match_footer_line(ws: Workspace | Path | str | None, lang: str) -> str | None:
+    """Report footer: matches suggestion N / chosen by hand M, from intake answers vs draft suggestions."""
+    if ws is None:
+        return None
+    root = Path(ws.root if isinstance(ws, Workspace) else ws)
+    intake_path = root / "intake.json"
+    draft_path = root / "draft.json"
+    if not intake_path.exists() or not draft_path.exists():
+        return None
+    try:
+        intake = json.loads(intake_path.read_text(encoding="utf-8"))
+        draft = json.loads(draft_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return None
+    answers = intake.get("answers") if isinstance(intake, dict) else None
+    questions = draft.get("questions") if isinstance(draft, dict) else None
+    if not isinstance(answers, dict) or not isinstance(questions, list):
+        return None
+    if not any(isinstance(q, dict) and q.get("suggested") is not None for q in questions):
+        return None
+    from .workspace import suggestion_match_counts, suggestion_match_line
+    n, m = suggestion_match_counts(questions, answers)
+    return suggestion_match_line(n, m, lang)
+
+
+def append_suggestion_match_footer(lines: list[str], ws: Workspace | Path | str | None, lang: str) -> None:
+    line = suggestion_match_footer_line(ws, lang)
+    if line:
+        lines.append(line)
+
+
 def card_not_approved_message(reasons: list[str], lang: str) -> str:
     zh = lang == "zh"
     reason_text = ", ".join(reasons)

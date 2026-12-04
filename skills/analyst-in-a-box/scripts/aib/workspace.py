@@ -50,6 +50,56 @@ def accepted_status(via: str = "picked") -> str:
     return "confirmed"
 
 
+def _answer_as_comparable(value) -> object:
+    """Normalize an answer or suggested value for equality (lists keep order; dicts sort keys)."""
+    if isinstance(value, dict):
+        return tuple(sorted((str(k), _answer_as_comparable(v)) for k, v in value.items()))
+    if isinstance(value, (list, tuple)):
+        return tuple(_answer_as_comparable(x) for x in value)
+    if value is None:
+        return None
+    return str(value)
+
+
+def answer_matches_suggestion(answer, suggested) -> bool:
+    if suggested is None:
+        return False
+    return _answer_as_comparable(answer) == _answer_as_comparable(suggested)
+
+
+def suggestion_match_counts(questions: list, answers: dict | None) -> tuple[int, int]:
+    """Visible check for `_via`: count questions that have a suggested answer.
+
+    N = bulk_accept or answer equals the suggestion (including a hand pick that matches).
+    M = the rest of those questions. Counts come from the answers themselves, not from `_via` alone.
+    """
+    answers = answers or {}
+    via_map = answers.get("_via") or {}
+    if not isinstance(via_map, dict):
+        via_map = {}
+    n = m = 0
+    for q in questions or []:
+        if not isinstance(q, dict) or "id" not in q:
+            continue
+        if "suggested" not in q or q.get("suggested") is None:
+            continue
+        qid = q["id"]
+        via = via_map.get(qid, "picked")
+        raw = answers.get(qid)
+        matched = via == "bulk_accept" or answer_matches_suggestion(raw, q.get("suggested"))
+        if matched:
+            n += 1
+        else:
+            m += 1
+    return n, m
+
+
+def suggestion_match_line(n: int, m: int, lang: str = "en") -> str:
+    if lang == "zh":
+        return f"采纳建议 {n} / 手选 {m}"
+    return f"matches suggestion {n} / chosen by hand {m}"
+
+
 def user_source(quote: str, today: str | None = None, *, quote_auto: bool = False, note: str | None = None) -> dict:
     """Build a kind:user source. Quote must be non-empty for a real user claim."""
     out = {"kind": "user", "date": today or dt.date.today().isoformat(), "quote": quote}

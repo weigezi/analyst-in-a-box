@@ -64,7 +64,7 @@ Inference stays inference even when marked `confirmed` (that sentence is about r
 as a fact. A metric has no source of its own: it takes the weakest tier of the formulas it appears in, and says so. A metric that appears in no formula is "no source recorded": the model uses it, but no record says where it came from.
 A dimension takes the weakest tier of the cut orders that name it. The legend explains the tiers and a switch hides AI inference.
 
-`ACCEPT_ALL_CONFIRMS` is false: passing the whole hypothesis card only confirms direction; items the user did not edit or individually tick stay `inferred` / `default`. A `bulk_accept` answer (when the user asked to accept all suggestions) is stored the same way.
+`ACCEPT_ALL_CONFIRMS` is false: passing the whole hypothesis card only confirms direction; items the user did not edit or individually tick stay `inferred` / `default`. A `bulk_accept` answer (when the user asked to accept all suggestions) is stored the same way. The visible check is a count: the report footer and `intake.html` show **matches suggestion N / chosen by hand M** over questions that have a suggested answer (N = `bulk_accept` or answer equals the suggestion; M = the rest). `_via` is never listed as an extra answer on the intake page.
 
 A demo workspace's settings (`demo_setting`) are shown as AI inference on purpose, until a person confirms them.
 

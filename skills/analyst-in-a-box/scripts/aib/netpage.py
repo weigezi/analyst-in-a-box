@@ -821,6 +821,7 @@ IN = {
         "extra": "另外的回答", "extra_t": "这些回答不在最初的问题单里（往往是上一步回答后才出现的追问）。",
         "follow": "追问", "multi": "可多选", "none_q": "没有要问的问题。", "lang_name": "中文",
         "legend_a": "实线：已回答", "legend_p": "虚线：待回答",
+        "match_counts": "采纳建议 {n} / 手选 {m}",
     },
     "en": {
         "title": "Intake: a few multiple-choice questions", "layer": "Input phase",
@@ -832,6 +833,7 @@ IN = {
         "extra": "Other answers", "extra_t": "These answers are not in the first question list (usually follow-ups that appeared after an earlier answer).",
         "follow": "follow-up", "multi": "pick any", "none_q": "There are no questions to ask.", "lang_name": "English",
         "legend_a": "solid: answered", "legend_p": "dashed: to answer",
+        "match_counts": "matches suggestion {n} / chosen by hand {m}",
     },
 }
 
@@ -857,6 +859,7 @@ h1{margin:0;font-size:22px;line-height:32px}.proj{margin:0;color:var(--ink-3);fo
 .opts li.sug{border:1.5px dashed var(--ink-2)}.opts li.chosen.sug{border-style:solid}
 .opts small{margin-left:4px;color:var(--ink-3);font-weight:400}
 .verdict{margin:8px 0 0;font-size:13px;color:var(--ink-2)}
+.match-counts{margin:0 0 16px;font-size:13px;color:var(--ink-2)}
 .extra{margin:24px 0 8px;font-size:15px}.extra-t{margin:0 0 8px;color:var(--ink-3);font-size:12px}
 .kv{margin:0 0 4px;font-size:13px}.kv code{background:var(--teal-bg);padding:0 4px;border-radius:4px}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
@@ -927,11 +930,20 @@ def write_intake(ws_dir, answers: dict | None = None, out: Path | None = None) -
             + (f'<p class="verdict">{_e(verdict)}</p>' if verdict else "") + "</section>")
 
     known = {q["id"] for q in qs}
-    extra = [(k, v) for k, v in answers.items() if k not in known]
+    # `_via` is metadata for bulk_accept vs picked, not an answer — never list it as "extra".
+    extra = [(k, v) for k, v in answers.items() if k not in known and k != "_via"]
     extra_html = ""
     if extra:
         extra_html = (f'<h2 class="extra">{_e(t["extra"])}</h2><p class="extra-t">{_e(t["extra_t"])}</p>'
                       + "".join(f'<p class="kv"><code>{_e(k)}</code> {_e(", ".join(str(x) for x in _as_list(v)))}</p>' for k, v in extra))
+
+    from .workspace import suggestion_match_counts
+    match_n, match_m = suggestion_match_counts(qs, answers)
+    match_html = (
+        f'<p class="match-counts" data-match-n="{match_n}" data-match-m="{match_m}">'
+        f'{_e(t["match_counts"].format(n=match_n, m=match_m))}</p>'
+        if any(isinstance(q, dict) and q.get("suggested") is not None for q in qs) else ""
+    )
 
     tables = ""
     main = draft.get("main") or answers.get("main_table")
@@ -955,7 +967,10 @@ def write_intake(ws_dir, answers: dict | None = None, out: Path | None = None) -
             f'<div class="bar" role="status"><b>{_e(t["progress"].format(a=n_done, n=len(qs)))}</b>'
             f'<span class="meter"><i style="width:{pct_done}%"></i></span><span>{_e(status)}</span>'
             f'<span class="legend"><span>{_e(t["legend_a"])}</span><span>{_e(t["legend_p"])}</span></span></div>'
-            f'{"".join(cards)}{extra_html}</main></body></html>')
+            f'{match_html}{"".join(cards)}{extra_html}</main></body></html>')
     path = Path(out or root / "intake.html")
     path.write_text(page, encoding="utf-8")
-    return {"page": str(path), "lang": lang, "total": len(qs), "answered": n_done, "pending": n_todo, "extra_answers": len(extra)}
+    return {
+        "page": str(path), "lang": lang, "total": len(qs), "answered": n_done, "pending": n_todo,
+        "extra_answers": len(extra), "matches_suggestion": match_n, "chosen_by_hand": match_m,
+    }
