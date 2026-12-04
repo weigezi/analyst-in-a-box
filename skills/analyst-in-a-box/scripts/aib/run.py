@@ -972,9 +972,14 @@ def step_checks(ws, s):
 
     def add(name, ok, detail="", status=None):
         tier = CHECK_TIERS.get(name, "wrong")
-        entry = {"check": name, "pass": bool(ok), "detail": detail, "tier": tier}
-        if status is not None:
-            entry["status"] = status
+        # Always set status: the site appendix template (StrictUndefined) reads c.status on every gate check.
+        entry = {
+            "check": name,
+            "pass": bool(ok),
+            "detail": detail,
+            "tier": tier,
+            "status": status if status is not None else ("ok" if ok else "fail"),
+        }
         checks.append(entry)
 
     add("workspace_valid", not s["problems"], "; ".join(s["problems"][:5]))
