@@ -464,12 +464,71 @@ def name_map(profile: list, answers: dict) -> dict:
     return out
 
 
+def _ratio_grain_check(num_metric: str, den_metric: str, metrics: dict, measures: dict, grain: list | None, links: list | None) -> dict:
+    """Check whether the numerator and denominator of a ratio are on compatible grains.
+
+    Returns {"ok": bool, "reason_en": str, "reason_zh": str}.
+    - ok=True: same table, or denominator is from a parent table (upstream)
+    - ok=False with reason: denominator is from a downstream detail table, or grain cannot be determined
+    """
+    num_m = metrics.get(num_metric, {})
+    den_m = metrics.get(den_metric, {})
+    num_measure = num_m.get("measure")
+    den_measure = den_m.get("measure")
+    if not num_measure or not den_measure:
+        return {"ok": False, "reason_en": "grain cannot be determined", "reason_zh": "粒度无法判断"}
+
+    num_source = measures.get(num_measure, {}).get("source")
+    den_source = measures.get(den_measure, {}).get("source")
+    if not num_source or not den_source:
+        return {"ok": False, "reason_en": "grain cannot be determined", "reason_zh": "粒度无法判断"}
+
+    # Same table: grain is compatible
+    if num_source == den_source:
+        return {"ok": True, "reason_en": "", "reason_zh": ""}
+
+    # Different tables: need grain or links info to determine relationship
+    if grain is None and links is None:
+        return {"ok": False, "reason_en": "grain cannot be determined", "reason_zh": "粒度无法判断"}
+
+    grain = grain or []
+    for g in grain:
+        # numerator from child, denominator from parent: OK (parent is upstream)
+        if g["child"] == num_source and g["parent"] == den_source:
+            return {"ok": True, "reason_en": "", "reason_zh": ""}
+        # numerator from parent, denominator from child: NOT OK (child is downstream detail)
+        if g["child"] == den_source and g["parent"] == num_source:
+            return {"ok": False, "reason_en": "denominator is from a downstream detail table",
+                    "reason_zh": "分母来自下游明细表"}
+
+    links = links or []
+    for lk in links:
+        if lk.get("suggested") != "yes":
+            continue
+        # left_table points at right_table (right is parent/lookup)
+        # numerator from left (child), denominator from right (parent): OK
+        if lk["left_table"] == num_source and lk["right_table"] == den_source and lk.get("right_is_key"):
+            return {"ok": True, "reason_en": "", "reason_zh": ""}
+        # numerator from right (parent), denominator from left (child): NOT OK
+        if lk["left_table"] == den_source and lk["right_table"] == num_source and lk.get("right_is_key"):
+            return {"ok": False, "reason_en": "denominator is from a downstream detail table",
+                    "reason_zh": "分母来自下游明细表"}
+
+    return {"ok": False, "reason_en": "grain cannot be determined", "reason_zh": "粒度无法判断"}
+
+
 def build_metrics(specs: list, id_spec: dict | None, template: str, said: dict, names: dict | None = None,
-                  per_unit: dict | None = None):
+                  per_unit: dict | None = None, grain: list | None = None, links: list | None = None,
+                  records_as_visits: bool = False):
     """Measures, metrics and identities from the columns whose meaning the user confirmed.
 
     specs: [{column, role, source, date, dimensions[, columns]}]; id_spec: the order-id column, if any.
-    The template only names formulas (arithmetic); which columns fill them comes from the user's roles."""
+    The template only names formulas (arithmetic); which columns fill them comes from the user's roles.
+
+    grain: list of {child, parent, ...} relationships from intake, used to check ratio grain compatibility.
+    links: list of link dictionaries from intake, used to infer table relationships when grain is not available.
+    records_as_visits: True when 'records' is used in place of 'visits' as denominator for conversion rate.
+    """
     measures, metrics, identities, by_role = {}, {}, [], {}
     nm = lambda c: (names or {}).get(c) or _as_name(c)  # noqa: E731
     for sp in specs:
@@ -494,6 +553,7 @@ def build_metrics(specs: list, id_spec: dict | None, template: str, said: dict, 
                         "unit": "count" if sp["role"] in ("quantity", "visits", "records") else "currency",
                         "role": sp["role"], "source": said, "status": "confirmed"}
         by_role.setdefault(sp["role"], col)
+    had_visits = "visits" in by_role
     if "visits" not in by_role and "records" in by_role:
         by_role["visits"] = by_role["records"]    # conversion = orders / (the records counted), when no column was called visits
     tpl = yaml.safe_load((TEMPLATES / f"{template}.yaml").read_text(encoding="utf-8"))
@@ -521,31 +581,59 @@ def build_metrics(specs: list, id_spec: dict | None, template: str, said: dict, 
             continue
         resolve = lambda x: by_role.get(x, x)  # noqa: E731
         num, den = (resolve(x) for x in f["ratio"])
-        metrics[f["metric"]] = {"label": tnames[f["metric"]], "kind": "ratio", "numerator": num, "denominator": den,
-                                "unit": f.get("unit", "currency"),
-                                "source": {"kind": "formula", "ref": f"templates/formulas/{tpl['id']}.yaml"}, "status": "confirmed"}
+
+        is_records_as_visits = (records_as_visits or not had_visits) and "visits" in f["needs"] and by_role.get("visits") == by_role.get("records")
+        if is_records_as_visits:
+            ratio_status = "proposed"
+            ratio_reason = {"en": "denominator uses row count in place of visits", "zh": "分母用行数顶替访问数"}
+        else:
+            grain_check = _ratio_grain_check(num, den, metrics, measures, grain, links)
+            if grain_check["ok"]:
+                ratio_status = "proposed"
+                ratio_reason = {"en": "not yet confirmed by user", "zh": "尚未经人确认"}
+            else:
+                ratio_status = "proposed"
+                ratio_reason = {"en": grain_check["reason_en"], "zh": grain_check["reason_zh"]}
+
+        ratio_metric = {"label": tnames[f["metric"]], "kind": "ratio", "numerator": num, "denominator": den,
+                        "unit": f.get("unit", "currency"),
+                        "source": {"kind": "formula", "ref": f"templates/formulas/{tpl['id']}.yaml"},
+                        "status": ratio_status, "status_reason": ratio_reason}
+        metrics[f["metric"]] = ratio_metric
         identities.append({"id": f"{resolve(f['identity']['left'])}_by_{f['metric']}", "left": resolve(f["identity"]["left"]),
                            "factors": [resolve(x) for x in f["identity"]["factors"]], "operator": "multiply",
-                           "source": {"kind": "formula"}, "status": "confirmed"})
+                           "source": {"kind": "formula"}, "status": ratio_status, "status_reason": ratio_reason})
     if rows_only:
         for col in [c for c, mt in list(metrics.items()) if mt.get("role") == "quantity"]:
             name = f"{col}_per_id"
             lab = nm(col)
             lab = {"en": f"({lab['en']})" if " + " in lab["en"] or " × " in lab["en"] else lab["en"],
                    "zh": f"（{lab['zh']}）" if "＋" in lab["zh"] or "×" in lab["zh"] else lab["zh"]}
+            # Check grain for rows_only ratios
+            grain_check = _ratio_grain_check(col, "id_count", metrics, measures, grain, links)
+            if grain_check["ok"]:
+                ratio_reason = {"en": "not yet confirmed by user", "zh": "尚未经人确认"}
+            else:
+                ratio_reason = {"en": grain_check["reason_en"], "zh": grain_check["reason_zh"]}
             metrics[name] = {"label": {"en": f"{lab['en']} per row", "zh": f"每行{lab['zh']}"}, "kind": "ratio",
                              "numerator": col, "denominator": "id_count", "unit": "count",
-                             "source": {"kind": "formula"}, "status": "confirmed"}
+                             "source": {"kind": "formula"}, "status": "proposed", "status_reason": ratio_reason}
             identities.append({"id": f"{col}_by_{name}", "left": col, "factors": ["id_count", name], "operator": "multiply",
-                               "source": {"kind": "formula"}, "status": "confirmed"})
+                               "source": {"kind": "formula"}, "status": "proposed", "status_reason": ratio_reason})
     if per_unit and per_unit["amount"] in metrics and per_unit["quantity"] in metrics:
         # a weighted average price (an average rate per night): amount / quantity, never the average of the rates
+        # Check grain for per_unit ratio
+        grain_check = _ratio_grain_check(per_unit["amount"], per_unit["quantity"], metrics, measures, grain, links)
+        if grain_check["ok"]:
+            ratio_reason = {"en": "not yet confirmed by user", "zh": "尚未经人确认"}
+        else:
+            ratio_reason = {"en": grain_check["reason_en"], "zh": grain_check["reason_zh"]}
         metrics["per_unit"] = {"label": {"en": "Average price per unit", "zh": "平均单价"}, "kind": "ratio",
                                "numerator": per_unit["amount"], "denominator": per_unit["quantity"], "unit": "currency",
-                               "source": {"kind": "formula"}, "status": "confirmed"}
+                               "source": {"kind": "formula"}, "status": "proposed", "status_reason": ratio_reason}
         identities.append({"id": f"{per_unit['amount']}_by_per_unit", "left": per_unit["amount"],
                            "factors": [per_unit["quantity"], "per_unit"], "operator": "multiply",
-                           "source": {"kind": "formula"}, "status": "confirmed"})
+                           "source": {"kind": "formula"}, "status": "proposed", "status_reason": ratio_reason})
     return measures, metrics, identities, by_role
 
 
@@ -598,7 +686,11 @@ def confirm(workspace, answers: dict, today: dt.date | None = None) -> dict:
     names = name_map(draft["profile"], answers)
     project["columns"] = {c: n for c, n in names.items()}
     _dump(ws / "project.yaml", project)
-    measures, metrics, identities, by_role = build_metrics(specs, id_spec, answers.get("template", "orders"), said, names)
+    has_visits_role = any(sp.get("role") == "visits" for sp in specs)
+    has_records_role = any(sp.get("role") == "records" for sp in specs)
+    records_as_visits = not has_visits_role and has_records_role
+    measures, metrics, identities, by_role = build_metrics(specs, id_spec, answers.get("template", "orders"), said, names,
+                                                           records_as_visits=records_as_visits)
     north = answers.get("north_star") if answers.get("north_star") in metrics else by_role.get("amount") or next(iter(metrics), None)
     model = {"north_star": north, "measures": measures, "metrics": metrics, "identities": identities,
              "dimensions": {d: {"label": names.get(d) or _as_name(d), "column": d} for d in dims},
