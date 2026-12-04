@@ -12,7 +12,7 @@ try:
 except ImportError:
     from style import PAPER, INK, SUB, TEAL, TEAL_BG, LINE, canvas, arrow
 
-W, H = 900, 600
+W, H = 900, 700
 BOX_W, BOX_H = 180, 50
 DECISION_W, DECISION_H = 200, 60
 
@@ -54,9 +54,22 @@ def main():
 
     process_box(ax, x_center - BOX_W/2, y_start - BOX_H, "Build ratio metric\n构建比率指标")
 
-    y1 = y_start - BOX_H - 80
+    # First decision: records used as visits?
+    y0 = y_start - BOX_H - 80
+    decision_box(ax, x_center - DECISION_W/2, y0, "Records as visits?\n用行数代替访问数？")
+    arrow(ax, (x_center, y_start - BOX_H), (x_center, y0 + DECISION_H))
+
+    x_records = x_center + 180
+    result_box(ax, x_records, y0, "status: proposed\nreason: row count in\nplace of visits\n原因：分母用行数顶替访问数",
+               fc="#fff3e0", ec="#ef6c00")
+    arrow(ax, (x_center + DECISION_W/2, y0 + DECISION_H/2), (x_records, y0 + BOX_H/2))
+    ax.text(x_center + DECISION_W/2 + 20, y0 + DECISION_H/2 + 10, "Yes", fontsize=9, color="#ef6c00")
+
+    # Second decision: same source table?
+    y1 = y0 - 80
     decision_box(ax, x_center - DECISION_W/2, y1, "Same source table?\n分子分母同一张表？")
-    arrow(ax, (x_center, y_start - BOX_H), (x_center, y1 + DECISION_H))
+    arrow(ax, (x_center, y0), (x_center, y1 + DECISION_H))
+    ax.text(x_center + 10, y0 - 20, "No", fontsize=9, color="#c62828")
 
     x_yes = x_center + 180
     result_box(ax, x_yes, y1, "status: proposed\nreason: not yet confirmed\n原因：尚未经人确认",
@@ -64,7 +77,7 @@ def main():
     arrow(ax, (x_center + DECISION_W/2, y1 + DECISION_H/2), (x_yes, y1 + BOX_H/2))
     ax.text(x_center + DECISION_W/2 + 20, y1 + DECISION_H/2 + 10, "Yes", fontsize=9, color=TEAL)
 
-    y2 = y1 - 90
+    y2 = y1 - 80
     decision_box(ax, x_center - DECISION_W/2, y2, "Have grain/links info?\n有粒度/关联信息？")
     arrow(ax, (x_center, y1), (x_center, y2 + DECISION_H))
     ax.text(x_center + 10, y1 - 20, "No", fontsize=9, color="#c62828")
@@ -75,7 +88,7 @@ def main():
     arrow(ax, (x_center - DECISION_W/2, y2 + DECISION_H/2), (x_no_info + BOX_W, y2 + BOX_H/2))
     ax.text(x_center - DECISION_W/2 - 20, y2 + DECISION_H/2 + 10, "No", fontsize=9, color="#c62828")
 
-    y3 = y2 - 90
+    y3 = y2 - 80
     decision_box(ax, x_center - DECISION_W/2, y3, "Denominator from\ndownstream detail?\n分母来自下游明细？")
     arrow(ax, (x_center, y2), (x_center, y3 + DECISION_H))
     ax.text(x_center + 10, y2 - 20, "Yes", fontsize=9, color=TEAL)
@@ -86,13 +99,13 @@ def main():
     arrow(ax, (x_center + DECISION_W/2, y3 + DECISION_H/2), (x_downstream, y3 + BOX_H/2))
     ax.text(x_center + DECISION_W/2 + 20, y3 + DECISION_H/2 + 10, "Yes", fontsize=9, color="#c62828")
 
-    y4 = y3 - 90
+    y4 = y3 - 80
     result_box(ax, x_center - BOX_W/2, y4, "status: proposed\nreason: not yet confirmed\n原因：尚未经人确认",
                fc=TEAL_BG, ec=TEAL)
     arrow(ax, (x_center, y3), (x_center, y4 + BOX_H))
     ax.text(x_center + 10, y3 - 20, "No", fontsize=9, color=TEAL)
 
-    ax.text(50, 50, "Note: All auto-built ratio metrics have status 'proposed'.\n"
+    ax.text(50, 30, "Note: All auto-built ratio metrics have status 'proposed'.\n"
                     "注：所有自动构建的比率指标状态均为 proposed（待确认）。",
             fontsize=9, color=SUB, va="bottom")
 
