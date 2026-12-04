@@ -881,8 +881,12 @@ def confirm(workspace, answers: dict, today: dt.date | None = None) -> dict:
     every_column = list(dict.fromkeys([c for f in frames.values() for c in f.columns] + list(joined.columns)))
     names = draft.name_map([{"column": c, "name": draft.readable(c)} for c in every_column], answers)
     _name_derived(derived, names, answers)
+    has_visits_role = any(sp.get("role") == "visits" for sp in specs)
+    has_records_role = any(sp.get("role") == "records" for sp in specs)
+    records_as_visits = not has_visits_role and has_records_role
     measures, metrics, identities, by_role = draft.build_metrics(specs, id_spec, answers.get("template", "orders"), said, names,
-                                                                 per_unit=per_unit)
+                                                                 per_unit=per_unit, grain=d.get("grain"),
+                                                                 links=links, records_as_visits=records_as_visits)
     north = answers.get("north_star") if answers.get("north_star") in metrics else by_role.get("amount") or next(iter(metrics), None)
 
     project = {"name": _abs(mt["path"], ws).parent.name, "language": lang, "sources": sources}

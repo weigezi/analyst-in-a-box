@@ -1,11 +1,21 @@
-"""两张图共用的样式与小工具。只用 matplotlib；字体 Noto Sans CJK SC。"""
+"""两张图共用的样式与小工具。只用 matplotlib；字体优先 Noto Sans CJK SC。"""
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from matplotlib.patches import FancyBboxPatch, FancyArrowPatch
 from matplotlib import font_manager
 
-plt.rcParams["font.family"] = ["Noto Sans CJK SC", "DejaVu Sans"]
+# Prefer a CJK-capable font; fail clearly if none is installed.
+_CJK_CANDIDATES = ("Noto Sans CJK SC", "WenQuanYi Micro Hei", "Droid Sans Fallback")
+_available = {f.name for f in font_manager.fontManager.ttflist}
+_CJK_FONT = next((name for name in _CJK_CANDIDATES if name in _available), None)
+if _CJK_FONT is None:
+    raise RuntimeError(
+        "No CJK-capable font found for site diagrams. "
+        f"Install one of: {', '.join(_CJK_CANDIDATES)} "
+        "(e.g. fonts-noto-cjk or fonts-wqy-microhei)."
+    )
+plt.rcParams["font.family"] = [_CJK_FONT, "DejaVu Sans"]
 plt.rcParams["axes.unicode_minus"] = False
 
 INK = "#1d2327"      # 正文
