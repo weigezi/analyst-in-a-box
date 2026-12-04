@@ -4,7 +4,7 @@
 
 **The aim is to use an analysis architecture to develop an existing AI into something like an analyst, at very low cost.**
 
-Put tables such as orders, products, traffic and campaigns in one folder, answer the multiple-choice questions the scripts list, and a ready-made AI tool can finish one analysis of why a number moved and who should act next, by intake, plus six steps (P0-P5). It does not train a new model. Very low cost is a goal, not yet shown.
+Put tables such as orders, products, traffic and campaigns in one folder, answer the multiple-choice questions the scripts list, and a ready-made AI tool can finish one analysis of why a number moved and who should act next: intake first (name tables, link tables, name fields, build metrics), then six steps (P0-P5). It does not train a new model. Very low cost is a goal, not yet shown.
 
 ## Two starting assumptions
 
@@ -19,7 +19,17 @@ For someone to go from zero to finishing an analysis like this, knowledge comes 
 2. **What a person must provide.** Data, the meaning and definitions of each column, the business world, and who is responsible.
 3. **What grows with use.** Corrections, rules and regression checks, written into the workspace of this company or business over time. Tying question choice, scoring and further improvement into a loop is still planned.
 
-An analysis is intake, plus six steps (P0-P5): intake (once per company or business, before the analysis, with no step number), then frame the question, inspect the data, build the metric network, match a real-world cause, find actions and owners, and write the report. The architecture is explained on the [project site](https://weigezi.github.io/analyst-in-a-box/en/).
+An analysis starts with intake, then the six steps (P0-P5). Intake is four steps: name tables, link tables, name fields, and build metrics (once per company or business, before the analysis, with no step number, written only after confirmation). Then come framing the question, the data-health check, the math breakdown, matching a real-world cause, finding actions and owners, and writing the report. The loops are back to P0 (partial: the skill says to return, but the run pipeline does not go back on its own), correction, ask when needed, and documents to confirm. Auto-selecting questions, scoring, and improving is still planned. The architecture is explained on the [project site](https://weigezi.github.io/analyst-in-a-box/en/).
+
+![Four intake steps: name tables, link tables, name fields, build metrics](site/assets/arch_full.intake.en.png)
+
+![Six steps (P0-P5), and the back-to-P0 loop (partial)](site/assets/arch_full.steps.en.png)
+
+![Four loops: back to P0, correction, ask when needed, documents to confirm](site/assets/arch_full.loops.en.png)
+
+![The self-evolution loop is still planned](site/assets/arch_full.plan.en.png)
+
+[Open the full diagram](site/assets/arch_full.en.png)
 
 ## Why we think this can work
 

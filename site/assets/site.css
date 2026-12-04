@@ -484,6 +484,14 @@ body.home .lastnote { margin: 0; font-size: 15px; line-height: 24px; color: var(
 body.home .design-fig { margin: 28px 0 0; background: var(--surface); border-radius: 12px; box-shadow: var(--ring), 0 12px 32px -12px var(--shadow-1); padding: 12px; }
 body.home .design-fig img { display: block; width: 100%; height: auto; }
 body.home .design-fig figcaption { font-size: 13px; line-height: 20px; color: var(--ink-3); padding: 8px 8px 4px; }
+body.home .arch-full-link { display: block; }
+body.home .arch-parts { display: none; }
+body.home .arch-parts img { display: block; width: 100%; height: auto; }
+body.home .arch-open { margin: 8px 8px 0; font-size: 14px; line-height: 24px; color: var(--ink-2); }
+@media (max-width: 640px) {
+  body.home .design-fig img.arch-full-img { display: none; }
+  body.home .arch-parts { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; margin: 0; }
+}
 body.home .legend { display: flex; flex-wrap: wrap; gap: 8px 16px; margin: 16px 0 0; font-size: 14px; line-height: 24px; color: var(--ink-2); }
 body.home .chip-have { display: inline-block; font-size: 12px; line-height: 20px; padding: 0 8px; border-radius: 4px; background: var(--r-ink); color: var(--on-dark); font-weight: 500; }
 body.home .chip-part { display: inline-block; font-size: 12px; line-height: 20px; padding: 0 8px; border-radius: 4px; color: var(--r-ink); box-shadow: inset 0 0 0 1px var(--r-ink); background: var(--pos-bg); font-weight: 500; }
