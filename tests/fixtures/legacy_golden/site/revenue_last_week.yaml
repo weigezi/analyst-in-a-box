@@ -1,0 +1,23 @@
+category: site
+case: revenue_last_week
+kind: additive
+blocked: false
+first_cut:
+  dimension: channel
+  rule: stated_order
+cuts_order:
+- dimension: channel
+  role: layer
+  top1: marketplace
+- dimension: customer_type
+  role: layer
+  top1: returning
+slot_ids:
+- channel=marketplace
+numbers:
+  total_base: 447296.44
+  total_cur: 404137.65
+  robust_z: -4.468339
+  cut0_top1_key: marketplace
+  cut0_top1_abs_share: 0.687358
+  cut0_top2_cum_abs_share: 0.989642

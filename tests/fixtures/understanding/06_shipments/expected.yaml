@@ -1,0 +1,64 @@
+table_id: 06_shipments
+grain: shipment
+key:
+- shipment_id
+key_unique: false
+grain_suspect_expected: true
+relations_true: []
+relations_false: []
+planted_outside_column: carrier
+planted_top_value: fastship
+planted_share_of_change: 0.8478210601
+planted_period_change: 31201.57
+acceptable_date_columns:
+- ship_date
+cut_eligible_count: 3
+other_cap: 3
+cut_eligible_columns:
+- warehouse
+- carrier
+- status
+layer0_dimension: warehouse
+residual:
+  delta_t: 36802.07
+  sets:
+    A:
+      value: 37961.72
+      share: 1.0315104558
+    B:
+      value: 1422.51
+      share: 0.0386529888
+    C:
+      value: 1317.12
+      share: 0.0357892912
+    D:
+      value: 1811.31
+      share: 0.0492176119
+    E:
+      value: -5710.59
+      share: -0.1551703478
+  d_standalone: 31201.57
+  closure_gap: -1.5e-11
+  closure_ok: true
+  layer0_dimension: warehouse
+mix_shift: false
+traps:
+- duplicate_rows
+- flawed_unique_key
+flaw_note: exploration declares shipment_id unique but duplicates exist
+industry_expected:
+  template: retail
+  subtype: freight
+industry_card:
+  options:
+  - on-demand delivery
+  - ride-hailing
+  - travel
+  - freight
+  - pickup
+  - retail e-commerce
+  - saas
+  - none / not sure
+  suggested: freight
+  pack_applies_only_after_user_select: true
+  unset_means_no_pack: true

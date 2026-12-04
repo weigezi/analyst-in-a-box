@@ -1,0 +1,23 @@
+category: adversarial
+name: single_channel_drop
+expect: find
+blocked: false
+first_cut:
+  dimension: channel
+  rule: highest_score
+cuts_order:
+- dimension: channel
+  role: layer
+  top1: a
+- dimension: customer_type
+  role: layer
+  top1: returning
+slot_ids:
+- channel=a
+numbers:
+  total_base: 210361.79
+  total_cur: 164677.7
+  robust_z: -4.596783
+  cut0_top1_key: a
+  cut0_top1_abs_share: 0.860428
+  cut0_top2_cum_abs_share: 0.966365

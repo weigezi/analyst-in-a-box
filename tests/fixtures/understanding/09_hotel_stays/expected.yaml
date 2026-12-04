@@ -1,0 +1,61 @@
+table_id: 09_hotel_stays
+grain: stay
+key:
+- stay_id
+relations_true: []
+relations_false: []
+planted_outside_column: room_class
+planted_top_value: suite
+planted_share_of_change: 0.3
+planted_period_change: 309.0
+acceptable_date_columns:
+- stay_date
+cut_eligible_count: 4
+other_cap: 3
+cut_eligible_columns:
+- property
+- room_class
+- status
+- channel
+layer0_dimension: property
+residual:
+  delta_t: 1030.0
+  sets:
+    A:
+      value: 568.0
+      share: 0.5514563107
+    B:
+      value: 50.0
+      share: 0.0485436893
+    C:
+      value: 53.0
+      share: 0.0514563107
+    D:
+      value: 309.0
+      share: 0.3
+    E:
+      value: 50.0
+      share: 0.0485436893
+  d_standalone: 309.0
+  closure_gap: 0.0
+  closure_ok: true
+  layer0_dimension: property
+mix_shift: false
+traps:
+- tax_included_some_rows
+industry_expected:
+  template: travel
+  subtype: travel
+industry_card:
+  options:
+  - on-demand delivery
+  - ride-hailing
+  - travel
+  - freight
+  - pickup
+  - retail e-commerce
+  - saas
+  - none / not sure
+  suggested: travel
+  pack_applies_only_after_user_select: true
+  unset_means_no_pack: true

@@ -1,0 +1,143 @@
+purpose:
+  decision:
+    en: decide next action on the metric
+    zh: 决定指标下一步动作
+  success:
+    en: find where the number moved
+    zh: 找到数字变动的位置
+  scope:
+    en: this table only
+    zh: 仅此表
+process:
+  event: impression_day
+  subject: impression
+  grain: impression-day aggregate
+  key:
+  - imp_day_id
+  fact_kind: periodic_snapshot
+  why: ads
+must_answer:
+  grain:
+    answer:
+      en: impression-day
+      zh: 曝光-日
+    evidence: id
+    confidence: high
+  key:
+    answer:
+      en: imp_day_id
+      zh: 键
+    evidence: unique
+    confidence: high
+  time_definition:
+    answer:
+      en: day
+      zh: 日
+    evidence: day
+    confidence: high
+  amount_definition:
+    answer:
+      en: spend or value
+      zh: 花费或价值
+    evidence: amount
+    confidence: medium
+  status_meaning: unknown
+industry:
+  template: generic
+  subtype: null
+  confidence: low
+  why: generic ad log
+  card_options:
+  - on-demand delivery
+  - ride-hailing
+  - travel
+  - freight
+  - pickup
+  - retail e-commerce
+  - saas
+  - none / not sure
+  suggested: null
+  status: proposed
+  source:
+    kind: inferred
+    by: agent
+families:
+  time:
+    columns:
+    - day
+    definition:
+      en: day
+      zh: 日
+    use: first_cut
+    confidence: high
+    chosen_date: day
+    event_vs_record: event
+    timezone: unknown
+    yoy_alignment: same_date
+    values: []
+    hierarchy: []
+    relations: []
+  product:
+    columns:
+    - campaign
+    definition:
+      en: campaign
+      zh: 计划
+    use: drill
+    confidence: medium
+    values: []
+    hierarchy: []
+    relations: []
+  channel:
+    columns:
+    - device
+    definition:
+      en: placement and device
+      zh: 版位与设备
+    use: drill
+    confidence: medium
+    values: []
+    hierarchy: []
+    relations: []
+  other:
+    columns:
+    - placement
+    definition:
+      en: placement held aside
+      zh: 版位暂放 other
+    use: filter_only
+    confidence: low
+    values: []
+    hierarchy: []
+    relations: []
+dimensions:
+  campaign:
+    family: product
+    meaning:
+      en: campaign
+      zh: 计划
+    label:
+      en: campaign
+      zh: 计划
+    additive: true
+  placement:
+    family: other
+    meaning:
+      en: placement
+      zh: 版位
+    label:
+      en: placement
+      zh: 版位
+    additive: true
+  device:
+    family: channel
+    meaning:
+      en: device
+      zh: 设备
+    label:
+      en: device
+      zh: 设备
+    additive: true
+premortem:
+  en: mix shift across placements may look like a level change
+  zh: 版位结构变化可能被误读为水平变化

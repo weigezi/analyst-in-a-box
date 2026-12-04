@@ -1,0 +1,159 @@
+purpose:
+  decision:
+    en: decide next action on the metric
+    zh: 决定指标下一步动作
+  success:
+    en: find where the number moved
+    zh: 找到数字变动的位置
+  scope:
+    en: this table only
+    zh: 仅此表
+process:
+  event: ride_request
+  subject: request
+  grain: one row is one ride request
+  key:
+  - request_id
+  fact_kind: transaction
+  why: ride hailing
+must_answer:
+  grain:
+    answer:
+      en: request
+      zh: 请求
+    evidence: id
+    confidence: high
+  key:
+    answer:
+      en: request_id
+      zh: 请求号
+    evidence: unique
+    confidence: high
+  time_definition:
+    answer:
+      en: request_ts with zone offset
+      zh: 带时区的请求时间
+    evidence: offset
+    confidence: medium
+  amount_definition:
+    answer:
+      en: fare
+      zh: 车费
+    evidence: fare
+    confidence: high
+  status_meaning:
+    answer:
+      en: completed/cancelled
+      zh: 完成/取消
+    evidence: status
+    confidence: medium
+industry:
+  template: travel
+  subtype: ride-hailing
+  confidence: high
+  why: fare, vehicle_type xl, city, request_ts
+  card_options:
+  - on-demand delivery
+  - ride-hailing
+  - travel
+  - freight
+  - pickup
+  - retail e-commerce
+  - saas
+  - none / not sure
+  suggested: ride-hailing
+  status: proposed
+  source:
+    kind: inferred
+    by: agent
+families:
+  time:
+    columns:
+    - request_ts
+    definition:
+      en: request time
+      zh: 请求时间
+    use: first_cut
+    confidence: medium
+    chosen_date: request_ts
+    event_vs_record: event
+    timezone: UTC+08:00
+    yoy_alignment: same_date
+    values: []
+    hierarchy: []
+    relations: []
+  geography:
+    columns:
+    - city
+    definition:
+      en: city band
+      zh: 城市带
+    use: drill
+    confidence: high
+    values: []
+    hierarchy: []
+    relations: []
+  product:
+    columns:
+    - vehicle_type
+    definition:
+      en: vehicle
+      zh: 车型
+    use: filter_only
+    confidence: medium
+    values: []
+    hierarchy: []
+    relations: []
+  data_quality:
+    columns:
+    - status
+    definition:
+      en: trip status
+      zh: 行程状态
+    use: first_cut
+    confidence: medium
+    values: []
+    hierarchy: []
+    relations: []
+  other:
+    columns: []
+    coverage: unknown
+    definition:
+      en: none
+      zh: 无
+    use: filter_only
+    confidence: low
+    values: []
+    hierarchy: []
+    relations: []
+dimensions:
+  city:
+    family: geography
+    meaning:
+      en: city
+      zh: 城市
+    label:
+      en: city
+      zh: 城市
+    additive: true
+  vehicle_type:
+    family: product
+    meaning:
+      en: vehicle
+      zh: 车型
+    label:
+      en: vehicle_type
+      zh: 车型
+    additive: true
+  status:
+    family: data_quality
+    meaning:
+      en: status
+      zh: 状态
+    label:
+      en: status
+      zh: 状态
+    additive: true
+premortem:
+  en: timezone parsing may shift days across the cut
+  zh: 时区解析可能把日期切到错误的一天

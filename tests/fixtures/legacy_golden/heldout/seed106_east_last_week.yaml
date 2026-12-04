@@ -1,0 +1,20 @@
+category: heldout
+seed: 106
+case: east_last_week
+blocked: false
+first_cut:
+  dimension: delivery
+  rule: stated_order
+cuts_order:
+- dimension: delivery
+  role: layer
+  top1: same_day
+slot_ids:
+- delivery=same_day
+numbers:
+  total_base: 154855.27
+  total_cur: 98895.58
+  robust_z: -5.224324
+  cut0_top1_key: same_day
+  cut0_top1_abs_share: 0.663659
+  cut0_top2_cum_abs_share: 0.949464

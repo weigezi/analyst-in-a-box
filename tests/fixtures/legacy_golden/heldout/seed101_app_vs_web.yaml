@@ -1,0 +1,20 @@
+category: heldout
+seed: 101
+case: app_vs_web
+blocked: false
+first_cut:
+  dimension: category
+  rule: null
+cuts_order:
+- dimension: category
+  role: layer
+  top1: plant
+slot_ids:
+- category=plant
+numbers:
+  total_base: 2226195.93
+  total_cur: 1949963.83
+  robust_z: -37.055675
+  cut0_top1_key: plant
+  cut0_top1_abs_share: 0.584378
+  cut0_top2_cum_abs_share: 0.883956

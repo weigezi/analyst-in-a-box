@@ -1,0 +1,196 @@
+purpose:
+  decision:
+    en: decide next action on the metric
+    zh: 决定指标下一步动作
+  success:
+    en: find where the number moved
+    zh: 找到数字变动的位置
+  scope:
+    en: this table only
+    zh: 仅此表
+process:
+  event: order_line_sold
+  subject: order_line
+  grain: one row is one order line
+  key:
+  - order_line_id
+  fact_kind: transaction
+  why: retail line items with amounts
+must_answer:
+  grain:
+    answer:
+      en: order line
+      zh: 订单行
+    evidence: order_line_id unique
+    confidence: high
+  key:
+    answer:
+      en: order_line_id
+      zh: 订单行号
+    evidence: unique
+    confidence: high
+  time_definition:
+    answer:
+      en: order_date is event time
+      zh: order_date 为事件时间
+    evidence: column
+    confidence: medium
+  amount_definition:
+    answer:
+      en: amount is line revenue; refunds negative
+      zh: amount 为行收入，退款为负
+    evidence: negatives present
+    confidence: medium
+  status_meaning:
+    answer:
+      en: paid vs refunded
+      zh: 已付/退款
+    evidence: status values
+    confidence: medium
+industry:
+  template: retail
+  subtype: retail e-commerce
+  confidence: high
+  why: product skus, payment_method, channel web/app/store
+  card_options:
+  - on-demand delivery
+  - ride-hailing
+  - travel
+  - freight
+  - pickup
+  - retail e-commerce
+  - saas
+  - none / not sure
+  suggested: retail e-commerce
+  status: proposed
+  source:
+    kind: inferred
+    by: agent
+families:
+  time:
+    columns:
+    - order_date
+    definition:
+      en: order event date
+      zh: 下单日
+    use: first_cut
+    confidence: high
+    chosen_date: order_date
+    event_vs_record: event
+    timezone: unknown
+    yoy_alignment: same_date
+    values: []
+    hierarchy: []
+    relations: []
+  geography:
+    columns:
+    - region
+    definition:
+      en: customer region
+      zh: 客户地区
+    use: drill
+    confidence: high
+    values: []
+    hierarchy: []
+    relations: []
+  channel:
+    columns:
+    - channel
+    definition:
+      en: sales channel
+      zh: 销售渠道
+    use: drill
+    confidence: high
+    values: []
+    hierarchy: []
+    relations: []
+  product:
+    columns:
+    - product
+    definition:
+      en: sku sold
+      zh: 所售 SKU
+    use: drill
+    confidence: medium
+    values: []
+    hierarchy: []
+    relations: []
+  other:
+    columns:
+    - payment_method
+    definition:
+      en: how paid
+      zh: 支付方式
+    use: filter_only
+    confidence: low
+    values: []
+    hierarchy: []
+    relations: []
+  data_quality:
+    columns:
+    - status
+    definition:
+      en: paid or refunded
+      zh: 支付或退款
+    use: first_cut
+    confidence: medium
+    values:
+    - value: paid
+      meaning:
+        en: completed
+        zh: 完成
+    - value: refunded
+      meaning:
+        en: money returned
+        zh: 已退款
+    hierarchy: []
+    relations: []
+dimensions:
+  region:
+    family: geography
+    meaning:
+      en: region of sale
+      zh: 销售地区
+    label:
+      en: region
+      zh: 地区
+    additive: true
+  channel:
+    family: channel
+    meaning:
+      en: channel
+      zh: 渠道
+    label:
+      en: channel
+      zh: 渠道
+    additive: true
+  product:
+    family: product
+    meaning:
+      en: sku
+      zh: SKU
+    label:
+      en: product
+      zh: 商品
+    additive: true
+  payment_method:
+    family: other
+    meaning:
+      en: payment
+      zh: 支付
+    label:
+      en: payment
+      zh: 支付
+    additive: true
+  status:
+    family: data_quality
+    meaning:
+      en: row status
+      zh: 行状态
+    label:
+      en: status
+      zh: 状态
+    additive: true
+premortem:
+  en: if wrong, refund negatives or payment_method mix may be the real driver
+  zh: 若拆错，退款负数或支付方式结构可能才是主因

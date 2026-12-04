@@ -1,0 +1,19 @@
+category: adversarial
+name: missing_two_days
+expect: suspect
+blocked: false
+first_cut:
+  dimension: customer_type
+  rule: highest_score
+cuts_order:
+- dimension: customer_type
+  role: layer
+  top1: returning
+slot_ids: []
+numbers:
+  total_base: 214773.12
+  total_cur: 146946.09
+  robust_z: -8.071497
+  cut0_top1_key: returning
+  cut0_top1_abs_share: 0.742467
+  cut0_top2_cum_abs_share: 1.0

@@ -1,0 +1,30 @@
+category: adversarial
+name: cross_cause
+expect: find
+blocked: false
+first_cut:
+  dimension: channel
+  rule: highest_score
+cuts_order:
+- dimension: channel
+  role: layer
+  top1: b
+- dimension: region
+  role: layer
+  top1: y
+- dimension: customer_type
+  role: layer
+  top1: returning
+- dimension: channel
+  role: cross_check
+  top1: b
+slot_ids:
+- channel=b
+- channel=b/region=y
+numbers:
+  total_base: 209118.94
+  total_cur: 200287.04
+  robust_z: -2.166357
+  cut0_top1_key: b
+  cut0_top1_abs_share: 0.637673
+  cut0_top2_cum_abs_share: 0.833881

@@ -1,0 +1,19 @@
+category: adversarial
+name: pure_noise_aov
+expect: quiet
+blocked: false
+first_cut:
+  dimension: channel
+  rule: highest_score
+cuts_order:
+- dimension: channel
+  role: layer
+  top1: a
+slot_ids: []
+numbers:
+  total_base: 100.568683
+  total_cur: 99.440104
+  robust_z: -1.379797
+  cut0_top1_key: a
+  cut0_top1_abs_share: 0.754976
+  cut0_top2_cum_abs_share: 0.977002

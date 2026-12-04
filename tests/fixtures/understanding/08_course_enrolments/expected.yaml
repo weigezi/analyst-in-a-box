@@ -1,0 +1,87 @@
+table_id: 08_course_enrolments
+grain: enrolment
+key:
+- enrolment_id
+relations_true: []
+relations_false: []
+planted_outside_column: cohort
+planted_top_value: c0
+planted_share_of_change: 0.3328738191
+planted_period_change: 17726.16
+acceptable_date_columns:
+- enrol_date
+cut_eligible_count: 24
+other_cap: 6
+cut_eligible_columns:
+- program
+- cohort
+- status
+- campus
+- attr_00
+- attr_01
+- attr_02
+- attr_03
+- attr_04
+- attr_05
+- attr_06
+- attr_07
+- attr_08
+- attr_09
+- attr_10
+- attr_11
+- attr_12
+- attr_13
+- attr_14
+- attr_15
+- attr_16
+- attr_17
+- attr_18
+- attr_19
+other_columns_in_exploration:
+- cohort
+- attr_00
+- attr_01
+- attr_02
+- attr_03
+layer0_dimension: program
+residual:
+  delta_t: 53251.89
+  sets:
+    A:
+      value: 52276.02
+      share: 0.9816744532
+    B:
+      value: 2521.01
+      share: 0.0473412305
+    C:
+      value: 1294.29
+      share: 0.0243050528
+    D:
+      value: -519.91
+      share: -0.0097632215
+    E:
+      value: -2319.52
+      share: -0.043557515
+  d_standalone: 17726.16
+  closure_gap: 1.5e-11
+  closure_ok: true
+  layer0_dimension: program
+mix_shift: false
+traps:
+- two_grains_wide_table
+industry_expected:
+  template: generic
+  force_industry: false
+industry_card:
+  options:
+  - on-demand delivery
+  - ride-hailing
+  - travel
+  - freight
+  - pickup
+  - retail e-commerce
+  - saas
+  - none / not sure
+  suggested: null
+  pack_applies_only_after_user_select: true
+  unset_means_no_pack: true

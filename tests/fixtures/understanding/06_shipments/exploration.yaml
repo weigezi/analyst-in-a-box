@@ -1,0 +1,159 @@
+purpose:
+  decision:
+    en: decide next action on the metric
+    zh: 决定指标下一步动作
+  success:
+    en: find where the number moved
+    zh: 找到数字变动的位置
+  scope:
+    en: this table only
+    zh: 仅此表
+process:
+  event: shipment
+  subject: shipment
+  grain: one row is one shipment
+  key:
+  - shipment_id
+  fact_kind: transaction
+  why: freight
+must_answer:
+  grain:
+    answer:
+      en: shipment
+      zh: 运单
+    evidence: id
+    confidence: medium
+  key:
+    answer:
+      en: shipment_id unique
+      zh: 运单号唯一
+    evidence: declared
+    confidence: high
+  time_definition:
+    answer:
+      en: ship_date
+      zh: 发货日
+    evidence: column
+    confidence: high
+  amount_definition:
+    answer:
+      en: shipping charge
+      zh: 运费
+    evidence: amount
+    confidence: medium
+  status_meaning:
+    answer:
+      en: shipped/returned
+      zh: 已发/退回
+    evidence: status
+    confidence: medium
+industry:
+  template: retail
+  subtype: freight
+  confidence: medium
+  why: carrier, warehouse, shipment
+  card_options:
+  - on-demand delivery
+  - ride-hailing
+  - travel
+  - freight
+  - pickup
+  - retail e-commerce
+  - saas
+  - none / not sure
+  suggested: freight
+  status: proposed
+  source:
+    kind: inferred
+    by: agent
+families:
+  time:
+    columns:
+    - ship_date
+    definition:
+      en: ship date
+      zh: 发货日
+    use: first_cut
+    confidence: high
+    chosen_date: ship_date
+    event_vs_record: event
+    timezone: unknown
+    yoy_alignment: same_date
+    values: []
+    hierarchy: []
+    relations: []
+  geography:
+    columns:
+    - warehouse
+    definition:
+      en: warehouse
+      zh: 仓
+    use: drill
+    confidence: high
+    values: []
+    hierarchy: []
+    relations: []
+  channel:
+    columns:
+    - carrier
+    definition:
+      en: carrier
+      zh: 承运商
+    use: filter_only
+    confidence: medium
+    values: []
+    hierarchy: []
+    relations: []
+  data_quality:
+    columns:
+    - status
+    definition:
+      en: status
+      zh: 状态
+    use: first_cut
+    confidence: medium
+    values: []
+    hierarchy: []
+    relations: []
+  other:
+    columns: []
+    coverage: unknown
+    definition:
+      en: none
+      zh: 无
+    use: filter_only
+    confidence: low
+    values: []
+    hierarchy: []
+    relations: []
+dimensions:
+  warehouse:
+    family: geography
+    meaning:
+      en: warehouse
+      zh: 仓
+    label:
+      en: warehouse
+      zh: 仓
+    additive: true
+  carrier:
+    family: channel
+    meaning:
+      en: carrier
+      zh: 承运商
+    label:
+      en: carrier
+      zh: 承运商
+    additive: true
+  status:
+    family: data_quality
+    meaning:
+      en: status
+      zh: 状态
+    label:
+      en: status
+      zh: 状态
+    additive: true
+premortem:
+  en: duplicate shipment rows may inflate the change
+  zh: 重复运单行可能抬高变动

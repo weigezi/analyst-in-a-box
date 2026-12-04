@@ -1,0 +1,207 @@
+purpose:
+  decision:
+    en: decide next action on the metric
+    zh: 决定指标下一步动作
+  success:
+    en: find where the number moved
+    zh: 找到数字变动的位置
+  scope:
+    en: this table only
+    zh: 仅此表
+process:
+  event: enrolment
+  subject: enrolment
+  grain: one row is one enrolment (wide table may mix grains)
+  key:
+  - enrolment_id
+  fact_kind: transaction
+  why: courses
+must_answer:
+  grain:
+    answer:
+      en: enrolment
+      zh: 报名
+    evidence: id
+    confidence: medium
+  key:
+    answer:
+      en: enrolment_id
+      zh: 报名号
+    evidence: unique
+    confidence: high
+  time_definition:
+    answer:
+      en: enrol_date
+      zh: 报名日
+    evidence: column
+    confidence: high
+  amount_definition:
+    answer:
+      en: tuition
+      zh: 学费
+    evidence: tuition
+    confidence: high
+  status_meaning:
+    answer:
+      en: active/withdrawn
+      zh: 在读/退学
+    evidence: status
+    confidence: medium
+industry:
+  template: generic
+  confidence: low
+  why: no strong industry text
+  card_options:
+  - on-demand delivery
+  - ride-hailing
+  - travel
+  - freight
+  - pickup
+  - retail e-commerce
+  - saas
+  - none / not sure
+  suggested: null
+  status: proposed
+  source:
+    kind: inferred
+    by: agent
+families:
+  time:
+    columns:
+    - enrol_date
+    definition:
+      en: enrol date
+      zh: 报名日
+    use: first_cut
+    confidence: high
+    chosen_date: enrol_date
+    event_vs_record: event
+    timezone: unknown
+    yoy_alignment: same_date
+    values: []
+    hierarchy: []
+    relations: []
+  product:
+    columns:
+    - program
+    definition:
+      en: program
+      zh: 项目
+    use: drill
+    confidence: high
+    values: []
+    hierarchy: []
+    relations: []
+  geography:
+    columns:
+    - campus
+    definition:
+      en: campus
+      zh: 校区
+    use: drill
+    confidence: medium
+    values: []
+    hierarchy: []
+    relations: []
+  data_quality:
+    columns:
+    - status
+    definition:
+      en: status
+      zh: 状态
+    use: first_cut
+    confidence: medium
+    values: []
+    hierarchy: []
+    relations: []
+  other:
+    columns:
+    - cohort
+    - attr_00
+    - attr_01
+    - attr_02
+    - attr_03
+    definition:
+      en: misc attributes and cohort
+      zh: 杂项与 cohort
+    use: filter_only
+    confidence: low
+    values: []
+    hierarchy: []
+    relations: []
+dimensions:
+  program:
+    family: product
+    meaning:
+      en: program
+      zh: 项目
+    label:
+      en: program
+      zh: 项目
+    additive: true
+  campus:
+    family: geography
+    meaning:
+      en: campus
+      zh: 校区
+    label:
+      en: campus
+      zh: 校区
+    additive: true
+  cohort:
+    family: other
+    meaning:
+      en: cohort
+      zh: 队列
+    label:
+      en: cohort
+      zh: 队列
+    additive: true
+  status:
+    family: data_quality
+    meaning:
+      en: status
+      zh: 状态
+    label:
+      en: status
+      zh: 状态
+    additive: true
+  attr_00:
+    family: other
+    meaning:
+      en: attr_00
+      zh: attr_00
+    label:
+      en: attr_00
+      zh: attr_00
+    additive: true
+  attr_01:
+    family: other
+    meaning:
+      en: attr_01
+      zh: attr_01
+    label:
+      en: attr_01
+      zh: attr_01
+    additive: true
+  attr_02:
+    family: other
+    meaning:
+      en: attr_02
+      zh: attr_02
+    label:
+      en: attr_02
+      zh: attr_02
+    additive: true
+  attr_03:
+    family: other
+    meaning:
+      en: attr_03
+      zh: attr_03
+    label:
+      en: attr_03
+      zh: attr_03
+    additive: true
+premortem:
+  en: wide table may mix enrolment and course-run grains
+  zh: 宽表可能混入两种粒度

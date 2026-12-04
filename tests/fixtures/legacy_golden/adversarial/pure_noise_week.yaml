@@ -1,0 +1,19 @@
+category: adversarial
+name: pure_noise_week
+expect: quiet
+blocked: false
+first_cut:
+  dimension: customer_type
+  rule: highest_score
+cuts_order:
+- dimension: customer_type
+  role: layer
+  top1: returning
+slot_ids: []
+numbers:
+  total_base: 208240.64
+  total_cur: 206811.4
+  robust_z: -0.284819
+  cut0_top1_key: returning
+  cut0_top1_abs_share: 0.638087
+  cut0_top2_cum_abs_share: 1.0

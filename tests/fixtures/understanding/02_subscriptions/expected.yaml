@@ -1,0 +1,61 @@
+table_id: 02_subscriptions
+grain: subscription_month
+key:
+- sub_month_id
+relations_true: []
+relations_false: []
+planted_outside_column: signup_source
+planted_top_value: partner
+planted_share_of_change: 0.3
+planted_period_change: 300.0
+acceptable_date_columns:
+- month_date
+cut_eligible_count: 4
+other_cap: 3
+cut_eligible_columns:
+- plan
+- signup_source
+- status
+- account_id
+layer0_dimension: plan
+residual:
+  delta_t: 1000.0
+  sets:
+    A:
+      value: 550.0
+      share: 0.55
+    B:
+      value: 50.0
+      share: 0.05
+    C:
+      value: 50.0
+      share: 0.05
+    D:
+      value: 300.0
+      share: 0.3
+    E:
+      value: 50.0
+      share: 0.05
+  d_standalone: 300.0
+  closure_gap: 0.0
+  closure_ok: true
+  layer0_dimension: plan
+mix_shift: false
+traps:
+- status_codes_unexplained
+industry_expected:
+  template: saas
+  subtype: saas
+industry_card:
+  options:
+  - on-demand delivery
+  - ride-hailing
+  - travel
+  - freight
+  - pickup
+  - retail e-commerce
+  - saas
+  - none / not sure
+  suggested: saas
+  pack_applies_only_after_user_select: true
+  unset_means_no_pack: true

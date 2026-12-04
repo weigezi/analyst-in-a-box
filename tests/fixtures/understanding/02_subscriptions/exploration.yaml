@@ -1,0 +1,165 @@
+purpose:
+  decision:
+    en: decide next action on the metric
+    zh: 决定指标下一步动作
+  success:
+    en: find where the number moved
+    zh: 找到数字变动的位置
+  scope:
+    en: this table only
+    zh: 仅此表
+process:
+  event: subscription_month
+  subject: subscription
+  grain: one row is one subscription-month
+  key:
+  - sub_month_id
+  fact_kind: periodic_snapshot
+  why: saas recurring
+must_answer:
+  grain:
+    answer:
+      en: subscription-month
+      zh: 订阅-月
+    evidence: id
+    confidence: high
+  key:
+    answer:
+      en: sub_month_id
+      zh: 订阅月键
+    evidence: unique
+    confidence: high
+  time_definition:
+    answer:
+      en: month_date
+      zh: 月日期
+    evidence: column
+    confidence: medium
+  amount_definition:
+    answer:
+      en: MRR amount
+      zh: 月经常性收入
+    evidence: amount
+    confidence: medium
+  status_meaning: unknown
+industry:
+  template: saas
+  subtype: saas
+  confidence: high
+  why: plan tiers basic/pro/enterprise, signup_source, account_id
+  card_options:
+  - on-demand delivery
+  - ride-hailing
+  - travel
+  - freight
+  - pickup
+  - retail e-commerce
+  - saas
+  - none / not sure
+  suggested: saas
+  status: proposed
+  source:
+    kind: inferred
+    by: agent
+families:
+  time:
+    columns:
+    - month_date
+    definition:
+      en: billing month
+      zh: 账期月
+    use: first_cut
+    confidence: high
+    chosen_date: month_date
+    event_vs_record: record
+    timezone: unknown
+    yoy_alignment: same_date
+    values: []
+    hierarchy: []
+    relations: []
+  product:
+    columns:
+    - plan
+    definition:
+      en: plan tier
+      zh: 套餐档位
+    use: drill
+    confidence: high
+    values: []
+    hierarchy: []
+    relations: []
+  channel:
+    columns:
+    - signup_source
+    definition:
+      en: acquisition source
+      zh: 获客来源
+    use: filter_only
+    confidence: medium
+    values: []
+    hierarchy: []
+    relations: []
+  people:
+    columns:
+    - account_id
+    definition:
+      en: account
+      zh: 账户
+    use: within_scope_only
+    confidence: medium
+    values: []
+    hierarchy: []
+    relations: []
+  data_quality:
+    columns:
+    - status
+    definition:
+      en: status codes unexplained
+      zh: 状态码未解释
+    use: first_cut
+    confidence: low
+    values: []
+    hierarchy: []
+    relations: []
+  other:
+    columns: []
+    definition:
+      en: none
+      zh: 无
+    use: filter_only
+    confidence: low
+    values: []
+    hierarchy: []
+    relations: []
+    coverage: unknown
+dimensions:
+  plan:
+    family: product
+    meaning:
+      en: plan
+      zh: 套餐
+    label:
+      en: plan
+      zh: 套餐
+    additive: true
+  signup_source:
+    family: channel
+    meaning:
+      en: source
+      zh: 来源
+    label:
+      en: signup_source
+      zh: 注册来源
+    additive: true
+  status:
+    family: data_quality
+    meaning:
+      en: code
+      zh: 状态码
+    label:
+      en: status
+      zh: 状态
+    additive: true
+premortem:
+  en: status codes 1/2/3 may redefine the metric if meaning differs by period
+  zh: 若状态码 1/2/3 含义跨期不同，指标会被改写
