@@ -102,6 +102,9 @@ def test_B_cut_error_not_empty_base(tmp_path):
     assert "could not be computed in the base period" in en
     assert "某一期的分母合计为 0，比率没有定义" in zh
     assert "total denominator is zero in one period" in en
+    # Why-list and data note must not leave the English ValueError in the zh report.
+    assert "total denominator is zero" not in zh
+    assert "某一期的分母合计为 0，比率没有定义" in _section(zh, "为什么", "Why")
     # Skipped wording is for empty-base only; this failure must not read as pass/skip.
     assert "跳过" not in report._check_status(report.T["zh"], ce, False)
 
@@ -192,6 +195,9 @@ def test_E_empty_base_skips_cut_errors(tmp_path):
     assert "基期没有数据" in _first_conclusion_line(zh)
     assert "见结论：基期没有数据" in _section(zh, "为什么", "Why")
     assert "跳过" in zh  # appendix self-check line for cut_errors
+    rows = reportpage._check_rows(report.T["zh"], s, names={"cut_errors"})
+    assert "✓" not in rows
+    assert "跳过" in rows
 
 
 # ---------- F: base not empty, every cut fails ----------
@@ -256,6 +262,28 @@ def test_previous_period_itself_empty_fails_base_has_data(tmp_path):
 
 
 # ---------- denominator zero with rows present ----------
+
+def test_both_current_and_base_empty_named(tmp_path):
+    """When current and base both have 0 rows, the lead names both windows."""
+    df = synth.orders(seed=53, start="2026-01-01", end="2026-06-30")
+    root = synth.workspace(tmp_path, df)
+    model = yaml.safe_load((root / "model.yaml").read_text(encoding="utf-8"))
+    model["identities"] = []  # avoid hard-block from a closed identity on empty windows
+    (root / "model.yaml").write_text(yaml.safe_dump(model, allow_unicode=True, sort_keys=False), encoding="utf-8")
+    ws = Workspace(root)
+    # Ask about a week with no rows at all (and its yoy base is also empty).
+    s = run(ws, {"metric": "revenue", "current": ["2026-10-19", "2026-10-25"], "base": "yoy"}, write=False)
+    bh = _check(s, "base_has_data")
+    assert bh["pass"] is False
+    assert "本期" in bh["detail"] and "基期" in bh["detail"]
+    assert "current" in bh["detail"] and "base" in bh["detail"]
+    wins = {w["window"] for w in s.get("empty_windows") or []}
+    assert wins >= {"current", "base"}
+    zh, en = report.render(ws, s, "zh"), report.render(ws, s, "en")
+    assert "基期和本期都没有数据" in _first_conclusion_line(zh)
+    assert "Base and current periods both have no data" in _first_conclusion_line(en)
+    assert "见结论：基期和本期都没有数据" in _section(zh, "为什么", "Why")
+
 
 def test_denominator_zero_with_rows_present(tmp_path):
     """Ratio whose denominator measure sums to 0 while the source still has rows."""

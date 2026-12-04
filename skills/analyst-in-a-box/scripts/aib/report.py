@@ -102,6 +102,10 @@ T = {
         "data_tier_failed": "**数据存疑**：{items}。",
         "base_empty": "基期没有数据，无法比较。",
         "base_empty_see": "见结论：基期没有数据。",
+        "current_empty": "本期没有数据，无法比较。",
+        "current_empty_see": "见结论：本期没有数据。",
+        "both_empty": "基期和本期都没有数据，无法比较。",
+        "both_empty_see": "见结论：基期和本期都没有数据。",
         "cut_errors_note": "**数据说明**：{items}。",
         "cut_error_item": "「{dim}」这一刀在基期算不出来：{reason}",
         "all_cuts_failed_why": "所有切分维度在基期都算不出来，暂时拆不到原因。",
@@ -303,6 +307,10 @@ T = {
         "data_tier_failed": "**Data in doubt**: {items}.",
         "base_empty": "Base period has no data; cannot compare.",
         "base_empty_see": "See the conclusion: the base period has no data.",
+        "current_empty": "Current period has no data; cannot compare.",
+        "current_empty_see": "See the conclusion: the current period has no data.",
+        "both_empty": "Base and current periods both have no data; cannot compare.",
+        "both_empty_see": "See the conclusion: base and current periods both have no data.",
         "cut_errors_note": "**Data note**: {items}.",
         "cut_error_item": "The cut by \"{dim}\" could not be computed in the base period: {reason}",
         "all_cuts_failed_why": "No dimension could be cut in the base period; no breakdown is available.",
@@ -871,6 +879,31 @@ def _all_cuts_failed(s) -> bool:
     return bool(s.get("errors")) and not s.get("cuts")
 
 
+def _empty_windows_lead(s, lang, see: bool = False) -> str:
+    """Lead line when base_has_data failed: name current, base, or both when empty."""
+    t = T[lang]
+    wins = {w.get("window") for w in (s.get("empty_windows") or [])}
+    if not wins:
+        # Fall back to parsing bilingual detail if empty_windows was not stored.
+        detail = next((c.get("detail") or "" for c in s.get("checks") or []
+                       if c.get("check") == "base_has_data" and not c.get("pass")), "")
+        zh_half = detail.split(" / ", 1)[0]
+        if ("本期" in zh_half or "current" in detail) and ("基期" in zh_half or "base (" in detail
+                                                          or "base（" in detail):
+            wins = {"current", "base"}
+        elif "本期" in zh_half or "current (" in detail:
+            wins = {"current"}
+        else:
+            wins = {"base"}
+    has_cur, has_base = "current" in wins, "base" in wins
+    if has_cur and has_base:
+        return t["both_empty_see" if see else "both_empty"]
+    if has_cur and not has_base:
+        return t["current_empty_see" if see else "current_empty"]
+    return t["base_empty_see" if see else "base_empty"]
+
+
+
 def _fit_line(c, ws, lang):
     t = T[lang]
     k = c.get("explains")
@@ -1132,7 +1165,7 @@ def render(ws, s, lang="zh", out_dir: Path | None = None) -> str:
     auto_per_day = next((n for n in s.get("notes", []) if isinstance(n, dict) and "per_day" in n
                          and str(n.get("per_day", "")).startswith("automatic")), None)
     if base_empty and not hard_block:
-        L += [t["base_empty"], ""]
+        L += [_empty_windows_lead(s, lang), ""]
         if quality_suspect:
             # Keep the data-quality sentence that used to appear when base_has_data still
             # passed (e.g. monthly source vs weekly window). Replace the row-count arrow so
@@ -1258,7 +1291,7 @@ def render(ws, s, lang="zh", out_dir: Path | None = None) -> str:
     if hard_block:
         L += [t["blocked_computed"], ""]
     elif base_empty:
-        L += [t["base_empty_see"], ""]
+        L += [_empty_windows_lead(s, lang, see=True), ""]
     if s["order"] != "first":
         L += [t["qualify_scope"].format(m=mlab), ""]
     v = (s.get("verdict_unusual") or {}).get("then", {}).get("verdict")
@@ -1311,7 +1344,7 @@ def render(ws, s, lang="zh", out_dir: Path | None = None) -> str:
     if hard_block:
         L += [t["blocked_computed"], ""]
     elif base_empty:
-        L += [t["base_empty_see"], ""]
+        L += [_empty_windows_lead(s, lang, see=True), ""]
     start = len(L)
     for h in s["horizontal"]:
         ident = next(i for i in ws.model.get("identities", []) if i["id"] == h["identity"])
@@ -1418,12 +1451,12 @@ def render(ws, s, lang="zh", out_dir: Path | None = None) -> str:
     if hard_block:
         L += [t["blocked_why"], ""]
     elif base_empty:
-        L += [t["base_empty_see"], ""]
+        L += [_empty_windows_lead(s, lang, see=True), ""]
     elif all_cuts_failed:
         L += [t["all_cuts_failed_why"], ""]
         for e in s.get("errors", []):
             dim = e.get("dimension", "?")
-            reason = e.get("error", "")
+            reason = _error_text(t, e.get("error", ""), lang)
             L.append(f"- {t['cut_error_item'].format(dim=dim, reason=reason)}")
         L.append("")
     elif not s["slots"]:
@@ -1436,7 +1469,7 @@ def render(ws, s, lang="zh", out_dir: Path | None = None) -> str:
     if hard_block:
         L.append(t["blocked_who"])
     elif base_empty:
-        L.append(t["base_empty_see"])
+        L.append(_empty_windows_lead(s, lang, see=True))
     elif all_cuts_failed:
         L.append(t["all_cuts_failed_who"])
     else:

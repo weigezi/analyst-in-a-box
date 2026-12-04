@@ -45,7 +45,10 @@ UI = {
         "st_done": "完成", "st_part": "有缺口", "st_bad": "有问题", "st_empty": "没产出", "st_ref": "来自结构层",
         "pop_title": "出处", "pop_more": "到出处表看", "how_count": "数出来的：{how}",
         "blocked_banner": "交付前自检没通过，下面的数还不是发现：",
-        "base_empty_banner": "基期没有数据，无法比较。", "data_banner": "数据存疑：{items}", "note_banner": "数据说明：{items}",
+        "base_empty_banner": "基期没有数据，无法比较。",
+        "current_empty_banner": "本期没有数据，无法比较。",
+        "both_empty_banner": "基期和本期都没有数据，无法比较。",
+        "data_banner": "数据存疑：{items}", "note_banner": "数据说明：{items}",
         "per_day_banner": "两期天数不同（本期 {cur} 天、基期 {base} 天），按日均比较。",
         "k_change": "变化", "k_levels": "基期 → 本期", "k_unusual": "算不算异常", "k_quality": "数据体检",
         "k_wrong": "算错档（不过即拦）", "k_data_tier": "数据档（不过标存疑）",
@@ -130,7 +133,10 @@ UI = {
         "st_done": "done", "st_part": "has a gap", "st_bad": "has a problem", "st_empty": "no output", "st_ref": "from structure",
         "pop_title": "Source", "pop_more": "see in Sources", "how_count": "counted: {how}",
         "blocked_banner": "A pre-delivery check failed; none of the numbers below is a finding yet:",
-        "base_empty_banner": "The base period has no data; cannot compare.", "data_banner": "Data in doubt: {items}", "note_banner": "Data note: {items}",
+        "base_empty_banner": "The base period has no data; cannot compare.",
+        "current_empty_banner": "The current period has no data; cannot compare.",
+        "both_empty_banner": "Base and current periods both have no data; cannot compare.",
+        "data_banner": "Data in doubt: {items}", "note_banner": "Data note: {items}",
         "per_day_banner": "The two periods have different lengths (current {cur} days, base {base} days); comparing daily averages.",
         "k_change": "Change", "k_levels": "Base → current", "k_unusual": "Is it unusual", "k_quality": "Data health",
         "k_wrong": "Arithmetic (blocks if failed)", "k_data_tier": "Data (marks suspect)",
@@ -633,7 +639,7 @@ def _stages(ws, s, lang, nums: Nums, writes: int) -> list:
 
     # P3: real causes
     if st["blocked"]:
-        cell("p3", "empty", _e(t["blocked_why"] if st["hard_block"] else t["base_empty_see"]))
+        cell("p3", "empty", _e(t["blocked_why"] if st["hard_block"] else report._empty_windows_lead(s, lang, see=True)))
     elif not n_leaf:
         cell("p3", "empty", _e(ui["stage_empty_p3"]))
     else:
@@ -652,7 +658,7 @@ def _stages(ws, s, lang, nums: Nums, writes: int) -> list:
 
     # P4: who does what
     if st["blocked"]:
-        cell("p4", "empty", _e(t["blocked_who"] if st["hard_block"] else t["base_empty_see"]))
+        cell("p4", "empty", _e(t["blocked_who"] if st["hard_block"] else report._empty_windows_lead(s, lang, see=True)))
     elif not s.get("actions"):
         cell("p4", "empty", _e(ui["stage_empty_p4"]))
     else:
@@ -755,7 +761,14 @@ def _banners(ws, s, lang, nums: Nums, st: dict) -> list:
         items = "".join("<li>" + _inline(x[2:] if x.startswith("- ") else x) + "</li>" for x in report._blocked_items(s, lang))
         out.append(("bad", f'<b>{_e(ui["blocked_banner"])}</b><ul>{items}</ul>'))
     elif st["base_empty"]:
-        out.append(("warn", _e(ui["base_empty_banner"])))
+        wins = {w.get("window") for w in (s.get("empty_windows") or [])}
+        if "current" in wins and "base" in wins:
+            banner = ui["both_empty_banner"]
+        elif "current" in wins and "base" not in wins:
+            banner = ui["current_empty_banner"]
+        else:
+            banner = ui["base_empty_banner"]
+        out.append(("warn", _e(banner)))
         if st["quality_suspect"]:
             # Same data-quality sentence the markdown report keeps when the base is empty.
             qi = report._quality_items(s, lang).replace(" → ", " / ")
@@ -1146,9 +1159,17 @@ def _check_rows(t, s, tiers=None, names=None) -> str:
     for c in s.get("checks") or []:
         if (tiers and c.get("tier") not in tiers) or (names and c["check"] not in names):
             continue
-        mark = "ok" if c["pass"] else ("bad" if c.get("tier") == "wrong" else "warn")
-        items.append(f'<li><span class="pill {mark}">{_e("✓" if c["pass"] else "✗")}</span> {_e(report._check_label(t, c["check"], not c["pass"]))} '
-                     f'<span class="sub">({_e(c.get("tier"))}; <code>{_e(c["check"])}</code>)</span></li>')
+        skipped = c.get("status") == "skipped"
+        if skipped:
+            mark, glyph = "warn", t.get("skipped", "skipped")
+        elif c["pass"]:
+            mark, glyph = "ok", "✓"
+        else:
+            mark, glyph = ("bad" if c.get("tier") == "wrong" else "warn"), "✗"
+        items.append(
+            f'<li><span class="pill {mark}">{_e(glyph)}</span> '
+            f'{_e(report._check_label(t, c["check"], (not c["pass"]) and not skipped))} '
+            f'<span class="sub">({_e(c.get("tier"))}; <code>{_e(c["check"])}</code>)</span></li>')
     return f'<ul>{"".join(items)}</ul>' if items else "—"
 
 

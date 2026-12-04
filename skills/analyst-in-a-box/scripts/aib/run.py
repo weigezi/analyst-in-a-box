@@ -94,17 +94,18 @@ def _base_window_empty(ws, s, w: tuple) -> tuple:
 def _all_comparison_windows_check(ws, s) -> tuple:
     """Every comparison window the run needs.
 
-    Always checks the base window. When previous=true (second_time), also checks the previous
+    Always checks current and base. When previous=true (second_time), also checks the previous
     period itself and that period's base. Any empty window fails base_has_data.
 
     Returns (all_ok, failed_windows). Entries: window, start, end, reason.
-    window in {"base", "previous", "previous_base"}.
+    window in {"current", "base", "previous", "previous_base"}.
     """
     failed = []
-    base_empty, base_reason = _base_window_empty(ws, s, s["base"])
-    if base_empty:
-        failed.append({"window": "base", "start": str(s["base"][0]), "end": str(s["base"][1]),
-                       "reason": base_reason})
+    for name, win in (("current", s["current"]), ("base", s["base"])):
+        empty, reason = _base_window_empty(ws, s, win)
+        if empty:
+            failed.append({"window": name, "start": str(win[0]), "end": str(win[1]),
+                           "reason": reason})
     if s.get("order") == "second_time":
         how = s["config"].get("base", "yoy")
         w1 = shift_window(s["current"], "pop")
@@ -854,8 +855,9 @@ def _base_has_data_detail(failed_windows: list) -> str:
         return ""
     zh_reason = {"row_count_zero": "行数为 0", "denominator_zero": "分母合计为 0"}
     en_reason = {"row_count_zero": "row count is 0", "denominator_zero": "denominator sums to 0"}
-    zh_win = {"base": "基期", "previous": "上期", "previous_base": "上期的基期"}
-    en_win = {"base": "base", "previous": "previous period", "previous_base": "previous base"}
+    zh_win = {"current": "本期", "base": "基期", "previous": "上期", "previous_base": "上期的基期"}
+    en_win = {"current": "current", "base": "base", "previous": "previous period",
+              "previous_base": "previous base"}
     zh_parts, en_parts = [], []
     for fw in failed_windows:
         r = fw["reason"]
@@ -866,6 +868,12 @@ def _base_has_data_detail(failed_windows: list) -> str:
     return "；".join(zh_parts) + " / " + "; ".join(en_parts)
 
 
+_CUT_ERR_ZH = {
+    "total denominator is zero in one period; the rate is undefined": "某一期的分母合计为 0，比率没有定义",
+    "base total is zero; growth is undefined": "基期合计为 0，增长率没有定义",
+}
+
+
 def _cut_errors_detail(errors: list, base_entirely_empty: bool) -> str:
     """Bilingual detail for cut_errors (pass, fail, or skipped when the whole base is empty)."""
     if base_entirely_empty:
@@ -874,7 +882,8 @@ def _cut_errors_detail(errors: list, base_entirely_empty: bool) -> str:
     for e in errors:
         dim = e.get("dimension", "?")
         err_msg = e.get("error", "")
-        parts_zh.append(f"「{dim}」这一刀在基期算不出来：{err_msg}")
+        err_zh = _CUT_ERR_ZH.get(err_msg, err_msg)
+        parts_zh.append(f"「{dim}」这一刀在基期算不出来：{err_zh}")
         parts_en.append(f"cut by \"{dim}\" could not be computed in the base period: {err_msg}")
     return "；".join(parts_zh) + " / " + "; ".join(parts_en)
 
@@ -899,19 +908,21 @@ def step_checks(ws, s):
         "(re-run with per_day: true to compare daily averages)")
 
     windows_ok, failed_windows = _all_comparison_windows_check(ws, s)
-    base_entirely_empty = not windows_ok
-    add("base_has_data", not base_entirely_empty,
-        _base_has_data_detail(failed_windows) if base_entirely_empty else "")
+    s["empty_windows"] = failed_windows
+    # "whole base empty" for cut_errors skip / identities: the base window itself has no data.
+    base_window_empty = any(w["window"] == "base" for w in failed_windows)
+    add("base_has_data", windows_ok,
+        _base_has_data_detail(failed_windows) if not windows_ok else "")
 
-    # cut_errors: same data tier as base_has_data. When the whole base is empty, skip it.
-    if base_entirely_empty:
+    # cut_errors: same data tier as base_has_data. When the base window is empty, skip it.
+    if base_window_empty:
         add("cut_errors", True, _cut_errors_detail(s["errors"], True), status="skipped")
     else:
         add("cut_errors", not s["errors"],
             _cut_errors_detail(s["errors"], False) if s["errors"] else "")
 
-    # identities_computable only when the whole base is not empty (a single cut error no longer skips it)
-    if not s["problems"] and not base_entirely_empty:
+    # identities_computable only when the base window is not empty (a single cut error no longer skips it)
+    if not s["problems"] and not base_window_empty:
         dp = data_problems(ws, s["current"]) + data_problems(ws, s["base"])
         if s["filters"]:
             dp += data_problems(ws, s["current"], s["filters"]) + data_problems(ws, s["base"], s["filters"])

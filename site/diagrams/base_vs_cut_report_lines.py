@@ -78,12 +78,15 @@ def before_lines(main_root: Path | None) -> tuple[str, list[str]]:
             s = run(ws, {{"metric": "aov", "current": WEEK, "base": "yoy", "mode": "fixed",
                          "dimensions": ["cohort"]}}, write=False)
             text = report.render(ws, s, "zh")
-            print("\\n".join(ln for ln in text.splitlines() if ln.strip()][:15]))
+            lines = [ln for ln in text.splitlines() if ln.strip()][:15]
+            print("\\n".join(lines))
     """)
     proc = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True)
     if proc.returncode != 0 or not proc.stdout.strip():
+        err = (proc.stderr or proc.stdout or "").strip().splitlines()
+        hint = err[-1] if err else "no output"
         return (
-            f"改前（未能跑 {main_root}；下面是说明，非真实输出）",
+            f"改前（未能跑 {main_root}；{hint}；下面是说明，非真实输出）",
             placeholder[1],
         )
     return f"改前（真实：{main_root}）", proc.stdout.strip().splitlines()

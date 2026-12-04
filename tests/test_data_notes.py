@@ -60,8 +60,9 @@ def test_monthly_source_with_a_weekly_window_says_it_is_monthly(tmp_path):
     assert any(x["check"] == "base_has_data" and not x["pass"] for x in s["checks"])
     en = (out / "report.en.md").read_text(encoding="utf-8")
     zh = (out / "report.zh.md").read_text(encoding="utf-8")
-    assert "Base period has no data" in en
-    assert "基期没有数据" in zh
+    # Weekly window on month-dated rows empties both current and base; name both.
+    assert "Base and current periods both have no data" in en
+    assert "基期和本期都没有数据" in zh
     assert "monthly" in en and "whole months" in en
     assert "按月" in zh and "整月" in zh
 

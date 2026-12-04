@@ -56,7 +56,7 @@ uv run --frozen pytest -q -s tests/test_demo_store.py tests/test_adversarial.py 
 
 When the tests pass, the terminal prints how many held-out seeds (seeds the rules were not tuned on) found the planted causes, and the false-alarm and miss rates on the trap cases. The current tests record: six untuned seeds, five questions each, all 30 planted causes found; 15 trap cases, 0 false alarms and 0 misses.
 
-Delivery check `base_has_data` means a comparison window itself is empty (no rows, or a ratio denominator of 0). With `previous: true`, that includes the base, the previous period, and the previous period’s base. A single dimension that cannot be cut is `cut_errors` instead (shown as skipped when the whole base is empty), so the report does not claim the whole base is empty when appendix tables still show base values. When the base is empty, the data-quality sentence (for example monthly source vs weekly window) stays in the report body.
+Delivery check `base_has_data` means a comparison window itself is empty (no rows, or a ratio denominator of 0). It always checks current and base; with `previous: true`, also the previous period and that period’s base. When both current and base are empty, the lead names both. A single dimension that cannot be cut is `cut_errors` instead (shown as skipped when the base window is empty), so the report does not claim the whole base is empty when appendix tables still show base values. Empty-window reports keep the data-quality sentence (for example monthly source vs weekly window) in the body.
 
 Files for each evaluation:
 
