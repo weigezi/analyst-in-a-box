@@ -476,3 +476,15 @@
 决策日期：2026-12-04。决策人：维护者（入职 PR）。
 
 **决定。** E1（`explore`）之后，`run` 与 `followup` 须先有 `confirm-card` 且 `card: approve_direction` 写入的 `model.yaml` 内 `card_approval`。`ACCEPT_ALL_CONFIRMS=false`：仅 approve_direction 不会把 inferred 条目升为 confirmed。行业包仅在 confirm-card 上选定行业时套用。`card.yaml` 只写不读；指纹来自 model 中的定义内容。被挡时 CLI 退出码 4。`regress` 仅经 `evolve.regress` 传 `gate: regress` 豁免。无探查标记的旧工作区不门控（`card.state: absent`）。
+
+---
+
+## 2026-12-04：P2 路线、网络外核对与残差（C4）
+
+决策日期：2026-12-04。决策人：维护者（入职 PR）。
+
+**决定。** P2 把 E2 的网络当作路线，不当作边界。工作区有切片族、且用户没有指定顺序时，下一刀依次是数据质量、公式因子、比率自己的拆分，然后按切片族顺序下钻（已确认的顺序，否则已选的行业包，否则默认）。`other` 和 `filter_only` 不下钻。某一族外的最高分至少是族内最高分的两倍，并且严格更大时，跳过这一族；每一族都被跳过时，退回最高分。有切片族的工作区，每一刀都记下 `rule`、`reach`（`in_network`、`outside_network` 或 `unsupported`）和 `based_on_inferred`。没有切片族的工作区仍按今天的纯分数切，这些刀不写 reach。
+
+探查过的运行接着核对路线没有切的、可以单列切开的每一列。按占变化的份额留下前三，意外程度用切分打分时已有的 Jensen-Shannon 距离。报告一定有「网络外核对」。核对过程抛错记为 `status: error`，运行继续；这一条不让 `cut_errors` 失败，也不单凭它把报告标成存疑。第一句和结论段只写 `reach: in_network`。网络外的数字留在网络外核对、另一条路和残差里，并标「网络外，未经口径验证」。
+
+残差把窗口内的变化拆成五个互不重叠的集合 A 到 E：写一个临时列 `__residual_set`，再经 `Workspace.total` 读回。离开时清掉这一列，以及按日和去重的缓存，后面的步骤抛错也清。可加的指标，以及分子分母都可加、且同一来源同一日期的比率，五个集合必须加总等于总变化。不能加总的指标，或横跨两个来源的比率，标为 `unsupported`。网络外格子单独量比集合 A 动得更大时，置 `revise_card_suggested`。多列组合的网络外核对以后再做。理解用的夹具要到 C7 才要求端到端通过。

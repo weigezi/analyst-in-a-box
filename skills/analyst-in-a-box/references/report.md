@@ -14,6 +14,8 @@ The report is already in the order a reader needs; keep it:
 6. **Who should act**: owners and actions recorded for those points. When none is recorded (always so on a first run), name the slices that carry the movement with their change, say plainly that no owner is recorded for them, and invite the user to say who owns it. When the run stopped at the first cut (a quiet week), name the largest movers of that cut the same way. Never invent an owner or an action.
 7. **Waiting for you**: gaps and entries to confirm. Turn these into questions.
 
+On an explored run, the breakdown is followed by network coverage, what was checked outside the network, an alternative, and the residual (section 7). A legacy run, one with no families and no exploration, has none of those sections.
+
 In conversation, lead with the conclusion in two or three sentences, then offer the rest.
 
 ## 2. Wording that is easy to get wrong
@@ -65,6 +67,10 @@ one gap at a time, and record the answer with `correct`.
 | `quality` | `status`, `suspect`, `failed` (block level), `warned`, `checks` (each with `status` and `level`), `notes` (including `top_rows_concentrated` when the top invoices are a large share of the change) |
 | `fingerprint` | SHA-256 of the record without `created_at` / `fingerprint`, first 12 hex digits |
 | `tree`, `pvm`, `growth_accounting` | the other breakdowns, when they ran |
+| `outside_network` | explored runs only: `status` (`ok`, `partial`, `all_skipped`, `error`), every scanned column, `top` (at most 3), `skipped` |
+| `network_coverage` | explored runs only: family order and its source, in-network dimensions, what was drilled, outside columns that were eligible, in-network share |
+| `alternative` | explored runs only: the strongest outside column, its share and surprise, `d_standalone`, `revise_card_suggested` |
+| `residual` | explored runs only: sets A–E, `d_standalone`, closure, `revise_card_suggested`; `unsupported` when the measure cannot be partitioned |
 
 Colours: decrease vermillion `#D55E00`, increase blue `#0072B2`, totals grey (Okabe & Ito 2008); every change
 in a chart carries its sign, with a true minus sign. A share of all movement is written in brackets without a
@@ -81,3 +87,23 @@ is a single offline file (no CDN, no build). Check counts are health (P1 `qualit
 `wrong`+`data`) / evidence (P5 tier `evidence`) — do not conflate the 7 health checks with the 13 delivery checks.
 R1 (top-row concentration) is a data note only; R2 (rebound) is written when the base window itself moved outside
 the usual range in the opposite direction under period-over-period history.
+
+## 7. The network is a route
+
+An explored run walks the network first, then always checks single columns the route did not cut. The network is not a fence: a column outside it can still be the thing that moved. Legacy runs are unchanged and do not get these sections.
+
+**Headline.** The first line and the conclusion paragraph name only cuts whose reach is `in_network`. A cut the route did not claim, and a number from the outside scan, stay out of that paragraph. If the definition used there is still inferred, the paragraph says "definitions unconfirmed".
+
+**Checked outside the network.** This section is always present on an explored run.
+
+- `ok`, and at least one column was cut: "Every cut-eligible single column the route did not cut was checked."
+- `ok`, and nothing sat outside: "No cut-eligible single column sat outside the network."
+- `partial`: "Some cut-eligible columns outside the network were checked; others were skipped."
+- `all_skipped`: "No cut-eligible column outside the network could be cut."
+- `error`: "The outside-network scan did not finish. The run continued."
+
+Each outside number in this section, in Alternative, and in Residual is labelled "outside the network, definitions unverified". This commit scans single columns only.
+
+**Network coverage and Alternative** are always present on an explored run, even when the outside list is empty. Coverage names the family order and where it came from (confirmed, the industry pack, or the default), which dimensions are in the network, which of them were drilled, and the in-network share of the change (set A). Alternative names the strongest outside column, or says none stood out.
+
+**Residual.** The change is split into five disjoint sets. A is the in-network cells the route claimed. B is still inside the windows and blank on an in-network dimension. C is a first-cut value seen in only one period (data quality is a pre-cut, so the first business cut is the one that counts). D is an outside cell not already claimed. E is the rest. The five add up to the change for an additive measure, and for a ratio whose numerator and denominator are additive measures on the same source and the same date. A measure that does not add, or a ratio across two sources, is unsupported: the section says so and does not invent a partition. When the outside cells, measured on their own, move more than set A, the section says the hypothesis card should be revised. A scan or residual failure is recorded and the run continues; it does not by itself make the report suspect.

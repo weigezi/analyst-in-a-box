@@ -178,6 +178,32 @@ class Sources:
             self._cache[key] = self.frame(name).drop_duplicates()
         return self._cache[key]
 
+    def overlay_column(self, name: str, column: str, values):
+        """Temporarily add a column to one cached source. The original frame is restored on exit, including on raise."""
+        import contextlib
+
+        @contextlib.contextmanager
+        def cm():
+            base = self.frame(name)
+            series = values if isinstance(values, pd.Series) else pd.Series(values, index=base.index)
+            saved = self._cache[name]
+            once_key = ("once", name)
+            had_once = once_key in self._cache
+            saved_once = self._cache.get(once_key)
+            over = saved.copy()
+            over[column] = series.reindex(over.index).to_numpy()
+            self._cache[name] = over
+            self._cache.pop(once_key, None)
+            try:
+                yield over
+            finally:
+                self._cache[name] = saved
+                if had_once:
+                    self._cache[once_key] = saved_once
+                else:
+                    self._cache.pop(once_key, None)
+        return cm()
+
     def _join(self, name, spec):
         """A base table with attribute columns looked up from other tables by a key.
 

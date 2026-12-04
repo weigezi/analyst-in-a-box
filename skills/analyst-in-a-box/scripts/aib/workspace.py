@@ -298,6 +298,32 @@ class Workspace:
                 self.exclude_days = old
         return cm()
 
+    def labeled_column(self, source: str, column: str, values):
+        """Add a transient label column for one calculation.
+
+        Registers the column as a dimension so filters can name it, then clears `_daily` and
+        `_unique` on the way out — including when the block raises — so the label cannot leak
+        into a later total.
+        """
+        import contextlib
+
+        @contextlib.contextmanager
+        def cm():
+            dims = self.model.setdefault("dimensions", {})
+            prev = dims.get(column)
+            dims[column] = {"column": column, "label": column}
+            try:
+                with self.sources.overlay_column(source, column, values):
+                    yield self
+            finally:
+                if prev is None:
+                    dims.pop(column, None)
+                else:
+                    dims[column] = prev
+                self._daily.clear()
+                self._unique.clear()
+        return cm()
+
     def days_in(self, w: tuple) -> int:
         n = (w[1] - w[0]).days + 1
         return n - sum(1 for d in self.exclude_days if w[0] <= d <= w[1])

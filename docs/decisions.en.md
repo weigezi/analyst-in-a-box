@@ -525,3 +525,15 @@ Decision date: 2026-12-04. Decided by: maintainer (implemented in this change).
 Decision date: 2026-12-04. Decided by: maintainer (onboarding PR).
 
 **Decision.** After E1 (`explore`), `run` and `followup` require `card_approval` in `model.yaml` from `confirm-card` with `card: approve_direction`. `ACCEPT_ALL_CONFIRMS=false`: approve_direction alone does not promote inferred items. Industry packs apply only when the user selects an industry on confirm-card. `card.yaml` is write-only display; hashes come from model definition content. CLI exit code 4 on block. `regress` passes `gate: regress` via `evolve.regress` only. Legacy workspaces without exploration markers are ungated (`card.state: absent`).
+
+---
+
+## 2026-12-04: P2 route, outside-network scan, and residual (C4)
+
+Decision date: 2026-12-04. Decided by: maintainer (onboarding PR).
+
+**Decision.** P2 uses the E2 network as a route, not a boundary. When the workspace has families and the user did not state an order, the next cut is data quality, then formula factors, then a ratio's own split, then a drill in family order (a confirmed order, else the selected industry pack, else the default). `other` and `filter_only` are not drilled. A family is skipped when the best score outside it is at least twice the best score inside it, and strictly greater; if every family is skipped, the cut falls back to the highest score. Every cut on a workspace that has families records `rule`, `reach` (`in_network`, `outside_network`, or `unsupported`), and `based_on_inferred`. A workspace with no families keeps today's pure score. Those cuts do not gain reach labels.
+
+An explored run then scans every cut-eligible single column the route did not cut. The top three by share of change are kept, and surprise is the Jensen-Shannon distance already used to score a cut. The report always has "Checked outside the network". A scan that raises is recorded as `status: error` and the run continues; that entry does not fail `cut_errors` and does not by itself mark the report suspect. The first line and the conclusion paragraph name only `reach: in_network`. Outside numbers stay in the outside, alternative, and residual sections, with the label "outside the network, definitions unverified".
+
+The residual splits the in-window change into five disjoint sets, A through E, by writing a transient `__residual_set` column and reading the totals back through `Workspace.total`. The column and the daily and unique caches are cleared on the way out, including when a later step raises. An additive measure, and a ratio whose parts are additive and share a source and a date, must close. A measure that does not add, or a ratio across two sources, is `unsupported`. `revise_card_suggested` is set when the outside cells, measured on their own, move more than set A. Multi-column outside pairs are deferred. Understanding fixtures are not required to pass end to end until C7.
