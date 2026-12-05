@@ -545,3 +545,19 @@ Decision date: 2026-12-04. Decided by: maintainer (onboarding PR).
 An explored run then scans every cut-eligible single column the route did not cut. The top three by share of change are kept, and surprise is the Jensen-Shannon distance already used to score a cut. The report always has "Checked outside the network". A scan that raises is recorded as `status: error` and the run continues; that entry does not fail `cut_errors` and does not by itself mark the report suspect. The first line and the conclusion paragraph name only `reach: in_network`. Outside numbers stay in the outside, alternative, and residual sections, with the label "outside the network, definitions unverified".
 
 The residual splits the in-window change into five disjoint sets, A through E, by writing a transient `__residual_set` column and reading the totals back through `Workspace.total`. The column and the daily and unique caches are cleared on the way out, including when a later step raises. An additive measure, and a ratio whose parts are additive and share a source and a date, must close. A measure that does not add, or a ratio across two sources, is `unsupported`. `revise_card_suggested` is a **report prompt only** (not a finding): when outside cells measured on their own move more than set A, the Alternative/Residual sections say the hypothesis card should be revised. Multi-column outside pairs are deferred. `tests/test_understanding_eval.py` exercises these paths on frozen fixtures (C7).
+
+---
+
+## 2026-12-05: Four analysis-product cards (metric definition, main problem, question scope, waterfall)
+
+Decision date: 2026-12-05. Decided by: maintainer (task cards).
+
+**Decision.**
+
+1. **Metric definition on first use.** When a metric with `status: proposed` is about to be computed, `run` stops (`MetricDefinitionNeeded`, CLI exit 3) and asks how it is defined — especially the denominator — before any main decomposition uses that formula. Already-confirmed definitions are reused. Approving analysis direction does not confirm every formula. A formula pack may suggest a default denominator but must list every other count-like metric in the workspace (and an "other" option); the rule is not "always use quantity". Confirm with `correct` type `confirm_metric`.
+
+2. **What counts as a main problem.** Explanation cells are judged with three separate numbers — contribution, excess multiple (contribution share ÷ base-period share), and share change — never one combined score. High contribution that is expected (few values with excess near 1, or a large base share with excess near 1) is not a finding. If nothing passes, the report says general change, shows distribution and residual, and does not invent a main cause or a main/secondary boilerplate pair. Data-quality placement or a first cut does not replace this judgment. Few values may still pass when excess multiple and share change are clearly large. Thresholds are named example params and are **not calibrated** in this change.
+
+3. **Question-stated filters define scope.** Filters from the question (or `--filter` / named scope) set `question_scope`. Later cuts and outside scans happen inside that range; those dimensions are never cut again or reported as findings. Other dimensions are still decomposed inside the range.
+
+4. **Contribution waterfall as a general method.** After choosing a dimension, the change is split across main enum values plus a separate residual step so shares add to 100%. Residual is never folded into the top item or dropped. Multiple dimensions may each get a waterfall (`charts.waterfalls`) for comparison. The method is taught with abstract counterexamples, not a specific past chart or case story.

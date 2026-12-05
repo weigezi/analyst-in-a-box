@@ -189,6 +189,18 @@ def apply(ws_root, correction: dict, today: dt.date | None = None) -> dict:
         expect.append({"status_of": target, "equals": entry["status"]})
         if kind == "retire" and correction.get("slot"):
             expect.append({"slot": correction["slot"], "not_cites": target})
+    elif kind == "confirm_metric":
+        from .metric_def import apply_metric_definition
+        metric = correction["metric"]
+        answers = correction.get("answers") or {}
+        if correction.get("denominator") and f"metric:{metric}:denominator" not in answers:
+            answers = {**answers, f"metric:{metric}:denominator": correction["denominator"],
+                       f"metric:{metric}:confirm_formula": "yes"}
+        applied = apply_metric_definition(root, metric, answers, quote, today=today.isoformat())
+        target = metric
+        expect.append({"status_of": metric, "equals": "confirmed"})
+        if applied.get("denominator"):
+            expect.append({"metric_denominator": {"metric": metric, "equals": applied["denominator"]}})
     else:
         raise ValueError(f"unknown correction type {kind}")
 
@@ -233,12 +245,20 @@ def check(ws: Workspace, state: dict | None, expectation: dict) -> tuple[bool, s
             if got is not None:
                 break
         if got is None:
+            metrics = ws.model.get("metrics") or {}
+            if e["status_of"] in metrics:
+                got = metrics[e["status_of"]].get("status")
+        if got is None:
             for mb in ("families", "decompositions", "scopes"):
                 block = ws.model.get(mb) or {}
                 if isinstance(block, dict) and e["status_of"] in block:
                     got = block[e["status_of"]].get("status")
                     break
         return got == e["equals"], f"status {got}"
+    if "metric_denominator" in e:
+        spec = e["metric_denominator"]
+        got = (ws.metrics.get(spec["metric"]) or {}).get("denominator")
+        return got == spec["equals"], f"denominator {got}"
     if "alias" in e:
         from .explain import World
         got = World(ws).entity_for(e["dimension"], e["alias"])

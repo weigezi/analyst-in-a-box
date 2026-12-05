@@ -125,9 +125,13 @@ Map the question to a run, then call `run`. Details and edge cases: [references/
 | "And inside that, what?" | `followup --from <run_dir> --slot <slot id> [--dimensions d1,d2]` |
 
 If the metric, dimension or comparison does not exist in the workspace, say so and ask; do not approximate
-with a different one. Windows of different length default to daily averages (`per_day: true` is set automatically)
-with a note in the report; a holiday in one period only is reported with two ways out (`"holiday": "exclude"` or
-`"shift_base"`). `followup` keeps the earlier run's filters, periods and path, and records which run it followed.
+with a different one. If `run` returns exit code 3 with `metric_definition_needed`, ask how that metric is
+defined (especially the denominator) before computing it; confirm with `confirm_metric`, then re-run.
+Already-confirmed definitions are reused. Question-stated filters define the analysis scope: put them in
+`--filter` / `--scope` first; do not cut or report that condition again as a finding. Windows of different
+length default to daily averages (`per_day: true` is set automatically) with a note in the report; a holiday
+in one period only is reported with two ways out (`"holiday": "exclude"` or `"shift_base"`). `followup`
+keeps the earlier run's filters, periods and path, and records which run it followed.
 
 ## 3. Presenting the result
 
@@ -165,7 +169,7 @@ Then handle what the run says it is missing:
 
 When the user corrects you or explains something, record it with `correct --workspace <dir> --json '<correction>'`.
 Use their own words in `quote`. Types: `add_mechanism`, `add_event`, `add_action`, `add_alias`,
-`set_priority`, `set_param`, `confirm`, `retire`. Formats and examples: [references/learning.md](references/learning.md).
+`set_priority`, `set_param`, `confirm`, `retire`, `confirm_metric`. Formats and examples: [references/learning.md](references/learning.md).
 
 Include `"run"` (the config of the run that prompted it) and `"slot"` (e.g. `customer_type=new`) so the
 regression case can replay it. Re-run the question to show the change, then run `regress` to show every

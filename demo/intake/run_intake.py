@@ -28,6 +28,7 @@ sys.path.insert(0, str(ROOT / "skills" / "analyst-in-a-box" / "scripts"))
 sys.path.insert(0, str(HERE))
 
 from aib import intake  # noqa: E402
+from aib.evolve import apply as evolve_apply  # noqa: E402
 from aib.run import run  # noqa: E402
 from aib.validate import all_problems  # noqa: E402
 from aib.workspace import Workspace  # noqa: E402
@@ -62,6 +63,15 @@ def main(ws: Path = WS, runs: Path = RUNS, tables: Path | None = None):
     d = intake.init([tables], ws, lang="zh")
     answers = yaml.safe_load((HERE / "answers.yaml").read_text(encoding="utf-8"))
     out = intake.confirm(ws, answers, today=DEMO_DAY)
+    # Formula-pack ratios start as proposed; confirm them before analysis (first-use gate).
+    formed = Workspace(ws)
+    for mid, spec in list(formed.metrics.items()):
+        if isinstance(spec, dict) and spec.get("status") == "proposed" and spec.get("kind") == "ratio":
+            evolve_apply(ws, {
+                "type": "confirm_metric", "metric": mid,
+                "quote": f"demo intake confirms {mid}",
+                "denominator": spec.get("denominator"),
+            }, today=DEMO_DAY)
     problems = all_problems(Workspace(ws))
     spec = yaml.safe_load((HERE / "proposals.yaml").read_text(encoding="utf-8"))
     proposed = intake.propose(ws, HERE / spec["doc"], spec["items"], today=DEMO_DAY)

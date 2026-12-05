@@ -1,0 +1,12 @@
+id: 2026-10-31_conversion
+from_correction:
+  type: confirm_metric
+  target: conversion
+  quote: demo intake confirms conversion
+run: null
+expect:
+- status_of: conversion
+  equals: confirmed
+- metric_denominator:
+    metric: conversion
+    equals: visits

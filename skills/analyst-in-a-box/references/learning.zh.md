@@ -34,8 +34,11 @@
 {"type": "set_param", "name": "single_point_min_share", "value": 0.6, "quote": "..."}
 {"type": "confirm", "bucket": "events", "id": "ev_east_rainstorm", "quote": "对，那几天确实在下雨"}
 {"type": "retire", "bucket": "mechanisms", "id": "mech_x", "reason": "已经不成立了", "slot": "...", "run": {...}}
+{"type": "confirm_metric", "metric": "per_id", "quote": "分母按订单数",
+ "denominator": "id_count"}
 ```
 
+`confirm_metric` 在首次使用前确认一条仍是 proposed 的公式（可改分母）。
 用户自己说的条目存成 `source: {kind: user, date, quote}`、`status: confirmed`。
 从别处找到的（比如一条新闻链接）保留你给的 `source`，默认 `status: proposed`。
 
@@ -49,6 +52,7 @@
 | `set_priority` | 第一刀切的是新顺序里的第一个维度 |
 | `set_param` | 这个门槛是新的值 |
 | `confirm`、`retire` | 这条记录是新的状态；作废的记录在 `slot` 上不再被引用 |
+| `confirm_metric` | 该指标为 `confirmed`（若写了分母则分母一致） |
 
 记完之后，再跑一次这个问题，让用户看到变化；然后跑 `regress`，告诉用户通过了几道。
 

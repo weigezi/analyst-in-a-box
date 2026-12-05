@@ -60,10 +60,11 @@ one gap at a time, and record the answer with `correct`.
 
 | Field | What it holds |
 |---|---|
-| `charts.waterfall` | `base`, `steps` (`label_key`, `dimension`, `value`; one `others` step), `current`, `unit`, `dimension`, `filters`, `base_window`, `current_window`; base + steps = current |
+| `charts.waterfall` | `base`, `steps` (`label_key`, `dimension`, `value`; one `residual` / `others` step, never folded into the top), `current`, `unit`, `dimension`, `filters`, `base_window`, `current_window`, `share_of_movement` per step; base + steps = current; shares including residual sum to 100% |
+| `charts.waterfalls` | same shape, one entry per compared dimension |
 | `charts.daily` | `current` and `base`, each `[{day, value}]` aligned by position, `unit`, `excluded_days` |
 | `charts.range` | `current_change`, `usual_range` (middle half of past changes), `unusual_below` / `unusual_above` (threshold lines, not the usual range), `history` (`window`, `base`, `change` per past period) |
-| `narrative` | `main`, `secondary`, `offsets`, `ruled_out`, `rest` (rest of the scope against its usual change), `onset` (start date, `daily` gaps, matched `events`), `recent_weeks`, `market` (estimate), `rebound` (pop only: base window outside usual range, opposite to current) |
+| `narrative` | `main` (only if an explanation cell clears contribution / excess multiple / share change), `secondary` (unused; no main/secondary boilerplate), `general_change`, `distribution`, `residual`, `explanation`, `offsets`, `ruled_out`, `rest`, `onset`, `recent_weeks`, `market`, `rebound` |
 | `quality` | `status`, `suspect`, `failed` (block level), `warned`, `checks` (each with `status` and `level`), `notes` (including `top_rows_concentrated` when the top invoices are a large share of the change) |
 | `fingerprint` | SHA-256 of the record without `created_at` / `fingerprint`, first 12 hex digits |
 | `tree`, `pvm`, `growth_accounting` | the other breakdowns, when they ran |

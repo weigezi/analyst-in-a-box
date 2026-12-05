@@ -8,7 +8,7 @@ The same data as the demo shop "Bloom & Basket", split into 9 tables shaped like
 
 | Kind | Count |
 |---|---|
-| inferred from the data (then confirmed in a question) | 45 |
+| inferred from the data (then confirmed in a question) | 42 |
 | questions (asked / answered) | 29 / 28 |
 | from a document, to confirm (accepted / refused) | 3 / 0 |
 | only a person can add; empty so far | 6 |
@@ -21,7 +21,7 @@ The same data as the demo shop "Bloom & Basket", split into 9 tables shaped like
 | dimension values (entities) | 24 |  |
 | "belongs to" relations | 8 | city→region |
 | lookup tables joined to the main table | 2 | products, cities |
-| metrics from formulas | 3 | per_id, margin, conversion |
+| metrics from formulas | 0 |  |
 | identities | 3 | revenue_by_per_id, gross_profit_by_margin, id_count_by_conversion |
 | outside data | 3 | holidays (calendar), market (market), weather (series) |
 | events from event tables (system records, to confirm) | 3 | 供应商涨价，礼盒售价上调 15% 2026-06-01~2026-06-30; 情人节花束主推 2026-02-07~2026-02-14; 新客买果篮送贺卡 2026-10-01~2026-10-31 |
@@ -60,7 +60,7 @@ The same data as the demo shop "Bloom & Basket", split into 9 tables shaped like
 | `single_point_share` | — | 0.5 |
 | `reversal_column` | none | — |
 
-Metrics that exist because the user named a column's meaning (amount, profit, visits, orders): revenue, gross_profit, visits, id_count
+Metrics that exist because the user named a column's meaning (amount, profit, visits, orders): revenue, gross_profit, visits, id_count, per_id, margin, conversion
 
 ## 4. What was taken from a document, to confirm
 

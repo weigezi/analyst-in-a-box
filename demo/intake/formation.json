@@ -1767,7 +1767,8 @@
      0.5,
      0.6,
      0.7,
-     "own value"
+     "own value",
+     "unknown"
     ]
    },
    {
@@ -1866,7 +1867,8 @@
     "2026-10-18"
    ],
    "base": "yoy"
-  }
+  },
+  "next": "运行 explore --workspace <目录> --file exploration.yaml [--depth full|minimal]；再 confirm-card 完成 E2"
  },
  "problems": [],
  "proposed": {
@@ -1891,8 +1893,8 @@
  },
  "formation": {
   "counts": {
-   "from_data": 45,
-   "user_answers": 41,
+   "from_data": 42,
+   "user_answers": 44,
    "from_documents": 3,
    "needs_a_person": 6
   },
@@ -2035,21 +2037,6 @@
      "confirmed_by_user": true
     },
     {
-     "kind": "metric",
-     "id": "per_id",
-     "via": "formula"
-    },
-    {
-     "kind": "metric",
-     "id": "margin",
-     "via": "formula"
-    },
-    {
-     "kind": "metric",
-     "id": "conversion",
-     "via": "formula"
-    },
-    {
      "kind": "identity",
      "id": "revenue_by_per_id",
      "via": "formula"
@@ -2122,6 +2109,21 @@
     {
      "kind": "metric",
      "id": "id_count",
+     "via": "user"
+    },
+    {
+     "kind": "metric",
+     "id": "per_id",
+     "via": "user"
+    },
+    {
+     "kind": "metric",
+     "id": "margin",
+     "via": "user"
+    },
+    {
+     "kind": "metric",
+     "id": "conversion",
      "via": "user"
     },
     {

@@ -327,12 +327,17 @@ def chart_specs(cid, s, lab: Labels, unit, dp, tree):
         w = ch["waterfall"]
         rows = []
         for st in w["steps"]:
-            if st.get("label_key") in (None, "others"):
-                rows.append({"kind": "others", "n": st["others"], "value": st["value"]})
+            if st.get("residual") or st.get("label_key") in (None, "others"):
+                rows.append({"kind": "others", "n": st.get("others") or 0, "value": st["value"],
+                             "residual": True})
             else:
                 rows.append({"label": lab.value(st["dimension"], st["label_key"]), "value": st["value"],
-                             "emph": st["label_key"] == main.get("key") and st["dimension"] == main.get("dimension")})
-        rows.append({"kind": "total", "value": w["current"] - w["base"]})
+                             "emph": bool(main) and st["label_key"] == main.get("key")
+                                     and st["dimension"] == main.get("dimension")})
+        # Prefer engine delta when present; else current − base (additive waterfalls).
+        total = w["current"] - w["base"] if w.get("current") is not None and w.get("base") is not None else sum(
+            st["value"] for st in w["steps"])
+        rows.append({"kind": "total", "value": total})
         out[f"{cid}.waterfall"] = {"kind": "waterfall", "unit": unit, "dp": dp, "rows": rows}
     elif tree and tree["op"] == "second_order_sides":
         rows = [{"label": g["label"], "value": g["amount"], "emph": True} for g in tree["groups"]]
@@ -407,8 +412,24 @@ def case_view(cid, case, world_params, entries=None):
     tree = cut_tree(s, lab, entries)
     assert_tree_closes(tree, cid)
     pv = s.get("pvm")
+    # When three-gate judgment yields general_change and there is no main finding, use the general
+    # report body (distribution + residual waterfall). Keep pvm/sides kinds that tell a different story.
+    kind = case.get("kind")
+    if n.get("general_change") and not main and kind in ("external", "additive", "ratio"):
+        kind = "general"
+    # Label distribution rows for the general-change body.
+    narr = dict(n)
+    dim_for_dist = (narr.get("explanation") or {}).get("dimension") or (tree or {}).get("dimension_id")
+    if not dim_for_dist and tree:
+        # tree.dimension is already a bilingual label dict; prefer explanation dimension id from cuts
+        dim_for_dist = (s.get("cuts") or [{}])[0].get("dimension")
+    labeled_dist = []
+    for row in narr.get("distribution") or []:
+        key = row.get("key")
+        labeled_dist.append({**row, "label": lab.value(dim_for_dist, key) if dim_for_dist and key is not None else None})
+    narr["distribution"] = labeled_dist
     view = {
-        "id": cid, "kind": case.get("kind"), "question": case.get("question"), "metric": lab.metric(s["metric"]),
+        "id": cid, "kind": kind, "question": case.get("question"), "metric": lab.metric(s["metric"]),
         "currency": "GBP" if cid == "public" else "CNY",
         "metric_id": s["metric"], "unit": unit, "dp": dp, "ratio": ratio, "current": s["current"], "base": s["base"],
         "base_kind": s["config"].get("base"), "filters": [lab.value(k, v) for k, v in s.get("filters", {}).items()],
@@ -418,7 +439,7 @@ def case_view(cid, case, world_params, entries=None):
                   "growth": None if ratio else q["current_change"]},
         "q": q, "verdict": s["verdict_unusual"]["then"]["verdict"],
         "z_line": world_params["unusual_z"], "history_n": q["history_n"], "left_out": q["history_basis"]["left_out_for_holidays"],
-        "range": s["charts"]["range"], "narrative": n, "main": main, "secondary": n.get("secondary"),
+        "range": s["charts"]["range"], "narrative": narr, "main": main, "secondary": n.get("secondary"),
         "main_label": lab.value(main["dimension"], main["key"]) if main else None,
         "main_dim": lab.dim(main["dimension"]) if main else None,
         "secondary_label": lab.value(n["secondary"]["dimension"], n["secondary"]["key"]) if n.get("secondary") else None,

@@ -35,8 +35,11 @@
 {"type": "set_param", "name": "single_point_min_share", "value": 0.6, "quote": "..."}
 {"type": "confirm", "bucket": "events", "id": "ev_east_rainstorm", "quote": "yes, it rained"}
 {"type": "retire", "bucket": "mechanisms", "id": "mech_x", "reason": "no longer true", "slot": "...", "run": {...}}
+{"type": "confirm_metric", "metric": "per_id", "quote": "denominator is order count",
+ "denominator": "id_count"}
 ```
 
+`confirm_metric` confirms a proposed formula before first use (optionally changing the denominator).
 Entries the user states are stored as `source: {kind: user, date, quote}` and `status: confirmed`.
 Entries found elsewhere (a news link) keep the `source` you give and default to `status: proposed`.
 
@@ -50,6 +53,7 @@ Entries found elsewhere (a news link) keep the `source` you give and default to 
 | `set_priority` | the first cut is the first dimension in the new order |
 | `set_param` | the param has the new value |
 | `confirm`, `retire` | the entry has the new status; a retired entry is not cited for `slot` |
+| `confirm_metric` | the metric is `confirmed` (and the denominator matches if set) |
 
 After recording, re-run the question to show the difference, then run `regress` and report how many cases pass.
 

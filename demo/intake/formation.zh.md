@@ -8,7 +8,7 @@
 
 | 类 | 数量 |
 |---|---|
-| 机器从数据推出（再经选择题确认） | 45 |
+| 机器从数据推出（再经选择题确认） | 42 |
 | 选择题（问了 / 答了） | 29 / 28 |
 | 从文档抽出、待确认（收下 / 拒收） | 3 / 0 |
 | 只有人能补、目前空着 | 6 |
@@ -21,7 +21,7 @@
 | 维度值（实体） | 24 |  |
 | 「属于」关系 | 8 | city→region |
 | 查找表并进主表 | 2 | products, cities |
-| 公式算出的指标 | 3 | per_id, margin, conversion |
+| 公式算出的指标 | 0 |  |
 | 恒等式 | 3 | revenue_by_per_id, gross_profit_by_margin, id_count_by_conversion |
 | 外部数据 | 3 | holidays (calendar), market (market), weather (series) |
 | 事件表里的事件（系统记录，待确认） | 3 | 供应商涨价，礼盒售价上调 15% 2026-06-01~2026-06-30; 情人节花束主推 2026-02-07~2026-02-14; 新客买果篮送贺卡 2026-10-01~2026-10-31 |
@@ -60,7 +60,7 @@
 | `single_point_share` | — | 0.5 |
 | `reversal_column` | none | — |
 
-靠用户指认含义才有的指标（金额、毛利、访问量、订单数）：revenue, gross_profit, visits, id_count
+靠用户指认含义才有的指标（金额、毛利、访问量、订单数）：revenue, gross_profit, visits, id_count, per_id, margin, conversion
 
 ## 四、从文档抽出来、待确认的
 

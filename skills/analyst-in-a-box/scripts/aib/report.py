@@ -147,6 +147,7 @@ T = {
         "stop_quiet": "整体在通常范围内，各组也没有明显超出自己的波动，停在这一层。",
         "stop_small": "第一名这一组样本太少，不点名（{n} 个 {unit}，门槛 {min}）。",
         "no_owner_quiet": "{lead}变动最大的是：{items}。这些地方还没有登记负责人，也没有登记动作。直接告诉我谁负责，我会记下来，下次不再问。",
+        "no_owner_general": "{lead}这是普遍变化（没有解释格过三条线），那些变动最大的组不算主要问题。还没有登记负责人或动作。",
         "stop_first_quiet": "整体在通常范围内，所以只切了第一刀（{dim}）就停了。", "stop_first_other": "只切了第一刀（{dim}），没有往任何一组下钻。",
         "dom_big_quiet": "「{seg}」占全部变动的 {share}，超过你设的单点门槛 {need}；不往下钻：整体在通常范围内{swing}。",
         "dom_big_small": "「{seg}」占全部变动的 {share}，超过你设的单点门槛 {need}，但样本太少，不点名，不往下钻。",
@@ -163,14 +164,17 @@ T = {
         "head_amount": "**{m}**{p}比基期{dir} {a}（{g}，{b} → {c}）。",
         "head_rate": "**{m}**{p}从 {b} {dir}到 {c}（{d}）。",
         "up": "多了", "down": "少了", "rise": "升", "fall": "降",
-        "main_amount": "主因是 **{seg}**：{v}，它自己比基期 {g}。",
-        "main_rate": "主因是 **{seg}**：拉动 {v}。",
+        "main_amount": "过线的解释格是 **{seg}**：{v}，它自己比基期 {g}。",
+        "main_rate": "过线的解释格是 **{seg}**：拉动 {v}。",
         "rest_line": "去掉这一块，其余部分 {r}，平时是 {u}，{judge}。",
         "rest_same": "和平时差不多", "rest_better": "比平时好", "rest_worse": "比平时差",
         "onset_line": "从 {d} 开始（逐日对比找到的变化起点）。",
         "onset_event": "和「{e}」的开始日期{gap}。", "same_day": "是同一天", "days_after": "差 {n} 天",
         "recent_line": "最近几周（{whole}整体 / {seg}）：{items}。", "weight_of": "「{seg}」的占比",
-        "secondary": "次因是 **{seg}**：{v}。",
+        "secondary": "另外过线的解释格是 **{seg}**：{v}。",
+        "general_change": "这是普遍变化：没有解释格同时过贡献度、超额倍数和占比变化三条线。下面给出分布和余差，不硬造主因。",
+        "general_change_dist": "分布：{items}。",
+        "general_change_residual": "余差（未单独列出的 {n} 组）：{v}（占变动幅度 {p}）。",
         "offsets": "反向抵消：{items}，抵掉了一部分。",
         "ruled_out": "排除：{items}。",
         "ro_market": "大盘（按这家店相对大盘的常态差距估计，跟着大盘本该 {v}，方向相反或量小）",
@@ -190,6 +194,7 @@ T = {
         "flat_history": "过去 {n} 期的变化一模一样（波动为零），没法用波动大小判断这一期算不算异常。",
         "short_history": "历史太短（{n} 期），判断不了这一期算不算异常。",
         "share_abs": "占变动幅度", "bar_note": "括号内为占变动幅度", "w_base": "基期", "w_cur": "本期", "w_others": "其他 {n} 组",
+        "w_residual": "余差", "w_residual_n": "余差（{n} 组）",
         "daily_title": "逐日对比", "waterfall_title": "从基期到本期",
         "pvm": "量、结构、价格", "pvm_term": "部分", "pvm_volume": "卖得多少（量）", "pvm_mix": "卖了什么（结构）",
         "pvm_price": "卖多少钱（价格）", "pvm_new": "新上的", "pvm_gone": "下架的",
@@ -375,6 +380,7 @@ T = {
         "stop_quiet": "The whole number is within its usual range and no group stands out from its own swings; stopping here.",
         "stop_small": "The top group is too small to name ({n} {unit}, threshold {min}).",
         "no_owner_quiet": "{lead} Its largest movers: {items}. No owner and no action is recorded for these yet. Tell me who owns it and I will record it and not ask again.",
+        "no_owner_general": "{lead} This is a general change (no explanation cell cleared the three gates), so those movers are not named as a main problem. No owner and no action is recorded yet.",
         "stop_first_quiet": "The total is within its usual range, so the run stopped at the first cut ({dim}).",
         "stop_first_other": "The run stopped at the first cut ({dim}) without drilling into a group.",
         "dom_big_quiet": "\"{seg}\" carries {share} of all movement, above your single-point threshold of {need}. It is not drilled: the total is within its usual range{swing}.",
@@ -392,14 +398,17 @@ T = {
         "head_amount": "**{m}**{p} was {dir} {a} on the base ({g}, {b} → {c}).",
         "head_rate": "**{m}**{p} {dir} from {b} to {c} ({d}).",
         "up": "up", "down": "down", "rise": "rose", "fall": "fell",
-        "main_amount": "The main cause is **{seg}**: {v}; on its own it changed {g} on the base.",
-        "main_rate": "The main cause is **{seg}**: it moved the number by {v}.",
+        "main_amount": "The explanation cell that clears the gates is **{seg}**: {v}; on its own it changed {g} on the base.",
+        "main_rate": "The explanation cell that clears the gates is **{seg}**: it moved the number by {v}.",
         "rest_line": "Without it, the rest changed {r}; it usually changes {u}, so it is {judge}.",
         "rest_same": "about as usual", "rest_better": "better than usual", "rest_worse": "worse than usual",
         "onset_line": "It started on {d} (the change point found day by day).",
         "onset_event": "That {gap} the start of \"{e}\".", "same_day": "is the same day as", "days_after": "is {n} days from",
         "recent_line": "The last weeks ({whole} as a whole / {seg}): {items}.", "weight_of": "the share of \"{seg}\"",
-        "secondary": "The second cause is **{seg}**: {v}.",
+        "secondary": "Another explanation cell that clears the gates is **{seg}**: {v}.",
+        "general_change": "This is a general change: no explanation cell clears contribution, excess multiple, and share change together. Distribution and residual are shown; no main cause is invented.",
+        "general_change_dist": "Distribution: {items}.",
+        "general_change_residual": "Residual ({n} groups not listed separately): {v} ({p} of movement).",
         "offsets": "Offsetting: {items}, which offset part of it.",
         "ruled_out": "Ruled out: {items}.",
         "ro_market": "the market (estimated from this business's usual gap to it, following it would have meant {v}: the other way, or small)",
@@ -419,6 +428,7 @@ T = {
         "flat_history": "The last {n} periods all changed by exactly the same amount (flat history), so their spread cannot say whether this one is unusual.",
         "short_history": "Not enough history ({n} periods) to say whether this period is unusual.",
         "share_abs": "Share of all movement", "bar_note": "brackets: share of all movement", "w_base": "Base", "w_cur": "Current", "w_others": "{n} others",
+        "w_residual": "Residual", "w_residual_n": "Residual ({n} groups)",
         "daily_title": "Day by day", "waterfall_title": "From base to current",
         "pvm": "Volume, mix and price", "pvm_term": "Part", "pvm_volume": "Selling more or less (volume)",
         "pvm_mix": "Selling a different mix", "pvm_price": "Charging differently (price)", "pvm_new": "New items", "pvm_gone": "Items gone",
@@ -609,8 +619,13 @@ def waterfall_svg(ws, world, wf, lang):
     unit = wf.get("unit")
     items = [(t["w_base"], wf["base"], "total")]
     for st in wf["steps"]:
-        lab = seg_label(ws, world, st["dimension"], st["label_key"], lang) if st.get("label_key") is not None \
-            else t["w_others"].format(n=st.get("others", 0))
+        if st.get("label_key") is not None:
+            lab = seg_label(ws, world, st["dimension"], st["label_key"], lang)
+        elif st.get("residual"):
+            n_rest = st.get("others") or 0
+            lab = t["w_residual_n"].format(n=n_rest) if n_rest else t["w_residual"]
+        else:
+            lab = t["w_others"].format(n=st.get("others", 0))
         items.append((lab, st["value"], "step"))
     items.append((t["w_cur"], wf["current"], "total"))
     W, H, top, bottom, left = 680, 300, 30, 60, 20
@@ -1039,20 +1054,25 @@ def _no_owner_line(ws, world, s, unit, lang):
 
 
 def _no_owner_stop(ws, world, s, unit, lang):
-    """The run stopped at the first cut, so no slice was drilled: name the cut's largest movers, never an owner."""
+    """The run stopped at the first cut, so no slice was drilled: name the cut's largest movers, never an owner.
+
+    When explanation-cell judgment says general change, do not present those movers as a main problem.
+    """
     t = T[lang]
     cut = s["cuts"][0] if s["cuts"] else None
     if cut is None or s["order"] != "first" or cut["decision"]["then"].get("action") != "stop" \
             or cut["decision"]["then"].get("reason") == "top_group_too_small":
         return t["no_action"]
+    dl = label(ws.dimensions[cut["dimension"]].get("label", cut["dimension"]), lang)
+    quiet = cut["decision"]["then"].get("reason") == "whole_number_within_usual_range"
+    lead = t["stop_first_quiet" if quiet else "stop_first_other"].format(dim=dl)
+    if (s.get("narrative") or {}).get("general_change"):
+        return t["no_owner_general"].format(lead=lead)
     vf, show = _cut_value(cut), _value_text(cut, unit)
     movers = [x for x in sorted(cut["result"]["segments"], key=lambda x: -abs(x[vf])) if x[vf]][:2]
     if not movers:
         return t["no_action"]
     items = [f"{slot_label(ws, world, {'path': [], 'dimension': cut['dimension'], 'value': x['key']}, lang)} {show(x[vf])}" for x in movers]
-    dl = label(ws.dimensions[cut["dimension"]].get("label", cut["dimension"]), lang)
-    quiet = cut["decision"]["then"].get("reason") == "whole_number_within_usual_range"
-    lead = t["stop_first_quiet" if quiet else "stop_first_other"].format(dim=dl)
     return t["no_owner_quiet"].format(lead=lead, items=PUNCT[lang]["semi"].join(items))
 
 
@@ -1361,7 +1381,34 @@ def render(ws, s, lang="zh", out_dir: Path | None = None) -> str:
     if top is not None and s["cuts"][top["cut"]].get("reach") == "outside_network":
         # The headline names only what the network claimed. Outside numbers stay in their own section.
         top = None
-    if top and not top.get("merged_from"):
+    # Narrative may refuse a leaf that failed the three-gate explanation-cell judgment.
+    if n.get("general_change") or not n.get("main"):
+        top = None
+    if not blocked and n.get("general_change"):
+        L += ["", t["general_change"]]
+        dist = n.get("distribution") or []
+        if dist:
+            items = p["comma"].join(
+                f"{seg_label(ws, world, (n.get('explanation') or {}).get('dimension') or (first_cut or {}).get('dimension'), d['key'], lang)}"
+                f" {fmt(d['value'], unit, True)}" for d in dist if d.get("key") is not None)
+            if items:
+                L.append(t["general_change_dist"].format(items=items))
+        res = n.get("residual") or {}
+        if res:
+            L.append(t["general_change_residual"].format(
+                n=res.get("n_groups") or 0, v=fmt(res.get("value"), unit, True),
+                p=pct(res.get("contribution"), False)))
+        if n.get("offsets"):
+            L.append(t["offsets"].format(items=p["comma"].join(
+                f"{seg_label(ws, world, o['dimension'], o['key'], lang)} {fmt(o['value'], unit, True)}" for o in n["offsets"])))
+    elif not blocked and n.get("main") and (top is None or top.get("merged_from")):
+        # Finding that cleared the three gates without (or beyond) a drill leaf.
+        mcell = n["main"]
+        dim = mcell.get("dimension")
+        if dim and dim not in (s.get("question_scope") or {}):
+            segname = f"{label(ws.dimensions.get(dim, {}).get('label', dim), lang)}={seg_label(ws, world, dim, mcell['key'], lang)}"
+            L += ["", t["main_rate"].format(seg=segname, v=fmt(mcell.get("value"), unit, True))]
+    if top and not top.get("merged_from") and n.get("main"):
         cut = s["cuts"][top["cut"]]
         r = cut["result"]
         seg = next(x for x in r["segments"] if x["key"] == top["value"])
@@ -1395,10 +1442,7 @@ def render(ws, s, lang="zh", out_dir: Path | None = None) -> str:
             L.append(t["recent_line"].format(
                 whole=mlab, seg=what,
                 items=p["comma"].join(f"{w['window'][0][5:]}~{w['window'][1][5:]} {fw(w['whole_change'])} / {fs(w['change'])}" for w in rw)))
-        if n.get("secondary"):
-            sc = n["secondary"]
-            L += ["", t["secondary"].format(seg=f"{label(ws.dimensions[sc['dimension']].get('label', sc['dimension']), lang)}="
-                                                f"{seg_label(ws, world, sc['dimension'], sc['key'], lang)}", v=fmt(sc["value"], unit, True))]
+        # No main/secondary boilerplate pairing — only independently passing cells.
         if n.get("offsets"):
             L.append(t["offsets"].format(items=p["comma"].join(
                 f"{seg_label(ws, world, o['dimension'], o['key'], lang)} {fmt(o['value'], unit, True)}" for o in n["offsets"])))

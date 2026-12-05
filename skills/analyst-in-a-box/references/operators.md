@@ -43,7 +43,36 @@ Sources: BEA contributions to percent change; Kitagawa (1955) symmetric form; th
 shift-share analysis (Dunn, 1960). Third order (a second-order result compared again) is not computed in
 version 1.
 
-## 4. Stopping
+## 4. Explanation cells (what counts as a main problem)
+
+After a cut, each segment is judged with **three separate numbers**, not one combined score
+(`scripts/aib/explanation_cells.py`):
+
+| Number | Meaning |
+|---|---|
+| contribution | share of all movement this segment carries |
+| excess multiple | contribution share ÷ base-period share (near 1 ≈ expected from the base mix) |
+| share change | current share − base share |
+
+High contribution that is expected (few enum values with excess near 1, or a large base share with excess
+near 1) is not a finding. If nothing clears all three gates, the report says **general change**, shows the
+distribution and residual, and does not invent a main cause or a main/secondary pair. Putting a dimension
+in data quality or a first cut does not replace this judgment. Few values may still pass when excess
+multiple and share change are clearly large. Thresholds (`finding_min_*`) are example defaults and are
+not calibrated here.
+
+## 5. Contribution waterfall
+
+After choosing a dimension, split the total change across that dimension's main enum values, **including
+residual**, so the parts add back to 100% (`scripts/aib/waterfall.py`, `charts.waterfall` /
+`charts.waterfalls`). Residual is always a separate step — never folded into the top item, never dropped
+when groups remain. Several dimensions may each get a waterfall for comparison.
+
+Abstract counterexamples the method refuses: listing only the largest enum and claiming it explains all
+of the change; contribution shares that are not 100% with no residual named; merging residual into the
+largest item.
+
+## 6. Stopping
 
 After every cut the decision table `stop.cut` decides: drill into the top segment, or stop because the change
 is spread out. Its thresholds are named params with a source in `rules.yaml`, never constants in code.
@@ -62,7 +91,7 @@ It reads the noise gate (`scripts/aib/search.py`):
   al. 2014, Adtributor, USENIX NSDI). A confirmed priority fixes the first cut. Depth is at most 3. A drill path
   is checked from the other side and counts as one cause.
 
-## 5. Other breakdowns
+## 7. Other breakdowns
 
 | Question | Method | Output | Source |
 |---|---|---|---|

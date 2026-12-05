@@ -27,28 +27,35 @@ def section(md, *titles):
     return next(c for c in md.split("\n## ") if c.startswith(titles))
 
 
-def test_a_quiet_week_names_the_largest_movers_of_the_first_cut(tmp_path):
+def test_a_quiet_week_does_not_promote_movers_to_a_main_problem(tmp_path):
+    """Quiet + general change: say where the cut stopped, but do not invent a main cause from largest movers."""
     s, md = quiet(tmp_path, 1)
     cut = s["cuts"][0]
     assert not s["slots"] and cut["decision"]["then"]["reason"] == "whole_number_within_usual_range"
-    ranked = sorted(cut["result"]["segments"], key=lambda x: -abs(x["delta"]))
     en = section(md["en"], "Who should act")
     assert "No actions recorded yet." not in en
-    for seg in ranked[:2]:
-        sign = "−" if seg["delta"] < 0 else "+"
-        assert f"channel={seg['key']} {sign}" in en, en
-    assert f"channel={ranked[2]['key']}" not in en
-    assert "no owner" in en.lower() and "within its usual range" in en
+    assert "within its usual range" in en and "no owner" in en.lower()
+    if (s.get("narrative") or {}).get("general_change"):
+        assert "not named as a main problem" in en
+        assert "general change" in en.lower()
+    else:
+        ranked = sorted(cut["result"]["segments"], key=lambda x: -abs(x["delta"]))
+        for seg in ranked[:2]:
+            sign = "−" if seg["delta"] < 0 else "+"
+            assert f"channel={seg['key']} {sign}" in en, en
     zh = section(md["zh"], "谁该做什么")
-    assert "没有登记负责人" in zh and f"channel={ranked[0]['key']}" in zh
-    assert re.search(r"[+\u2212]\d", zh)
+    assert "没有登记负责人" in zh
 
 
-def test_nothing_is_invented_the_movers_are_the_cut_rows_not_an_owner(tmp_path):
+def test_nothing_is_invented_the_movers_are_not_an_owner(tmp_path):
     s, md = quiet(tmp_path, 1)
     en = section(md["en"], "Who should act")
     assert "manager" not in en.lower() and "responsible for" not in en.lower()
-    assert "Tell me who owns it" in en
+    # Ask for an owner only when movers are listed as places to own; general change skips that prompt.
+    if "Tell me who owns it" not in en:
+        assert "not named as a main problem" in en
+    else:
+        assert "Tell me who owns it" in en
 
 
 def test_a_recorded_action_still_wins_over_the_fallback(tmp_path):

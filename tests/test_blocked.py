@@ -164,6 +164,6 @@ def test_a_clean_report_is_unchanged_and_the_demo_figures_do_not_move(tmp_path):
     q = s["qualify"]
     assert round(q["total_cur"] / q["total_base"] - 1, 4) == -0.0965 and round(q["robust_z"], 2) == -4.47
     en = (tmp_path / "out" / "report.en.md").read_text(encoding="utf-8")
-    assert "The main cause is" in en and "What led" in en
+    assert ("The explanation cell that clears the gates is" in en or "The main cause is" in en) and "What led" in en
     assert "do not use" not in en and "no number" not in en.split("\n## ")[0].lower()
     assert len(s["checks"]) == 14

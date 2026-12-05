@@ -233,46 +233,96 @@ def _rebound(s) -> dict | None:
 
 
 def build(ws, s) -> dict:
+    from . import explanation_cells
+
     out = {"main": None, "secondary": None, "offsets": [], "ruled_out": [], "rest": None, "onset": None,
-           "recent_weeks": [], "estimate_notes": [], "rebound": None}
+           "recent_weeks": [], "estimate_notes": [], "rebound": None,
+           "general_change": False, "explanation": None, "distribution": None, "residual": None}
     q = s["qualify"]
     out["rebound"] = _rebound(s)
     if q.get("own_part_usual") is not None:
         out["market"] = {"plain_own_part": q.get("own_part"), "usual_gap": q["usual_gap"], "expected_growth": q["expected_growth"],
                          "expected_part": q["expected_part"], "own_part": q["own_part_usual"], "is_estimate": True}
         out["estimate_notes"].append("market_usual_gap")
-    first = next((c for c in s["cuts"] if c.get("role") in ("layer", "each", None)), None)
-    if first:
+    scope_dims = set(s.get("question_scope") or {})
+    first = next((c for c in s["cuts"] if c.get("role") in ("layer", "each", None)
+                  and c.get("dimension") not in scope_dims), None)
+    judgment = None
+    if first and first.get("result", {}).get("operator") in ("additive", "divisive"):
+        judgment = explanation_cells.judge_cut(first["result"], ws, dimension=first["dimension"])
+        out["explanation"] = judgment
+        out["distribution"] = judgment.get("distribution")
+        out["residual"] = judgment.get("residual")
         r = first["result"]
         vf, tot = _value_field(r), _total_of(r)
         segs = sorted(r["segments"], key=lambda x: abs(x[vf]), reverse=True)
         sign = 1 if (tot or 0) >= 0 else -1
-        same = [x for x in segs if x[vf] * sign > 0]
         out["offsets"] = [{"dimension": first["dimension"], "key": x["key"], "value": x[vf]} for x in segs
                           if x[vf] * sign < 0 and abs(x[vf]) > 0.05 * abs(tot or 1)][:3]
-        if len(same) > 1 and abs(same[1][vf]) >= 0.1 * abs(tot or 1):
-            out["secondary"] = {"dimension": first["dimension"], "key": same[1]["key"], "value": same[1][vf]}
+        # Drop boilerplate main/secondary pairing. Only cells that pass the three gates are findings.
+        out["secondary"] = None
+        if judgment.get("kind") == "general_change":
+            out["general_change"] = True
+            out["main"] = None
+        elif judgment.get("kind") == "findings" and judgment.get("main"):
+            f0 = judgment["main"]
+            out["main"] = {
+                "dimension": first["dimension"], "key": f0["cell"]["key"],
+                "value": f0["cell"].get("value"), "status": "finding", "path": [],
+                "gates": f0.get("gates"),
+            }
     sl = leaf(s)
-    if sl:
+    if sl and sl.get("dimension") not in scope_dims:
         cut = s["cuts"][sl["cut"]]
         row = next((x for x in cut["result"]["segments"] if x["key"] == sl["value"]), {})
         vf = _value_field(cut["result"])
-        out["main"] = {"slot": sl["id"], "dimension": sl["dimension"], "key": sl["value"], "path": sl["path"],
-                       "value": row.get(vf), "term": sl.get("dominant_term"), "status": sl["status"]}
-        if s["order"] == "first":
-            out["rest"] = rest_of_total(ws, s, sl)
-            out["onset"] = onset(ws, s, sl)
-            out["recent_weeks"] = recent_weeks(ws, s, sl)
-        for c in sl["citations"]:
-            if c.get("explains") and c["explains"] != "change":
-                out["ruled_out"].append({"kind": "record_cannot_explain", "id": c["id"], "why": c["explains"]})
-            elif c.get("external") and c["checks"]["status"] != "supported":
-                out["ruled_out"].append({"kind": "outside_event_not_proven", "id": c["id"], "why": c["checks"]["status"]})
+        # Always judge the leaf's own cut — do not compare leaf keys against a parent cut's findings.
+        # Three-gate judgment applies to additive/divisive cells; other operators (e.g. second-order
+        # sides) keep the leaf as the narrative focus without inventing a general_change wipe.
+        cell_ok = False
+        leaf_judgment = None
+        op = (cut.get("result") or {}).get("operator")
+        if op in ("additive", "divisive"):
+            leaf_judgment = explanation_cells.judge_cut(cut["result"], ws, dimension=sl["dimension"])
+            cell_ok = any(f["cell"].get("key") == sl["value"] for f in leaf_judgment.get("findings") or [])
+        else:
+            cell_ok = True
+        if cell_ok and not out["general_change"]:
+            out["main"] = {"slot": sl["id"], "dimension": sl["dimension"], "key": sl["value"], "path": sl["path"],
+                           "value": row.get(vf), "term": sl.get("dominant_term"), "status": sl["status"]}
+            out["explanation"] = leaf_judgment or out.get("explanation")
+            if leaf_judgment:
+                out["distribution"] = leaf_judgment.get("distribution")
+                out["residual"] = leaf_judgment.get("residual")
+            if s["order"] == "first":
+                out["rest"] = rest_of_total(ws, s, sl)
+                out["onset"] = onset(ws, s, sl)
+                out["recent_weeks"] = recent_weeks(ws, s, sl)
+            for c in sl.get("citations") or []:
+                if c.get("explains") and c["explains"] != "change":
+                    out["ruled_out"].append({"kind": "record_cannot_explain", "id": c["id"], "why": c["explains"]})
+                elif c.get("external") and c["checks"]["status"] != "supported":
+                    out["ruled_out"].append({"kind": "outside_event_not_proven", "id": c["id"], "why": c["checks"]["status"]})
+        elif out.get("main") and not out.get("general_change"):
+            # Parent cut already cleared the three gates; leaf did not. Keep the parent finding —
+            # do not invent a deeper main cause, and do not wipe a valid parent finding.
+            out["secondary"] = None
+        else:
+            # No parent finding and leaf failed → general change (distribution/residual already set).
+            out["general_change"] = True
+            out["main"] = None
+            out["secondary"] = None
+            if leaf_judgment and leaf_judgment.get("kind") == "general_change":
+                out["explanation"] = leaf_judgment
+                out["distribution"] = leaf_judgment.get("distribution")
+                out["residual"] = leaf_judgment.get("residual")
     if out.get("market") and out["market"]["own_part"] is not None:
         d = q["total_cur"] - q["total_base"]
         if d and abs(out["market"]["expected_part"]) < abs(d):
             out["ruled_out"].append({"kind": "market", "why": "market_explains_little", "expected_part": out["market"]["expected_part"]})
     for c in s["cuts"]:
+        if c.get("dimension") in scope_dims:
+            continue
         if c.get("role") == "layer" and c["decision"]["then"].get("action") == "stop" and c is not first:
             out["ruled_out"].append({"kind": "cut_spread", "dimension": c["dimension"], "filters": c["filters"],
                                      "why": c["decision"]["then"].get("reason")})
@@ -283,24 +333,44 @@ def build(ws, s) -> dict:
 
 
 def charts(ws, s) -> dict:
-    """Data for the waterfall (base -> contributions -> current) and the two periods' daily series."""
+    """Data for contribution waterfalls (base -> enums + residual -> current) and daily series.
+
+    Residual is always a separate step. Multiple dimensions may each get a waterfall for comparison.
+    """
+    from . import waterfall as wf_mod
+    from .defaults import param
+
     out = {}
     m, q = s["metric"], s["qualify"]
+    scope_dims = set(s.get("question_scope") or {})
+    keep = int(param(ws, "waterfall_top_enums"))
     first = next((c for c in s["cuts"] if c.get("role") in ("layer", "each", None)
+                  and c.get("dimension") not in scope_dims
                   and c["result"]["operator"] in ("additive", "divisive")), None)
+    compare_n = int(param(ws, "waterfall_compare_dims"))
+    dims_for_compare = []
     if first:
-        r = first["result"]
-        vf = _value_field(r)
-        segs = sorted(r["segments"], key=lambda x: abs(x[vf]), reverse=True)
-        top, rest = segs[:4], segs[4:]
-        steps = [{"label_key": x["key"], "dimension": first["dimension"], "value": x[vf]} for x in top]
-        if rest:
-            steps.append({"label_key": None, "dimension": first["dimension"], "value": math.fsum(x[vf] for x in rest), "others": len(rest)})
-        base = r["total_base"] if r["operator"] == "additive" else r["rate_base"]
-        cur = r["total_cur"] if r["operator"] == "additive" else r["rate_cur"]
-        out["waterfall"] = {"unit": ws.metrics[m].get("unit"), "dimension": first["dimension"], "filters": first["filters"],
-                            "base": base, "steps": steps, "current": cur,
-                            "base_window": [str(x) for x in s["base"]], "current_window": [str(x) for x in s["current"]]}
+        dims_for_compare.append(first["dimension"])
+        for cand in (first.get("candidates") or []):
+            d = cand.get("dimension")
+            if d and d not in dims_for_compare and d not in scope_dims and "error" not in cand:
+                dims_for_compare.append(d)
+            if len(dims_for_compare) >= compare_n:
+                break
+    if not dims_for_compare:
+        # Fall back to metric dimensions inside the question scope (never re-using scope filters).
+        dims_for_compare = [d for d in sorted(ws.metric_dimensions(m)) if d not in scope_dims][:compare_n]
+    waterfalls = []
+    if dims_for_compare:
+        waterfalls = wf_mod.waterfalls_for_dimensions(
+            ws, m, s["base"], s["current"], s.get("filters") or {}, dims_for_compare, keep=keep)
+    for wf in waterfalls:
+        wf["base_window"] = [str(x) for x in s["base"]]
+        wf["current_window"] = [str(x) for x in s["current"]]
+        wf["unit"] = ws.metrics[m].get("unit")
+    if waterfalls:
+        out["waterfall"] = waterfalls[0]
+        out["waterfalls"] = waterfalls
     cd, bd = days(s["current"]), days(s["base"])
     if len(cd) == len(bd) and len(cd) <= 92:
         def val(d):

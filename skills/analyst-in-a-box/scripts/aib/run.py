@@ -140,6 +140,9 @@ def step_frame(ws, s):
     c = s["config"]
     if c["metric"] not in ws.metrics:
         raise KeyError(f"unknown metric {c['metric']}")
+    from .metric_def import require_confirmed_metric, unconfirmed_formula_notes
+    # First use of an unconfirmed metric: stop and ask before any main decomposition.
+    require_confirmed_metric(ws, c["metric"])
     cur = window(*c["current"])
     how = c.get("base", "yoy")
     if isinstance(how, (list, tuple)):
@@ -149,8 +152,12 @@ def step_frame(ws, s):
     from .workspace import resolve_run_slice
     incl, excl = resolve_run_slice(ws, c)
     ws.run_exclude = dict(excl)
+    # Question-stated conditions (include and exclude) define the analysis scope: those
+    # dimensions are not cut again or reported as findings.
+    question_scope = {**{k: incl[k] for k in incl}, **{k: excl[k] for k in excl}}
     s.update(metric=c["metric"], current=cur, base=base, filters=incl, exclude_filters=dict(excl),
-             scope=c.get("scope"),
+             scope=c.get("scope"), question_scope=question_scope,
+             unconfirmed_formulas=unconfirmed_formula_notes(ws, c["metric"]),
              order="second_sides" if c.get("compare") else "second_time" if c.get("previous") else "first")
     if rule:
         s["notes"].append({"window": rule})
@@ -463,17 +470,21 @@ def _order(ws, s):
     pr = (ws.model.get("priorities") or {}).get(m, {})
     allowed = ws.metric_dimensions(m)
     order = s["config"].get("dimensions") or pr.get("order") or sorted(allowed)
+    scope_dims = set((s.get("question_scope") or s.get("filters") or {}))
     for d in order:
         if d not in allowed:
             s["notes"].append({"skipped_dimension": d, "reason": "this metric cannot be cut by it"})
+        elif d in scope_dims:
+            # Already used to set the data range: never cut by it again or report it as a finding.
+            s["notes"].append({"skipped_dimension": d, "reason": "question_scope_filter"})
     # Only an order the user gave (in this run, or confirmed in model.yaml) fixes the first cut;
     # a proposed order is just the list of candidates.
     stated = bool(s["config"].get("dimensions") or (pr.get("order") and pr.get("status") == "confirmed"))
-    order = [d for d in order if d in allowed]
+    order = [d for d in order if d in allowed and d not in scope_dims]
     # No stated order, but the workspace has families: fixed/each walk the route. Drill mode
     # re-scores each layer (see step_vertical) so a weak family can be skipped.
     if has_families(ws) and not stated:
-        order = [d for d in route_preference(ws, m) if d in allowed]
+        order = [d for d in route_preference(ws, m) if d in allowed and d not in scope_dims]
     return order, stated, pr
 
 
