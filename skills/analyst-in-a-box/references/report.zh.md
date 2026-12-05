@@ -52,11 +52,11 @@
 
 | 字段 | 里面是什么 |
 |---|---|
-| `charts.waterfall` | 主结论的**跨维度**图：`kind: cross_dimension`、`base`、`current`、`net_change`、`steps`（已选关键成员 + 一条 `residual`；互斥分配，重叠只计一次）、每步 `share_of_net`（主标签；含余差加总得 1.0）、绝对 `value` 为次要；图本身不挑选关键成员 |
+| `charts.waterfall` | 主结论的**跨维度**图：`kind: cross_dimension`、`base`、`current`、`net_change`、`steps`（已选关键成员 + 一条 `residual`；互斥分配，重叠只计一次——若关键成员为空，则用分析刀的维值作为普遍变化分布 + 仅未列出组的余差）、每步 `share_of_net`（主标签；含余差加总得 1.0）、绝对 `value` 为次要；普遍变化路径上 `key_members` 仍为空；余差步无维度、无维值键；图本身不挑选关键成员 |
 | `charts.waterfall_details` | 仅分维度明细瀑布图（别名 `charts.waterfalls`）；不是主结论 |
 | `charts.daily` | `current` 和 `base`，各是按位置对齐的 `[{day, value}]`，加上 `unit`、`excluded_days` |
 | `charts.range` | `current_change`、`usual_range`（过去各期变化的中间一半）、`unusual_below` / `unusual_above`（判为异常的门槛线，不是正常范围）、`history`（每个过去期的 `window`、`base`、`change`） |
-| `narrative` | `decomposition_sentence`（一句账说清 100% 净变化；`from_chart: charts.waterfall`；P5 只引用、不重判）、`main`（仅当解释格过贡献度 / 超额倍数 / 占比变化三条线）、`secondary`（不再写主因次因套话）、`general_change`、`distribution`、`residual`、`explanation`、`offsets`、`ruled_out`、`rest`、`onset`、`recent_weeks`、`market`、`rebound`、可选 `residual_concentrated_note` |
+| `narrative` | `decomposition_sentence`（一句账说清 100% 净变化；普遍变化时先写明再陈述分布——绝不把余差写成解释；`from_chart: charts.waterfall`；P5 只引用、不重判）、`main`（仅当解释格过贡献度 / 超额倍数 / 占比变化三条线）、`secondary`（不再写主因次因套话）、`general_change`、`distribution`、`residual`、`explanation`、`offsets`、`ruled_out`、`rest`、`onset`、`recent_weeks`、`market`、`rebound`、可选 `residual_concentrated_note` |
 | `quality` | `status`、`suspect`、`failed`（停发那一档）、`warned`、`checks`（每项带 `status` 和 `level`）、`notes`（含大单集中时的 `top_rows_concentrated`） |
 | `fingerprint` | 去掉 `created_at` / `fingerprint` 后对记录取 SHA-256 的前 12 位 |
 | `tree`、`pvm`、`growth_accounting` | 其他拆法，跑了才有 |

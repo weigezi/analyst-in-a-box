@@ -71,13 +71,22 @@ change**; absolute amounts may be secondary. Shares including residual sum to 1.
 the gates stay in residual / general-change distribution — never promoted to fill the chart. If residual
 itself looks concentrated, a note is allowed; do not upgrade that item into a key member.
 
+When the key-member set is empty, the main chart still decomposes the net change with the **analysis
+cut** already computed: that cut's dimension values are the distribution of a general change (offsets
+visible). Residual on that chart is only groups not listed — never the entire net change relabeled as
+Residual. The accounting sentence says this is a general / spread change and then states that
+distribution; it must not say "no key members; residual 100% remains". Residual is never a dimension,
+a dimension value, or the main finding. When the report also says general change, it must not cite the
+single-point / 50% dominance line as a competing main-reason rule.
+
 Per-dimension waterfalls (`charts.waterfall_details`, alias `charts.waterfalls`) are **details only**,
 not one-main-chart-per-dimension. The later report (P5) cites the accounting sentence and this chart; it
 does not redraw or re-judge them.
 
 Abstract counterexamples the method refuses: listing only the largest enum and claiming it explains all
 of the change; contribution shares of net change that are not 100% with no residual named; merging
-residual into the largest item; promoting a non-selected mover into a key-member step.
+residual into the largest item; promoting a non-selected mover into a key-member step; a lone Residual
+step carrying 100% of net change when the analysis cut has real members.
 
 ## 6. Stopping
 

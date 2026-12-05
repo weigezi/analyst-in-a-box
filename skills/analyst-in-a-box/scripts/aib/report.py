@@ -184,6 +184,7 @@ T = {
         "ro_cut": "{dim}这一刀（各组变化分散，没有单独突出的）",
         "ro_quiet": "整体在通常范围内，没有一组明显超出自己的波动",
         "dominance": "**主导判断**：{t}",
+        "dom_general_change": "普遍变化：没有解释格同时过贡献度、超额倍数和占比变化三条线，不以单点门槛点名主因。",
         "dom_concentrated": "集中在「{seg}」：它多变的部分占全部变动的 {p}。",
         "dom_spread": "分散：没有一组明显超出其余各组的同步变化。",
         "range_line": "过去 {n} 期里，中间一半的变化落在 {lo} 到 {hi} 之间；低于 {below} 或高于 {above} 才判为异常（门槛线，不是正常范围）。",
@@ -420,6 +421,7 @@ T = {
         "ro_cut": "the cut by {dim} (the change is spread; no group stands out)",
         "ro_quiet": "the whole number is within its usual range, and no group stands out from its own swings",
         "dominance": "**What led**: {t}",
+        "dom_general_change": "general change: no explanation cell cleared contribution, excess multiple, and share change; the single-point threshold is not used to name a main cause.",
         "dom_concentrated": "concentrated in \"{seg}\": what it moved beyond the others is {p} of all movement.",
         "dom_spread": "spread: no group moved clearly beyond the others.",
         "range_line": "Over the last {n} periods the middle half of changes fell between {lo} and {hi}; below {below} or above {above} counts as unusual (threshold lines, not the usual range).",
@@ -1023,7 +1025,12 @@ def _cut_verdict(ws, world, s, cut, lang):
         out = ["", lead + topname]
     else:
         out = ["", _stop_line(ws, cut, lang)]
-    return out + ["", t["dominance"].format(t=_dominance(ws, world, cut, lang))]
+    # Three-gate general change and single-point dominance are different rules — do not cite both.
+    if (s.get("narrative") or {}).get("general_change"):
+        led = t["dom_general_change"]
+    else:
+        led = _dominance(ws, world, cut, lang)
+    return out + ["", t["dominance"].format(t=led)]
 
 
 def _ruled_out(ws, s, n, lang, unit):

@@ -574,3 +574,17 @@ Decision date: 2026-12-05. Decided by: maintainer (task outcome).
 4. **Per-dimension waterfalls** (`charts.waterfall_details`, alias `charts.waterfalls`) are details only — not the main conclusion and not one-main-chart-per-dimension.
 
 Out of scope here: full vac-ba grid-table pipeline, drill-down budget selection, outlier-order exclusion/recompute.
+
+## 2026-12-05: Residual is never the decomposition or the main finding
+
+Decision date: 2026-12-05. Decided by: maintainer (task outcome).
+
+**Decision.** Residual is an accounting leftover after a real split — not a dimension, not a dimension value, and not the main finding.
+
+1. When the key-member set is empty (nothing passed the three gates), the main waterfall still decomposes the net change with the analysis cut already computed. That cut's dimension values are shown as the distribution of a **general change** (offsets visible; shares still sum to 1.0). Residual on that chart is only groups not listed — never the entire net change relabeled as Residual / 余差.
+2. Members that failed the gates are not promoted into key members / main causes to fill the chart. Showing them as that general-change distribution is allowed; calling them key members or main causes is not.
+3. The one accounting sentence (`narrative.decomposition_sentence`) says this is a general / spread change and then states that distribution. It must not use wording like "no key members; residual 100% remains" / "无过关关键成员；余差 100%为剩余". P5 still cites the sentence and does not re-judge.
+4. The outward draft must not name two conflicting main-reason rules: when three-gate judgment says general change, the breakdown must not also cite the single-point / 50% dominance line as what led. Do not retune three-gate or single-point thresholds.
+5. Tests stay abstract (empty key-member set → no lone residual-100% main step; residual steps have no dimension / member key; sentence does not treat residual as the explanation). Do not encode any particular week's members or shares as a gold standard.
+
+Three-gate thresholds are unchanged.
