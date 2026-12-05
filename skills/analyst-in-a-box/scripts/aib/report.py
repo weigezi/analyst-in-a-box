@@ -193,9 +193,11 @@ T = {
         "market_usual": "同期大盘 {mg}。这家店过去通常比大盘 {gap}，按这个常态估计本期应变化 {ep}；实际 {d}，差出来的 {op} 是自己的。这是估计，不是精确账目（只按大盘算的话，自己的部分是 {plain}）。",
         "flat_history": "过去 {n} 期的变化一模一样（波动为零），没法用波动大小判断这一期算不算异常。",
         "short_history": "历史太短（{n} 期），判断不了这一期算不算异常。",
-        "share_abs": "占变动幅度", "bar_note": "括号内为占变动幅度", "w_base": "基期", "w_cur": "本期", "w_others": "其他 {n} 组",
+        "share_abs": "占净变化", "bar_note": "主标签为占净变化份额；括号内为绝对金额", "w_base": "基期", "w_cur": "本期", "w_others": "其他 {n} 组",
         "w_residual": "余差", "w_residual_n": "余差（{n} 组）",
         "daily_title": "逐日对比", "waterfall_title": "从基期到本期",
+        "waterfall_details_title": "分维度明细（非主结论）",
+        "residual_concentrated_note": "余差内部仍较集中；未把未过关成员升格为关键成员。",
         "pvm": "量、结构、价格", "pvm_term": "部分", "pvm_volume": "卖得多少（量）", "pvm_mix": "卖了什么（结构）",
         "pvm_price": "卖多少钱（价格）", "pvm_new": "新上的", "pvm_gone": "下架的",
         "pvm_line": "{lead}为主：总件数 {q}。价格变化最大的是「{seg}」：{v}（单价 {p0} → {p1}）。",
@@ -427,9 +429,11 @@ T = {
         "market_usual": "The market moved {mg}. This business usually runs {gap} against the market; on that basis it should have changed by {ep}. It changed by {d}, so {op} is its own. This is an estimate, not an exact account (counting only the market, its own part would be {plain}).",
         "flat_history": "The last {n} periods all changed by exactly the same amount (flat history), so their spread cannot say whether this one is unusual.",
         "short_history": "Not enough history ({n} periods) to say whether this period is unusual.",
-        "share_abs": "Share of all movement", "bar_note": "brackets: share of all movement", "w_base": "Base", "w_cur": "Current", "w_others": "{n} others",
+        "share_abs": "Share of net change", "bar_note": "main label: share of net change; brackets: absolute amount", "w_base": "Base", "w_cur": "Current", "w_others": "{n} others",
         "w_residual": "Residual", "w_residual_n": "Residual ({n} groups)",
         "daily_title": "Day by day", "waterfall_title": "From base to current",
+        "waterfall_details_title": "Per-dimension details (not the main conclusion)",
+        "residual_concentrated_note": "Residual is still concentrated inside; members that failed the gates were not promoted to key members.",
         "pvm": "Volume, mix and price", "pvm_term": "Part", "pvm_volume": "Selling more or less (volume)",
         "pvm_mix": "Selling a different mix", "pvm_price": "Charging differently (price)", "pvm_new": "New items", "pvm_gone": "Items gone",
         "pvm_line": "Mostly {lead}: total quantity {q}. The largest price change is \"{seg}\": {v} (unit price {p0} → {p1}).",
@@ -614,23 +618,29 @@ DOWN_TEXT = "#9A3F00"
 
 
 def waterfall_svg(ws, world, wf, lang):
-    """Base bar, one floating bar per contribution (blue up, vermillion down, signed labels), current bar."""
+    """Base bar, one floating bar per contribution (blue up, vermillion down), current bar.
+
+    For the main cross-dimension chart, step labels are signed shares of net change; absolute
+    amounts are secondary in brackets. Totals keep absolute values.
+    """
     t = T[lang]
     unit = wf.get("unit")
-    items = [(t["w_base"], wf["base"], "total")]
+    share_labels = wf.get("kind") == "cross_dimension" or any(
+        st.get("share_of_net") is not None for st in (wf.get("steps") or []))
+    items = [(t["w_base"], wf["base"], "total", None)]
     for st in wf["steps"]:
-        if st.get("label_key") is not None:
+        if st.get("label_key") is not None and st.get("dimension") is not None:
             lab = seg_label(ws, world, st["dimension"], st["label_key"], lang)
         elif st.get("residual"):
             n_rest = st.get("others") or 0
             lab = t["w_residual_n"].format(n=n_rest) if n_rest else t["w_residual"]
         else:
             lab = t["w_others"].format(n=st.get("others", 0))
-        items.append((lab, st["value"], "step"))
-    items.append((t["w_cur"], wf["current"], "total"))
+        items.append((lab, st["value"], "step", st.get("share_of_net")))
+    items.append((t["w_cur"], wf["current"], "total", None))
     W, H, top, bottom, left = 680, 300, 30, 60, 20
     level, tops = wf["base"], []
-    for lab, v, kind in items:
+    for lab, v, kind, _share in items:
         if kind == "total":
             tops.append((0, v))
         else:
@@ -645,12 +655,18 @@ def waterfall_svg(ws, world, wf, lang):
     out = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}" '
            f'font-family="sans-serif" font-size="12">',
            f'<text x="{left}" y="18" font-weight="bold">{_esc(t["waterfall_title"])}</text>']
-    for i, ((lab, v, kind), (a, b)) in enumerate(zip(items, tops)):
+    for i, ((lab, v, kind, share), (a, b)) in enumerate(zip(items, tops)):
         x = left + i * bw + bw * 0.15
         y0, y1 = sorted((y(a), y(b)))
         color = NEUTRAL if kind == "total" else (UP if v >= 0 else DOWN)
         out.append(f'<rect x="{x:.1f}" y="{y0:.1f}" width="{bw * 0.7:.1f}" height="{max(y1 - y0, 1):.1f}" fill="{color}"/>')
-        txt = fmt(v, unit) if kind == "total" else fmt(v, unit, True)
+        if kind == "total":
+            txt = fmt(v, unit)
+        elif share_labels and share is not None:
+            # Main label = signed share of net change; absolute amount secondary.
+            txt = f"{share:+.0%} ({fmt(v, unit, True)})"
+        else:
+            txt = fmt(v, unit, True)
         ink = "#1f2328" if kind == "total" else (UP if v >= 0 else DOWN_TEXT)
         out.append(f'<text x="{x + bw * 0.35:.1f}" y="{y0 - 4:.1f}" text-anchor="middle" fill="{ink}">{_esc(txt)}</text>')
         out.append(f'<text x="{x + bw * 0.35:.1f}" y="{H - bottom + 16}" text-anchor="middle" fill="#1f2328">{_esc(lab)}</text>')
@@ -658,7 +674,6 @@ def waterfall_svg(ws, world, wf, lang):
     out.append(f'<text x="{left - 4}" y="{y(0) + 4:.1f}" text-anchor="end" fill="#424a53">0</text>')
     out.append("</svg>")
     return "\n".join(out)
-
 
 def daily_svg(daily, lang, unit):
     """The two periods day by day: current solid blue, base dashed grey; each day's gap labelled with its sign."""
@@ -1384,6 +1399,13 @@ def render(ws, s, lang="zh", out_dir: Path | None = None) -> str:
     # Narrative may refuse a leaf that failed the three-gate explanation-cell judgment.
     if n.get("general_change") or not n.get("main"):
         top = None
+    # Cite the P2 accounting sentence (built with the main waterfall); do not re-judge members here.
+    sent = n.get("decomposition_sentence") or {}
+    sent_text = sent.get(lang) or sent.get("en") or sent.get("zh")
+    if not blocked and sent_text:
+        L += ["", sent_text]
+        if n.get("residual_concentrated_note"):
+            L.append(t["residual_concentrated_note"])
     if not blocked and n.get("general_change"):
         L += ["", t["general_change"]]
         dist = n.get("distribution") or []
@@ -1617,6 +1639,16 @@ def render(ws, s, lang="zh", out_dir: Path | None = None) -> str:
         if ch.get("daily"):
             (cdir / f"daily.{lang}.svg").write_text(daily_svg(ch["daily"], lang, ws.metrics[m].get("unit")), encoding="utf-8")
             L += [f"![{t['daily_title']}](charts/daily.{lang}.svg)", ""]
+        # Per-dimension charts are details only — not one-main-chart-per-dimension.
+        details = ch.get("waterfall_details") or []
+        if details:
+            L += [f"**{t['waterfall_details_title']}**", ""]
+            for i, detail in enumerate(details):
+                name = f"waterfall_detail_{i}.{lang}.svg"
+                (cdir / name).write_text(waterfall_svg(ws, world, detail, lang), encoding="utf-8")
+                dim = detail.get("dimension") or "?"
+                dlab = label(ws.dimensions.get(dim, {}).get("label", dim), lang) if dim in (ws.dimensions or {}) else dim
+                L += [f"![{dlab}](charts/{name})", ""]
 
     if len(L) == start:
         reason = ""

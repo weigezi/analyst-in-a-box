@@ -840,6 +840,13 @@ def _three_lines(ws, s, lang, nums: Nums) -> dict:
     top = report.leaf_slot(s)
     if n.get("general_change") or not n.get("main"):
         top = None
+    # Cite the P2 accounting sentence; do not re-select or re-judge key members here.
+    sent = n.get("decomposition_sentence") or {}
+    sent_text = sent.get(lang) or sent.get("en") or sent.get("zh")
+    if sent_text:
+        where.append(_e(sent_text))
+        if n.get("residual_concentrated_note"):
+            where.append(_e(t["residual_concentrated_note"]))
     if n.get("general_change"):
         where.append(_e(t["general_change"]))
         dist = n.get("distribution") or []
@@ -1071,7 +1078,7 @@ def _summary(ws, s, lang, nums: Nums, out_dir, writes: int) -> str:
             else f'<p class="note">{_e(ui["range_short"])}</p>'
         parts.append(f'<div class="sec"><h3>{_e(ui["range_title"])}</h3>{body}</div>')
 
-    # waterfall and day by day, drawn by report
+    # Main cross-dimension waterfall + day by day. Per-dimension charts stay in details only.
     ch = s.get("charts") or {}
     if not st["hard_block"] and not st["base_empty"] and (ch.get("waterfall") or ch.get("daily")):
         figs = []
@@ -1080,6 +1087,14 @@ def _summary(ws, s, lang, nums: Nums, out_dir, writes: int) -> str:
         if ch.get("daily"):
             figs.append(f'<figure class="chart">{_svg_inline(daily_svg(ch["daily"], lang, unit))}</figure>')
         parts.append(f'<div class="sec"><h3>{_e(ui["charts_title"])}</h3><div class="g2">{"".join(figs)}</div></div>')
+        details = ch.get("waterfall_details") or []
+        if details:
+            dfigs = []
+            for detail in details:
+                dfigs.append(f'<figure class="chart">{_svg_inline(waterfall_svg(ws, World(ws), detail, lang))}</figure>')
+            parts.append(
+                f'<div class="sec"><h3>{_e(t["waterfall_details_title"])}</h3>'
+                f'<div class="g2">{"".join(dfigs)}</div></div>')
 
     # who does what
     if not st["blocked"]:

@@ -322,11 +322,19 @@ def test_waterfall_multi_dimension_comparison(tmp_path):
     assert "waterfall" in charts
     assert "waterfalls" in charts
     assert len(charts["waterfalls"]) >= 1
-    for wf in charts["waterfalls"]:
+    main = charts["waterfall"]
+    assert main.get("kind") == "cross_dimension"
+    assert any(st.get("residual") for st in main["steps"])
+    details = charts.get("waterfall_details") or charts["waterfalls"]
+    for wf in details:
         assert any(st.get("residual") for st in wf["steps"])
-        assert wf.get("shares_sum_to_one")
-        share_sum = math.fsum(st.get("share_of_movement") or 0 for st in wf["steps"])
-        assert share_sum == pytest.approx(1.0)
+        # Detail charts may use absolute-movement shares when net change is 0 (pure offsets).
+        mov = math.fsum(st.get("share_of_movement") or 0 for st in wf["steps"])
+        if any(abs(st.get("value") or 0) > 0 for st in wf["steps"]):
+            assert mov == pytest.approx(1.0)
+    if main.get("net_change"):
+        assert main.get("shares_sum_to_one")
+        assert math.fsum(st.get("share_of_net") or 0 for st in main["steps"]) == pytest.approx(1.0)
 
 
 def test_waterfall_never_folds_residual_into_top():

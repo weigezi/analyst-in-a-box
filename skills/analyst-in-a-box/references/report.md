@@ -60,11 +60,11 @@ one gap at a time, and record the answer with `correct`.
 
 | Field | What it holds |
 |---|---|
-| `charts.waterfall` | `base`, `steps` (`label_key`, `dimension`, `value`; one `residual` / `others` step, never folded into the top), `current`, `unit`, `dimension`, `filters`, `base_window`, `current_window`, `share_of_movement` per step; base + steps = current; shares including residual sum to 100% |
-| `charts.waterfalls` | same shape, one entry per compared dimension |
+| `charts.waterfall` | main **cross-dimension** chart: `kind: cross_dimension`, `base`, `current`, `net_change`, `steps` (already-selected key members + one `residual` step; exclusive allocation so overlap is counted once), `share_of_net` per step (main label; shares including residual sum to 1.0), absolute `value` secondary; chart does not select key members |
+| `charts.waterfall_details` | per-dimension detail waterfalls only (alias `charts.waterfalls`); not the main conclusion |
 | `charts.daily` | `current` and `base`, each `[{day, value}]` aligned by position, `unit`, `excluded_days` |
 | `charts.range` | `current_change`, `usual_range` (middle half of past changes), `unusual_below` / `unusual_above` (threshold lines, not the usual range), `history` (`window`, `base`, `change` per past period) |
-| `narrative` | `main` (only if an explanation cell clears contribution / excess multiple / share change), `secondary` (unused; no main/secondary boilerplate), `general_change`, `distribution`, `residual`, `explanation`, `offsets`, `ruled_out`, `rest`, `onset`, `recent_weeks`, `market`, `rebound` |
+| `narrative` | `decomposition_sentence` (one sentence accounting for 100% of net change; `from_chart: charts.waterfall`; P5 cites it and does not re-judge), `main` (only if an explanation cell clears contribution / excess multiple / share change), `secondary` (unused; no main/secondary boilerplate), `general_change`, `distribution`, `residual`, `explanation`, `offsets`, `ruled_out`, `rest`, `onset`, `recent_weeks`, `market`, `rebound`, optional `residual_concentrated_note` |
 | `quality` | `status`, `suspect`, `failed` (block level), `warned`, `checks` (each with `status` and `level`), `notes` (including `top_rows_concentrated` when the top invoices are a large share of the change) |
 | `fingerprint` | SHA-256 of the record without `created_at` / `fingerprint`, first 12 hex digits |
 | `tree`, `pvm`, `growth_accounting` | the other breakdowns, when they ran |
@@ -74,10 +74,10 @@ one gap at a time, and record the answer with `correct`.
 | `residual` | explored runs only: sets A–E, `d_standalone`, closure, `revise_card_suggested`; `unsupported` when the measure cannot be partitioned |
 
 Colours: decrease vermillion `#D55E00`, increase blue `#0072B2`, totals grey (Okabe & Ito 2008); every change
-in a chart carries its sign, with a true minus sign. A share of all movement is written in brackets without a
-sign, so a label never contradicts the direction of its bar. The waterfall axis always starts at zero, so bar
-heights keep the real ratios. The daily chart labels every Nth date and, when there are many days, only the
-largest rise or fall.
+in a chart carries its sign, with a true minus sign. On the main cross-dimension waterfall, the main step label
+is the signed share of net change; absolute amount may appear secondary. The waterfall axis always starts at
+zero, so bar heights keep the real ratios. The daily chart labels every Nth date and, when there are many days,
+only the largest rise or fall.
 
 ## 6. HTML report
 

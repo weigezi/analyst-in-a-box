@@ -50,11 +50,26 @@ def test_holiday_weeks_are_left_out_of_the_history_and_named(rev):
 
 
 def test_no_share_above_100_or_against_the_sign(rev):
+    """Absolute-movement shares and ordinary growth rates stay ≤100%.
+
+    Signed shares of *net change* on the main cross-dimension waterfall (and its
+    accounting sentence) may exceed 100% when offsets exist; that is intentional
+    and those lines are excluded from the ≤100% scan below.
+    """
     s, out = rev
+    sent = (s.get("narrative") or {}).get("decomposition_sentence") or {}
     for lang in ("zh", "en"):
         md = (out / f"report.{lang}.md").read_text(encoding="utf-8")
+        # Drop the cited accounting sentence so share-of-net labels are not treated as movement shares.
+        cite = sent.get(lang) or sent.get("en") or sent.get("zh") or ""
+        if cite:
+            md = md.replace(cite, "")
         for v in re.findall(r"(\d+(?:\.\d+)?)%", md):
             assert float(v) <= 100.0, (lang, v)
+    # Main chart shares of net (including residual) still sum to 1.0 when there is a net change.
+    wf = (s.get("charts") or {}).get("waterfall") or {}
+    if wf.get("net_change"):
+        assert abs(sum(st.get("share_of_net") or 0 for st in wf.get("steps") or []) - 1.0) < 1e-6
     rest = s["narrative"]["rest"]
     assert rest["top_change"] == pytest.approx(-0.686, abs=0.001)    # marketplace on its own
     assert 0.10 < rest["rest_change"] < 0.115                         # web + app

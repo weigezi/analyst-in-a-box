@@ -561,3 +561,16 @@ Decision date: 2026-12-05. Decided by: maintainer (task cards).
 3. **Question-stated filters define scope.** Filters from the question (or `--filter` / named scope) set `question_scope`. Later cuts and outside scans happen inside that range; those dimensions are never cut again or reported as findings. Other dimensions are still decomposed inside the range.
 
 4. **Contribution waterfall as a general method.** After choosing a dimension, the change is split across main enum values plus a separate residual step so shares add to 100%. Residual is never folded into the top item or dropped. Multiple dimensions may each get a waterfall (`charts.waterfalls`) for comparison. The method is taught with abstract counterexamples, not a specific past chart or case story.
+
+## 2026-12-05: Cross-dimension waterfall accounts for 100% of net change
+
+Decision date: 2026-12-05. Decided by: maintainer (task outcome).
+
+**Decision.** The outward P2 result after a completed decomposition is:
+
+1. **One accounting sentence** that covers 100% of the net change: how much comes from which already-selected key members, how much offsets, how much remains (`narrative.decomposition_sentence`). Built from the same main chart; P5 cites it and does not re-select or re-judge members.
+2. **One cross-dimension contribution waterfall** (`charts.waterfall`, `kind: cross_dimension`) with those key members together and a residual step that is always present. Main labels are signed shares of the net change; absolute amounts may be secondary. Shares including residual sum to 1.0. Overlapping contribution across dimensions is allocated once (incremental / mutually exclusive).
+3. **Selection stays the three-gate AND** from explanation-cell judgment, with the existing example default thresholds unchanged in this change. The chart places already-selected members; it does not decide who is a key member. Failures stay in residual / general-change distribution and are not promoted to fill the chart. A concentrated residual may get a note only.
+4. **Per-dimension waterfalls** (`charts.waterfall_details`, alias `charts.waterfalls`) are details only — not the main conclusion and not one-main-chart-per-dimension.
+
+Out of scope here: full vac-ba grid-table pipeline, drill-down budget selection, outlier-order exclusion/recompute.

@@ -76,7 +76,10 @@
       g += t(0, ty, lab, s.kind === "total" || s.emph ? "c-label strong" : "c-label");
       g += '<rect x="' + xa.toFixed(1) + '" y="' + y0 + '" width="' + Math.max(1.5, xb - xa).toFixed(1) + '" height="' + barH + '" class="' + cls + (s.soft ? " soft" : "") + '" rx="1"/>';
       var vc = s.kind === "total" ? "c-value strong" : "c-value " + (s.value < 0 ? "neg" : "pos");
-      var v = F.value(s.value, o.unit, true, o.dp);
+      // Main label: signed share of net change when present; absolute amount secondary.
+      var v = (s.kind !== "total" && s.share_of_net != null)
+        ? ((s.share_of_net >= 0 ? "+" : "") + Math.round(s.share_of_net * 100) + "% (" + F.value(s.value, o.unit, true, o.dp) + ")")
+        : F.value(s.value, o.unit, true, o.dp);
       g += s.value < 0 ? t(xa - 6, ty, v, vc, "end") : t(xb + 6, ty, v, vc);
       if (i < segs.length - 1 && s.kind !== "total") {
         var yn = top + (i + 1) * rowH + (rowH - barH) / 2;

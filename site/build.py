@@ -180,7 +180,12 @@ class Labels:
         return self.FALLBACK[key] if key in self.FALLBACK and x.get("zh") == key else x
 
     def value(self, dim, key):
-        return self.L["values"][dim][str(key)]
+        vals = (self.L.get("values") or {}).get(dim) or {}
+        got = vals.get(str(key))
+        if got is not None:
+            return got
+        # Fallback when a cross-dimension waterfall names a member not pre-collected.
+        return {"zh": str(key), "en": str(key)}
 
     def dim(self, dim):
         return self._fix(dim, self.L["dimensions"][dim])
@@ -327,18 +332,26 @@ def chart_specs(cid, s, lab: Labels, unit, dp, tree):
         w = ch["waterfall"]
         rows = []
         for st in w["steps"]:
+            share = st.get("share_of_net")
             if st.get("residual") or st.get("label_key") in (None, "others"):
-                rows.append({"kind": "others", "n": st.get("others") or 0, "value": st["value"],
-                             "residual": True})
+                row = {"kind": "others", "n": st.get("others") or 0, "value": st["value"],
+                       "residual": True}
             else:
-                rows.append({"label": lab.value(st["dimension"], st["label_key"]), "value": st["value"],
-                             "emph": bool(main) and st["label_key"] == main.get("key")
-                                     and st["dimension"] == main.get("dimension")})
+                row = {"label": lab.value(st["dimension"], st["label_key"]), "value": st["value"],
+                       "emph": bool(main) and st["label_key"] == main.get("key")
+                               and st["dimension"] == main.get("dimension")}
+            # Main label is share of net change when present; absolute amount stays as value.
+            if share is not None:
+                row["share_of_net"] = share
+            rows.append(row)
         # Prefer engine delta when present; else current − base (additive waterfalls).
-        total = w["current"] - w["base"] if w.get("current") is not None and w.get("base") is not None else sum(
-            st["value"] for st in w["steps"])
+        total = w.get("net_change")
+        if total is None:
+            total = w["current"] - w["base"] if w.get("current") is not None and w.get("base") is not None else sum(
+                st["value"] for st in w["steps"])
         rows.append({"kind": "total", "value": total})
-        out[f"{cid}.waterfall"] = {"kind": "waterfall", "unit": unit, "dp": dp, "rows": rows}
+        out[f"{cid}.waterfall"] = {"kind": "waterfall", "unit": unit, "dp": dp, "rows": rows,
+                                   "chart_kind": w.get("kind") or "per_dimension"}
     elif tree and tree["op"] == "second_order_sides":
         rows = [{"label": g["label"], "value": g["amount"], "emph": True} for g in tree["groups"]]
         if tree["rest"]:
