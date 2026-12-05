@@ -95,6 +95,17 @@ def labels_for(ws, world, s):
     """Every label a page of this run can need, in both languages."""
     dims = {c["dimension"] for c in s.get("cuts", [])} | set(s.get("filters", {})) | {d for x in s.get("slots", []) for d, _ in x["path"]}
     dims |= {x["dimension"] for x in s.get("slots", [])}
+    # Cross-dimension waterfall / details may name members from dims that were judged but not cut.
+    ch = s.get("charts") or {}
+    for wf in [ch.get("waterfall")] + list(ch.get("waterfall_details") or []) + list(ch.get("waterfalls") or []):
+        if not wf:
+            continue
+        for st in wf.get("steps") or []:
+            if st.get("dimension") is not None and st.get("label_key") is not None:
+                dims.add(st["dimension"])
+        for m in wf.get("key_members") or []:
+            if m.get("dimension"):
+                dims.add(m["dimension"])
     out = {"dimensions": {d: lab(ws.dimensions[d].get("label", d)) for d in dims if d in ws.dimensions},
            "metrics": {m: lab(spec.get("label", m)) for m, spec in ws.metrics.items()},
            "values": {}}
@@ -108,6 +119,15 @@ def labels_for(ws, world, s):
     if s.get("pvm"):
         out["dimensions"].setdefault(s["pvm"]["dimension"], lab(ws.dimensions[s["pvm"]["dimension"]].get("label", s["pvm"]["dimension"])))
         pairs |= {(s["pvm"]["dimension"], g["key"]) for g in s["pvm"]["segments"]}
+    for wf in [ch.get("waterfall")] + list(ch.get("waterfall_details") or []) + list(ch.get("waterfalls") or []):
+        if not wf:
+            continue
+        for st in wf.get("steps") or []:
+            if st.get("dimension") is not None and st.get("label_key") is not None:
+                pairs.add((st["dimension"], st["label_key"]))
+        for m in wf.get("key_members") or []:
+            if m.get("dimension") is not None and m.get("key") is not None:
+                pairs.add((m["dimension"], m["key"]))
     for d, v in pairs:
         out["values"].setdefault(d, {})[str(v)] = {lg: seg_label(ws, world, d, v, lg) for lg in LANGS}
     out["slots"] = {x["id"]: {lg: slot_label(ws, world, x, lg) for lg in LANGS} for x in s.get("slots", [])}

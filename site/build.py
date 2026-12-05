@@ -180,7 +180,12 @@ class Labels:
         return self.FALLBACK[key] if key in self.FALLBACK and x.get("zh") == key else x
 
     def value(self, dim, key):
-        return self.L["values"][dim][str(key)]
+        vals = (self.L.get("values") or {}).get(dim) or {}
+        got = vals.get(str(key))
+        if got is not None:
+            return got
+        # Fallback when a cross-dimension waterfall names a member not pre-collected.
+        return {"zh": str(key), "en": str(key)}
 
     def dim(self, dim):
         return self._fix(dim, self.L["dimensions"][dim])
