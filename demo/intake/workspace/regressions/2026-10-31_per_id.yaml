@@ -1,0 +1,12 @@
+id: 2026-10-31_per_id
+from_correction:
+  type: confirm_metric
+  target: per_id
+  quote: demo intake confirms per_id
+run: null
+expect:
+- status_of: per_id
+  equals: confirmed
+- metric_denominator:
+    metric: per_id
+    equals: id_count

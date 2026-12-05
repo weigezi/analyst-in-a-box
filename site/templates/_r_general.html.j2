@@ -1,0 +1,42 @@
+{#- Body when no explanation cell clears the three gates: contribution, excess multiple, and share change.
+    Shows distribution and residual (parts add to 100%); does not invent a main cause. -#}
+{% set dist = v.narrative.distribution or [] %}
+{% set res = v.narrative.residual or {} %}
+{% set dim = (v.cuts.dimension | t) if v.cuts else "" %}
+<h1 class="r-title">{% if zh %}<span class="ph">本期变化 {{ v.total.growth | pct if v.total.growth is not none else (v.total.delta | money(true)) }}：</span><span class="ph">普遍变化，</span><span class="ph">不硬造主因</span>{% else %}This period {{ v.total.growth | pct if v.total.growth is not none else (v.total.delta | money(true)) }}: a general change, no main cause invented{% endif %}</h1>
+<p class="r-dek">{% if zh %}贡献度高不等于主问题。解释格要分别过贡献度、超额倍数（贡献占比 ÷ 基期占比）、占比变化三条线；过不了就写「普遍变化」，给出分布和余差，不配「主因 / 次因」。阈值未标定，只定判定逻辑。{% else %}High contribution is not automatically the main problem. An explanation cell must clear contribution, excess multiple (contribution share ÷ base-period share), and share change as three separate numbers. If none clear, call it a general change, show the distribution and residual, and do not pair “main / secondary” causes. Thresholds are not calibrated here — only the decision logic is.{% endif %}</p>
+
+<div class="r-summary">
+  <div class="r-figure"><div class="big {{ (v.total.growth if v.total.growth is not none else v.total.delta) | tone }}">{{ v.total.growth | pct if v.total.growth is not none else (v.total.delta | money(true)) }}</div>
+    <div class="big-sub tnum">{{ v.total.base | money }} → {{ v.total.cur | money }}{{ "，" if zh else ", " }}{{ v.total.delta | money(true) }}</div>
+    <div class="r-spark" data-chart="{{ v.id }}.spark" data-label="{{ '过去可比期的变化和本期' if zh else 'Past comparable periods and this one' }}"></div>
+    <div class="r-sparkcap">{% if zh %}过去 {{ v.history_n }} 个可比期 + 本期{% else %}{{ v.history_n }} comparable periods + this one{% endif %}</div></div>
+  <ul class="r-points">
+    <li>{% if zh %}<b>没有解释格同时过三条线。</b>不把贡献最大的那一组自动写成主问题。{% else %}<b>No explanation cell clears all three gates.</b> The highest-contribution slice is not automatically the main problem.{% endif %}</li>
+    <li>{% if zh %}<b>给出分布和余差。</b>各枚举的变动加余差，占全部变动幅度合计 100%。{% else %}<b>Distribution and residual.</b> Enum values plus residual share 100% of absolute movement.{% endif %}</li>
+    <li>{% if zh %}<b>余差单独列出。</b>从不并进第一名，也不丢掉。{% else %}<b>Residual is listed separately.</b> Never folded into the top item, never dropped.{% endif %}</li>
+  </ul>
+</div>
+
+<section class="r-sec" id="s-tree">
+  <h2>{{ "这道题是怎么拆的" if zh else "How this question was broken down" }}</h2>
+  <p>{% if zh %}从总变化出发按维度切开；下面用瀑布图把变动拆到主要枚举和余差，各部分加回 100%。{% else %}From the total change, cut by dimension; the waterfall below splits movement across main enums and residual so the parts add back to 100%.{% endif %}</p>
+  {{ tree.whole(v) }}
+</section>
+
+<section class="r-sec" id="s-dist">
+  <h2>{{ "分布与余差（普遍变化）" if zh else "Distribution and residual (general change)" }}</h2>
+  <p>{% if zh %}{% if dim %}按「{{ dim }}」拆开。{% endif %}贡献度、超额倍数、占比变化分开看；没有一组同时过线，所以不写主因。{% else %}{% if dim %}Split by {{ dim }}. {% endif %}Contribution, excess multiple, and share change are judged separately; none clear together, so there is no main cause.{% endif %}</p>
+  {% if dist %}
+  <ul class="r-points">
+    {% for row in dist %}
+    <li class="tnum">{{ (row.label | t) if row.label else row.key }}{{ "：" if zh else ": " }}{{ row.value | money(true) }}{{ "（占变动幅度 " if zh else " (" }}{{ (row.contribution * 100) | round(1) }}%{{ "）" if zh else ")" }}</li>
+    {% endfor %}
+    {% if res %}
+    <li class="tnum">{% if zh %}余差（未单独列出的 {{ res.n_groups }} 组）：{{ res.value | money(true) }}（占变动幅度 {{ ((res.contribution or 0) * 100) | round(1) }}%）{% else %}Residual ({{ res.n_groups }} groups not listed separately): {{ res.value | money(true) }} ({{ ((res.contribution or 0) * 100) | round(1) }}% of movement){% endif %}</li>
+    {% endif %}
+  </ul>
+  {% endif %}
+  <figure class="r-fig"><figcaption class="r-figtitle">{{ "贡献瀑布：主要枚举 + 余差（加总为全部变动）" if zh else "Contribution waterfall: main enums + residual (parts add to total movement)" }}</figcaption>
+    <div data-chart="{{ v.id }}.waterfall" data-total="{{ '本期相对基期' if zh else 'Current vs base' }}" data-label="{{ '按维度拆开的贡献瀑布，含余差' if zh else 'Contribution waterfall by dimension, with residual' }}"></div></figure>
+</section>

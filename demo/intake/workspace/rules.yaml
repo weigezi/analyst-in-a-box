@@ -17,6 +17,8 @@ params:
     source:
       kind: user
       date: '2026-10-31'
+      quote: 'single_point_share: 0.5'
+      quote_auto: true
     status: confirmed
   single_point_min_excess:
     value: 0.25
@@ -408,6 +410,54 @@ params:
         print that way although the top and the bottom of the ratio are above zero, the bottom is almost certainly a sum of
         identifiers (session numbers added up) and not a count, so the run stops instead of printing 'fell from 0.00% to 0.00%'.
         example default, waiting for the user to confirm
+    status: proposed
+  finding_min_contribution:
+    value: 0.35
+    source:
+      kind: demo_setting
+      note: Minimum absolute contribution share for an explanation cell to clear the contribution gate. Example default, not
+        calibrated. example default, waiting for the user to confirm
+    status: proposed
+  finding_min_excess_multiple:
+    value: 1.5
+    source:
+      kind: demo_setting
+      note: Minimum contribution-share / base-period-share (excess multiple). Example default, not calibrated. example default,
+        waiting for the user to confirm
+    status: proposed
+  finding_min_share_change:
+    value: 0.05
+    source:
+      kind: demo_setting
+      note: Minimum |current share − base share| for the share-change gate. Example default, not calibrated. example default,
+        waiting for the user to confirm
+    status: proposed
+  finding_excess_near_one_band:
+    value: 0.25
+    source:
+      kind: demo_setting
+      note: Excess multiple within this band of 1.0 counts as 'near 1' (expected from the base mix). Example default, not
+        calibrated. example default, waiting for the user to confirm
+    status: proposed
+  finding_large_base_share:
+    value: 0.4
+    source:
+      kind: demo_setting
+      note: A base share at least this large, with excess multiple near 1, is expected and not a finding by itself. Example
+        default, not calibrated. example default, waiting for the user to confirm
+    status: proposed
+  waterfall_top_enums:
+    value: 4
+    source:
+      kind: demo_setting
+      note: How many main enum values a contribution waterfall lists before residual. example default, waiting for the user
+        to confirm
+    status: proposed
+  waterfall_compare_dims:
+    value: 3
+    source:
+      kind: demo_setting
+      note: How many dimensions may each get a waterfall for comparison. example default, waiting for the user to confirm
     status: proposed
 tables:
 - id: qualify.unusual

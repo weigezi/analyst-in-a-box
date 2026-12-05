@@ -52,7 +52,9 @@
   <ul class="r-list">
     <li>{% if zh %}这次没有找到{{ cat }}在{{ a }}上从哪天开始变的：没有单独的变化日期，只能说记录的日期（{{ ev.start | md }}）在这四周之前。{% else %}It did not find the day {{ cat | lower }} in the app started to change; it can only say the record's date ({{ ev.start | md }}) is before these four weeks.{% endif %}</li>
     <li>{% if zh %}整店近四周同比 {{ v.total.growth | pct }}，离常态很远，但这里面有两年节日没对上的影响，这份报告没有把节日剔掉再算一次。{% else %}The whole shop is {{ v.total.growth | pct }} over the four weeks, far from normal, but that includes holidays that do not line up; this report did not recompute it without them.{% endif %}</li>
+    {% if v.secondary and v.secondary_label %}
     <li>{% if zh %}{{ v.secondary_label | t }}在两边也差了 {{ v.secondary.value | delta("points", 1) }}，这次没有查为什么。{% else %}{{ v.secondary_label | t }} also differ by {{ v.secondary.value | delta("points", 1) }}; why was not checked.{% endif %}</li>
+    {% endif %}
   </ul>
 </section>
 

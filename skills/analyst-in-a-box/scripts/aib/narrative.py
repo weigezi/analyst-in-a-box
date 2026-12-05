@@ -276,20 +276,24 @@ def build(ws, s) -> dict:
         cut = s["cuts"][sl["cut"]]
         row = next((x for x in cut["result"]["segments"] if x["key"] == sl["value"]), {})
         vf = _value_field(cut["result"])
+        # Always judge the leaf's own cut — do not compare leaf keys against a parent cut's findings.
+        # Three-gate judgment applies to additive/divisive cells; other operators (e.g. second-order
+        # sides) keep the leaf as the narrative focus without inventing a general_change wipe.
         cell_ok = False
-        if judgment and judgment.get("kind") == "findings":
-            cell_ok = any(f["cell"].get("key") == sl["value"] for f in judgment.get("findings") or [])
-        elif cut.get("result", {}).get("operator") in ("additive", "divisive"):
+        leaf_judgment = None
+        op = (cut.get("result") or {}).get("operator")
+        if op in ("additive", "divisive"):
             leaf_judgment = explanation_cells.judge_cut(cut["result"], ws, dimension=sl["dimension"])
             cell_ok = any(f["cell"].get("key") == sl["value"] for f in leaf_judgment.get("findings") or [])
-            if leaf_judgment.get("kind") == "general_change":
-                out["general_change"] = True
-                out["explanation"] = leaf_judgment
-                out["distribution"] = leaf_judgment.get("distribution")
-                out["residual"] = leaf_judgment.get("residual")
+        else:
+            cell_ok = True
         if cell_ok and not out["general_change"]:
             out["main"] = {"slot": sl["id"], "dimension": sl["dimension"], "key": sl["value"], "path": sl["path"],
                            "value": row.get(vf), "term": sl.get("dominant_term"), "status": sl["status"]}
+            out["explanation"] = leaf_judgment or out.get("explanation")
+            if leaf_judgment:
+                out["distribution"] = leaf_judgment.get("distribution")
+                out["residual"] = leaf_judgment.get("residual")
             if s["order"] == "first":
                 out["rest"] = rest_of_total(ws, s, sl)
                 out["onset"] = onset(ws, s, sl)
@@ -299,10 +303,19 @@ def build(ws, s) -> dict:
                     out["ruled_out"].append({"kind": "record_cannot_explain", "id": c["id"], "why": c["explains"]})
                 elif c.get("external") and c["checks"]["status"] != "supported":
                     out["ruled_out"].append({"kind": "outside_event_not_proven", "id": c["id"], "why": c["checks"]["status"]})
+        elif out.get("main") and not out.get("general_change"):
+            # Parent cut already cleared the three gates; leaf did not. Keep the parent finding —
+            # do not invent a deeper main cause, and do not wipe a valid parent finding.
+            out["secondary"] = None
         else:
+            # No parent finding and leaf failed → general change (distribution/residual already set).
             out["general_change"] = True
             out["main"] = None
             out["secondary"] = None
+            if leaf_judgment and leaf_judgment.get("kind") == "general_change":
+                out["explanation"] = leaf_judgment
+                out["distribution"] = leaf_judgment.get("distribution")
+                out["residual"] = leaf_judgment.get("residual")
     if out.get("market") and out["market"]["own_part"] is not None:
         d = q["total_cur"] - q["total_base"]
         if d and abs(out["market"]["expected_part"]) < abs(d):

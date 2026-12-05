@@ -1,0 +1,12 @@
+id: 2026-10-31_margin
+from_correction:
+  type: confirm_metric
+  target: margin
+  quote: demo intake confirms margin
+run: null
+expect:
+- status_of: margin
+  equals: confirmed
+- metric_denominator:
+    metric: margin
+    equals: revenue
