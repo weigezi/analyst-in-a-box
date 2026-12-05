@@ -237,7 +237,8 @@ def build(ws, s) -> dict:
 
     out = {"main": None, "secondary": None, "offsets": [], "ruled_out": [], "rest": None, "onset": None,
            "recent_weeks": [], "estimate_notes": [], "rebound": None,
-           "general_change": False, "explanation": None, "distribution": None, "residual": None}
+           "general_change": False, "explanation": None, "distribution": None, "residual": None,
+           "decomposition_sentence": None, "residual_concentrated_note": False}
     q = s["qualify"]
     out["rebound"] = _rebound(s)
     if q.get("own_part_usual") is not None:
@@ -332,51 +333,81 @@ def build(ws, s) -> dict:
     return out
 
 
-def charts(ws, s) -> dict:
-    """Data for contribution waterfalls (base -> enums + residual -> current) and daily series.
+def _dims_for_waterfall(ws, s) -> list[str]:
+    """Dimensions to judge for key members / detail charts (never question-scope filters)."""
+    from .defaults import param
 
-    Residual is always a separate step. Multiple dimensions may each get a waterfall for comparison.
+    m = s["metric"]
+    scope_dims = set(s.get("question_scope") or {})
+    compare_n = int(param(ws, "waterfall_compare_dims"))
+    first = next((c for c in s["cuts"] if c.get("role") in ("layer", "each", None)
+                  and c.get("dimension") not in scope_dims
+                  and c["result"]["operator"] in ("additive", "divisive")), None)
+    dims: list[str] = []
+    if first:
+        dims.append(first["dimension"])
+        for cand in (first.get("candidates") or []):
+            d = cand.get("dimension")
+            if d and d not in dims and d not in scope_dims and "error" not in cand:
+                dims.append(d)
+            if len(dims) >= compare_n:
+                break
+    if not dims:
+        dims = [d for d in sorted(ws.metric_dimensions(m)) if d not in scope_dims][:compare_n]
+    return dims
+
+
+def charts(ws, s) -> dict:
+    """Outward P2 charts: one cross-dimension waterfall (+ residual), details per dimension, daily.
+
+    Key members are selected by the existing three-gate logic; the chart only places them
+    with exclusive allocation. Per-dimension waterfalls belong in details only.
     """
     from . import waterfall as wf_mod
     from .defaults import param
 
     out = {}
     m, q = s["metric"], s["qualify"]
-    scope_dims = set(s.get("question_scope") or {})
     keep = int(param(ws, "waterfall_top_enums"))
-    first = next((c for c in s["cuts"] if c.get("role") in ("layer", "each", None)
-                  and c.get("dimension") not in scope_dims
-                  and c["result"]["operator"] in ("additive", "divisive")), None)
-    compare_n = int(param(ws, "waterfall_compare_dims"))
-    dims_for_compare = []
-    if first:
-        dims_for_compare.append(first["dimension"])
-        for cand in (first.get("candidates") or []):
-            d = cand.get("dimension")
-            if d and d not in dims_for_compare and d not in scope_dims and "error" not in cand:
-                dims_for_compare.append(d)
-            if len(dims_for_compare) >= compare_n:
-                break
-    if not dims_for_compare:
-        # Fall back to metric dimensions inside the question scope (never re-using scope filters).
-        dims_for_compare = [d for d in sorted(ws.metric_dimensions(m)) if d not in scope_dims][:compare_n]
-    waterfalls = []
+    dims_for_compare = _dims_for_waterfall(ws, s)
+    filt = s.get("filters") or {}
+    unit = ws.metrics[m].get("unit")
+    # Main conclusion: already-selected key members across dimensions + residual.
     if dims_for_compare:
-        waterfalls = wf_mod.waterfalls_for_dimensions(
-            ws, m, s["base"], s["current"], s.get("filters") or {}, dims_for_compare, keep=keep)
-    for wf in waterfalls:
-        wf["base_window"] = [str(x) for x in s["base"]]
-        wf["current_window"] = [str(x) for x in s["current"]]
-        wf["unit"] = ws.metrics[m].get("unit")
-    if waterfalls:
-        out["waterfall"] = waterfalls[0]
-        out["waterfalls"] = waterfalls
+        key_members = wf_mod.collect_key_members(
+            ws, m, s["base"], s["current"], filt, dims_for_compare)
+        net = float(q.get("total_cur", 0) - q.get("total_base", 0))
+        main = wf_mod.cross_dimension_waterfall(
+            ws, m, s["base"], s["current"], filt, key_members, net_change=net)
+        main["base_window"] = [str(x) for x in s["base"]]
+        main["current_window"] = [str(x) for x in s["current"]]
+        main["unit"] = unit
+        # Optional note when residual itself is concentrated — never promote into a key member.
+        res_step = next((st for st in main["steps"] if st.get("residual")), None)
+        if res_step and abs(float(res_step.get("share_of_net") or 0.0)) >= 0.5 and key_members:
+            main["residual_concentrated_note"] = True
+        out["waterfall"] = main
+        # Details only: one waterfall per dimension (legacy key kept as alias of details).
+        details = wf_mod.waterfalls_for_dimensions(
+            ws, m, s["base"], s["current"], filt, dims_for_compare, keep=keep)
+        for wf in details:
+            wf["base_window"] = [str(x) for x in s["base"]]
+            wf["current_window"] = [str(x) for x in s["current"]]
+            wf["unit"] = unit
+        out["waterfall_details"] = details
+        out["waterfalls"] = details  # alias: callers that listed compare dims now get details
+        # P5 cites this sentence; build it from the same main chart (do not re-judge members).
+        narr = s.get("narrative")
+        if isinstance(narr, dict):
+            narr["decomposition_sentence"] = wf_mod.decomposition_sentence_payload(main)
+            if main.get("residual_concentrated_note"):
+                narr["residual_concentrated_note"] = True
     cd, bd = days(s["current"]), days(s["base"])
     if len(cd) == len(bd) and len(cd) <= 92:
         def val(d):
             v = ws.total(m, (d, d), s["filters"])
             return v if math.isfinite(v) else None
-        out["daily"] = {"unit": ws.metrics[m].get("unit"),
+        out["daily"] = {"unit": unit,
                         "current": [{"day": d.isoformat(), "value": val(d)} for d in cd],
                         "base": [{"day": d.isoformat(), "value": val(d)} for d in bd],
                         "excluded_days": sorted(s.get("excluded_days") or [])}

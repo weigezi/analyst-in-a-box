@@ -160,8 +160,10 @@ PARAMS = {
                                                    "the base mix). Example default, not calibrated. " + EXAMPLE),
     "finding_large_base_share": _p(0.4, note="A base share at least this large, with excess multiple near 1, is expected and "
                                              "not a finding by itself. Example default, not calibrated. " + EXAMPLE),
-    "waterfall_top_enums": _p(4, note="How many main enum values a contribution waterfall lists before residual. " + EXAMPLE),
-    "waterfall_compare_dims": _p(3, note="How many dimensions may each get a waterfall for comparison. " + EXAMPLE),
+    "waterfall_top_enums": _p(4, note="How many enum values a *detail* per-dimension waterfall lists before residual. "
+                                       "The main cross-dimension chart uses three-gate key members, not this top-N. " + EXAMPLE),
+    "waterfall_compare_dims": _p(3, note="How many dimensions to judge for key members and to keep as detail waterfalls. "
+                                          "The main chart is one cross-dimension waterfall, not one per dimension. " + EXAMPLE),
 }
 
 TABLES = [

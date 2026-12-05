@@ -1,14 +1,19 @@
 """Contribution waterfall as a general method (analysis product card 4).
 
-After choosing a dimension, split the total change across that dimension's main enum
-values, including residual, so the parts add back to 100%. Residual is always a
-separate step — never folded into the top item and never dropped when there are
-remaining groups. Multiple dimensions may each get a waterfall for comparison.
+Outward P2 result after key members are already selected (three-gate AND logic
+elsewhere — this module does not decide what is a key member):
+
+- one cross-dimension waterfall of those members plus a residual step
+- overlapping contribution counted once (incremental / mutually exclusive allocation)
+- main step labels are signed contribution shares of the net change; shares including
+  residual sum to 1.0 (100% of net change); absolute amounts are secondary
+- per-dimension waterfalls remain available as details only
 
 Abstract counterexamples the method must refuse:
 - listing only the largest enum and claiming it explains all of the change
-- contribution shares that do not sum to 100% with no residual named
+- contribution shares that do not sum to 100% of net change with no residual named
 - merging residual into the largest item
+- promoting a non-selected mover into a key-member step to fill the chart
 """
 
 from __future__ import annotations
@@ -28,9 +33,67 @@ def _value_field(result: dict) -> str:
     return "delta" if "delta" in (result.get("segments") or [{}])[0] else "total"
 
 
+def _member_id(dimension: str, key: Any) -> str:
+    return f"{dimension}:{key}"
+
+
+def allocate_exclusive_steps(
+    members: list[dict],
+    *,
+    exclusive_values: dict[str, float],
+    net_change: float,
+) -> list[dict]:
+    """Build steps from already-selected members using precomputed exclusive values.
+
+    `members` are ordered by the caller (typically |standalone| descending).
+    `exclusive_values` maps "dimension:key" → mutually exclusive contribution.
+    Residual is always appended, including when its value is 0.
+    """
+    steps: list[dict] = []
+    placed = 0.0
+    for m in members:
+        mid = _member_id(m["dimension"], m["key"])
+        val = float(exclusive_values.get(mid, 0.0))
+        steps.append({
+            "label_key": m["key"],
+            "dimension": m["dimension"],
+            "value": val,
+            "standalone": float(m.get("standalone") or val),
+            "residual": False,
+        })
+        placed = math.fsum([placed, val])
+    residual_value = float(net_change) - placed
+    # Close tiny float noise into residual so shares of net still sum to 1.0.
+    if abs(residual_value) <= 1e-9 * max(1.0, abs(float(net_change) or 1.0)):
+        residual_value = 0.0
+    steps.append({
+        "label_key": None,
+        "dimension": None,
+        "value": residual_value,
+        "others": 0,
+        "residual": True,
+        "keys": [],
+    })
+    _attach_share_of_net(steps, net_change)
+    return steps
+
+
+def _attach_share_of_net(steps: list[dict], net_change: float) -> None:
+    """Signed contribution share of the net change. Including residual, shares sum to 1.0 when net ≠ 0.
+
+    Absolute-movement share remains available when net is 0 (offsets cancel) so detail charts still close.
+    """
+    net = float(net_change or 0.0)
+    abs_sum = math.fsum(abs(float(s.get("value") or 0.0)) for s in steps)
+    for s in steps:
+        val = float(s.get("value") or 0.0)
+        s["share_of_net"] = safe_div(val, net) if net else 0.0
+        s["share_of_movement"] = safe_div(abs(val), abs_sum) if abs_sum else 0.0
+
+
 def contribution_steps(result: dict, *, dimension: str, keep: int = 4,
                        filters: dict | None = None) -> dict[str, Any]:
-    """Build waterfall steps for one dimension: main enums + separate residual."""
+    """Per-dimension detail waterfall: top enums + separate residual (not the main conclusion)."""
     vf = _value_field(result)
     segs = list(result.get("segments") or [])
     segs = sorted(segs, key=lambda x: abs(x.get(vf) or 0.0), reverse=True)
@@ -44,9 +107,6 @@ def contribution_steps(result: dict, *, dimension: str, keep: int = 4,
             "value": val,
             "residual": False,
         })
-    # Residual is always a separate step. Never fold into top; never drop remaining groups.
-    # When every enum is already listed, residual value is 0 but the step remains so callers
-    # can assert the parts close and the residual was not omitted.
     residual_value = math.fsum(float(x.get(vf) or 0.0) for x in rest)
     steps.append({
         "label_key": None,
@@ -58,26 +118,28 @@ def contribution_steps(result: dict, *, dimension: str, keep: int = 4,
     })
     base = result["total_base"] if result.get("operator") == "additive" else result.get("rate_base")
     cur = result["total_cur"] if result.get("operator") == "additive" else result.get("rate_cur")
-    values = [s["value"] for s in steps]
-    # Shares of absolute movement, including residual, sum to 100% when there is movement.
-    abs_sum = math.fsum(abs(v) for v in values)
-    for s in steps:
-        s["share_of_movement"] = safe_div(abs(s["value"]), abs_sum) if abs_sum else 0.0
-    share_sum = math.fsum(s["share_of_movement"] for s in steps)
     if result.get("operator") == "additive":
-        closed = is_closed((cur or 0.0) - (base or 0.0), values)
+        net = (cur or 0.0) - (base or 0.0)
     else:
-        # Divisive segment totals already partition the rate change; residual completes them.
+        net = math.fsum(float(x.get(vf) or 0.0) for x in segs)
+    _attach_share_of_net(steps, net)
+    values = [s["value"] for s in steps]
+    share_sum = math.fsum(s["share_of_net"] for s in steps)
+    if result.get("operator") == "additive":
+        closed = is_closed(net, values)
+    else:
         closed = is_closed(math.fsum(float(x.get(vf) or 0.0) for x in segs), values)
     return {
+        "kind": "per_dimension",
         "dimension": dimension,
         "filters": dict(filters or {}),
         "base": base,
         "current": cur,
+        "net_change": net,
         "steps": steps,
         "value_field": vf,
         "parts_closed": closed,
-        "shares_sum_to_one": abs(share_sum - 1.0) <= 1e-9 if abs_sum else True,
+        "shares_sum_to_one": abs(share_sum - 1.0) <= 1e-9 if net else True,
         "residual_folded_into_top": False,
         "residual_dropped": False,
     }
@@ -85,7 +147,7 @@ def contribution_steps(result: dict, *, dimension: str, keep: int = 4,
 
 def waterfalls_for_dimensions(ws, metric: str, base, cur, filters: dict,
                               dimensions: list[str], *, keep: int = 4) -> list[dict]:
-    """One waterfall per dimension, for comparing where the change concentrates."""
+    """Per-dimension detail waterfalls (not the main cross-dimension conclusion)."""
     from . import search
 
     out = []
@@ -102,6 +164,167 @@ def waterfalls_for_dimensions(ws, metric: str, base, cur, filters: dict,
     return out
 
 
+def _standalone_contribution(ws, metric: str, base, cur, filters: dict,
+                             dimension: str, key: Any) -> float:
+    f = {**(filters or {}), dimension: key}
+    return float(ws.total(metric, cur, f) - ws.total(metric, base, f))
+
+
+def _exclusive_contribution(ws, metric: str, base, cur, filters: dict,
+                            dimension: str, key: Any,
+                            prior: list[tuple[str, Any]]) -> float:
+    """Contribution of rows matching this member and none of the prior members."""
+    old = getattr(ws, "run_exclude", None) or {}
+    merged = {k: list(v) if not isinstance(v, list) else list(v) for k, v in old.items()}
+    for d, k in prior:
+        vals = list(merged.get(d) or [])
+        if k not in vals:
+            vals.append(k)
+        merged[d] = vals
+    ws.run_exclude = merged
+    try:
+        # Clearing caches so exclude takes effect on totals.
+        if hasattr(ws, "_daily"):
+            ws._daily.clear()
+        if hasattr(ws, "_unique"):
+            ws._unique.clear()
+        return _standalone_contribution(ws, metric, base, cur, filters, dimension, key)
+    finally:
+        ws.run_exclude = old
+        if hasattr(ws, "_daily"):
+            ws._daily.clear()
+        if hasattr(ws, "_unique"):
+            ws._unique.clear()
+
+
+def collect_key_members(ws, metric: str, base, cur, filters: dict,
+                        dimensions: list[str]) -> list[dict]:
+    """Select key members with the existing three-gate AND logic; do not retune thresholds.
+
+    Members that fail stay out of this list (they belong in residual / general-change
+    distribution). This function only selects; allocation happens separately.
+    """
+    from . import explanation_cells, search
+
+    found: list[dict] = []
+    seen: set[str] = set()
+    for dim in dimensions:
+        try:
+            _seg, res = search.decompose(ws, metric, dim, base, cur, filters)
+        except ValueError:
+            continue
+        if res.get("operator") not in ("additive", "divisive"):
+            continue
+        judged = explanation_cells.judge_cut(res, ws, dimension=dim)
+        for f in judged.get("findings") or []:
+            cell = f.get("cell") or {}
+            key = cell.get("key")
+            if key is None:
+                continue
+            mid = _member_id(dim, key)
+            if mid in seen:
+                continue
+            seen.add(mid)
+            standalone = float(cell.get("value") if cell.get("value") is not None
+                               else _standalone_contribution(ws, metric, base, cur, filters, dim, key))
+            found.append({
+                "dimension": dim,
+                "key": key,
+                "standalone": standalone,
+                "gates": f.get("gates"),
+                "contribution": cell.get("contribution"),
+            })
+    found.sort(key=lambda m: abs(float(m.get("standalone") or 0.0)), reverse=True)
+    return found
+
+
+def cross_dimension_waterfall(ws, metric: str, base, cur, filters: dict,
+                              key_members: list[dict], *,
+                              net_change: float | None = None) -> dict[str, Any]:
+    """One main waterfall: already-selected key members (exclusive) + residual.
+
+    Does not decide key members. Residual always appears as a step.
+    """
+    filt = dict(filters or {})
+    if net_change is None:
+        net_change = float(ws.total(metric, cur, filt) - ws.total(metric, base, filt))
+    ordered = sorted(key_members, key=lambda m: abs(float(m.get("standalone") or 0.0)), reverse=True)
+    exclusive_values: dict[str, float] = {}
+    prior: list[tuple[str, Any]] = []
+    for m in ordered:
+        dim, key = m["dimension"], m["key"]
+        val = _exclusive_contribution(ws, metric, base, cur, filt, dim, key, prior)
+        exclusive_values[_member_id(dim, key)] = val
+        prior.append((dim, key))
+    steps = allocate_exclusive_steps(ordered, exclusive_values=exclusive_values, net_change=net_change)
+    share_sum = math.fsum(s["share_of_net"] for s in steps)
+    base_v = float(ws.total(metric, base, filt))
+    cur_v = float(ws.total(metric, cur, filt))
+    return {
+        "kind": "cross_dimension",
+        "dimension": None,  # members may come from several dimensions
+        "filters": filt,
+        "base": base_v,
+        "current": cur_v,
+        "net_change": float(net_change),
+        "steps": steps,
+        "key_members": [{"dimension": m["dimension"], "key": m["key"]} for m in ordered],
+        "parts_closed": is_closed(float(net_change), [s["value"] for s in steps]),
+        "shares_sum_to_one": abs(share_sum - 1.0) <= 1e-9 if net_change else True,
+        "residual_folded_into_top": False,
+        "residual_dropped": False,
+        "selects_key_members": False,
+    }
+
+
+def decomposition_sentence_payload(wf: dict, *, labels: dict[str, str] | None = None) -> dict:
+    """One bilingual-ready payload that accounts for 100% of the net change from the chart steps.
+
+    Report/P5 cites this; it must not re-select or re-judge members.
+    `labels` maps "dimension:key" → display label (optional; keys used when missing).
+    """
+    labels = labels or {}
+    parts_en, parts_zh = [], []
+    offsets_en, offsets_zh = [], []
+    residual_en = residual_zh = None
+    net = float(wf.get("net_change") or 0.0)
+    for st in wf.get("steps") or []:
+        share = st.get("share_of_net")
+        if st.get("residual"):
+            residual_en = f"residual {share:.0%}" if share is not None else "residual"
+            residual_zh = f"余差 {share:.0%}" if share is not None else "余差"
+            continue
+        mid = _member_id(st.get("dimension"), st.get("label_key"))
+        lab = labels.get(mid) or f"{st.get('dimension')}={st.get('label_key')}"
+        piece_en = f"{lab} {share:+.0%}" if share is not None else lab
+        piece_zh = f"{lab} {share:+.0%}" if share is not None else lab
+        if share is not None and share * net < 0:
+            offsets_en.append(piece_en)
+            offsets_zh.append(piece_zh)
+        else:
+            parts_en.append(piece_en)
+            parts_zh.append(piece_zh)
+
+    def _join(xs, empty="none"):
+        return ", ".join(xs) if xs else empty
+
+    en = (f"Of the net change, {_join(parts_en, 'no key members')}"
+          + (f"; offsets {_join(offsets_en)}" if offsets_en else "")
+          + (f"; {residual_en} remains" if residual_en else "")
+          + ".")
+    zh = (f"净变化中，{_join(parts_zh, '无过关关键成员')}"
+          + (f"；对冲 {_join(offsets_zh)}" if offsets_zh else "")
+          + (f"；{residual_zh}为剩余" if residual_zh else "")
+          + "。")
+    return {
+        "en": en,
+        "zh": zh,
+        "from_chart": "charts.waterfall",
+        "net_change": net,
+        "shares_sum_to_one": wf.get("shares_sum_to_one"),
+    }
+
+
 def refuse_bad_claims(steps: list[dict], *, claimed_explains_all: bool) -> list[str]:
     """Abstract checks against the counterexamples in the card."""
     errors = []
@@ -110,7 +333,8 @@ def refuse_bad_claims(steps: list[dict], *, claimed_explains_all: bool) -> list[
     abs_sum = math.fsum(abs(s.get("value") or 0.0) for s in steps)
     if claimed_explains_all and main and residual and abs(residual[0].get("value") or 0.0) > 0:
         errors.append("largest_enums_claimed_to_explain_all_while_residual_nonzero")
-    share_sum = math.fsum(s.get("share_of_movement") or 0.0 for s in steps)
+    share_field = "share_of_net" if any("share_of_net" in s for s in steps) else "share_of_movement"
+    share_sum = math.fsum(s.get(share_field) or 0.0 for s in steps)
     if abs_sum and abs(share_sum - 1.0) > 1e-6 and not residual:
         errors.append("shares_not_100pct_and_no_residual_named")
     if any(s.get("residual_folded_into_top") for s in steps):

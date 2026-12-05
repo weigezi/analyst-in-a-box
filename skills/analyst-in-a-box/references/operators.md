@@ -63,14 +63,21 @@ not calibrated here.
 
 ## 5. Contribution waterfall
 
-After choosing a dimension, split the total change across that dimension's main enum values, **including
-residual**, so the parts add back to 100% (`scripts/aib/waterfall.py`, `charts.waterfall` /
-`charts.waterfalls`). Residual is always a separate step — never folded into the top item, never dropped
-when groups remain. Several dimensions may each get a waterfall for comparison.
+After key members are selected (three-gate AND in §4 — the chart does **not** decide who is a key member),
+place those members in **one cross-dimension** waterfall with exclusive / incremental allocation so
+overlapping contribution is counted once, plus a residual step that is always present
+(`scripts/aib/waterfall.py`, `charts.waterfall`). Main labels are each item's signed **share of the net
+change**; absolute amounts may be secondary. Shares including residual sum to 1.0. Members that failed
+the gates stay in residual / general-change distribution — never promoted to fill the chart. If residual
+itself looks concentrated, a note is allowed; do not upgrade that item into a key member.
+
+Per-dimension waterfalls (`charts.waterfall_details`, alias `charts.waterfalls`) are **details only**,
+not one-main-chart-per-dimension. The later report (P5) cites the accounting sentence and this chart; it
+does not redraw or re-judge them.
 
 Abstract counterexamples the method refuses: listing only the largest enum and claiming it explains all
-of the change; contribution shares that are not 100% with no residual named; merging residual into the
-largest item.
+of the change; contribution shares of net change that are not 100% with no residual named; merging
+residual into the largest item; promoting a non-selected mover into a key-member step.
 
 ## 6. Stopping
 

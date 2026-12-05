@@ -52,11 +52,11 @@
 
 | 字段 | 里面是什么 |
 |---|---|
-| `charts.waterfall` | `base`、`steps`（`label_key`、`dimension`、`value`；一条单独的 `residual`/`others`，绝不摊进最大项）、`current`、`unit`、`dimension`、`filters`、`base_window`、`current_window`、每步 `share_of_movement`；基期 + 各步 = 本期；含余差的份额加总 100% |
-| `charts.waterfalls` | 同上形状，按对照维度各一份 |
+| `charts.waterfall` | 主结论的**跨维度**图：`kind: cross_dimension`、`base`、`current`、`net_change`、`steps`（已选关键成员 + 一条 `residual`；互斥分配，重叠只计一次）、每步 `share_of_net`（主标签；含余差加总得 1.0）、绝对 `value` 为次要；图本身不挑选关键成员 |
+| `charts.waterfall_details` | 仅分维度明细瀑布图（别名 `charts.waterfalls`）；不是主结论 |
 | `charts.daily` | `current` 和 `base`，各是按位置对齐的 `[{day, value}]`，加上 `unit`、`excluded_days` |
 | `charts.range` | `current_change`、`usual_range`（过去各期变化的中间一半）、`unusual_below` / `unusual_above`（判为异常的门槛线，不是正常范围）、`history`（每个过去期的 `window`、`base`、`change`） |
-| `narrative` | `main`（仅当解释格过贡献度 / 超额倍数 / 占比变化三条线）、`secondary`（不再写主因次因套话）、`general_change`、`distribution`、`residual`、`explanation`、`offsets`、`ruled_out`、`rest`、`onset`、`recent_weeks`、`market`、`rebound` |
+| `narrative` | `decomposition_sentence`（一句账说清 100% 净变化；`from_chart: charts.waterfall`；P5 只引用、不重判）、`main`（仅当解释格过贡献度 / 超额倍数 / 占比变化三条线）、`secondary`（不再写主因次因套话）、`general_change`、`distribution`、`residual`、`explanation`、`offsets`、`ruled_out`、`rest`、`onset`、`recent_weeks`、`market`、`rebound`、可选 `residual_concentrated_note` |
 | `quality` | `status`、`suspect`、`failed`（停发那一档）、`warned`、`checks`（每项带 `status` 和 `level`）、`notes`（含大单集中时的 `top_rows_concentrated`） |
 | `fingerprint` | 去掉 `created_at` / `fingerprint` 后对记录取 SHA-256 的前 12 位 |
 | `tree`、`pvm`、`growth_accounting` | 其他拆法，跑了才有 |
@@ -65,7 +65,7 @@
 | `alternative` | 仅探查过的运行：网络外最强的一列、它的份额和意外程度、`d_standalone`、`revise_card_suggested` |
 | `residual` | 仅探查过的运行：集合 A–E、`d_standalone`、是否闭合、`revise_card_suggested`；指标不能这样分时为 `unsupported` |
 
-配色：下降用朱红 `#D55E00`，上升用蓝 `#0072B2`，总数用灰（Okabe & Ito 2008）；图里每个变化量都带正负号，负号是真正的减号；占变动幅度写在括号里、不带符号，标签不会和柱子的方向矛盾。瀑布图的纵轴一定从零开始，柱子高度保持真实比例。逐日图每隔几天标一个日期，天数多时只标最大的一次上升或下降。
+配色：下降用朱红 `#D55E00`，上升用蓝 `#0072B2`，总数用灰（Okabe & Ito 2008）；图里每个变化量都带正负号，负号是真正的减号。主结论的跨维度瀑布图上，步的主标签是占净变化的有符号份额；绝对金额可作次要标签。瀑布图的纵轴一定从零开始，柱子高度保持真实比例。逐日图每隔几天标一个日期，天数多时只标最大的一次上升或下降。
 
 ## 6. HTML 报告
 
