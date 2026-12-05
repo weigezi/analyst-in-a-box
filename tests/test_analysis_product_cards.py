@@ -237,6 +237,37 @@ def test_counterexample_unrestricted_dims_still_cut_inside_scope(tmp_path):
     assert s["cuts"][0]["filters"].get("region") == "alpha"
 
 
+def test_exclude_scope_dimension_also_locked(tmp_path):
+    """A dimension used only to exclude rows is still part of question scope, not a cut."""
+    df = pair([
+        {"region": "alpha", "channel": "x", "amount_base": 100, "amount_cur": 20},
+        {"region": "alpha", "channel": "y", "amount_base": 20, "amount_cur": 100},
+        {"region": "beta", "channel": "x", "amount_base": 50, "amount_cur": 50},
+    ])
+    root = write_ws(tmp_path / "excl", df, explored=False)
+    model = yaml.safe_load((root / "model.yaml").read_text(encoding="utf-8"))
+    model["scopes"] = {
+        "no_beta": {
+            "label": {"en": "Not beta", "zh": "不含beta"},
+            "include": {},
+            "exclude": {"region": ["beta"]},
+            "source": {"kind": "user", "date": "2026-10-01", "quote": "drop beta"},
+            "status": "confirmed",
+        },
+    }
+    (root / "model.yaml").write_text(yaml.safe_dump(model, allow_unicode=True, sort_keys=False), encoding="utf-8")
+    s = run(root, {
+        "metric": "amount", "current": list(CUR), "base": list(BASE),
+        "scope": "no_beta",
+        "dimensions": ["region", "channel"],
+        "mode": "fixed",
+        "gate": "regress",
+    }, write=False, gate_caller="regress")
+    assert "region" in (s.get("question_scope") or {})
+    assert "region" not in [c["dimension"] for c in s["cuts"]]
+    assert any(c["dimension"] == "channel" for c in s["cuts"])
+
+
 # ---------- Card 4: waterfall contribution method ----------
 
 

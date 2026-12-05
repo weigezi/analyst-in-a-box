@@ -152,8 +152,9 @@ def step_frame(ws, s):
     from .workspace import resolve_run_slice
     incl, excl = resolve_run_slice(ws, c)
     ws.run_exclude = dict(excl)
-    # Question-stated filters define the analysis scope for every later cut and finding.
-    question_scope = {k: incl[k] for k in incl}
+    # Question-stated conditions (include and exclude) define the analysis scope: those
+    # dimensions are not cut again or reported as findings.
+    question_scope = {**{k: incl[k] for k in incl}, **{k: excl[k] for k in excl}}
     s.update(metric=c["metric"], current=cur, base=base, filters=incl, exclude_filters=dict(excl),
              scope=c.get("scope"), question_scope=question_scope,
              unconfirmed_formulas=unconfirmed_formula_notes(ws, c["metric"]),

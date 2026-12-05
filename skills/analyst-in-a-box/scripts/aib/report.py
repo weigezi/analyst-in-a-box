@@ -147,6 +147,7 @@ T = {
         "stop_quiet": "整体在通常范围内，各组也没有明显超出自己的波动，停在这一层。",
         "stop_small": "第一名这一组样本太少，不点名（{n} 个 {unit}，门槛 {min}）。",
         "no_owner_quiet": "{lead}变动最大的是：{items}。这些地方还没有登记负责人，也没有登记动作。直接告诉我谁负责，我会记下来，下次不再问。",
+        "no_owner_general": "{lead}这是普遍变化（没有解释格过三条线），那些变动最大的组不算主要问题。还没有登记负责人或动作。",
         "stop_first_quiet": "整体在通常范围内，所以只切了第一刀（{dim}）就停了。", "stop_first_other": "只切了第一刀（{dim}），没有往任何一组下钻。",
         "dom_big_quiet": "「{seg}」占全部变动的 {share}，超过你设的单点门槛 {need}；不往下钻：整体在通常范围内{swing}。",
         "dom_big_small": "「{seg}」占全部变动的 {share}，超过你设的单点门槛 {need}，但样本太少，不点名，不往下钻。",
@@ -379,6 +380,7 @@ T = {
         "stop_quiet": "The whole number is within its usual range and no group stands out from its own swings; stopping here.",
         "stop_small": "The top group is too small to name ({n} {unit}, threshold {min}).",
         "no_owner_quiet": "{lead} Its largest movers: {items}. No owner and no action is recorded for these yet. Tell me who owns it and I will record it and not ask again.",
+        "no_owner_general": "{lead} This is a general change (no explanation cell cleared the three gates), so those movers are not named as a main problem. No owner and no action is recorded yet.",
         "stop_first_quiet": "The total is within its usual range, so the run stopped at the first cut ({dim}).",
         "stop_first_other": "The run stopped at the first cut ({dim}) without drilling into a group.",
         "dom_big_quiet": "\"{seg}\" carries {share} of all movement, above your single-point threshold of {need}. It is not drilled: the total is within its usual range{swing}.",
@@ -1052,20 +1054,25 @@ def _no_owner_line(ws, world, s, unit, lang):
 
 
 def _no_owner_stop(ws, world, s, unit, lang):
-    """The run stopped at the first cut, so no slice was drilled: name the cut's largest movers, never an owner."""
+    """The run stopped at the first cut, so no slice was drilled: name the cut's largest movers, never an owner.
+
+    When explanation-cell judgment says general change, do not present those movers as a main problem.
+    """
     t = T[lang]
     cut = s["cuts"][0] if s["cuts"] else None
     if cut is None or s["order"] != "first" or cut["decision"]["then"].get("action") != "stop" \
             or cut["decision"]["then"].get("reason") == "top_group_too_small":
         return t["no_action"]
+    dl = label(ws.dimensions[cut["dimension"]].get("label", cut["dimension"]), lang)
+    quiet = cut["decision"]["then"].get("reason") == "whole_number_within_usual_range"
+    lead = t["stop_first_quiet" if quiet else "stop_first_other"].format(dim=dl)
+    if (s.get("narrative") or {}).get("general_change"):
+        return t["no_owner_general"].format(lead=lead)
     vf, show = _cut_value(cut), _value_text(cut, unit)
     movers = [x for x in sorted(cut["result"]["segments"], key=lambda x: -abs(x[vf])) if x[vf]][:2]
     if not movers:
         return t["no_action"]
     items = [f"{slot_label(ws, world, {'path': [], 'dimension': cut['dimension'], 'value': x['key']}, lang)} {show(x[vf])}" for x in movers]
-    dl = label(ws.dimensions[cut["dimension"]].get("label", cut["dimension"]), lang)
-    quiet = cut["decision"]["then"].get("reason") == "whole_number_within_usual_range"
-    lead = t["stop_first_quiet" if quiet else "stop_first_other"].format(dim=dl)
     return t["no_owner_quiet"].format(lead=lead, items=PUNCT[lang]["semi"].join(items))
 
 
