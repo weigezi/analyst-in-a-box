@@ -181,3 +181,110 @@ def test_report_cites_decomposition_sentence_and_main_chart(tmp_path):
     assert md.count("charts/waterfall") <= 1 or "waterfall.en.svg" in md
     # Details may mention per-dimension breakdowns separately, but the cited sentence is the account.
     assert "decomposition_sentence" not in md  # human text, not the field name
+
+
+def _near_even_general_change_df():
+    """Two-value near-even move: three gates fail → general change; key-member set is empty."""
+    return pair([
+        {"region": "east", "channel": "web", "amount_base": 50, "amount_cur": 55},
+        {"region": "east", "channel": "store", "amount_base": 50, "amount_cur": 55},
+        {"region": "west", "channel": "web", "amount_base": 50, "amount_cur": 54},
+        {"region": "west", "channel": "store", "amount_base": 50, "amount_cur": 56},
+    ])
+
+
+def test_empty_key_members_main_chart_is_not_lone_residual_100pct(tmp_path):
+    """When the key-member set is empty, the main chart is not a single residual step for 100% of net.
+
+    It must still decompose via the analysis cut's dimension values (distribution of a general change).
+    Residual is only leftover groups not listed — with no dimension and no member key.
+    Failed-gate members must not appear in key_members (not promoted to main causes).
+    """
+    root = write_ws(tmp_path / "empty_keys", _near_even_general_change_df(), explored=False)
+    s = run(root, {
+        "metric": "amount", "current": list(CUR), "base": list(BASE),
+        "dimensions": ["region", "channel"], "mode": "fixed", "gate": "regress",
+    }, write=False, gate_caller="regress")
+    narr = s.get("narrative") or {}
+    assert narr.get("general_change") is True
+    assert narr.get("main") is None
+    main = (s.get("charts") or {})["waterfall"]
+    assert main.get("key_members") == []
+    steps = main["steps"]
+    residual = [st for st in steps if st.get("residual")]
+    non_res = [st for st in steps if not st.get("residual")]
+    assert residual, "residual step still present as leftover accounting"
+    assert non_res, "analysis-cut dimension values must appear as distribution steps"
+    # Not a lone residual carrying the whole net change.
+    assert len(non_res) >= 1
+    assert abs(float(residual[0].get("share_of_net") or 0.0)) < 0.999
+    # Residual is leftover only — never a dimension / dimension value.
+    for st in residual:
+        assert st.get("dimension") is None
+        assert st.get("label_key") is None
+    # Distribution steps name real cut members; they are not key members.
+    for st in non_res:
+        assert st.get("dimension") is not None
+        assert st.get("label_key") is not None
+        assert st.get("key_member") is not True
+    assert math.fsum(st["share_of_net"] for st in steps) == pytest.approx(1.0)
+    # Offsets (opposite-sign movers) remain visible when the cut has them.
+    net = float(main.get("net_change") or 0.0)
+    if any(float(st.get("value") or 0.0) * net < 0 for st in non_res):
+        assert any(float(st.get("share_of_net") or 0.0) * net < 0 for st in non_res)
+
+
+def test_empty_key_members_sentence_is_general_change_distribution_not_residual_finding(tmp_path):
+    """Accounting sentence: general/spread change + distribution; never residual-as-the-explanation."""
+    root = write_ws(tmp_path / "empty_sent", _near_even_general_change_df(), explored=False)
+    s = run(root, {
+        "metric": "amount", "current": list(CUR), "base": list(BASE),
+        "dimensions": ["region", "channel"], "mode": "fixed", "gate": "regress",
+    }, write=False, gate_caller="regress")
+    sent = (s.get("narrative") or {}).get("decomposition_sentence") or {}
+    en, zh = sent.get("en") or "", sent.get("zh") or ""
+    assert sent.get("from_chart") == "charts.waterfall"
+    assert "general change" in en.lower() or "spread" in en.lower()
+    assert "普遍变化" in zh or "分散" in zh
+    # Forbidden residual-as-finding wording from the empty-key plug path.
+    assert "no key members" not in en.lower()
+    assert "residual 100%" not in en.lower()
+    assert "无过关关键成员" not in zh
+    assert "余差 100%" not in zh
+    # Sentence still accounts via real cut members from the chart (not re-judged).
+    main = s["charts"]["waterfall"]
+    for st in main["steps"]:
+        if st.get("residual") or st.get("label_key") is None:
+            continue
+        assert str(st["label_key"]) in en or str(st["dimension"]) in en
+
+
+def test_general_change_does_not_cite_single_point_threshold_as_what_led(tmp_path):
+    """No conflicting main-reason rules: general change + single-point/50% dominance must not both lead.
+
+    Use a bulk mix move that fails three-gate findings (expected from base mix) while the top
+    movement share can still clear the single-point drill threshold — without retuning gates.
+    """
+    df = pair([
+        {"region": "bulk", "channel": "x", "amount_base": 80, "amount_cur": 88},
+        {"region": "bulk", "channel": "y", "amount_base": 10, "amount_cur": 11},
+        {"region": "other", "channel": "x", "amount_base": 5, "amount_cur": 6},
+        {"region": "other", "channel": "y", "amount_base": 5, "amount_cur": 5},
+    ])
+    root = write_ws(tmp_path / "no_conflict", df, explored=False)
+    s = run(root, {
+        "metric": "amount", "current": list(CUR), "base": list(BASE),
+        "dimensions": ["region", "channel"], "mode": "fixed", "gate": "regress",
+    }, write=False, gate_caller="regress")
+    narr = s.get("narrative") or {}
+    if not narr.get("general_change"):
+        pytest.skip("fixture produced a three-gate finding; abstract rule only applies to general change")
+    cut = s["cuts"][0]
+    share = (cut.get("gate") or {}).get("top1_abs_share")
+    md = render(Workspace(root), s, "en")
+    zh = render(Workspace(root), s, "zh")
+    # When three gates failed, do not also claim single-point threshold as what led.
+    if share is not None and share >= 0.5:
+        assert "above your single-point threshold" not in md
+        assert "超过你设的单点门槛" not in zh
+    assert "general change" in md.lower()

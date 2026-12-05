@@ -357,11 +357,29 @@ def _dims_for_waterfall(ws, s) -> list[str]:
     return dims
 
 
+def _analysis_cut_for_main(s, dims_for_compare: list[str]) -> dict | None:
+    """The already-computed analysis cut used when no key member passed the three gates."""
+    scope_dims = set(s.get("question_scope") or {})
+    prefer = dims_for_compare[0] if dims_for_compare else None
+    for c in s.get("cuts") or []:
+        if c.get("dimension") in scope_dims:
+            continue
+        if c.get("role") not in ("layer", "each", None):
+            continue
+        if (c.get("result") or {}).get("operator") not in ("additive", "divisive"):
+            continue
+        if prefer is None or c.get("dimension") == prefer:
+            return c
+    return None
+
+
 def charts(ws, s) -> dict:
     """Outward P2 charts: one cross-dimension waterfall (+ residual), details per dimension, daily.
 
     Key members are selected by the existing three-gate logic; the chart only places them
-    with exclusive allocation. Per-dimension waterfalls belong in details only.
+    with exclusive allocation. When none pass, the main chart still decomposes via the
+    analysis cut (general-change distribution) — Residual is never the whole net change.
+    Per-dimension waterfalls belong in details only.
     """
     from . import waterfall as wf_mod
     from .defaults import param
@@ -372,13 +390,27 @@ def charts(ws, s) -> dict:
     dims_for_compare = _dims_for_waterfall(ws, s)
     filt = s.get("filters") or {}
     unit = ws.metrics[m].get("unit")
-    # Main conclusion: already-selected key members across dimensions + residual.
+    # Main conclusion: key members across dimensions + residual; or analysis-cut distribution.
     if dims_for_compare:
         key_members = wf_mod.collect_key_members(
             ws, m, s["base"], s["current"], filt, dims_for_compare)
         net = float(q.get("total_cur", 0) - q.get("total_base", 0))
-        main = wf_mod.cross_dimension_waterfall(
-            ws, m, s["base"], s["current"], filt, key_members, net_change=net)
+        base_v = float(q.get("total_base", 0))
+        cur_v = float(q.get("total_cur", 0))
+        if key_members:
+            main = wf_mod.cross_dimension_waterfall(
+                ws, m, s["base"], s["current"], filt, key_members, net_change=net)
+        else:
+            # Empty key-member set: do not append Residual = 100% of net. Use the analysis cut.
+            cut = _analysis_cut_for_main(s, dims_for_compare)
+            if cut is not None:
+                main = wf_mod.analysis_cut_waterfall(
+                    cut["result"], dimension=cut["dimension"], keep=keep,
+                    filters=filt, net_change=net, base=base_v, current=cur_v, unit=unit)
+            else:
+                # No usable cut result — last resort exclusive allocation (should be rare).
+                main = wf_mod.cross_dimension_waterfall(
+                    ws, m, s["base"], s["current"], filt, key_members, net_change=net)
         main["base_window"] = [str(x) for x in s["base"]]
         main["current_window"] = [str(x) for x in s["current"]]
         main["unit"] = unit
@@ -399,7 +431,9 @@ def charts(ws, s) -> dict:
         # P5 cites this sentence; build it from the same main chart (do not re-judge members).
         narr = s.get("narrative")
         if isinstance(narr, dict):
-            narr["decomposition_sentence"] = wf_mod.decomposition_sentence_payload(main)
+            general = bool(narr.get("general_change")) or bool(main.get("general_change_distribution"))
+            narr["decomposition_sentence"] = wf_mod.decomposition_sentence_payload(
+                main, general_change=general)
             if main.get("residual_concentrated_note"):
                 narr["residual_concentrated_note"] = True
     cd, bd = days(s["current"]), days(s["base"])

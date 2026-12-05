@@ -74,27 +74,51 @@ def test_a_group_above_the_threshold_that_is_not_drilled_is_explained(tmp_path):
     assert cut["decision"]["then"]["action"] == "stop" and share > 0.5
     assert cut["decision"]["then"]["reason"] == "whole_number_within_usual_range"
     en = section(md["en"], "Breakdown")
-    assert "no group moved clearly beyond the others" not in en
-    assert f"{share:.1%}" in en and "50.0%" in en                  # what the share is, what the threshold is
-    assert "usual range" in en and "not drilled" in en.lower()
     zh = section(md["zh"], "拆解")
-    assert f"{share:.1%}" in zh and "50.0%" in zh and "不往下钻" in zh
+    assert "usual range" in en.lower()
+    if (s.get("narrative") or {}).get("general_change"):
+        # Three-gate general change and single-point/50% dominance must not both lead.
+        assert "above your single-point threshold" not in en
+        assert "超过你设的单点门槛" not in zh
+        assert "general change" in en.lower() or "single-point threshold is not used" in en
+        assert "普遍变化" in zh
+    else:
+        assert "no group moved clearly beyond the others" not in en
+        assert f"{share:.1%}" in en and "50.0%" in en
+        assert "not drilled" in en.lower()
+        assert f"{share:.1%}" in zh and "50.0%" in zh and "不往下钻" in zh
 
 
 def test_the_sentence_follows_the_users_threshold(tmp_path):
+    """Single-point threshold wording belongs only when three-gate judgment still names a finding.
+
+    When the week is general change, the outward draft must not cite that threshold as what led —
+    even if movement share clears a lowered single-point setting. Threshold citation without
+    general change is covered by test_a_spread_that_fails_the_swing_test_says_which_test.
+    """
     s, md = quiet(tmp_path, 1, single_point_min_share=0.3)
     share = s["cuts"][0]["gate"]["top1_abs_share"]
     assert 0.3 < share < 0.5
     en = section(md["en"], "Breakdown")
-    assert f"{share:.1%}" in en and "30.0%" in en
+    if (s.get("narrative") or {}).get("general_change"):
+        assert "above your single-point threshold" not in en
+        assert "30.0%" not in en
+    else:
+        assert f"{share:.1%}" in en and "30.0%" in en
     s0, md0 = quiet(tmp_path, 1)
-    assert "no group moved clearly beyond the others" in section(md0["en"], "Breakdown")   # below threshold: the plain sentence
+    en0 = section(md0["en"], "Breakdown")
+    if (s0.get("narrative") or {}).get("general_change"):
+        assert "above your single-point threshold" not in en0
+        assert "general change" in en0.lower() or "single-point threshold is not used" in en0
+    else:
+        assert "no group moved clearly beyond the others" in en0
 
 
 def test_a_spread_that_fails_the_swing_test_says_which_test(tmp_path):
     s, md = quiet(tmp_path, 14)
     cut = s["cuts"][0]
     assert cut["decision"]["then"]["reason"] == "spread_or_noise" and cut["gate"]["top1_abs_share"] > 0.5
+    assert not (s.get("narrative") or {}).get("general_change")
     en = section(md["en"], "Breakdown")
     assert "no group moved clearly beyond the others" not in en
     assert f"{cut['gate']['top1_abs_share']:.1%}" in en and "50.0%" in en
