@@ -148,6 +148,20 @@ PARAMS = {
                                                "ratio are above zero, the bottom is almost certainly a sum of identifiers "
                                                "(session numbers added up) and not a count, so the run stops instead of "
                                                "printing 'fell from 0.00% to 0.00%'. " + EXAMPLE),
+    # Explanation-cell judgment (contribution, excess multiple, share change). Thresholds are example
+    # defaults only — not calibrated in this change; the three gates stay separate, never one score.
+    "finding_min_contribution": _p(0.35, note="Minimum absolute contribution share for an explanation cell to clear the "
+                                               "contribution gate. Example default, not calibrated. " + EXAMPLE),
+    "finding_min_excess_multiple": _p(1.5, note="Minimum contribution-share / base-period-share (excess multiple). Example "
+                                                "default, not calibrated. " + EXAMPLE),
+    "finding_min_share_change": _p(0.05, note="Minimum |current share − base share| for the share-change gate. Example "
+                                              "default, not calibrated. " + EXAMPLE),
+    "finding_excess_near_one_band": _p(0.25, note="Excess multiple within this band of 1.0 counts as 'near 1' (expected from "
+                                                   "the base mix). Example default, not calibrated. " + EXAMPLE),
+    "finding_large_base_share": _p(0.4, note="A base share at least this large, with excess multiple near 1, is expected and "
+                                             "not a finding by itself. Example default, not calibrated. " + EXAMPLE),
+    "waterfall_top_enums": _p(4, note="How many main enum values a contribution waterfall lists before residual. " + EXAMPLE),
+    "waterfall_compare_dims": _p(3, note="How many dimensions may each get a waterfall for comparison. " + EXAMPLE),
 }
 
 TABLES = [

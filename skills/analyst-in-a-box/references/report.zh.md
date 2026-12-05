@@ -52,10 +52,11 @@
 
 | 字段 | 里面是什么 |
 |---|---|
-| `charts.waterfall` | `base`、`steps`（`label_key`、`dimension`、`value`；最后一条可能是 `others`）、`current`、`unit`、`dimension`、`filters`、`base_window`、`current_window`；基期 + 各步 = 本期 |
+| `charts.waterfall` | `base`、`steps`（`label_key`、`dimension`、`value`；一条单独的 `residual`/`others`，绝不摊进最大项）、`current`、`unit`、`dimension`、`filters`、`base_window`、`current_window`、每步 `share_of_movement`；基期 + 各步 = 本期；含余差的份额加总 100% |
+| `charts.waterfalls` | 同上形状，按对照维度各一份 |
 | `charts.daily` | `current` 和 `base`，各是按位置对齐的 `[{day, value}]`，加上 `unit`、`excluded_days` |
 | `charts.range` | `current_change`、`usual_range`（过去各期变化的中间一半）、`unusual_below` / `unusual_above`（判为异常的门槛线，不是正常范围）、`history`（每个过去期的 `window`、`base`、`change`） |
-| `narrative` | `main`、`secondary`、`offsets`、`ruled_out`、`rest`（范围内其余部分和它平时的变化比）、`onset`（开始日期、逐日差 `daily`、对上的 `events`）、`recent_weeks`、`market`（估计）、`rebound`（仅环比：基期窗口本身落在平时范围外且与本期方向相反） |
+| `narrative` | `main`（仅当解释格过贡献度 / 超额倍数 / 占比变化三条线）、`secondary`（不再写主因次因套话）、`general_change`、`distribution`、`residual`、`explanation`、`offsets`、`ruled_out`、`rest`、`onset`、`recent_weeks`、`market`、`rebound` |
 | `quality` | `status`、`suspect`、`failed`（停发那一档）、`warned`、`checks`（每项带 `status` 和 `level`）、`notes`（含大单集中时的 `top_rows_concentrated`） |
 | `fingerprint` | 去掉 `created_at` / `fingerprint` 后对记录取 SHA-256 的前 12 位 |
 | `tree`、`pvm`、`growth_accounting` | 其他拆法，跑了才有 |

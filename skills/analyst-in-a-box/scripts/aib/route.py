@@ -238,7 +238,9 @@ def route_drill(ws, s, depth: int, top_k: int, cut_fn) -> list:
     m = s["metric"]
     filters, path = dict(s["filters"]), []
     for layer in range(depth):
-        left = [d for d in ws.metric_dimensions(m) if d not in filters and is_drillable(ws, d, layer)]
+        scope_dims = set((s.get("question_scope") or {}))
+        left = [d for d in ws.metric_dimensions(m)
+                if d not in filters and d not in scope_dims and is_drillable(ws, d, layer)]
         if not left:
             break
         dim, rule, cands, skips = pick_dimension(ws, s, left, layer, filters)
@@ -318,8 +320,12 @@ def _scan_outside(ws, s) -> None:
         raise RuntimeError(str(exc)) from exc
     excluded = _excluded_columns(ws, metric)
     columns, skipped = [], []
+    scope_dims = set((s.get("question_scope") or s.get("filters") or {}))
     for dim in sorted(ws.metric_dimensions(metric)):
         if dim in cut_dims or reach_of(ws, dim) != "outside_network":
+            continue
+        if dim in scope_dims:
+            skipped.append({"dimension": dim, "reason": "question_scope_filter"})
             continue
         col = (ws.dimensions.get(dim) or {}).get("column", dim)
         if isinstance(col, (list, tuple)):

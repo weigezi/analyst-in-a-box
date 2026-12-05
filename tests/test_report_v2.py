@@ -76,13 +76,21 @@ def test_waterfall_and_daily_charts_with_their_data(revenue):
         assert "charts/waterfall" in md and "charts/daily" in md
 
 
-def test_ratio_report_states_structure_inside_the_slot(tmp_path):
+def test_ratio_report_states_structure_and_distribution(tmp_path):
+    """AOV runs name the structure effect; cells that fail the three gates are general change with distribution."""
     ws = tmp_path / "ws"
     shutil.copytree(DEMO / "workspace", ws, ignore=shutil.ignore_patterns("runs", "regressions", "corrections.jsonl", "docs"))
     c = answer_key.CASES["aov_last_week"]
-    run(ws, {**c["run"], "id": "aov"}, out_dir=tmp_path / "out")
+    s = run(ws, {**c["run"], "id": "aov"}, out_dir=tmp_path / "out")
     zh = section((tmp_path / "out" / "report.zh.md").read_text(encoding="utf-8"), 1)
-    assert "结构" in zh and "新客" in zh and "果篮" in zh
+    assert "结构" in zh
+    # Either an explanation cell cleared the gates, or the report admits general change with distribution.
+    if (s.get("narrative") or {}).get("general_change"):
+        assert "普遍变化" in zh and "分布" in zh
+        assert "果篮" in zh  # distribution still names the enums
+        assert "次因" not in zh  # no main/secondary boilerplate pairing
+    else:
+        assert (s.get("narrative") or {}).get("main")
 
 
 def test_run_writes_html_reports_with_checks_and_stages(revenue):

@@ -156,6 +156,15 @@ def cmd_run(a):
         s = run(a.workspace, cfg, out_dir=a.out)
     except CardNotApproved as exc:
         return _card_blocked_response(a.workspace, exc)
+    except Exception as exc:
+        from .metric_def import MetricDefinitionNeeded
+        if isinstance(exc, MetricDefinitionNeeded):
+            _out({"needs_answers": exc.questions, "error": exc.error_id, "metric": exc.metric,
+                  "message": str(exc),
+                  "next": "ask these questions (especially the denominator), then "
+                          "correct --json '{type: confirm_metric, metric, answers, quote}' and run again"})
+            return 3
+        raise
     out = Path(s["out_dir"])
     _out({"run_id": s["run_id"], "out_dir": s["out_dir"], "blocked": s["blocked"], "coverage": s["coverage"],
           "gaps": s["gaps"], "to_confirm": s["to_confirm"],
@@ -170,6 +179,15 @@ def cmd_followup(a):
         s = run(a.workspace, cfg, out_dir=a.out)
     except CardNotApproved as exc:
         return _card_blocked_response(a.workspace, exc)
+    except Exception as exc:
+        from .metric_def import MetricDefinitionNeeded
+        if isinstance(exc, MetricDefinitionNeeded):
+            _out({"needs_answers": exc.questions, "error": exc.error_id, "metric": exc.metric,
+                  "message": str(exc),
+                  "next": "ask these questions (especially the denominator), then "
+                          "correct --json '{type: confirm_metric, metric, answers, quote}' and run again"})
+            return 3
+        raise
     out = Path(s["out_dir"])
     _out({"run_id": s["run_id"], "followed": cfg["parent_run"], "slot": cfg["parent_slot"], "filters": cfg["filters"],
           "out_dir": s["out_dir"], "blocked": s["blocked"], "coverage": s["coverage"], "gaps": s["gaps"],

@@ -84,6 +84,16 @@ def formed(shop, name, a):
     ws = shop["tmp"] / name
     intake.init([shop["tables"]], ws, lang="en")
     out = intake.confirm(ws, a)
+    # Formula-built ratios start as proposed; confirm them so analysis tests exercise the metric itself.
+    from aib.evolve import apply as evolve_apply
+    from aib.workspace import Workspace
+    model_ws = Workspace(ws)
+    for mid, spec in list(model_ws.metrics.items()):
+        if isinstance(spec, dict) and spec.get("status") == "proposed" and spec.get("kind") == "ratio":
+            evolve_apply(ws, {
+                "type": "confirm_metric", "metric": mid, "quote": f"confirm {mid} for test",
+                "denominator": spec.get("denominator"),
+            })
     return ws, out
 
 

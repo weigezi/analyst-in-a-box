@@ -46,8 +46,23 @@ the first-order answer first.
 
 ## 5. Narrowing the scope
 
+If the question already restricts a condition ("only the east", "app only"), put that into `--filter`
+(or a named `--scope`) **before** any decomposition. That condition defines the analysis range: later
+cuts and drill-downs run inside it, and the same dimension is never cut again or reported as a finding.
+Dimensions the question did not restrict are still decomposed inside that range.
+
 `--filter dim=value` (repeatable) restricts the whole run. `--dimensions a,b` overrides the cut order for
-this run only; to change it for good, record a `set_priority` correction instead.
+this run only; to change it for good, record a `set_priority` correction instead. Dimensions already in
+the question filters are skipped automatically.
+
+## 5b. Metric definition on first use
+
+If `run` exits with code 3 and `error: metric_definition_needed`, the metric's formula is still
+`proposed`. Ask the questions (especially the denominator: orders, item count, people, room-nights, or
+another quantity unit — examples, not a closed list), then
+`correct --json '{type: confirm_metric, metric, answers, quote}'` and run again. Already-confirmed
+metrics are reused without asking. A formula pack must not hide other reasonable denominators in the
+workspace. Approving analysis direction does not confirm every formula.
 
 ## 6. Onboarding gate before `run`
 

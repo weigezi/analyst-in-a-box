@@ -838,7 +838,26 @@ def _three_lines(ws, s, lang, nums: Nums) -> dict:
     n = s.get("narrative") or {}
     where, clues = [], []
     top = report.leaf_slot(s)
-    if top and not top.get("merged_from"):
+    if n.get("general_change") or not n.get("main"):
+        top = None
+    if n.get("general_change"):
+        where.append(_e(t["general_change"]))
+        dist = n.get("distribution") or []
+        dim = (n.get("explanation") or {}).get("dimension") or ((s.get("cuts") or [{}])[0].get("dimension"))
+        if dist and dim:
+            items = p["comma"].join(
+                f"{report.seg_label(ws, world, dim, d['key'], lang)} {fmt(d['value'], unit, True)}"
+                for d in dist if d.get("key") is not None)
+            if items:
+                where.append(_e(t["general_change_dist"].format(items=items)))
+        res = n.get("residual") or {}
+        if res:
+            where.append(_say(nums, t["general_change_residual"],
+                              [(fmt(res.get("value"), unit, True), res.get("value"), "narrative.residual.value"),
+                               (pct(res.get("contribution"), False), res.get("contribution"), "narrative.residual.contribution")],
+                              n=res.get("n_groups") or 0, v=fmt(res.get("value"), unit, True),
+                              p=pct(res.get("contribution"), False)))
+    elif top and not top.get("merged_from") and n.get("main"):
         cut = s["cuts"][top["cut"]]
         r = cut["result"]
         k = next(i for i, x in enumerate(r["segments"]) if x["key"] == top["value"])

@@ -133,6 +133,8 @@ but it has no noise gate; copy the table from `defaults.py`. Params by group:
 | Group | Params |
 |---|---|
 | noise gate | `single_point_min_excess`, `segment_z_min`, `segment_z_min_when_unusual`, `segment_min_n`, `drill_when_usual`, `drill_quiet_total_when_group_stands_out`, `group_stands_out_z` |
+| explanation cells | `finding_min_contribution`, `finding_min_excess_multiple`, `finding_min_share_change`, `finding_excess_near_one_band`, `finding_large_base_share` (example defaults; not calibrated) |
+| waterfall | `waterfall_top_enums`, `waterfall_compare_dims` |
 | search | `search_max_depth`, `search_top_k`, `same_cause_min_share`, `shrink_ratio_segments` |
 | data quality | `quality_check_levels` (each check `block` or `warn`), `quality_jump_high` / `_low`, `quality_value_jump`, `quality_row_ratio_max` / `_block`, `quality_single_row_max_share` / `_fail_share`, `quality_extreme_row_times`, `quality_new_value_min_share` |
 | history | `history_skip_misaligned_holidays`, `onset_lookback_weeks`, `onset_min_shift_sd` |

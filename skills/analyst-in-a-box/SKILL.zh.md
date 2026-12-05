@@ -97,6 +97,8 @@ python3 scripts/aib_cli.py <命令> --workspace <目录> ...
 | 「那这一块里面呢？」 | `followup --from <上次运行目录> --slot <槽位 id> [--dimensions d1,d2]` |
 
 工作目录里没有这个指标、维度或对比，就直接说没有并问用户；不要拿另一个相近的凑。
+若 `run` 以退出码 3 返回 `metric_definition_needed`，先问清这个指标怎么算（尤其是分母），用 `confirm_metric` 确认后再跑。
+已确认的口径直接复用。题面已经限定的条件先写入 `--filter` / `--scope`：后面的拆解都在这个范围内，不再把该条件当拆解维度或发现。
 两期长度不等时自动按日均比较（`per_day: true`），报告里会注明；节假日只落在一期时，报告会给两条出路（`"holiday": "exclude"` 或 `"shift_base"`）。
 `followup` 沿用上一次的过滤、时间段和下钻路径，并记下它接的是哪一次。
 
@@ -126,7 +128,7 @@ python3 scripts/aib_cli.py <命令> --workspace <目录> ...
 ## 4. 从用户那里学
 
 用户纠正你或者解释了什么，用 `correct --workspace <目录> --json '<纠正>'` 记下来。`quote` 里放用户原话。
-类型有：`add_mechanism`、`add_event`、`add_action`、`add_alias`、`set_priority`、`set_param`、`confirm`、`retire`。
+类型有：`add_mechanism`、`add_event`、`add_action`、`add_alias`、`set_priority`、`set_param`、`confirm`、`retire`、`confirm_metric`。
 格式和例子见 [references/learning.zh.md](references/learning.zh.md)。
 
 带上 `"run"`（引出这次纠正的那次运行的配置）和 `"slot"`（例如 `customer_type=new`），回归题才能重放。
