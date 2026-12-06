@@ -578,6 +578,12 @@ def intake() -> dict:
     facts = json.loads((INTAKE / "formation.json").read_text(encoding="utf-8"))
     d = facts["draft"]
     kinds = facts["confirm"]["intake"]["kinds"]
+    # orders.csv.gz / traffic.csv.gz are gitignored and rebuilt from demo/store. Site build
+    # may run intake in a temp dir (no tracked rewrite), so ensure those samples exist here.
+    big = (INTAKE / "tables" / "orders.csv.gz", INTAKE / "tables" / "traffic.csv.gz")
+    if any(not p.exists() for p in big):
+        import build_tables
+        build_tables.main(INTAKE / "tables")
     tables = []
     for name, t in d["tables"].items():
         path = (INTAKE / "workspace" / t["path"]).resolve()
