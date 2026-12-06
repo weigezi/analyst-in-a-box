@@ -55,7 +55,13 @@ QUESTIONS = {
 DEMO_DAY = dt.date(2026, 10, 31)
 
 
-def main(ws: Path = WS, runs: Path = RUNS, tables: Path | None = None):
+def main(ws: Path = WS, runs: Path = RUNS, tables: Path | None = None, *, write_tracked: bool = True):
+    """Run the intake demo.
+
+    `write_tracked=True` (CLI default) refreshes tracked capture files under demo/intake/.
+    Site generation passes `write_tracked=False` and a temp workspace so a build does not
+    rewrite tracked files that only change a timestamp or regenerate from current defaults.
+    """
     tables = tables or HERE / "tables"
     build_tables.main(tables)
     if ws.exists():
@@ -88,11 +94,14 @@ def main(ws: Path = WS, runs: Path = RUNS, tables: Path | None = None):
                                     for x in s["slots"]],
                           "blocked": s["blocked"], "coverage": s["coverage"], "quality": s["quality"]["status"]}
                       for k, s in states.items()}}
-    (HERE / "formation.json").write_text(json.dumps(facts, ensure_ascii=False, indent=1, default=str), encoding="utf-8")
-    for lang in ("zh", "en"):
-        name = "formation.zh.md" if lang == "zh" else "formation.md"
-        (HERE / name).write_text(formation_report.render(ws, ROOT / "demo" / "store" / "workspace", facts, lang), encoding="utf-8")
-    print(f"formed {ws}; {summary['counts']}; reports: formation.md, formation.zh.md")
+    if write_tracked:
+        (HERE / "formation.json").write_text(json.dumps(facts, ensure_ascii=False, indent=1, default=str), encoding="utf-8")
+        for lang in ("zh", "en"):
+            name = "formation.zh.md" if lang == "zh" else "formation.md"
+            (HERE / name).write_text(formation_report.render(ws, ROOT / "demo" / "store" / "workspace", facts, lang), encoding="utf-8")
+        print(f"formed {ws}; {summary['counts']}; reports: formation.md, formation.zh.md")
+    else:
+        print(f"formed {ws}; {summary['counts']}; site build (no tracked capture rewrite)")
     return facts
 
 

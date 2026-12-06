@@ -588,3 +588,18 @@ Decision date: 2026-12-05. Decided by: maintainer (task outcome).
 5. Tests stay abstract (empty key-member set → no lone residual-100% main step; residual steps have no dimension / member key; sentence does not treat residual as the explanation). Do not encode any particular week's members or shares as a gold standard.
 
 Three-gate thresholds are unchanged.
+
+## 2026-12-06: General-change report charts and CI browser check
+
+Decision date: 2026-12-06. Decided by: maintainer (task card S-16).
+
+**Problem.** After residual rows became `kind: "others"` on the main waterfall, the general-change marketing template (`_r_general.html.j2`) still lacked `data-others`, so `charts.js` crashed on `.replace` when drawing East-last-week (zh/en). The same template also had no daily/onset chart slot, so browser-check rule 8 failed even after the crash was fixed. CI only built the site and never opened a browser.
+
+**Decision.**
+
+1. Keep residual as its own waterfall step. Align the general-change template with the script: add `data-others`, and add a daily chart slot that draws existing `*.daily` site-data. Do not relax browser-check rule 8.
+2. The accounting sentence uses human segment labels (not raw `dimension=key` codes) so case HTML stays within the browser-check ban on ascii engine codes.
+3. Site generation runs intake in a temp workspace and does not rewrite tracked demo/intake capture files.
+4. CI runs `tools/browser-check` after site build (npm install under that folder; Chromium/Chrome on the runner via `CHROME` or discovered paths).
+
+**Files.** `site/templates/_r_general.html.j2`, `site/assets/charts.js`, `skills/.../narrative.py`, `skills/.../waterfall.py`, `demo/intake/run_intake.py`, `site/sitedata.py`, `.github/workflows/ci.yml`, `docs/decisions.*`.

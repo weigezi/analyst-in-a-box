@@ -326,15 +326,21 @@ def analysis_cut_waterfall(result: dict, *, dimension: str, keep: int = 4,
 
 
 def decomposition_sentence_payload(wf: dict, *, labels: dict[str, str] | None = None,
+                                   labels_en: dict[str, str] | None = None,
+                                   labels_zh: dict[str, str] | None = None,
                                    general_change: bool | None = None) -> dict:
     """One bilingual-ready payload that accounts for 100% of the net change from the chart steps.
 
     Report/P5 cites this; it must not re-select or re-judge members.
-    `labels` maps "dimension:key" → display label (optional; keys used when missing).
+    `labels` / `labels_en` / `labels_zh` map "dimension:key" → display label (optional;
+    raw dimension=key is used only when a language has no label — callers should pass
+    human labels so visitors never see engine codes).
     When the chart is a general-change distribution (empty key members), the sentence
     says so and states that distribution — never "no key members; residual 100% remains".
     """
     labels = labels or {}
+    labels_en = labels_en or labels
+    labels_zh = labels_zh or labels
     parts_en, parts_zh = [], []
     offsets_en, offsets_zh = [], []
     residual_en = residual_zh = None
@@ -348,9 +354,11 @@ def decomposition_sentence_payload(wf: dict, *, labels: dict[str, str] | None = 
             residual_zh = f"余差 {share:.0%}" if share is not None else "余差"
             continue
         mid = _member_id(st.get("dimension"), st.get("label_key"))
-        lab = labels.get(mid) or f"{st.get('dimension')}={st.get('label_key')}"
-        piece_en = f"{lab} {share:+.0%}" if share is not None else lab
-        piece_zh = f"{lab} {share:+.0%}" if share is not None else lab
+        fallback = f"{st.get('dimension')}={st.get('label_key')}"
+        lab_en = labels_en.get(mid) or fallback
+        lab_zh = labels_zh.get(mid) or fallback
+        piece_en = f"{lab_en} {share:+.0%}" if share is not None else lab_en
+        piece_zh = f"{lab_zh} {share:+.0%}" if share is not None else lab_zh
         if share is not None and share * net < 0:
             offsets_en.append(piece_en)
             offsets_zh.append(piece_zh)

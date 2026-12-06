@@ -432,8 +432,19 @@ def charts(ws, s) -> dict:
         narr = s.get("narrative")
         if isinstance(narr, dict):
             general = bool(narr.get("general_change")) or bool(main.get("general_change_distribution"))
+            # Human labels only — never leave raw dimension=key codes for the visitor page.
+            from .explain import World
+            from .report import seg_label
+            world = World(ws)
+            labels_en, labels_zh = {}, {}
+            for st in main.get("steps") or []:
+                if st.get("residual") or st.get("dimension") is None or st.get("label_key") is None:
+                    continue
+                mid = wf_mod._member_id(st["dimension"], st["label_key"])
+                labels_en[mid] = seg_label(ws, world, st["dimension"], st["label_key"], "en")
+                labels_zh[mid] = seg_label(ws, world, st["dimension"], st["label_key"], "zh")
             narr["decomposition_sentence"] = wf_mod.decomposition_sentence_payload(
-                main, general_change=general)
+                main, labels_en=labels_en, labels_zh=labels_zh, general_change=general)
             if main.get("residual_concentrated_note"):
                 narr["residual_concentrated_note"] = True
     cd, bd = days(s["current"]), days(s["base"])

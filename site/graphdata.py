@@ -578,6 +578,12 @@ def intake() -> dict:
     facts = json.loads((INTAKE / "formation.json").read_text(encoding="utf-8"))
     d = facts["draft"]
     kinds = facts["confirm"]["intake"]["kinds"]
+    # orders.csv.gz / traffic.csv.gz are gitignored and rebuilt from demo/store. Site build
+    # may run intake in a temp dir (no tracked rewrite), so ensure those samples exist here.
+    big = (INTAKE / "tables" / "orders.csv.gz", INTAKE / "tables" / "traffic.csv.gz")
+    if any(not p.exists() for p in big):
+        import build_tables
+        build_tables.main(INTAKE / "tables")
     tables = []
     for name, t in d["tables"].items():
         path = (INTAKE / "workspace" / t["path"]).resolve()
@@ -660,14 +666,22 @@ def intake() -> dict:
         path = [p.split("=", 1) for p in leaf["id"].split("/")] if leaf else []
         runs.append({"id": k, "first": k == "first_run", "metric": cfg["metric"], "current": cfg["current"],
                      "filters": cfg.get("filters", {}), "path": path, "status": leaf["status"] if leaf else None, "citations": cites})
-    first = json.loads((INTAKE / "runs" / "first_run" / "record.json").read_text(encoding="utf-8"))
+    # runs/ is gitignored; site build copies it from a temp intake, but regenerate if absent.
+    first_path = INTAKE / "runs" / "first_run" / "record.json"
+    if not first_path.exists():
+        from aib.run import run as run_case
+        cfg = facts["confirm"]["first_run"]
+        run_case(INTAKE / "workspace", {**cfg, "id": "first_run"}, out_dir=INTAKE / "runs" / "first_run")
+    first = json.loads(first_path.read_text(encoding="utf-8"))
     wf, nar = first["charts"]["waterfall"], first["narrative"]
+    main = nar.get("main") or {}
     first_report = {"metric": first["metric"], "current": first["current"], "base": first["base"],
                     "total_base": wf["base"], "total_cur": wf["current"], "history_n": first["qualify"].get("history_n"),
                     "unusual": (first.get("verdict_unusual") or {}).get("then", {}).get("verdict"),
-                    "main": {"dimension": nar["main"]["dimension"], "key": nar["main"]["key"], "value": nar["main"]["value"],
-                             "status": nar["main"]["status"]},
-                    "rest_change": nar["rest"]["rest_change"], "rest_usual": nar["rest"]["rest_usual_change"],
+                    "main": ({"dimension": main["dimension"], "key": main["key"], "value": main["value"],
+                              "status": main["status"]} if main else None),
+                    "rest_change": (nar.get("rest") or {}).get("rest_change"),
+                    "rest_usual": (nar.get("rest") or {}).get("rest_usual_change"),
                     "onset": (nar.get("onset") or {}).get("start"),
                     "offsets": [{"key": o["key"], "value": o["value"]} for o in nar.get("offsets", [])]}
     return {"tables": tables, "links": d["links"], "questions": questions, "answers": answers, "proposals": proposals,

@@ -539,3 +539,18 @@
 5. 测试保持抽象（关键成员为空 → 主图不是单独一步余差占净变化 100%；余差步无维度、无维值键；句子不把余差当解释）。不把某一周的成员或份额写成金标准。
 
 三道门槛阈值不变。
+
+## 2026-12-06：普遍变化报告页图表与 CI 浏览器检查
+
+决策日期：2026-12-06。决策人：维护者（任务卡 S-16）。
+
+**问题。** 主瀑布图余差行变成 `kind: "others"` 之后，普遍变化营销模板（`_r_general.html.j2`）仍缺 `data-others`，`charts.js` 画「华东上周」中英页时在 `.replace` 上崩溃。同一模板也没有 daily/onset 图画位，即使修了崩溃，浏览器检查第 8 条仍会红。CI 只生成网站、不打开浏览器。
+
+**决定。**
+
+1. 余差仍单独成步。普遍变化模板与脚本对齐：补 `data-others`，并补日序列图画位以画出已有的 `*.daily` 站点数据。不放宽浏览器检查第 8 条。
+2. 一句账使用可读的分段标签（不用原始 `dimension=key` 代码），使 case HTML 仍符合浏览器检查对 ascii 引擎码的禁令。
+3. 站点生成在临时工作区跑采集，不改写被跟踪的 demo/intake 采集文件。
+4. CI 在站点生成后跑 `tools/browser-check`（在该目录 `npm install`；runner 上通过 `CHROME` 或脚本已有路径提供 Chromium/Chrome）。
+
+**文件。** `site/templates/_r_general.html.j2`、`site/assets/charts.js`、`skills/.../narrative.py`、`skills/.../waterfall.py`、`demo/intake/run_intake.py`、`site/sitedata.py`、`.github/workflows/ci.yml`、`docs/decisions.*`。

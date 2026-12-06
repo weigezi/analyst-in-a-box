@@ -38,5 +38,12 @@
   </ul>
   {% endif %}
   <figure class="r-fig"><figcaption class="r-figtitle">{{ "贡献瀑布：主要枚举 + 余差（加总为全部变动）" if zh else "Contribution waterfall: main enums + residual (parts add to total movement)" }}</figcaption>
-    <div data-chart="{{ v.id }}.waterfall" data-total="{{ '本期相对基期' if zh else 'Current vs base' }}" data-label="{{ '按维度拆开的贡献瀑布，含余差' if zh else 'Contribution waterfall by dimension, with residual' }}"></div></figure>
+    <div data-chart="{{ v.id }}.waterfall" data-total="{{ '本期相对基期' if zh else 'Current vs base' }}" data-others="{{ '其余 {n} 组' if zh else 'Other {n} groups' }}" data-label="{{ '按维度拆开的贡献瀑布，含余差' if zh else 'Contribution waterfall by dimension, with residual' }}"></div></figure>
+</section>
+
+<section class="r-sec" id="s-daily">
+  <h2>{{ "每天怎么走" if zh else "How each day moved" }}</h2>
+  <p>{% if zh %}把本期和基期按天对齐看：普遍变化时不点名主因，但日序列仍要画出来，方便核对波动是不是集中在某几天。{% else %}Align this period with the base day by day: a general change does not name a main cause, but the daily series is still drawn so you can see whether the move sat on a few days.{% endif %}</p>
+  <figure class="r-fig wide"><figcaption class="r-figtitle">{{ "每天：本期和基期（单位：元）" if zh else "Daily: this period and the base (¥)" }}</figcaption>
+    <div data-chart="{{ v.id }}.daily" data-cur="{{ '本期' if zh else 'This period' }}" data-base="{{ '基期' if zh else 'Base period' }}" data-label="{{ '每天数值：本期和基期' if zh else 'Daily values: this period and base' }}"></div></figure>
 </section>
