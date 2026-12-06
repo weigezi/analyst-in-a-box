@@ -466,25 +466,34 @@ def _cut(ws, s, dim, scope, path, role, cand=None, candidates=None, rule=None):
 
 
 def _order(ws, s):
+    from .route import eligible_cut_dimension
+
     m = s["metric"]
     pr = (ws.model.get("priorities") or {}).get(m, {})
     allowed = ws.metric_dimensions(m)
     order = s["config"].get("dimensions") or pr.get("order") or sorted(allowed)
     scope_dims = set((s.get("question_scope") or s.get("filters") or {}))
+    # Only an order the user gave (in this run, or confirmed in model.yaml) fixes the first cut;
+    # a proposed order is just the list of candidates.
+    stated = bool(s["config"].get("dimensions") or (pr.get("order") and pr.get("status") == "confirmed"))
     for d in order:
         if d not in allowed:
             s["notes"].append({"skipped_dimension": d, "reason": "this metric cannot be cut by it"})
         elif d in scope_dims:
             # Already used to set the data range: never cut by it again or report it as a finding.
             s["notes"].append({"skipped_dimension": d, "reason": "question_scope_filter"})
-    # Only an order the user gave (in this run, or confirmed in model.yaml) fixes the first cut;
-    # a proposed order is just the list of candidates.
-    stated = bool(s["config"].get("dimensions") or (pr.get("order") and pr.get("status") == "confirmed"))
+        elif d in allowed and not stated and not eligible_cut_dimension(ws, s, d):
+            # Stated dimensions are still attempted (so base-empty cut errors stay visible);
+            # scored candidates and outside scans drop single-value-in-scope columns.
+            s["notes"].append({"skipped_dimension": d, "reason": "single_value_in_scope"})
     order = [d for d in order if d in allowed and d not in scope_dims]
+    if not stated:
+        order = [d for d in order if eligible_cut_dimension(ws, s, d)]
     # No stated order, but the workspace has families: fixed/each walk the route. Drill mode
     # re-scores each layer (see step_vertical) so a weak family can be skipped.
     if has_families(ws) and not stated:
-        order = [d for d in route_preference(ws, m) if d in allowed and d not in scope_dims]
+        order = [d for d in route_preference(ws, m)
+                 if d in allowed and d not in scope_dims and eligible_cut_dimension(ws, s, d)]
     return order, stated, pr
 
 
@@ -526,8 +535,12 @@ def step_vertical(ws, s):
         if len(path) >= 2:
             _cross_check(ws, s, path)
         return _finish_cuts(ws, s, "explain")
+    from .route import eligible_cut_dimension
+
     filters, path = dict(s["filters"]), []
     for layer in range(depth):
+        # Single-value eligibility uses the run's question filters (analysis scope), not the
+        # drill path — a dim may still be cut under a path even when the path itself is narrow.
         left = [d for d in order if d not in filters]
         if not left:
             break
@@ -978,12 +991,98 @@ def _cut_errors_detail(errors: list, base_entirely_empty: bool) -> str:
     return "；".join(parts_zh) + " / " + "; ".join(parts_en)
 
 
+def _needs_explanation(ws, s) -> bool:
+    """True when this run has a change that should be explained (not quiet, not already blocked).
+
+    Uses the existing usual-range / overall_quiet judgment — no new threshold.
+    """
+    if s.get("blocked"):
+        return False
+    first = (s.get("cuts") or [None])[0]
+    if first and (first.get("decision") or {}).get("then", {}).get("reason") == "whole_number_within_usual_range":
+        return False
+    if search.overall_quiet(ws, s, "first", 0):
+        return False
+    return True
+
+
+def _chart_matches_text_detail(s) -> str:
+    """Fail detail when body-named members disagree with the main chart (standalone) or absorption is silent.
+
+    Main finding must appear on the chart. Offsets from the cut may name groups that are not
+    key-member steps on the cross-dimension chart — only compare an offset when a step exists.
+    """
+    narr = s.get("narrative") or {}
+    main = (s.get("charts") or {}).get("waterfall") or {}
+    steps = main.get("steps") or []
+    if not steps:
+        return ""
+    if main.get("parts_closed") is False:
+        return "步骤之和不等于净变化 / step values do not close to the net change"
+    body = " ".join([
+        str((narr.get("decomposition_sentence") or {}).get("en") or ""),
+        str((narr.get("decomposition_sentence") or {}).get("zh") or ""),
+    ])
+    absorbed_ok = (
+        "absorbed" in body.lower()
+        or "吸收" in body
+        or bool(narr.get("absorbed"))
+    )
+
+    def _step_for(dim, key):
+        return next(
+            (st for st in steps
+             if not st.get("residual")
+             and st.get("dimension") == dim
+             and str(st.get("label_key")) == str(key)),
+            None,
+        )
+
+    def _check_item(item) -> str:
+        """Compare a body-named member only when it also appears as a main-chart step."""
+        dim, key = item.get("dimension"), item.get("key")
+        step = _step_for(dim, key)
+        if step is None:
+            # Leaf / cut narrative can name a deeper cell than the cross-dimension chart steps.
+            return ""
+        standalone = float(step["standalone"] if step.get("standalone") is not None else (step.get("value") or 0.0))
+        claimed = item.get("value")
+        if claimed is not None and not math.isclose(float(claimed), standalone, rel_tol=1e-6, abs_tol=1e-6):
+            return (f"正文 {claimed} ≠ 主图单独贡献 {standalone} / "
+                    f"text {claimed} != chart standalone {standalone}")
+        exclusive = float(step.get("value") or 0.0)
+        if abs(standalone) > 1e-9 and abs(exclusive) < 0.5 * abs(standalone) and not absorbed_ok:
+            return f"{dim}={key} 被吸收但正文未写明 / absorbed by earlier members without wording"
+        return ""
+
+    if narr.get("main") and narr["main"].get("dimension") is not None:
+        err = _check_item(narr["main"])
+        if err:
+            return err
+    for o in narr.get("offsets") or []:
+        if o.get("dimension") is None:
+            continue
+        err = _check_item(o)
+        if err:
+            return err
+    # Chart steps themselves: absorbed exclusive must be named in the body.
+    for st in steps:
+        if st.get("residual"):
+            continue
+        stand = float(st["standalone"] if st.get("standalone") is not None else (st.get("value") or 0.0))
+        excl = float(st.get("value") or 0.0)
+        if abs(stand) > 1e-9 and abs(excl) < 0.5 * abs(stand) and not absorbed_ok:
+            return (f"{st.get('dimension')}={st.get('label_key')} 被吸收但正文未写明 / "
+                    "absorbed by earlier members without wording")
+    return ""
+
+
 def step_checks(ws, s):
     checks = []
 
     def add(name, ok, detail="", status=None):
         tier = CHECK_TIERS.get(name, "wrong")
-        # Only an explicit skip carries status (main decision 2026-12-04); the appendix uses c.get("status").
+        # Only an explicit skip/pending carries status (main decision 2026-12-04); the appendix uses c.get("status").
         entry = {"check": name, "pass": bool(ok), "detail": detail, "tier": tier}
         if status is not None:
             entry["status"] = status
@@ -1032,8 +1131,26 @@ def step_checks(ws, s):
         if shares and all(x is not None for x in shares) and not math.isclose(math.fsum(shares), 1.0, abs_tol=1e-9):
             off.append(c["dimension"])
     add("contribution_shares_sum_to_100pct", not off, ", ".join(off))
-    add("every_slot_explained_or_flagged",
-        all(x.get("status") in ("explained", "hypothesis", "gap", "data_suspect") for x in s["slots"]))
+
+    # No chart-to-text gate when the base window is empty — nothing to reconcile.
+    if base_window_empty:
+        add("chart_matches_text", True, "", status="skipped")
+    else:
+        chart_detail = _chart_matches_text_detail(s)
+        add("chart_matches_text", not chart_detail, chart_detail)
+
+    # Wrong-tier failures block; compute early so pending is not added on a blocked report.
+    wrong_fail = any(not c["pass"] and c["tier"] == "wrong" for c in checks)
+    needs = (not wrong_fail) and _needs_explanation(ws, s)
+
+    leaves = [x for x in s["slots"] if x.get("leaf", True)]
+    explained = [x for x in leaves if x.get("status") == "explained"]
+    if needs and not explained:
+        add("every_slot_explained_or_flagged", False,
+            "why still to confirm / 为什么仍待确认", status="pending")
+    else:
+        add("every_slot_explained_or_flagged",
+            all(x.get("status") in ("explained", "hypothesis", "gap", "data_suspect") for x in s["slots"]))
     claimed = [x["id"] for x in s["slots"] if x["status"] == "explained"
                and not any(c.get("explains") == "change" for c in x["citations"])]
     add("explanations_fit_the_change", not claimed, ", ".join(claimed))
@@ -1041,6 +1158,19 @@ def step_checks(ws, s):
                 and all(c.get("external") and c["checks"]["status"] != "supported" for c in x["citations"])]
     add("outside_events_not_stated_as_fact", not unproven, ", ".join(unproven))
     add("every_cut_went_through_a_decision_table", all(c.get("decision", {}).get("table") for c in s["cuts"]))
+
+    # Owners / actions: only pending when there is a change to explain and none are recorded.
+    acts = list(s.get("actions") or [])
+    world_acts = {a["id"]: a for a in (ws.world.get("actions") or [])}
+    has_owner = any(world_acts.get(a, {}).get("owner") for a in acts)
+    if needs and (not acts or not has_owner):
+        add("actions_and_owners_recorded", False,
+            "actions/owners still to confirm / 责任方与动作仍待确认", status="pending")
+    elif not needs:
+        add("actions_and_owners_recorded", True, "", status="skipped")
+    else:
+        add("actions_and_owners_recorded", True)
+
     s["checks"] = checks
     s["blocked"] = any(not c["pass"] and c["tier"] == "wrong" for c in checks)
     s["data_suspect"] = any(not c["pass"] and c["tier"] == "data" for c in checks)
@@ -1072,6 +1202,7 @@ CHECK_TIERS = {
     "every_decomposition_closes": "wrong",
     "contribution_shares_sum_to_100pct": "wrong",
     "ratios_within_bounds": "wrong",
+    "chart_matches_text": "wrong",
     "data_quality": "data",
     "windows_same_length": "data",
     "base_has_data": "data",
@@ -1080,6 +1211,7 @@ CHECK_TIERS = {
     "explanations_fit_the_change": "evidence",
     "outside_events_not_stated_as_fact": "evidence",
     "every_cut_went_through_a_decision_table": "evidence",
+    "actions_and_owners_recorded": "evidence",
 }
 
 

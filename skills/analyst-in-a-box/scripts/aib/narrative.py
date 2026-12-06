@@ -336,6 +336,7 @@ def build(ws, s) -> dict:
 def _dims_for_waterfall(ws, s) -> list[str]:
     """Dimensions to judge for key members / detail charts (never question-scope filters)."""
     from .defaults import param
+    from .route import eligible_cut_dimension
 
     m = s["metric"]
     scope_dims = set(s.get("question_scope") or {})
@@ -348,12 +349,14 @@ def _dims_for_waterfall(ws, s) -> list[str]:
         dims.append(first["dimension"])
         for cand in (first.get("candidates") or []):
             d = cand.get("dimension")
-            if d and d not in dims and d not in scope_dims and "error" not in cand:
+            if d and d not in dims and d not in scope_dims and "error" not in cand \
+                    and eligible_cut_dimension(ws, s, d):
                 dims.append(d)
             if len(dims) >= compare_n:
                 break
     if not dims:
-        dims = [d for d in sorted(ws.metric_dimensions(m)) if d not in scope_dims][:compare_n]
+        dims = [d for d in sorted(ws.metric_dimensions(m))
+                if d not in scope_dims and eligible_cut_dimension(ws, s, d)][:compare_n]
     return dims
 
 
@@ -443,8 +446,22 @@ def charts(ws, s) -> dict:
                 mid = wf_mod._member_id(st["dimension"], st["label_key"])
                 labels_en[mid] = seg_label(ws, world, st["dimension"], st["label_key"], "en")
                 labels_zh[mid] = seg_label(ws, world, st["dimension"], st["label_key"], "zh")
-            narr["decomposition_sentence"] = wf_mod.decomposition_sentence_payload(
+            sent = wf_mod.decomposition_sentence_payload(
                 main, labels_en=labels_en, labels_zh=labels_zh, general_change=general)
+            narr["decomposition_sentence"] = sent
+            # Body numbers come from the main chart steps (standalone), not a second calc.
+            by_id = {(st.get("dimension"), str(st.get("label_key"))): st
+                     for st in main.get("steps") or [] if not st.get("residual")}
+            if narr.get("main") and narr["main"].get("dimension") is not None:
+                st = by_id.get((narr["main"]["dimension"], str(narr["main"].get("key"))))
+                if st is not None and st.get("standalone") is not None:
+                    narr["main"]["value"] = float(st["standalone"])
+            for o in narr.get("offsets") or []:
+                st = by_id.get((o.get("dimension"), str(o.get("key"))))
+                if st is not None and st.get("standalone") is not None:
+                    o["value"] = float(st["standalone"])
+            if sent.get("absorbed"):
+                narr["absorbed"] = sent["absorbed"]
             if main.get("residual_concentrated_note"):
                 narr["residual_concentrated_note"] = True
     cd, bd = days(s["current"]), days(s["base"])

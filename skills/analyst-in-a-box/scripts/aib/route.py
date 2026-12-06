@@ -17,6 +17,29 @@ FAMILY_SKIP_RATIO = 2.0
 MAX_DIM_VALUES = 50
 
 
+def _scope_windows(s) -> list:
+    """Current + base windows used for in-scope cardinality (same slice as totals)."""
+    out = []
+    for key in ("current", "base"):
+        w = s.get(key)
+        if w:
+            out.append(w)
+    return out
+
+
+def eligible_cut_dimension(ws, s, dim: str) -> bool:
+    """True when `dim` has at least two distinct values inside the analysis scope.
+
+    Scope = current + base windows + run filters + run_exclude. Same filter path as `ws.total`.
+    """
+    n = ws.nunique_in_scope(s["metric"], dim, _scope_windows(s), s.get("filters") or {})
+    return 2 <= n <= MAX_DIM_VALUES
+
+
+def single_value_skip_note(dim: str) -> dict:
+    return {"dimension": dim, "reason": "single_value_in_scope"}
+
+
 def has_families(ws) -> bool:
     fams = ws.model.get("families")
     return isinstance(fams, dict) and len(fams) > 0
@@ -216,6 +239,16 @@ def pick_dimension(ws, s, left: list[str], layer: int, filters: dict):
     """Return (dimension, rule, candidates, family_skip notes)."""
     from . import search
     m = s["metric"]
+    # Eligibility uses analysis-scope filters (question filters), not the drill-path `filters`.
+    usable = []
+    for d in left:
+        if eligible_cut_dimension(ws, s, d):
+            usable.append(d)
+        else:
+            s.setdefault("notes", []).append({"skipped_dimension": d, "reason": "single_value_in_scope"})
+    left = usable
+    if not left:
+        return None, "no_eligible_dimension", [], []
     cands = [search.candidate(ws, m, d, s["base"], s["current"], filters) for d in left]
     by_dim = {c["dimension"]: c for c in cands}
     dq = [d for d in left if family_of(ws, d) == "data_quality"]
@@ -333,8 +366,15 @@ def _scan_outside(ws, s) -> None:
         if dim in excluded or col in excluded or col not in frame.columns:
             skipped.append({"dimension": dim, "reason": "not_cut_eligible"})
             continue
-        nunique = int(frame[col].dropna().nunique())
-        if not (2 <= nunique <= MAX_DIM_VALUES):
+        nunique_full = int(frame[col].dropna().nunique())
+        if not (2 <= nunique_full <= MAX_DIM_VALUES):
+            skipped.append({"dimension": dim, "reason": "not_cut_eligible", "n_values": nunique_full})
+            continue
+        nunique = ws.nunique_in_scope(metric, dim, _scope_windows(s), s.get("filters") or {})
+        if nunique < 2:
+            skipped.append({**single_value_skip_note(dim), "n_values": nunique})
+            continue
+        if nunique > MAX_DIM_VALUES:
             skipped.append({"dimension": dim, "reason": "not_cut_eligible", "n_values": nunique})
             continue
         cand = search.candidate(ws, metric, dim, s["base"], s["current"], s.get("filters") or {})

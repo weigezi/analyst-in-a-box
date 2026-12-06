@@ -1193,8 +1193,12 @@ def _check_rows(t, s, tiers=None, names=None) -> str:
     for c in s.get("checks") or []:
         if (tiers and c.get("tier") not in tiers) or (names and c["check"] not in names):
             continue
-        skipped = c.get("status") == "skipped"
-        if skipped:
+        status = c.get("status")
+        skipped = status == "skipped"
+        pending = status == "pending"
+        if pending:
+            mark, glyph = "warn", t.get("pending", "to confirm")
+        elif skipped:
             mark, glyph = "warn", t.get("skipped", "skipped")
         elif c["pass"]:
             mark, glyph = "ok", "✓"
@@ -1202,7 +1206,7 @@ def _check_rows(t, s, tiers=None, names=None) -> str:
             mark, glyph = ("bad" if c.get("tier") == "wrong" else "warn"), "✗"
         items.append(
             f'<li><span class="pill {mark}">{_e(glyph)}</span> '
-            f'{_e(report._check_label(t, c["check"], (not c["pass"]) and not skipped))} '
+            f'{_e(report._check_label(t, c["check"], (not c["pass"]) and not skipped and not pending))} '
             f'<span class="sub">({_e(c.get("tier"))}; <code>{_e(c["check"])}</code>)</span></li>')
     return f'<ul>{"".join(items)}</ul>' if items else "—"
 
@@ -1319,7 +1323,8 @@ def _trace(ws, s, lang, nums: Nums, stages: list, writes: int) -> str:
         (ui["t_inputs"], prov("slots[*].path", "world.yaml mechanisms · events", "external data (three checks)")),
         (ui["t_outputs"], ("<ul>" + "".join(slot_rows) + "</ul>" if slot_rows else _e(ui["o_no"])) + f"<p>{_e(ui['k_coverage'])}: {cov_txt}</p>"),
         (ui["t_decisions"], _e(ui["d_none"])),
-        (ui["t_checks"], _check_rows(t, s, names={"every_slot_explained_or_flagged", "explanations_fit_the_change", "outside_events_not_stated_as_fact"})),
+        (ui["t_checks"], _check_rows(t, s, names={"every_slot_explained_or_flagged", "explanations_fit_the_change",
+                                                   "outside_events_not_stated_as_fact", "actions_and_owners_recorded"})),
         (ui["t_prov"], prov("slots[*].citations", "coverage", "narrative.ruled_out", "to_confirm", "gaps")),
     ], {"slots": [{k: x.get(k) for k in ("id", "status", "dominant_term", "pending_confirmation", "actions")} | {"citations": [
         {k: c.get(k) for k in ("kind", "id", "status", "explains")} for c in x.get("citations") or []]} for x in s.get("slots") or []],

@@ -516,9 +516,12 @@ def scope_facts(ws, s) -> dict:
             "copies_matter": copies is not None, "blank": blank, "external": list(dict.fromkeys(external)),
             "market_compared": (s.get("qualify") or {}).get("market_growth") is not None,
             "checks": {
-                # Evidence-tier checks are labels on causes, not delivery gates; leave them out of the count.
+                # Evidence-tier checks are labels on causes, not delivery gates; leave them out of ran.
+                # Pending is listed separately and always counted (any tier) so empty results are not all-green.
                 "ran": len([c for c in s["checks"] if c.get("tier") != "evidence"]),
-                "failed": [c["check"] for c in s["checks"] if not c["pass"] and c.get("tier") != "evidence"],
+                "failed": [c["check"] for c in s["checks"]
+                           if not c["pass"] and c.get("tier") != "evidence" and c.get("status") != "pending"],
+                "pending": [c["check"] for c in s["checks"] if c.get("status") == "pending"],
             },
             "quality": {"ran": len(qc), "failed": [c["check"] for c in qc if c["status"] == "fail"],
                         "warned": [c["check"] for c in qc if c["status"] == "warn"]},

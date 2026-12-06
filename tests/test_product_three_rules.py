@@ -77,14 +77,17 @@ def test_change_with_only_gap_slots_marks_why_pending(tmp_path):
     md_en = (out / "report.en.md").read_text(encoding="utf-8")
     md_zh = (out / "report.zh.md").read_text(encoding="utf-8")
     nc_en = md_en.split("## What this report did not check")[-1].split("##")[0]
-    nc_zh = md_zh.split("## 本报告没核对什么")[-1].split("##")[0]
+    nc_zh = md_zh.split("## 这份报告没有检查什么")[-1].split("##")[0]
     assert "none failed" not in nc_en.lower()
     assert "全部通过" not in nc_zh
     assert "to confirm" in nc_en.lower() or "pending" in nc_en.lower()
     assert "待确认" in nc_zh
     page = (out / "report.zh.html").read_text(encoding="utf-8")
     assert "待确认" in page
-    row = re.search(r"<li>.*?every_slot_explained_or_flagged.*?</li>", page, re.S)
+    row = re.search(
+        r'<li><span class="pill [^"]+">[^<]*</span>\s*[^<]*<span class="sub">\([^)]*;\s*<code>every_slot_explained_or_flagged</code>\)</span></li>',
+        page,
+    )
     assert row, "why check must appear on the page"
     assert "pill ok" not in row.group(0) and "✓" not in row.group(0)
 
@@ -105,7 +108,10 @@ def test_change_with_empty_actions_marks_owners_pending(tmp_path):
     assert "待确认" in page
     assert "actions_and_owners_recorded" in page
     # Owners check is listed with evidence / why-section names.
-    row = re.search(r"<li>.*?actions_and_owners_recorded.*?</li>", page, re.S)
+    row = re.search(
+        r'<li><span class="pill [^"]+">[^<]*</span>\s*[^<]*<span class="sub">\([^)]*;\s*<code>actions_and_owners_recorded</code>\)</span></li>',
+        page,
+    )
     assert row and "pill ok" not in row.group(0)
 
 
@@ -305,16 +311,20 @@ def test_single_value_in_scope_skipped_everywhere(tmp_path):
     cols = [c.get("dimension") for c in (rec.get("outside_network") or {}).get("columns") or []]
     assert "device" not in cols
 
+    # Source 2: scored candidates (no stated dimension order) — single-value-in-scope is dropped.
     root2 = c4.write_ws(tmp_path / "sv2", _single_in_scope_df(),
                         dims=["region", "device"], explored=False)
     rec2 = run(root2, {
         "metric": "amount", "current": list(CUR), "base": list(BASE),
-        "dimensions": ["region", "device"], "mode": "fixed",
+        "mode": "drill",
     }, write=False)
     notes = rec2.get("notes") or []
     assert any(n.get("skipped_dimension") == "device" and n.get("reason") == "single_value_in_scope"
                for n in notes if isinstance(n, dict)), notes
     assert all(c.get("dimension") != "device" for c in rec2.get("cuts") or [])
+    for cut in rec2.get("cuts") or []:
+        for cand in cut.get("candidates") or []:
+            assert cand.get("dimension") != "device"
 
     root3 = c4.write_ws(tmp_path / "sv3", _single_in_scope_df(),
                         dims=["region", "device"], families=families, explored=True)

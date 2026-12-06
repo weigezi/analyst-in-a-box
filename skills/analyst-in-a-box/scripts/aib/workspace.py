@@ -167,6 +167,51 @@ def _as_filter_values(val):
     return [val]
 
 
+def _cache_key_value(v):
+    """Cache key fragment that keeps type (so 0 and '0' never share an entry)."""
+    if isinstance(v, (list, tuple, set)):
+        parts = tuple(sorted((_cache_key_value(x) for x in v), key=lambda p: (p[0], str(p[1]))))
+        return ("seq", parts)
+    return (type(v).__name__, v)
+
+
+def _coerce_to_series(series, values: list):
+    """Match filter values to a column's dtype so stringified keys still hit numeric cells."""
+    import pandas as pd
+
+    if not values or series is None or series.empty:
+        return values
+    non_null = series.dropna()
+    if non_null.empty:
+        return values
+    # Build a map from string form → one native value present in the column.
+    by_str = {}
+    for raw in non_null.unique():
+        by_str.setdefault(str(raw), raw)
+    out = []
+    for v in values:
+        if v in non_null.values or (hasattr(non_null, "isin") and bool(non_null.isin([v]).any())):
+            out.append(v)
+            continue
+        hit = by_str.get(str(v))
+        if hit is not None:
+            out.append(hit)
+            continue
+        # Last resort: try casting to the series dtype (e.g. "1" → 1 for int64).
+        try:
+            if pd.api.types.is_integer_dtype(series.dtype):
+                out.append(type(non_null.iloc[0])(int(v)) if not isinstance(v, (int, float)) else type(non_null.iloc[0])(v))
+            elif pd.api.types.is_float_dtype(series.dtype):
+                out.append(float(v))
+            elif pd.api.types.is_bool_dtype(series.dtype):
+                out.append(str(v).lower() in ("1", "true", "yes"))
+            else:
+                out.append(v)
+        except (TypeError, ValueError):
+            out.append(v)
+    return out
+
+
 def resolve_run_slice(ws: "Workspace", config: dict) -> tuple[dict, dict]:
     """Include/exclude for a run: named scope plus equality filters from config."""
     include: dict = {}
@@ -330,17 +375,22 @@ class Workspace:
     def _apply_slice_filters(self, df, fcols: dict, xcols: dict):
         d = df
         for col, val in fcols.items():
-            d = d[d[col].isin(_as_filter_values(val))]
+            if col not in d.columns:
+                continue
+            vals = _coerce_to_series(d[col], _as_filter_values(val))
+            d = d[d[col].isin(vals)]
         for col, vals in xcols.items():
             if col in d.columns:
-                d = d[~d[col].isin(vals)]
+                coerced = _coerce_to_series(d[col], list(vals) if not isinstance(vals, list) else vals)
+                d = d[~d[col].isin(coerced)]
         return d
 
     def _daily_frame(self, name, cols, fcols, once=False):
         """Day x group table of one measure, cached: window totals become slices of it."""
         xcols = self._exclude_fcols(name)
-        key = (name, tuple(cols), tuple(sorted((k, str(v)) for k, v in fcols.items())),
-               tuple(sorted((k, str(v)) for k, v in xcols.items())), once)
+        key = (name, tuple(cols),
+               tuple(sorted((k, _cache_key_value(v)) for k, v in fcols.items())),
+               tuple(sorted((k, _cache_key_value(v)) for k, v in xcols.items())), once)
         if key not in self._daily:
             m = self.measures[name]
             d = self.sources.frame_once(m["source"]) if once else self.sources.frame(m["source"])
@@ -441,6 +491,39 @@ class Workspace:
         v = float(self._measure(m["measure"], w, None, filters, copies))
         return v / max(self.days_in(w), 1) if self.per_day else v
 
+    def nunique_in_scope(self, metric: str, dim: str, windows: list, filters=None) -> int:
+        """Distinct values of `dim` inside the analysis windows + run filters + run_exclude.
+
+        Same include/exclude path as `total` (filters and `run_exclude`), unioned across the
+        given windows. Used to drop single-value columns before they become candidates.
+        """
+        import pandas as pd
+
+        measure = self.metric_measures(metric)[0]
+        m = self.measures[measure]
+        col = self.column(measure, dim)
+        d = self.sources.frame(m["source"])
+        if col not in d.columns:
+            return 0
+        fcols = {self.column(measure, k): v for k, v in (filters or {}).items()}
+        xcols = self._exclude_fcols(measure)
+        d = self._apply_slice_filters(d, fcols, xcols)
+        if m.get("where_filled"):
+            d = d[d[m["where_filled"]].notna()]
+        if self.exclude_days:
+            d = d[~d[m["date"]].isin([pd.Timestamp(x) for x in self.exclude_days])]
+        date_s = d[m["date"]]
+        mask = False
+        for w in windows:
+            if not w:
+                continue
+            start, end = pd.Timestamp(w[0]), pd.Timestamp(w[1])
+            part = (date_s >= start) & (date_s <= end)
+            mask = part if mask is False else (mask | part)
+        if mask is False:
+            return 0
+        return int(d.loc[mask, col].dropna().nunique())
+
     def rows(self, source: str, w: tuple, by=None, filters=None) -> "dict | float":
         """Row counts of a source in a window (for sample sizes and data-quality checks); never scaled per day."""
         spec = self.sources.specs[source]
@@ -463,11 +546,14 @@ class Workspace:
         if self.exclude_days:
             d = d[~d[m["date"]].isin([pd.Timestamp(x) for x in self.exclude_days])]
         for k, v in (filters or {}).items():
-            d = d[d[self.column(measure, k)].isin(_as_filter_values(v))]
+            col = self.column(measure, k)
+            vals = _coerce_to_series(d[col], _as_filter_values(v))
+            d = d[d[col].isin(vals)]
         for k, v in (self.run_exclude or {}).items():
             col = self.column(measure, k)
             if col in d.columns:
-                d = d[~d[col].isin(_as_filter_values(v))]
+                vals = _coerce_to_series(d[col], _as_filter_values(v))
+                d = d[~d[col].isin(vals)]
         cols = [self.column(measure, x) for x in (by or [])]
         unit = self._count_unit(m)
         if unit is None:

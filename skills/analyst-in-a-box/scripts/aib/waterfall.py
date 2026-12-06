@@ -347,6 +347,7 @@ def decomposition_sentence_payload(wf: dict, *, labels: dict[str, str] | None = 
     net = float(wf.get("net_change") or 0.0)
     if general_change is None:
         general_change = bool(wf.get("general_change_distribution")) and not (wf.get("key_members") or [])
+    absorbed_en, absorbed_zh = [], []
     for st in wf.get("steps") or []:
         share = st.get("share_of_net")
         if st.get("residual"):
@@ -359,6 +360,13 @@ def decomposition_sentence_payload(wf: dict, *, labels: dict[str, str] | None = 
         lab_zh = labels_zh.get(mid) or fallback
         piece_en = f"{lab_en} {share:+.0%}" if share is not None else lab_en
         piece_zh = f"{lab_zh} {share:+.0%}" if share is not None else lab_zh
+        stand = float(st.get("standalone") if st.get("standalone") is not None else (st.get("value") or 0.0))
+        excl = float(st.get("value") or 0.0)
+        # Exclusive far below standalone: overlap absorbed by earlier members — say so in the body.
+        if abs(stand) > 1e-9 and abs(excl) < 0.5 * abs(stand):
+            absorbed_en.append(lab_en)
+            absorbed_zh.append(lab_zh)
+            st["absorbed_by_prior"] = True
         if share is not None and share * net < 0:
             offsets_en.append(piece_en)
             offsets_zh.append(piece_zh)
@@ -369,6 +377,15 @@ def decomposition_sentence_payload(wf: dict, *, labels: dict[str, str] | None = 
     def _join(xs, empty="none"):
         return ", ".join(xs) if xs else empty
 
+    if not absorbed_en:
+        absorb_en = absorb_zh = ""
+    elif len(absorbed_en) == 1:
+        absorb_en = f" {_join(absorbed_en)} was absorbed by earlier members."
+        absorb_zh = f"{_join(absorbed_zh)}被前面的成员吸收。"
+    else:
+        absorb_en = f" {_join(absorbed_en)} were absorbed by earlier members."
+        absorb_zh = f"{_join(absorbed_zh)}被前面的成员吸收。"
+
     if general_change:
         # Distribution of a general change — do not call steps key members / main causes.
         empty_en = "spread across groups"
@@ -376,20 +393,24 @@ def decomposition_sentence_payload(wf: dict, *, labels: dict[str, str] | None = 
         en = (f"This is a general change. Of the net change, {_join(parts_en, empty_en)}"
               + (f"; offsets {_join(offsets_en)}" if offsets_en else "")
               + (f"; {residual_en} remains" if residual_en else "")
-              + ".")
+              + "."
+              + absorb_en)
         zh = (f"这是普遍变化。净变化中，{_join(parts_zh, empty_zh)}"
               + (f"；对冲 {_join(offsets_zh)}" if offsets_zh else "")
               + (f"；{residual_zh}为剩余" if residual_zh else "")
-              + "。")
+              + "。"
+              + absorb_zh)
     else:
         en = (f"Of the net change, {_join(parts_en, 'no key members')}"
               + (f"; offsets {_join(offsets_en)}" if offsets_en else "")
               + (f"; {residual_en} remains" if residual_en else "")
-              + ".")
+              + "."
+              + absorb_en)
         zh = (f"净变化中，{_join(parts_zh, '无过关关键成员')}"
               + (f"；对冲 {_join(offsets_zh)}" if offsets_zh else "")
               + (f"；{residual_zh}为剩余" if residual_zh else "")
-              + "。")
+              + "。"
+              + absorb_zh)
     return {
         "en": en,
         "zh": zh,
@@ -397,6 +418,8 @@ def decomposition_sentence_payload(wf: dict, *, labels: dict[str, str] | None = 
         "net_change": net,
         "shares_sum_to_one": wf.get("shares_sum_to_one"),
         "general_change": bool(general_change),
+        "absorbed": [{"dimension": st.get("dimension"), "key": st.get("label_key")}
+                     for st in (wf.get("steps") or []) if st.get("absorbed_by_prior")],
     }
 
 
