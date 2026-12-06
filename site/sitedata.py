@@ -274,12 +274,18 @@ def meta() -> dict:
 
 
 def intake() -> dict:
-    """Run the intake demo (demo/intake/run_intake.py) fresh, then read the formation.json it just wrote.
-    run_intake rewrites its own outputs under demo/intake/ (tables, workspace, formation.*); nothing else."""
+    """Run the intake demo fresh in a temp workspace and return formation facts.
+
+    Does not rewrite tracked files under demo/intake/ (timestamps, regenerated rules notes, etc.).
+    CLI `uv run python demo/intake/run_intake.py` still refreshes those captures when wanted.
+    """
     sys.path.insert(0, str(ROOT / "demo" / "intake"))
     import run_intake
-    run_intake.main()
-    return json.loads((ROOT / "demo" / "intake" / "formation.json").read_text(encoding="utf-8"))
+    with tempfile.TemporaryDirectory() as t:
+        tmp = Path(t)
+        facts = run_intake.main(
+            ws=tmp / "workspace", runs=tmp / "runs", tables=tmp / "tables", write_tracked=False)
+    return json.loads(json.dumps(facts, ensure_ascii=False, default=str))
 
 
 def collect() -> dict:

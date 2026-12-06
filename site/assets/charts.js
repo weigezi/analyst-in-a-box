@@ -48,7 +48,7 @@
   function waterfall(el, o) {
     var w = W(el), fs = 13, rowH = 34, barH = 19, narrow = w < 480, ds = el.dataset;
     var rows = o.rows.map(function (r) {
-      var label = r.kind === "total" ? ds.total : r.kind === "others" ? ds.others.replace("{n}", r.n) : pick(r.label);
+      var label = r.kind === "total" ? ds.total : r.kind === "others" ? String(ds.others || "").replace("{n}", r.n) : pick(r.label);
       return Object.assign({}, r, { label: label });
     });
     var LW = Math.min(narrow ? 132 : 220, Math.max.apply(null, rows.map(function (r) { return textW(r.label, fs); })) + 14);

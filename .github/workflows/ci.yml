@@ -16,6 +16,23 @@ jobs:
         run: uv run --frozen pytest -q
       - name: Site build
         run: uv run --frozen python site/build.py
+      - name: Browser check
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y chromium-browser || sudo apt-get install -y chromium
+          CHROME="$(command -v chromium-browser || command -v chromium || command -v google-chrome || true)"
+          if [ -z "$CHROME" ]; then
+            for p in /usr/bin/chromium-browser /usr/bin/chromium /usr/bin/google-chrome /usr/bin/google-chrome-stable; do
+              if [ -x "$p" ]; then CHROME=$p; break; fi
+            done
+          fi
+          echo "browser: ${CHROME:-missing}"
+          test -n "$CHROME"
+          cd tools/browser-check
+          npm install --no-fund --no-audit
+          echo "browser-check deps installed"
+          CHROME="$CHROME" node check.mjs
       - name: Documents exist in both languages
         run: uv run --frozen python tools/bilingual_check.py
 
