@@ -277,14 +277,25 @@ def intake() -> dict:
     """Run the intake demo fresh in a temp workspace and return formation facts.
 
     Does not rewrite tracked files under demo/intake/ (timestamps, regenerated rules notes, etc.).
-    CLI `uv run python demo/intake/run_intake.py` still refreshes those captures when wanted.
+    Gitignored inputs the intake page still needs (big tables + runs/) are copied into place.
+    CLI `uv run python demo/intake/run_intake.py` still refreshes tracked captures when wanted.
     """
     sys.path.insert(0, str(ROOT / "demo" / "intake"))
     import run_intake
+    intake_root = ROOT / "demo" / "intake"
     with tempfile.TemporaryDirectory() as t:
         tmp = Path(t)
         facts = run_intake.main(
             ws=tmp / "workspace", runs=tmp / "runs", tables=tmp / "tables", write_tracked=False)
+        # Gitignored only: sample CSVs + run records for graphdata.intake / intake.html.
+        tables_dst = intake_root / "tables"
+        tables_dst.mkdir(parents=True, exist_ok=True)
+        for name in ("orders.csv.gz", "traffic.csv.gz"):
+            shutil.copy2(tmp / "tables" / name, tables_dst / name)
+        runs_dst = intake_root / "runs"
+        if runs_dst.exists():
+            shutil.rmtree(runs_dst)
+        shutil.copytree(tmp / "runs", runs_dst)
     return json.loads(json.dumps(facts, ensure_ascii=False, default=str))
 
 
