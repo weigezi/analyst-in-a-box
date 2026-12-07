@@ -603,3 +603,22 @@ Decision date: 2026-12-06. Decided by: maintainer (task card S-16).
 4. CI runs `tools/browser-check` after site build (npm install under that folder; Chromium/Chrome on the runner via `CHROME` or discovered paths).
 
 **Files.** `site/templates/_r_general.html.j2`, `site/assets/charts.js`, `skills/.../narrative.py`, `skills/.../waterfall.py`, `demo/intake/run_intake.py`, `site/sitedata.py`, `.github/workflows/ci.yml`, `docs/decisions.*`.
+
+## 2026-12-07: Ratio cross-dimension waterfall closes; main chart is checked
+
+Decision date: 2026-12-07. Decided by: maintainer (task card S-19).
+
+**Problem.** For ratio metrics, the cross-dimension waterfall treated each member's own rate change as its contribution to the total rate change. Nested members then hit 0/0 (NaN); even finite steps were wrong. Self-checks never read the main chart, so they still passed. String filter keys against int columns could miss rows; `0` and `"0"` shared a cache entry. `sources.aggregate()` had the same type gap.
+
+**Decision.**
+
+1. **Ratio main chart:** partition rows into mutually exclusive blocks (member order by |standalone|, then dimension, then `key_str`), run one `divisive.decompose`, and use each block's total contribution as the step. Empty blocks (no rows in either period) are dropped from steps, kept in `blocks` with `dropped: true`, and named without numbers in the accounting sentence. Additive metrics keep exclusive row allocation (`method: exclusive_additive`).
+2. **Non-additive ratio parts** (numerator or denominator not additive by day): do not draw a cross-dimension main chart; say so in plain words; `main_chart_adds_up` skips.
+3. **No cut this run:** do not invent a distribution and do not print "no key members; residual 100% remains". Sentence and chart slot: no cut was made, so there is no breakdown. Key-member steps only use dimensions that appear in `s["cuts"]`.
+4. **New check `main_chart_adds_up` (wrong tier):** reads `charts.waterfall` only; finite steps; steps close to net; shares sum to 1. Skips when `base_has_data` failed or there is no main chart (`pass=True`, `status=skipped`). Failure clears the numeric accounting sentence.
+5. **Write gate:** before writing record/Markdown/HTML/SVG, replace non-finite floats with null/`—`; `record.json` uses `allow_nan=False`. Further non-finite finds re-fail `main_chart_adds_up` (no second check name).
+6. **Type matching (from #15, verbatim in `workspace.py`):** `_coerce_to_series` / `_cache_key_value`; apply in `_apply_slice_filters`, `_daily_frame` cache keys, and `group_size`. Also coerce in `sources.aggregate()` via delayed import. `key_str()` unchanged. Missing-column silent skip in `_apply_slice_filters` is from #15's text, not a new choice here.
+
+**Not in this PR (from #15):** pending empty Why/owners, `chart_matches_text`, `actions_and_owners_recorded`, `nunique_in_scope`, "absorbed" wording, and the route/narrative/report changes and count asserts that go with those.
+
+**Files.** `skills/.../waterfall.py`, `ops/divisive.py`, `workspace.py`, `sources.py`, `narrative.py`, `run.py`, `report.py`, `reportpage.py`, `site/graphdata.py`, `site/templates/_appendix.html.j2`, `references/operators.md` / `operators.zh.md`, `tools/browser-check/check.mjs`, `tests/test_ratio_waterfall.py`, `tests/test_type_matching.py`, check-count asserts, `docs/decisions.*`.

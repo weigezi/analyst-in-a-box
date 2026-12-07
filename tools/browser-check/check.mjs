@@ -142,6 +142,9 @@ for (const p of pages) {
   const shares = [...body.matchAll(/(?:占[^\d−+\-]{0,8}|share of [a-z ]{0,20})\s*([−+\-]?)(\d+(?:\.\d+)?)%/g)];
   const bad = shares.filter((m) => +m[2] > 100 || m[1]);
   add(p, 7, "shares within 0–100%, unsigned", bad.length === 0, bad.map((m) => m[0]).join("; "));
+  // Whole-word non-finite tokens must never reach a visitor (case-insensitive).
+  const nonfinite = body.match(/(?<![A-Za-z])(?:\+)?nan%?|(?<![A-Za-z])inf(?:inity)?(?![A-Za-z])/gi) || [];
+  add(p, 7, "no nan/inf in visible text", nonfinite.length === 0, [...new Set(nonfinite)].slice(0, 8).join(", "));
   if (isReport) {
     const charts = await page.evaluate(() => {
       const drawn = (sel) => [...document.querySelectorAll(sel)].some((el) => el.querySelector("svg"));

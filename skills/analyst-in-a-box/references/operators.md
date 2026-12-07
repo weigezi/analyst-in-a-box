@@ -79,6 +79,13 @@ distribution; it must not say "no key members; residual 100% remains". Residual 
 a dimension value, or the main finding. When the report also says general change, it must not cite the
 single-point / 50% dominance line as a competing main-reason rule.
 
+When **no analysis cut was made** in the run, there is no computed cut to cite: do not invent a
+distribution and do not print "no key members; residual 100% remains". The accounting sentence and the
+main-chart slot both say that no cut was made, so there is no breakdown. For a ratio whose numerator
+or denominator cannot be added across segments (distinct count or mean), do not draw a cross-dimension
+main chart; say so in plain words instead. Ratio main charts that are drawn use mutually exclusive
+partitions and one Kitagawa / divisive decomposition so steps are contributions to the rate change.
+
 Per-dimension waterfalls (`charts.waterfall_details`, alias `charts.waterfalls`) are **details only**,
 not one-main-chart-per-dimension. The later report (P5) cites the accounting sentence and this chart; it
 does not redraw or re-judge them.

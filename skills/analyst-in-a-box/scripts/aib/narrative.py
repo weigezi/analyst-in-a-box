@@ -334,26 +334,21 @@ def build(ws, s) -> dict:
 
 
 def _dims_for_waterfall(ws, s) -> list[str]:
-    """Dimensions to judge for key members / detail charts (never question-scope filters)."""
-    from .defaults import param
+    """Dimensions actually cut this run (never question-scope filters; never uncut candidates).
 
-    m = s["metric"]
+    Key-member steps may only come from dimensions present in `s["cuts"]`. When nothing was
+    cut, return empty so the caller can skip the main chart rather than invent a distribution.
+    """
     scope_dims = set(s.get("question_scope") or {})
-    compare_n = int(param(ws, "waterfall_compare_dims"))
-    first = next((c for c in s["cuts"] if c.get("role") in ("layer", "each", None)
-                  and c.get("dimension") not in scope_dims
-                  and c["result"]["operator"] in ("additive", "divisive")), None)
     dims: list[str] = []
-    if first:
-        dims.append(first["dimension"])
-        for cand in (first.get("candidates") or []):
-            d = cand.get("dimension")
-            if d and d not in dims and d not in scope_dims and "error" not in cand:
-                dims.append(d)
-            if len(dims) >= compare_n:
-                break
-    if not dims:
-        dims = [d for d in sorted(ws.metric_dimensions(m)) if d not in scope_dims][:compare_n]
+    for c in s.get("cuts") or []:
+        d = c.get("dimension")
+        if not d or d in scope_dims or d in dims:
+            continue
+        op = (c.get("result") or {}).get("operator")
+        if op is not None and op not in ("additive", "divisive"):
+            continue
+        dims.append(d)
     return dims
 
 
@@ -390,8 +385,22 @@ def charts(ws, s) -> dict:
     dims_for_compare = _dims_for_waterfall(ws, s)
     filt = s.get("filters") or {}
     unit = ws.metrics[m].get("unit")
+    narr = s.get("narrative") if isinstance(s.get("narrative"), dict) else None
+    from . import search as search_mod
+
+    def _set_sentence(payload: dict) -> None:
+        if narr is not None:
+            narr["decomposition_sentence"] = payload
+
     # Main conclusion: key members across dimensions + residual; or analysis-cut distribution.
-    if dims_for_compare:
+    if not dims_for_compare:
+        # Default route made no cut — do not invent a distribution or the forbidden residual sentence.
+        _set_sentence(wf_mod.sentence_no_cut())
+        out["waterfall_skip"] = {"reason": "no_cut"}
+    elif search_mod.is_ratio(ws, m) and not wf_mod.ratio_parts_additive(ws, m):
+        _set_sentence(wf_mod.sentence_non_additive_ratio())
+        out["waterfall_skip"] = {"reason": "non_additive_ratio_parts"}
+    else:
         key_members = wf_mod.collect_key_members(
             ws, m, s["base"], s["current"], filt, dims_for_compare)
         net = float(q.get("total_cur", 0) - q.get("total_base", 0))
@@ -429,8 +438,7 @@ def charts(ws, s) -> dict:
         out["waterfall_details"] = details
         out["waterfalls"] = details  # alias: callers that listed compare dims now get details
         # P5 cites this sentence; build it from the same main chart (do not re-judge members).
-        narr = s.get("narrative")
-        if isinstance(narr, dict):
+        if narr is not None:
             general = bool(narr.get("general_change")) or bool(main.get("general_change_distribution"))
             # Human labels only — never leave raw dimension=key codes for the visitor page.
             from .explain import World
@@ -443,6 +451,13 @@ def charts(ws, s) -> dict:
                 mid = wf_mod._member_id(st["dimension"], st["label_key"])
                 labels_en[mid] = seg_label(ws, world, st["dimension"], st["label_key"], "en")
                 labels_zh[mid] = seg_label(ws, world, st["dimension"], st["label_key"], "zh")
+            for b in main.get("blocks") or []:
+                if b.get("residual") or b.get("dimension") is None or b.get("key") is None:
+                    continue
+                mid = wf_mod._member_id(b["dimension"], b["key"])
+                if mid not in labels_en:
+                    labels_en[mid] = seg_label(ws, world, b["dimension"], b["key"], "en")
+                    labels_zh[mid] = seg_label(ws, world, b["dimension"], b["key"], "zh")
             narr["decomposition_sentence"] = wf_mod.decomposition_sentence_payload(
                 main, labels_en=labels_en, labels_zh=labels_zh, general_change=general)
             if main.get("residual_concentrated_note"):
