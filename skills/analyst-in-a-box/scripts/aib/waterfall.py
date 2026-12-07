@@ -174,10 +174,8 @@ def _standalone_contribution(ws, metric: str, base, cur, filters: dict,
     return float(ws.total(metric, cur, f) - ws.total(metric, base, f))
 
 
-def _exclusive_contribution(ws, metric: str, base, cur, filters: dict,
-                            dimension: str, key: Any,
-                            prior: list[tuple[str, Any]]) -> float:
-    """Contribution of rows matching this member and none of the prior members."""
+def _with_run_exclude(ws, prior: list[tuple[str, Any]], fn):
+    """Run `fn` with prior members added to run_exclude; restore caches afterward."""
     old = getattr(ws, "run_exclude", None) or {}
     merged = {k: list(v) if not isinstance(v, list) else list(v) for k, v in old.items()}
     for d, k in prior:
@@ -187,18 +185,97 @@ def _exclusive_contribution(ws, metric: str, base, cur, filters: dict,
         merged[d] = vals
     ws.run_exclude = merged
     try:
-        # Clearing caches so exclude takes effect on totals.
         if hasattr(ws, "_daily"):
             ws._daily.clear()
         if hasattr(ws, "_unique"):
             ws._unique.clear()
-        return _standalone_contribution(ws, metric, base, cur, filters, dimension, key)
+        return fn()
     finally:
         ws.run_exclude = old
         if hasattr(ws, "_daily"):
             ws._daily.clear()
         if hasattr(ws, "_unique"):
             ws._unique.clear()
+
+
+def _exclusive_contribution(ws, metric: str, base, cur, filters: dict,
+                            dimension: str, key: Any,
+                            prior: list[tuple[str, Any]]) -> float:
+    """Contribution of rows matching this member and none of the prior members."""
+    return _with_run_exclude(
+        ws, prior,
+        lambda: _standalone_contribution(ws, metric, base, cur, filters, dimension, key))
+
+
+def ratio_parts_additive(ws, metric: str) -> bool:
+    """True when both numerator and denominator measures add across segments (or metric is not a ratio)."""
+    m = ws.metrics.get(metric) or {}
+    if m.get("kind") != "ratio":
+        return True
+    for part in (m["numerator"], m["denominator"]):
+        name = ws.metrics[part]["measure"]
+        if not ws._additive_by_day(name):
+            return False
+    return True
+
+
+def _ratio_quad(ws, metric: str, base, cur, filters: dict) -> tuple[float, float, float, float]:
+    m = ws.metrics[metric]
+    num, den = m["numerator"], m["denominator"]
+    return (
+        float(ws.total(num, base, filters) or 0.0),
+        float(ws.total(den, base, filters) or 0.0),
+        float(ws.total(num, cur, filters) or 0.0),
+        float(ws.total(den, cur, filters) or 0.0),
+    )
+
+
+def _quad_empty(quad: tuple[float, float, float, float]) -> bool:
+    return all(float(x) == 0.0 for x in quad)
+
+
+def _ratio_partition_segments(ws, metric: str, base, cur, filters: dict,
+                              ordered_members: list[dict]) -> tuple[dict, dict]:
+    """Mutually exclusive blocks covering all rows → {block_id: (n0,d0,n1,d1)} plus block metadata.
+
+    Empty blocks (no rows in either period) are dropped from the segment dict but kept in `blocks`
+    with `dropped: true` so the chart/sentence can name them without a numeric step.
+    """
+    from .ops.common import key_str
+
+    filt = dict(filters or {})
+    segments: dict = {}
+    blocks: list[dict] = []
+    kept: list[dict] = []
+    prior: list[tuple[str, Any]] = []
+    for m in ordered_members:
+        dim, key = m["dimension"], m["key"]
+        mid = _member_id(dim, key)
+        quad = _with_run_exclude(
+            ws, prior,
+            lambda dim=dim, key=key: _ratio_quad(ws, metric, base, cur, {**filt, dim: key}))
+        block = {"id": mid, "dimension": dim, "key": key, "residual": False,
+                 "key_str": key_str(key)}
+        if _quad_empty(quad):
+            block["dropped"] = True
+            block["reason"] = "contained_in_earlier_members"
+            block["contained_in"] = [{"dimension": d, "key": k} for d, k in prior]
+            blocks.append(block)
+        else:
+            segments[mid] = quad
+            block["dropped"] = False
+            blocks.append(block)
+            kept.append(m)
+        prior.append((dim, key))
+    rest_quad = _with_run_exclude(ws, prior, lambda: _ratio_quad(ws, metric, base, cur, filt))
+    rest_block = {"id": "rest", "key": "rest", "residual": True, "dropped": False}
+    if _quad_empty(rest_quad):
+        rest_block["dropped"] = True
+        rest_block["reason"] = "empty_rest"
+    else:
+        segments["rest"] = rest_quad
+    blocks.append(rest_block)
+    return segments, {"blocks": blocks, "kept_members": kept}
 
 
 def collect_key_members(ws, metric: str, base, cur, filters: dict,
@@ -242,6 +319,102 @@ def collect_key_members(ws, metric: str, base, cur, filters: dict,
     return found
 
 
+def _cross_dimension_additive(ws, metric: str, base, cur, filters: dict,
+                              key_members: list[dict], *,
+                              net_change: float) -> dict[str, Any]:
+    """Additive metrics: exclusive row allocation (unchanged path)."""
+    filt = dict(filters or {})
+    ordered = sorted(key_members, key=lambda m: abs(float(m.get("standalone") or 0.0)), reverse=True)
+    exclusive_values: dict[str, float] = {}
+    prior: list[tuple[str, Any]] = []
+    blocks: list[dict] = []
+    for m in ordered:
+        dim, key = m["dimension"], m["key"]
+        mid = _member_id(dim, key)
+        val = _exclusive_contribution(ws, metric, base, cur, filt, dim, key, prior)
+        exclusive_values[mid] = val
+        blocks.append({"id": mid, "dimension": dim, "key": key, "residual": False, "dropped": False})
+        prior.append((dim, key))
+    blocks.append({"id": "rest", "key": "rest", "residual": True, "dropped": False})
+    steps = allocate_exclusive_steps(ordered, exclusive_values=exclusive_values, net_change=net_change)
+    share_sum = math.fsum(s["share_of_net"] for s in steps)
+    base_v = float(ws.total(metric, base, filt))
+    cur_v = float(ws.total(metric, cur, filt))
+    return {
+        "kind": "cross_dimension",
+        "dimension": None,
+        "filters": filt,
+        "base": base_v,
+        "current": cur_v,
+        "net_change": float(net_change),
+        "steps": steps,
+        "key_members": [{"dimension": m["dimension"], "key": m["key"]} for m in ordered],
+        "blocks": blocks,
+        "method": "exclusive_additive",
+        "parts_closed": is_closed(float(net_change), [s["value"] for s in steps]),
+        "shares_sum_to_one": abs(share_sum - 1.0) <= 1e-9 if net_change else True,
+        "residual_folded_into_top": False,
+        "residual_dropped": False,
+        "selects_key_members": False,
+        "general_change_distribution": False,
+    }
+
+
+def _cross_dimension_ratio(ws, metric: str, base, cur, filters: dict,
+                           key_members: list[dict], *,
+                           net_change: float) -> dict[str, Any]:
+    """Ratio metrics: exclusive partitions + one Kitagawa / divisive.decompose pass."""
+    from .ops import divisive
+    from .ops.common import key_str
+
+    filt = dict(filters or {})
+    ordered = sorted(
+        key_members,
+        key=lambda m: (-abs(float(m.get("standalone") or 0.0)), m["dimension"], key_str(m["key"])),
+    )
+    segments, meta = _ratio_partition_segments(ws, metric, base, cur, filt, ordered)
+    kept = meta["kept_members"]
+    blocks = meta["blocks"]
+    if not segments:
+        # No non-empty blocks — fall back to residual-only accounting of the net change.
+        steps = allocate_exclusive_steps([], exclusive_values={}, net_change=net_change)
+    else:
+        result = divisive.decompose(segments, label="cross_dimension")
+        totals = divisive.segment_contribution_totals(result)
+        exclusive_values = {
+            _member_id(m["dimension"], m["key"]): float(totals.get(_member_id(m["dimension"], m["key"]), 0.0))
+            for m in kept
+        }
+        steps = allocate_exclusive_steps(kept, exclusive_values=exclusive_values, net_change=net_change)
+        # Residual step should match the rest block's contribution when present.
+        if "rest" in totals:
+            res = next(st for st in steps if st.get("residual"))
+            # Prefer closure via net − placed; rest total is the mathematical counterpart.
+            _ = totals["rest"]  # kept for record / callers reading blocks
+            res["rest_block_total"] = float(totals["rest"])
+    share_sum = math.fsum(s["share_of_net"] for s in steps)
+    base_v = float(ws.total(metric, base, filt))
+    cur_v = float(ws.total(metric, cur, filt))
+    return {
+        "kind": "cross_dimension",
+        "dimension": None,
+        "filters": filt,
+        "base": base_v,
+        "current": cur_v,
+        "net_change": float(net_change),
+        "steps": steps,
+        "key_members": [{"dimension": m["dimension"], "key": m["key"]} for m in kept],
+        "blocks": blocks,
+        "method": "partition_ratio_decompose",
+        "parts_closed": is_closed(float(net_change), [s["value"] for s in steps]),
+        "shares_sum_to_one": abs(share_sum - 1.0) <= 1e-9 if net_change else True,
+        "residual_folded_into_top": False,
+        "residual_dropped": False,
+        "selects_key_members": False,
+        "general_change_distribution": False,
+    }
+
+
 def cross_dimension_waterfall(ws, metric: str, base, cur, filters: dict,
                               key_members: list[dict], *,
                               net_change: float | None = None) -> dict[str, Any]:
@@ -250,38 +423,18 @@ def cross_dimension_waterfall(ws, metric: str, base, cur, filters: dict,
     Does not decide key members. Residual always appears as a step.
     Callers must not use an empty key_members list to mean "show Residual as the
     whole change" — use `analysis_cut_waterfall` for the empty-key general-change path.
+
+    Additive metrics keep exclusive row allocation. Ratio metrics use mutually exclusive
+    partitions and one divisive.decompose pass so steps are contributions to the rate change.
     """
+    from . import search
+
     filt = dict(filters or {})
     if net_change is None:
         net_change = float(ws.total(metric, cur, filt) - ws.total(metric, base, filt))
-    ordered = sorted(key_members, key=lambda m: abs(float(m.get("standalone") or 0.0)), reverse=True)
-    exclusive_values: dict[str, float] = {}
-    prior: list[tuple[str, Any]] = []
-    for m in ordered:
-        dim, key = m["dimension"], m["key"]
-        val = _exclusive_contribution(ws, metric, base, cur, filt, dim, key, prior)
-        exclusive_values[_member_id(dim, key)] = val
-        prior.append((dim, key))
-    steps = allocate_exclusive_steps(ordered, exclusive_values=exclusive_values, net_change=net_change)
-    share_sum = math.fsum(s["share_of_net"] for s in steps)
-    base_v = float(ws.total(metric, base, filt))
-    cur_v = float(ws.total(metric, cur, filt))
-    return {
-        "kind": "cross_dimension",
-        "dimension": None,  # members may come from several dimensions
-        "filters": filt,
-        "base": base_v,
-        "current": cur_v,
-        "net_change": float(net_change),
-        "steps": steps,
-        "key_members": [{"dimension": m["dimension"], "key": m["key"]} for m in ordered],
-        "parts_closed": is_closed(float(net_change), [s["value"] for s in steps]),
-        "shares_sum_to_one": abs(share_sum - 1.0) <= 1e-9 if net_change else True,
-        "residual_folded_into_top": False,
-        "residual_dropped": False,
-        "selects_key_members": False,
-        "general_change_distribution": False,
-    }
+    if search.is_ratio(ws, metric):
+        return _cross_dimension_ratio(ws, metric, base, cur, filt, key_members, net_change=float(net_change))
+    return _cross_dimension_additive(ws, metric, base, cur, filt, key_members, net_change=float(net_change))
 
 
 def analysis_cut_waterfall(result: dict, *, dimension: str, keep: int = 4,
@@ -325,6 +478,41 @@ def analysis_cut_waterfall(result: dict, *, dimension: str, keep: int = 4,
     return wf
 
 
+def _signed_pct(share: float) -> str:
+    """Signed percent with a real minus (U+2212), never a hyphen, for negative shares."""
+    raw = f"{share:+.0%}"
+    return "\u2212" + raw[1:] if raw.startswith("-") else raw
+
+
+def sentence_no_cut() -> dict:
+    return {
+        "en": "No cut was made in this run, so there is no breakdown.",
+        "zh": "本次没有做切分，所以没有拆解。",
+        "from_chart": None,
+        "no_cut": True,
+    }
+
+
+def sentence_non_additive_ratio() -> dict:
+    return {
+        "en": ("This metric's numerator or denominator cannot be added across segments "
+               "(distinct count or mean), so no cross-dimension breakdown is drawn this time."),
+        "zh": "这个指标的分子或分母不能按段相加（去重计数或均值），所以本次不画跨维度拆解。",
+        "from_chart": None,
+        "non_additive_ratio": True,
+    }
+
+
+def sentence_main_chart_blocked() -> dict:
+    return {
+        "en": ("One step in the main chart is not a finite number, or the steps do not add up "
+               "to the net change; do not use this breakdown."),
+        "zh": "主图里有一步不是有限数字，或各步加起来不等于总变化；这份报告的拆解不能用。",
+        "from_chart": "charts.waterfall",
+        "blocked": True,
+    }
+
+
 def decomposition_sentence_payload(wf: dict, *, labels: dict[str, str] | None = None,
                                    labels_en: dict[str, str] | None = None,
                                    labels_zh: dict[str, str] | None = None,
@@ -337,6 +525,7 @@ def decomposition_sentence_payload(wf: dict, *, labels: dict[str, str] | None = 
     human labels so visitors never see engine codes).
     When the chart is a general-change distribution (empty key members), the sentence
     says so and states that distribution — never "no key members; residual 100% remains".
+    Dropped empty blocks (contained in earlier members) get a no-number note naming them.
     """
     labels = labels or {}
     labels_en = labels_en or labels
@@ -344,21 +533,30 @@ def decomposition_sentence_payload(wf: dict, *, labels: dict[str, str] | None = 
     parts_en, parts_zh = [], []
     offsets_en, offsets_zh = [], []
     residual_en = residual_zh = None
-    net = float(wf.get("net_change") or 0.0)
+    net = float(wf.get("net_change") or 0.0) if wf.get("net_change") is not None else 0.0
+    if not math.isfinite(net):
+        net = 0.0
     if general_change is None:
         general_change = bool(wf.get("general_change_distribution")) and not (wf.get("key_members") or [])
     for st in wf.get("steps") or []:
         share = st.get("share_of_net")
+        if share is not None and not (isinstance(share, (int, float)) and math.isfinite(float(share))):
+            share = None
         if st.get("residual"):
-            residual_en = f"residual {share:.0%}" if share is not None else "residual"
-            residual_zh = f"余差 {share:.0%}" if share is not None else "余差"
+            if share is not None:
+                # Residual keeps unsigned percent text; only the minus glyph is normalized.
+                res_pct = f"{share:.0%}".replace("-", "\u2212")
+                residual_en = f"residual {res_pct}"
+                residual_zh = f"余差 {res_pct}"
+            else:
+                residual_en, residual_zh = "residual", "余差"
             continue
         mid = _member_id(st.get("dimension"), st.get("label_key"))
         fallback = f"{st.get('dimension')}={st.get('label_key')}"
         lab_en = labels_en.get(mid) or fallback
         lab_zh = labels_zh.get(mid) or fallback
-        piece_en = f"{lab_en} {share:+.0%}" if share is not None else lab_en
-        piece_zh = f"{lab_zh} {share:+.0%}" if share is not None else lab_zh
+        piece_en = f"{lab_en} {_signed_pct(share)}" if share is not None else lab_en
+        piece_zh = f"{lab_zh} {_signed_pct(share)}" if share is not None else lab_zh
         if share is not None and share * net < 0:
             offsets_en.append(piece_en)
             offsets_zh.append(piece_zh)
@@ -368,6 +566,18 @@ def decomposition_sentence_payload(wf: dict, *, labels: dict[str, str] | None = 
 
     def _join(xs, empty="none"):
         return ", ".join(xs) if xs else empty
+
+    dropped_notes_en, dropped_notes_zh = [], []
+    for b in wf.get("blocks") or []:
+        if not b.get("dropped") or b.get("reason") != "contained_in_earlier_members":
+            continue
+        mid = _member_id(b.get("dimension"), b.get("key"))
+        fallback = f"{b.get('dimension')}={b.get('key')}"
+        lab_en = labels_en.get(mid) or fallback
+        lab_zh = labels_zh.get(mid) or fallback
+        dropped_notes_en.append(
+            f"{lab_en}'s rows are all inside earlier members, so it has no step of its own.")
+        dropped_notes_zh.append(f"{lab_zh} 的行已经全部包含在前面的成员里，不单独成步。")
 
     if general_change:
         # Distribution of a general change — do not call steps key members / main causes.
@@ -390,6 +600,9 @@ def decomposition_sentence_payload(wf: dict, *, labels: dict[str, str] | None = 
               + (f"；对冲 {_join(offsets_zh)}" if offsets_zh else "")
               + (f"；{residual_zh}为剩余" if residual_zh else "")
               + "。")
+    if dropped_notes_en:
+        en = en + " " + " ".join(dropped_notes_en)
+        zh = zh + "".join(dropped_notes_zh)
     return {
         "en": en,
         "zh": zh,

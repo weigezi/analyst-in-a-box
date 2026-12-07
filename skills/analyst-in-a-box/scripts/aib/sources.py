@@ -262,8 +262,12 @@ def aggregate(df: pd.DataFrame, agg: str, column: str | None, date_col: str,
     d = df[(df[date_col] >= start) & (df[date_col] <= end)]
     if where_filled:
         d = d[d[where_filled].notna()]
-    for col, val in (filters or {}).items():
-        d = d[d[col].isin(val if isinstance(val, (list, tuple, set)) else [val])]
+    if filters:
+        from .workspace import _coerce_to_series  # delayed: avoid import cycle with workspace → sources
+        for col, val in filters.items():
+            vals = list(val) if isinstance(val, (list, tuple, set)) else [val]
+            vals = _coerce_to_series(d[col], vals) if col in d.columns else vals
+            d = d[d[col].isin(vals)]
     by = list(by or [])
 
     def agg_fn(frame):

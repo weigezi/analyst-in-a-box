@@ -673,10 +673,12 @@ def intake() -> dict:
         cfg = facts["confirm"]["first_run"]
         run_case(INTAKE / "workspace", {**cfg, "id": "first_run"}, out_dir=INTAKE / "runs" / "first_run")
     first = json.loads(first_path.read_text(encoding="utf-8"))
-    wf, nar = first["charts"]["waterfall"], first["narrative"]
+    wf = (first.get("charts") or {}).get("waterfall")
+    nar = first.get("narrative") or {}
     main = nar.get("main") or {}
     first_report = {"metric": first["metric"], "current": first["current"], "base": first["base"],
-                    "total_base": wf["base"], "total_cur": wf["current"], "history_n": first["qualify"].get("history_n"),
+                    "total_base": (wf or {}).get("base"), "total_cur": (wf or {}).get("current"),
+                    "history_n": first["qualify"].get("history_n"),
                     "unusual": (first.get("verdict_unusual") or {}).get("then", {}).get("verdict"),
                     "main": ({"dimension": main["dimension"], "key": main["key"], "value": main["value"],
                               "status": main["status"]} if main else None),

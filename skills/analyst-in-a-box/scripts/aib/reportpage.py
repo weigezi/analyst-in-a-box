@@ -1095,6 +1095,11 @@ def _summary(ws, s, lang, nums: Nums, out_dir, writes: int) -> str:
             parts.append(
                 f'<div class="sec"><h3>{_e(t["waterfall_details_title"])}</h3>'
                 f'<div class="g2">{"".join(dfigs)}</div></div>')
+    elif not st["hard_block"] and not st["base_empty"] and ch.get("waterfall_skip"):
+        skip_sent = ((s.get("narrative") or {}).get("decomposition_sentence") or {})
+        skip_text = skip_sent.get(lang) or skip_sent.get("en") or skip_sent.get("zh")
+        if skip_text:
+            parts.append(f'<div class="sec"><h3>{_e(ui["charts_title"])}</h3><p>{_e(skip_text)}</p></div>')
 
     # who does what
     if not st["blocked"]:
@@ -1292,7 +1297,7 @@ def _trace(ws, s, lang, nums: Nums, stages: list, writes: int) -> str:
         (ui["t_outputs"], "<ul>" + "".join(f"<li>{x}</li>" for x in outputs) + "</ul>"),
         (ui["t_decisions"], _decision_rows(s, lang, ui)),
         (ui["t_checks"], _check_rows(t, s, names={"segments_add_up_to_total", "every_decomposition_closes", "contribution_shares_sum_to_100pct",
-                                                  "identities_computable", "ratios_within_bounds"})),
+                                                  "main_chart_adds_up", "identities_computable", "ratios_within_bounds"})),
         (ui["t_prov"], prov("qualify", "horizontal[*].factors", "cuts[*].result.segments", "verdict_unusual", "verdict_market", "decisions")),
     ], {"qualify": {k: v for k, v in qq.items() if k not in ("history", "history_basis")},
         "horizontal": [{k: h.get(k) for k in ("identity", "operator", "y_delta", "closed", "dominant_factor", "dominant_share")} for h in s.get("horizontal") or []],

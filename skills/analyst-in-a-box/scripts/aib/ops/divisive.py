@@ -99,3 +99,12 @@ def decompose(segments: dict, label: str = "", mode: str = "three_term", relativ
         "closure_gap": closure_gap(dR, terms),
         "closed": is_closed(dR, terms),
     }
+
+
+def segment_contribution_totals(result: dict) -> dict[str, float]:
+    """Read-only view: each segment's total contribution (structure + rate + interaction).
+
+    Does not change decompose output fields or the algorithm — only exposes the per-segment
+    `total` already computed on each row.
+    """
+    return {r["key"]: float(r["total"]) for r in (result.get("segments") or [])}

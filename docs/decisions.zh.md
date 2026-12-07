@@ -554,3 +554,22 @@
 4. CI 在站点生成后跑 `tools/browser-check`（在该目录 `npm install`；runner 上通过 `CHROME` 或脚本已有路径提供 Chromium/Chrome）。
 
 **文件。** `site/templates/_r_general.html.j2`、`site/assets/charts.js`、`skills/.../narrative.py`、`skills/.../waterfall.py`、`demo/intake/run_intake.py`、`site/sitedata.py`、`.github/workflows/ci.yml`、`docs/decisions.*`。
+
+## 2026-12-07：比率跨维瀑布图要能加得上；自检直接读主图
+
+决策日期：2026-12-07。决策人：维护者（任务卡 S-19）。
+
+**问题。** 比率指标的跨维瀑布图把「成员内部的比率变化」当成「对总比率变化的贡献」。嵌套成员会走到 0/0（非数字）；即便是有限数也是错的。自检从不读主图，所以仍报通过。文字键过滤数字列会落空；`0` 与 `"0"` 共用缓存条目。`sources.aggregate()` 也有同一类型缺口。
+
+**决定。**
+
+1. **比率主图：** 把行分成互不重叠的块（成员顺序按 |独立贡献|，再按维度名、`key_str`），只做一次 `divisive.decompose`，用每块的合计贡献作步长。两期都空的块丢掉、不进步骤，但留在 `blocks`（`dropped: true`），一句账点名且不带数。加性指标仍走互斥行分配（`method: exclusive_additive`）。
+2. **分子或分母非加性**（按日不可加）：不画跨维度主图，白话说明原因；`main_chart_adds_up` 记跳过。
+3. **本轮没有切分：** 不编分布，不打印「无过关关键成员；余差 100%为剩余」。一句账与主图位置都写「本次没有做切分，所以没有拆解。」关键成员步只使用 `s["cuts"]` 里出现过的维度。
+4. **新检查 `main_chart_adds_up`（算错档）：** 只读 `charts.waterfall`；步长有限；各步加总等于净变化；占比合计为 1。`base_has_data` 失败或没有主图时跳过（`pass=True`，`status=skipped`）。失败则清掉带数的一句账。
+5. **写出口径闸：** 写 record/Markdown/HTML/SVG 前把非有限 float 换成 null/「—」；`record.json` 用 `allow_nan=False`。若别处仍扫到非有限数，仍用同一项检查挡住，不另加检查名。
+6. **类型匹配（从 #15 逐字搬到 `workspace.py`）：** `_coerce_to_series` / `_cache_key_value`；用于 `_apply_slice_filters`、`_daily_frame` 缓存键、`group_size`。`sources.aggregate()` 用延迟 import 复用同一套。不改 `key_str()`。缺列静默跳过是 #15 原文，不是本 PR 新加的选择。
+
+**本 PR 不带（#15 的其它部分）：** pending 空结果、`chart_matches_text`、`actions_and_owners_recorded`、`nunique_in_scope`、一句账「被吸收」、以及为它们加的 route/narrative/report 改动与计数断言。
+
+**文件。** `skills/.../waterfall.py`、`ops/divisive.py`、`workspace.py`、`sources.py`、`narrative.py`、`run.py`、`report.py`、`reportpage.py`、`site/graphdata.py`、`site/templates/_appendix.html.j2`、`references/operators.md` / `operators.zh.md`、`tools/browser-check/check.mjs`、`tests/test_ratio_waterfall.py`、`tests/test_type_matching.py`、检查数断言、`docs/decisions.*`。

@@ -1032,6 +1032,17 @@ def step_checks(ws, s):
         if shares and all(x is not None for x in shares) and not math.isclose(math.fsum(shares), 1.0, abs_tol=1e-9):
             off.append(c["dimension"])
     add("contribution_shares_sum_to_100pct", not off, ", ".join(off))
+
+    # Main chart accounting: read charts.waterfall itself (not parts_closed / shares_sum_to_one flags).
+    base_has = next((c for c in checks if c["check"] == "base_has_data"), None)
+    main_ok, main_detail, main_status = _main_chart_adds_up(s, base_has_data_failed=bool(base_has and not base_has["pass"]))
+    add("main_chart_adds_up", main_ok, main_detail, status=main_status)
+    if main_status is None and not main_ok:
+        from . import waterfall as wf_mod
+        narr = s.get("narrative")
+        if isinstance(narr, dict):
+            narr["decomposition_sentence"] = wf_mod.sentence_main_chart_blocked()
+
     add("every_slot_explained_or_flagged",
         all(x.get("status") in ("explained", "hypothesis", "gap", "data_suspect") for x in s["slots"]))
     claimed = [x["id"] for x in s["slots"] if x["status"] == "explained"
@@ -1045,6 +1056,51 @@ def step_checks(ws, s):
     s["blocked"] = any(not c["pass"] and c["tier"] == "wrong" for c in checks)
     s["data_suspect"] = any(not c["pass"] and c["tier"] == "data" for c in checks)
     return "record"
+
+
+def _main_chart_adds_up(s, *, base_has_data_failed: bool) -> tuple[bool, str, str | None]:
+    """Return (pass, detail, status). status='skipped' when the check is not applicable."""
+    from .ops.common import is_closed
+
+    fail_en = ("One step in the main chart is not a finite number, or the steps do not add up "
+               "to the net change; do not use this breakdown.")
+    fail_zh = "主图里有一步不是有限数字，或各步加起来不等于总变化；这份报告的拆解不能用。"
+    fail = f"{fail_zh} / {fail_en}"
+    if base_has_data_failed:
+        return True, "基期没有数据 / base period has no data", "skipped"
+    charts = s.get("charts") or {}
+    skip = charts.get("waterfall_skip") or {}
+    wf = charts.get("waterfall")
+    if wf is None:
+        reason = skip.get("reason") or "no_main_chart"
+        if reason == "no_cut":
+            detail = "本次没有做切分，没有主图 / no cut was made, so there is no main chart"
+        elif reason == "non_additive_ratio_parts":
+            detail = ("分子或分母不能按段相加，未画主图 / "
+                      "numerator or denominator cannot be added across segments; no main chart")
+        else:
+            detail = "没有主图 / no main chart"
+        return True, detail, "skipped"
+    fields = [wf.get("base"), wf.get("current"), wf.get("net_change")]
+    for st in wf.get("steps") or []:
+        fields.append(st.get("value"))
+        fields.append(st.get("share_of_net"))
+    if any(not isinstance(x, (int, float)) or not math.isfinite(float(x)) for x in fields if x is not None):
+        # share_of_net may be 0 when net is 0; None is not allowed on a drawn chart step.
+        return False, fail, None
+    if any(x is None for x in (wf.get("base"), wf.get("current"), wf.get("net_change"))):
+        return False, fail, None
+    for st in wf.get("steps") or []:
+        if st.get("value") is None or st.get("share_of_net") is None:
+            return False, fail, None
+    net = float(wf["net_change"])
+    values = [float(st["value"]) for st in wf["steps"]]
+    if not is_closed(net, values):
+        return False, fail, None
+    share_sum = math.fsum(float(st["share_of_net"]) for st in wf["steps"])
+    if net and abs(share_sum - 1.0) > 1e-9:
+        return False, fail, None
+    return True, "", None
 
 
 STEPS = {"frame": step_frame, "quality": step_quality, "qualify": step_qualify, "horizontal": step_horizontal, "vertical": step_vertical,
@@ -1071,6 +1127,7 @@ CHECK_TIERS = {
     "segments_add_up_to_total": "wrong",
     "every_decomposition_closes": "wrong",
     "contribution_shares_sum_to_100pct": "wrong",
+    "main_chart_adds_up": "wrong",
     "ratios_within_bounds": "wrong",
     "data_quality": "data",
     "windows_same_length": "data",
@@ -1081,6 +1138,70 @@ CHECK_TIERS = {
     "outside_events_not_stated_as_fact": "evidence",
     "every_cut_went_through_a_decision_table": "evidence",
 }
+
+
+def _replace_nonfinite(obj, *, found: list | None = None):
+    """Replace NaN/inf floats with None in-place; append plain paths to `found`."""
+    found = found if found is not None else []
+    if isinstance(obj, float):
+        if not math.isfinite(obj):
+            found.append(True)
+            return None
+        return obj
+    if isinstance(obj, dict):
+        for k, v in list(obj.items()):
+            obj[k] = _replace_nonfinite(v, found=found)
+        return obj
+    if isinstance(obj, list):
+        for i, v in enumerate(obj):
+            obj[i] = _replace_nonfinite(v, found=found)
+        return obj
+    return obj
+
+
+def sanitize_record_for_write(s: dict) -> list[str]:
+    """Scrub non-finite floats before writing outputs. Returns plain-language notes if any were found."""
+    found: list = []
+    _replace_nonfinite(s, found=found)
+    notes = []
+    if found:
+        notes.append("某处数字不是有限数字，已不写出 / a number somewhere was not finite and was not written out")
+        # Gate via the same wrong-tier check so we do not add a second check name.
+        checks = s.get("checks") or []
+        hit = next((c for c in checks if c.get("check") == "main_chart_adds_up"), None)
+        detail = ("主图里有一步不是有限数字，或各步加起来不等于总变化；这份报告的拆解不能用。 / "
+                  "One step in the main chart is not a finite number, or the steps do not add up "
+                  "to the net change; do not use this breakdown.")
+        if hit is None:
+            checks.append({"check": "main_chart_adds_up", "pass": False, "detail": detail, "tier": "wrong"})
+            s["checks"] = checks
+        elif hit.get("status") == "skipped" or hit.get("pass"):
+            hit["pass"] = False
+            hit.pop("status", None)
+            hit["detail"] = detail
+        s["blocked"] = True
+        narr = s.get("narrative")
+        if isinstance(narr, dict):
+            from . import waterfall as wf_mod
+            narr["decomposition_sentence"] = wf_mod.sentence_main_chart_blocked()
+        s.setdefault("notes", []).append({"nonfinite_scrubbed": True, "detail": notes[0]})
+    return notes
+
+
+def write_run_outputs(ws: Workspace, s: dict, out_dir: str | Path) -> Path:
+    """Write record.json (strict JSON), Markdown, and HTML after scrubbing non-finite floats."""
+    from . import report, reportpage
+
+    out = Path(out_dir)
+    out.mkdir(parents=True, exist_ok=True)
+    sanitize_record_for_write(s)
+    (out / "record.json").write_text(
+        json.dumps(s, ensure_ascii=False, indent=1, allow_nan=False, default=str), encoding="utf-8")
+    for lang in ("zh", "en"):
+        (out / f"report.{lang}.md").write_text(report.render(ws, s, lang, out), encoding="utf-8")
+        (out / f"report.{lang}.html").write_text(reportpage.render(ws, s, lang, out), encoding="utf-8")
+    s["out_dir"] = str(out)
+    return out
 
 
 def _hash(path: Path):
@@ -1134,12 +1255,6 @@ def run(
     if write and explored_workspace(ws):
         sync_candidates(ws, s)
     if write:
-        from . import report, reportpage
         out = Path(out_dir) if out_dir else ws.root / "runs" / s["run_id"]
-        out.mkdir(parents=True, exist_ok=True)
-        (out / "record.json").write_text(json.dumps(s, ensure_ascii=False, indent=1, default=str), encoding="utf-8")
-        for lang in ("zh", "en"):
-            (out / f"report.{lang}.md").write_text(report.render(ws, s, lang, out), encoding="utf-8")
-            (out / f"report.{lang}.html").write_text(reportpage.render(ws, s, lang, out), encoding="utf-8")
-        s["out_dir"] = str(out)
+        write_run_outputs(ws, s, out)
     return s

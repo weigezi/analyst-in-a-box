@@ -64,6 +64,7 @@ T = {
         "check_segments_add_up_to_total": "各组加起来等于总数",
         "check_every_decomposition_closes": "每一种拆法，各部分加起来都等于总变化",
         "check_contribution_shares_sum_to_100pct": "各部分的占比加起来是 100%",
+        "check_main_chart_adds_up": "主图各步加起来等于总变化",
         "check_every_slot_explained_or_flagged": "每个变化集中的地方，要么有原因，要么标明了没有",
         "check_explanations_fit_the_change": "引用的原因能解释这次的变化",
         "check_outside_events_not_stated_as_fact": "外部事件没有被当成事实写",
@@ -299,6 +300,7 @@ T = {
         "check_segments_add_up_to_total": "The groups add up to the total",
         "check_every_decomposition_closes": "Every breakdown adds up to the total change",
         "check_contribution_shares_sum_to_100pct": "The shares of each breakdown add up to 100%",
+        "check_main_chart_adds_up": "The main chart steps add up to the net change",
         "check_every_slot_explained_or_flagged": "Every place the change sits either has a cause or is flagged as not having one",
         "check_explanations_fit_the_change": "Every cited cause can explain this change",
         "check_outside_events_not_stated_as_fact": "Outside events are not stated as fact",
@@ -513,7 +515,7 @@ def _m(s: str) -> str:
 
 
 def fmt(v, unit=None, signed=False):
-    if v is None:
+    if v is None or (isinstance(v, float) and not math.isfinite(v)):
         return "—"
     if unit == "ratio":
         return _m(f"{v:+.2%}" if signed else f"{v:.2%}")
@@ -664,9 +666,12 @@ def waterfall_svg(ws, world, wf, lang):
         out.append(f'<rect x="{x:.1f}" y="{y0:.1f}" width="{bw * 0.7:.1f}" height="{max(y1 - y0, 1):.1f}" fill="{color}"/>')
         if kind == "total":
             txt = fmt(v, unit)
-        elif share_labels and share is not None:
+        elif share_labels and share is not None and isinstance(share, (int, float)) and math.isfinite(float(share)) \
+                and isinstance(v, (int, float)) and math.isfinite(float(v)):
             # Main label = signed share of net change; absolute amount secondary.
-            txt = f"{share:+.0%} ({fmt(v, unit, True)})"
+            txt = f"{_m(f'{share:+.0%}')} ({fmt(v, unit, True)})"
+        elif share_labels:
+            txt = "—"
         else:
             txt = fmt(v, unit, True)
         ink = "#1f2328" if kind == "total" else (UP if v >= 0 else DOWN_TEXT)
@@ -1656,6 +1661,12 @@ def render(ws, s, lang="zh", out_dir: Path | None = None) -> str:
                 dim = detail.get("dimension") or "?"
                 dlab = label(ws.dimensions.get(dim, {}).get("label", dim), lang) if dim in (ws.dimensions or {}) else dim
                 L += [f"![{dlab}](charts/{name})", ""]
+    elif not blocked and ch.get("waterfall_skip"):
+        # Same wording as the accounting sentence — no invented distribution in the chart slot.
+        skip_sent = ((s.get("narrative") or {}).get("decomposition_sentence") or {})
+        skip_text = skip_sent.get(lang) or skip_sent.get("en") or skip_sent.get("zh")
+        if skip_text:
+            L += ["", f"**{t['waterfall_title']}**", "", skip_text, ""]
 
     if len(L) == start:
         reason = ""
