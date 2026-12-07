@@ -44,7 +44,7 @@ T = {
         "no_action": "还没有登记可做的动作。",
         "no_owner": "变动落在这里：{items}。这些地方还没有登记负责人，也没有登记动作。直接告诉我谁负责，我会记下来，下次不再问。", "coverage": "需要业务解释的地方：{e}/{n} 处有记录可引（覆盖率 {p}）。",
         "definitions": "口径版本", "decisions": "命中的规则", "checks": "交付前自检", "pass": "通过", "fail": "未通过",
-        "skipped": "跳过",
+        "skipped": "跳过", "pending": "待确认",
         "fail_data": "标存疑（不挡报告）", "fail_evidence": "未齐（不挡报告）",
         "blocked": "⚠️ 交付前自检没通过。下面没有一个数可以当作发现，请先处理这些问题：", "you_may_not_know": "你可能还不知道",
         "blocked_head": "**还不是发现。** 下面的数是按现有数据算出来的，没通过的自检处理好之前不下结论。",
@@ -64,10 +64,16 @@ T = {
         "check_segments_add_up_to_total": "各组加起来等于总数",
         "check_every_decomposition_closes": "每一种拆法，各部分加起来都等于总变化",
         "check_contribution_shares_sum_to_100pct": "各部分的占比加起来是 100%",
+        "check_chart_matches_text": "正文点名的成员和主图步骤一致",
         "check_every_slot_explained_or_flagged": "每个变化集中的地方，要么有原因，要么标明了没有",
         "check_explanations_fit_the_change": "引用的原因能解释这次的变化",
         "check_outside_events_not_stated_as_fact": "外部事件没有被当成事实写",
         "check_every_cut_went_through_a_decision_table": "每一步拆还是停，都按事先写好的规则定",
+        "check_actions_and_owners_recorded": "有变化要解释时，责任方和动作已登记或标为待确认",
+        "main_absorbed": "（{seg}的互斥贡献被前面的成员吸收）",
+        "reason_single_value_in_scope": "在分析范围内只有一个取值",
+        "reason_not_cut_eligible": "不适合切开",
+        "reason_question_scope_filter": "已用作问题范围过滤",
         "ratios_within_bounds_block": "有比率超出了 [0, 1]（例如转化率超过 100%）。这通常说明分母把编号加起来了，而不是数不重复的个数。请先改度量的汇总方式，再跑报告。",
         "err_base_total_zero": "基期合计为 0，增长率没有定义",
         "err_den_zero_period": "某一期的分母合计为 0，比率没有定义",
@@ -243,6 +249,7 @@ T = {
         "nc_events": "和这次变化核对过的外部事件：{ids}（看时间、范围、量级，见“为什么”）。",
         "nc_no_market": "没有和大盘或同行的数比较。",
         "nc_checks": "{ran} 项交付前自检跑过，{failed}。数据说明 {notes} 条。", "nc_none_failed": "全部通过",
+        "nc_pending": "有 {n} 项待确认：{names}",
         "nc_failed": "没通过的：{names}", "nc_flagged": "标存疑的：{names}",
         "nc_dq_warned": "数据质量检查里有提醒：{names}。",
         "agg_sum": "`{source}` 里 `{column}` 的合计", "agg_count": "`{source}` 的行数",
@@ -279,7 +286,7 @@ T = {
         "no_action": "No actions recorded yet.",
         "no_owner": "The movement sits here: {items}. No owner and no action is recorded for these yet. Tell me who owns it and I will record it and not ask again.", "coverage": "Places that need a business explanation: {e} of {n} can cite a record (coverage {p}).",
         "definitions": "Definitions version", "decisions": "Rules that fired", "checks": "Pre-delivery checks", "pass": "pass", "fail": "FAIL",
-        "skipped": "skipped",
+        "skipped": "skipped", "pending": "to confirm",
         "fail_data": "flagged (does not block)", "fail_evidence": "incomplete (does not block)",
         "blocked": "⚠️ Pre-delivery checks failed. No number below is a finding yet; fix what failed first:", "you_may_not_know": "You may not know",
         "blocked_head": "**Not a finding yet.** The figures below are computed from the data as loaded; nothing is concluded until the failed check is fixed.",
@@ -299,10 +306,16 @@ T = {
         "check_segments_add_up_to_total": "The groups add up to the total",
         "check_every_decomposition_closes": "Every breakdown adds up to the total change",
         "check_contribution_shares_sum_to_100pct": "The shares of each breakdown add up to 100%",
+        "check_chart_matches_text": "Members named in the body match the main chart steps",
         "check_every_slot_explained_or_flagged": "Every place the change sits either has a cause or is flagged as not having one",
         "check_explanations_fit_the_change": "Every cited cause can explain this change",
         "check_outside_events_not_stated_as_fact": "Outside events are not stated as fact",
         "check_every_cut_went_through_a_decision_table": "Every decision to go on or stop followed rules written down beforehand",
+        "check_actions_and_owners_recorded": "When a change needs explaining, owners and actions are recorded or marked to confirm",
+        "main_absorbed": "({seg}'s exclusive contribution was absorbed by earlier members)",
+        "reason_single_value_in_scope": "only one value in the analysis scope",
+        "reason_not_cut_eligible": "not cut-eligible",
+        "reason_question_scope_filter": "already used as a question-scope filter",
         "ratios_within_bounds_block": "A ratio went outside [0, 1] (for example a conversion rate above 100%). That usually means the denominator summed identifiers instead of counting distinct values. Fix how the measure is aggregated, then run again.",
         "err_base_total_zero": "base total is zero; growth is undefined",
         "err_den_zero_period": "total denominator is zero in one period; the rate is undefined",
@@ -481,6 +494,7 @@ T = {
         "nc_events": "Outside events checked against this change: {ids} (timing, slice and size; see Why).",
         "nc_no_market": "No market or peer figures were compared.",
         "nc_checks": "{ran} pre-delivery checks ran; {failed}. Data notes raised: {notes}.", "nc_none_failed": "none failed",
+        "nc_pending": "{n} item(s) to confirm: {names}",
         "nc_failed": "failed: {names}", "nc_flagged": "flagged (does not block): {names}",
         "nc_dq_warned": "Data-quality checks that raised a warning: {names}.",
         "agg_sum": "the sum of `{column}` in `{source}`", "agg_count": "the number of rows in `{source}`",
@@ -1106,9 +1120,11 @@ def _check_label(t, name: str, failed: bool = False) -> str:
 
 
 def _check_status(t, c, hard_block: bool) -> str:
-    """Pass / fail / skipped wording; data and evidence tiers say they do not block when not hard-blocked."""
+    """Pass / fail / skipped / pending wording; data and evidence tiers say they do not block when not hard-blocked."""
     if c.get("status") == "skipped":
         return t["skipped"]
+    if c.get("status") == "pending":
+        return t["pending"]
     if c["pass"]:
         return t["pass"]
     if not hard_block and c.get("tier") == "data":
@@ -1171,7 +1187,7 @@ def _blocked_items(s, lang):
     t = T[lang]
     out = []
     for c in s["checks"]:
-        if c["pass"]:
+        if c["pass"] or c.get("status") in ("skipped", "pending"):
             continue
         name = _check_label(t, c["check"], failed=True)
         if c["check"] == "data_quality" and s.get("quality", {}).get("suspect"):
@@ -1223,8 +1239,15 @@ def _not_checked(ws, s, lang):
     if not f["market_compared"]:
         L.append(t["nc_no_market"])
     failed = f["checks"]["failed"]
+    pending = f["checks"].get("pending") or []
     failed_labels = [_check_label(t, n, failed=True) for n in failed]
-    if failed_labels:
+    pending_labels = [_check_label(t, n, failed=True) for n in pending]
+    if pending_labels:
+        failed_bit = t["nc_pending"].format(n=len(pending_labels), names=p["comma"].join(pending_labels))
+        if failed_labels:
+            key = "nc_failed" if s.get("blocked") else "nc_flagged"
+            failed_bit = failed_bit + p["semi"] + t[key].format(names=p["comma"].join(failed_labels))
+    elif failed_labels:
         # Non-blocked reports: data-tier misses are flags, not hard failures.
         key = "nc_failed" if s.get("blocked") else "nc_flagged"
         failed_bit = t[key].format(names=p["comma"].join(failed_labels))
@@ -1276,7 +1299,9 @@ def _route_sections(ws, s, lang, unit) -> list:
             dim=col.get("dimension"), key=col.get("top1_key"),
             share=pct(col.get("share_of_change"), False), surprise=sur, label=t["outside_unverified"]))
     for sk in block.get("skipped") or []:
-        L.append("- " + t["out_skipped"].format(dim=sk.get("dimension"), reason=sk.get("reason")))
+        reason = sk.get("reason")
+        reason_txt = t.get(f"reason_{reason}", reason)
+        L.append("- " + t["out_skipped"].format(dim=sk.get("dimension"), reason=reason_txt))
     L.append("")
 
     alt = s.get("alternative") or {}
@@ -1432,11 +1457,15 @@ def render(ws, s, lang="zh", out_dir: Path | None = None) -> str:
                 f"{seg_label(ws, world, o['dimension'], o['key'], lang)} {fmt(o['value'], unit, True)}" for o in n["offsets"])))
     elif not blocked and n.get("main") and (top is None or top.get("merged_from")):
         # Finding that cleared the three gates without (or beyond) a drill leaf.
+        # Value comes from the main chart step's standalone (synced in narrative.charts).
         mcell = n["main"]
         dim = mcell.get("dimension")
         if dim and dim not in (s.get("question_scope") or {}):
             segname = f"{label(ws.dimensions.get(dim, {}).get('label', dim), lang)}={seg_label(ws, world, dim, mcell['key'], lang)}"
             L += ["", t["main_rate"].format(seg=segname, v=fmt(mcell.get("value"), unit, True))]
+            absorbed = {(_a.get("dimension"), str(_a.get("key"))) for _a in (n.get("absorbed") or [])}
+            if (dim, str(mcell.get("key"))) in absorbed:
+                L.append(t["main_absorbed"].format(seg=segname))
     if top and not top.get("merged_from") and n.get("main"):
         cut = s["cuts"][top["cut"]]
         r = cut["result"]

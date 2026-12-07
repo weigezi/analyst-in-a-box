@@ -491,6 +491,39 @@ class Workspace:
         v = float(self._measure(m["measure"], w, None, filters, copies))
         return v / max(self.days_in(w), 1) if self.per_day else v
 
+    def nunique_in_scope(self, metric: str, dim: str, windows: list, filters=None) -> int:
+        """Distinct values of `dim` inside the analysis windows + run filters + run_exclude.
+
+        Same include/exclude path as `total` (filters and `run_exclude`), unioned across the
+        given windows. Used to drop single-value columns before they become candidates.
+        """
+        import pandas as pd
+
+        measure = self.metric_measures(metric)[0]
+        m = self.measures[measure]
+        col = self.column(measure, dim)
+        d = self.sources.frame(m["source"])
+        if col not in d.columns:
+            return 0
+        fcols = {self.column(measure, k): v for k, v in (filters or {}).items()}
+        xcols = self._exclude_fcols(measure)
+        d = self._apply_slice_filters(d, fcols, xcols)
+        if m.get("where_filled"):
+            d = d[d[m["where_filled"]].notna()]
+        if self.exclude_days:
+            d = d[~d[m["date"]].isin([pd.Timestamp(x) for x in self.exclude_days])]
+        date_s = d[m["date"]]
+        mask = False
+        for w in windows:
+            if not w:
+                continue
+            start, end = pd.Timestamp(w[0]), pd.Timestamp(w[1])
+            part = (date_s >= start) & (date_s <= end)
+            mask = part if mask is False else (mask | part)
+        if mask is False:
+            return 0
+        return int(d.loc[mask, col].dropna().nunique())
+
     def rows(self, source: str, w: tuple, by=None, filters=None) -> "dict | float":
         """Row counts of a source in a window (for sample sizes and data-quality checks); never scaled per day."""
         spec = self.sources.specs[source]

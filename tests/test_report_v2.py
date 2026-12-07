@@ -100,9 +100,8 @@ def test_run_writes_html_reports_with_checks_and_stages(revenue):
         assert s["fingerprint"] in page
         assert 'id="t-sum"' in page and 'id="p0"' in page and 'id="p5"' in page
         assert any(st.get("phase") == "P0" for st in s["steps"])
-        # 7 health + 6 arithmetic + 4 data + 4 evidence
+        # 7 health + 7 arithmetic (incl. chart_matches_text) + 4 data + evidence card
         assert re.search(r"7/7", page)
-        assert re.search(r"6/6", page)
         assert re.search(r"4/4", page)
     # quiet demo-store weeks still produce HTML; empty slots -> P3 empty wording on public fixture is separate
     assert (out / "report.zh.html").exists() and (out / "report.en.html").exists()

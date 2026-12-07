@@ -603,3 +603,18 @@ Decision date: 2026-12-06. Decided by: maintainer (task card S-16).
 4. CI runs `tools/browser-check` after site build (npm install under that folder; Chromium/Chrome on the runner via `CHROME` or discovered paths).
 
 **Files.** `site/templates/_r_general.html.j2`, `site/assets/charts.js`, `skills/.../narrative.py`, `skills/.../waterfall.py`, `demo/intake/run_intake.py`, `site/sitedata.py`, `.github/workflows/ci.yml`, `docs/decisions.*`.
+
+## 2026-12-06: Empty results not all-green, chart matches text, single-value-in-scope
+
+Decision date: 2026-12-06. Decided by: maintainer (task card).
+
+**Problem.** Three product rules were failing quietly: (2) when a change needed explaining but Why/owners were empty, self-checks still read all-green; (3) stringified keys filtered numeric dimension columns to empty slices so waterfall steps were exactly 0 and residual swallowed the move; (4) columns with two values in the full table but one value in the analysis scope still entered candidates and “another path”.
+
+**Decision.**
+
+1. **Pending, not pass.** When there is a change to explain (existing usual-range / `overall_quiet` judgment — no new threshold) and the report is not blocked: Why with no explained slot, and missing actions/owners, get `status="pending"` (`pass=False`). Quiet weeks and blocked runs do not add pending. Pending is listed in “what this report did not check” and on the HTML check rows; it does not block.
+2. **Chart matches text.** Filter values restore the column’s native type at lookup (do not change `key_str` output). Cache keys keep type so `0` and `"0"` never share an entry. Body numbers for chart-named members come from main-chart `standalone`. When exclusive contribution is clearly below standalone, the body must say it was absorbed by earlier members. New wrong-tier check `chart_matches_text` (skipped when the base window is empty). `refuse_bad_claims()` remains tests-only, not wired into the product path.
+3. **Single value in analysis scope.** Shared `nunique_in_scope` (windows + question filters + `run_exclude`) drops columns with fewer than two values from scored candidates, outside scan / alternative, and waterfall compare dims. Stated dimension orders are still attempted so base-empty cut errors stay visible. Skip reason `single_value_in_scope`.
+4. No threshold retunes. Item 1 (narrative consistency) and optional item 5 (default window coverage hint) are out of this change.
+
+**Files.** `run.py`, `quality.py`, `report.py`, `reportpage.py`, `waterfall.py`, `workspace.py`, `route.py`, `narrative.py`, `site/templates/_appendix.html.j2` (new check labels), `tests/test_product_three_rules.py`, count assertions in blocked/notchecked/reportpage/report_v2, `docs/decisions.*`.

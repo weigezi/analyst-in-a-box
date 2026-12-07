@@ -554,3 +554,18 @@
 4. CI 在站点生成后跑 `tools/browser-check`（在该目录 `npm install`；runner 上通过 `CHROME` 或脚本已有路径提供 Chromium/Chrome）。
 
 **文件。** `site/templates/_r_general.html.j2`、`site/assets/charts.js`、`skills/.../narrative.py`、`skills/.../waterfall.py`、`demo/intake/run_intake.py`、`site/sitedata.py`、`.github/workflows/ci.yml`、`docs/decisions.*`。
+
+## 2026-12-06：空结果不全绿、图账一致、单取值列
+
+决策日期：2026-12-06。决策人：维护者（任务卡）。
+
+**问题。** 三条产品规则静默失效：（2）有变化要解释但「为什么」/责任方为空时，自检仍显示全绿；（3）维值经文字化后去滤数字列，切分为空，瀑布图步长恰好为 0，余差吃掉这一笔；（4）全表有两个取值、分析范围内只有一个的列，仍进候选和「另一条路」。
+
+**决定。**
+
+1. **待确认，不是通过。** 有变化要解释时（沿用通常范围 / `overall_quiet`，不新设阈值）且报告未被挡：「为什么」没有已解释槽位、以及责任方/动作为空，标 `status="pending"`（`pass=False`）。平静的一周和已被挡的运行不加待确认。待确认进「这份报告没有检查什么」和网页检查行；不挡报告。
+2. **图账一致。** 回查时按列的原始类型匹配（不改 `key_str` 输出）。缓存键区分类型，避免 `0` 与 `"0"` 共用。正文点名且出现在主图的成员，取主图 `standalone`。互斥贡献明显小于单独贡献时，正文须写明被前面的成员吸收。新增算错档自检 `chart_matches_text`（基期全空时跳过）。`refuse_bad_claims()` 仍只在测试里用，未接进产品路径。
+3. **分析范围内单取值。** 共用 `nunique_in_scope`（两窗 + 问题过滤 + `run_exclude`）：取值不足两个的列不进打分候选、网络外/另一条路、瀑布图比较维。用户点名的维度顺序仍尝试切开，以便基期空的切分错误仍可见。跳过原因 `single_value_in_scope`。
+4. 不改任何阈值。第 1 条（叙事一致）与可选第 5 条（默认窗口覆盖提示）不在本期。
+
+**文件。** `run.py`、`quality.py`、`report.py`、`reportpage.py`、`waterfall.py`、`workspace.py`、`route.py`、`narrative.py`、`site/templates/_appendix.html.j2`（新检查名）、`tests/test_product_three_rules.py`、blocked/notchecked/reportpage/report_v2 的数量断言、`docs/decisions.*`。
