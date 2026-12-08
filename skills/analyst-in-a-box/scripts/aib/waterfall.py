@@ -95,6 +95,21 @@ def _attach_share_of_net(steps: list[dict], net_change: float) -> None:
         s["share_of_movement"] = safe_div(abs(val), abs_sum) if abs_sum else 0.0
 
 
+def moves_against_total(step: dict) -> bool:
+    """True when this step moves against the total (share_of_net < 0).
+
+    share_of_net is already signed relative to the net change (positive = same
+    direction as the total). Do not multiply share by net again — that reverses
+    the label whenever the total falls.
+    """
+    share = step.get("share_of_net")
+    if share is None:
+        return False
+    if not (isinstance(share, (int, float)) and math.isfinite(float(share))):
+        return False
+    return float(share) < 0
+
+
 def contribution_steps(result: dict, *, dimension: str, keep: int = 4,
                        filters: dict | None = None) -> dict[str, Any]:
     """Per-dimension detail waterfall: top enums + separate residual (not the main conclusion)."""
@@ -175,9 +190,16 @@ def _standalone_contribution(ws, metric: str, base, cur, filters: dict,
 
 
 def _with_run_exclude(ws, prior: list[tuple[str, Any]], fn):
-    """Run `fn` with prior members added to run_exclude; restore caches afterward."""
+    """Run `fn` with prior members added to run_exclude; restore caches afterward.
+
+    Exclude values are normalised with workspace._as_filter_values so a scalar
+    string (or int) stays one member — never list("mobile") → ['m','o',...].
+    The original `ws.run_exclude` object is restored exactly afterward.
+    """
+    from .workspace import _as_filter_values
+
     old = getattr(ws, "run_exclude", None) or {}
-    merged = {k: list(v) if not isinstance(v, list) else list(v) for k, v in old.items()}
+    merged = {k: _as_filter_values(v) for k, v in old.items()}
     for d, k in prior:
         vals = list(merged.get(d) or [])
         if k not in vals:
@@ -557,7 +579,7 @@ def decomposition_sentence_payload(wf: dict, *, labels: dict[str, str] | None = 
         lab_zh = labels_zh.get(mid) or fallback
         piece_en = f"{lab_en} {_signed_pct(share)}" if share is not None else lab_en
         piece_zh = f"{lab_zh} {_signed_pct(share)}" if share is not None else lab_zh
-        if share is not None and share * net < 0:
+        if moves_against_total(st):
             offsets_en.append(piece_en)
             offsets_zh.append(piece_zh)
         else:
