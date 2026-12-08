@@ -54,9 +54,16 @@ def decompose(segments: dict, label: str = "", mode: str = "three_term", relativ
         r1 = safe_div(r["num_cur"], r["den_cur"])
         r.update(weight_base=w0, weight_cur=w1, rate_base=r0, rate_cur=r1)
         if r0 is None or r1 is None:
-            # Present in one period only: contribution = w1*r1 - w0*r0, all of it structure.
-            own = (w1 * (r1 or 0.0)) - (w0 * (r0 or 0.0))
-            ref = R0 if relative else 0.0
+            # Segment has zero denominator in at least one period. Its contribution to the
+            # total rate is num / D_total (not w * r, which would be 0 when den = 0).
+            # When den = 0 but num > 0, the numerator still affects the total rate.
+            contrib_base = r["num_base"] / D0
+            contrib_cur = r["num_cur"] / D1
+            own = contrib_cur - contrib_base
+            if mode == "three_term":
+                ref = R0 if relative else 0.0
+            else:
+                ref = (R0 + R1) / 2 if relative else 0.0
             s, rt, ix = own - (w1 - w0) * ref, 0.0, 0.0
         elif mode == "three_term":
             ref = R0 if relative else 0.0
