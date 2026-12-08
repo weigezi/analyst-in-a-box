@@ -906,6 +906,7 @@ def confirm(workspace, answers: dict, today: dt.date | None = None) -> dict:
         col = conflict["column"]
         entries = conflict["entries"]
         tables = [e["source"] for e in entries]
+        entry_ids = [e["metric_id"] for e in entries]
         both_zh = "』和『".join(tables)
         both_en = " and ".join(f"'{t}'" for t in tables)
         parts_zh = "，".join(f"{e['source']} 的叫『{e['label']['zh']}』" for e in entries)
@@ -913,9 +914,38 @@ def confirm(workspace, answers: dict, today: dt.date | None = None) -> dict:
         msg_zh = f"『{col}』在『{both_zh}』里都有，而且两张表都被选来算数。两个都保留了：{parts_zh}。"
         msg_en = (f"'{col}' appears in both {both_en}, and both tables were chosen to compute numbers. "
                   f"Both are kept: {parts_en}.")
-        if not conflict.get("main_source"):
+        main_src = conflict.get("main_source")
+        if not main_src:
             msg_zh += "没有确认的主表，比率和北极星不优先任何一方。"
             msg_en += " No confirmed main table, so ratios and the north star do not prefer either side."
+        elif main_src in tables:
+            # Main is one of the conflicting sources: say which id ratios / north star actually use.
+            used = north if north in entry_ids else (by_role.get("amount") if by_role.get("amount") in entry_ids
+                                                    else f"{main_src}__{col}")
+            msg_zh += f"比率和北极星按『{used}』算。"
+            msg_en += f" Ratios and the north star use '{used}'."
+        else:
+            # Confirmed main exists, but this conflict is only among non-main tables: disclose the pick.
+            chosen = north if north in entry_ids else (by_role.get("amount") if by_role.get("amount") in entry_ids
+                                                      else None)
+            if chosen in entry_ids:
+                others = [i for i in entry_ids if i != chosen]
+                other = others[0] if others else chosen
+                bits_zh, bits_en = [], []
+                if north == chosen:
+                    bits_zh.append("北极星")
+                    bits_en.append("north star")
+                if by_role.get("amount") == chosen and "per_id" in metrics:
+                    bits_zh.append("客单价")
+                    bits_en.append("average order value")
+                what_zh = "、".join(bits_zh) or "比率和北极星"
+                what_en = " / ".join(bits_en) or "ratios and the north star"
+                tables_plain = "、".join(tables)
+                msg_zh += (f"『{col}』在 {tables_plain} 里都有，都不是主表，{what_zh}暂按『{chosen}』算；"
+                           f"要换另一个，请把 north_star 答成『{other}』。")
+                msg_en += (f" '{col}' appears in {both_en}, none of which is the main table; "
+                           f"{what_en} temporarily use '{chosen}'. "
+                           f"To switch, answer north_star as '{other}'.")
         # Always surface both languages so the overwrite is never silent in either locale.
         # problems here are informational only: confirm still writes the workspace (see return below).
         if lang == "zh":
