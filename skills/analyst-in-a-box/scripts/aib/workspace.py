@@ -381,7 +381,7 @@ class Workspace:
             d = d[d[col].isin(vals)]
         for col, vals in xcols.items():
             if col in d.columns:
-                coerced = _coerce_to_series(d[col], list(vals) if not isinstance(vals, list) else vals)
+                coerced = _coerce_to_series(d[col], _as_filter_values(vals))
                 d = d[~d[col].isin(coerced)]
         return d
 

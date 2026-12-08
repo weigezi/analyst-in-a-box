@@ -175,9 +175,16 @@ def _standalone_contribution(ws, metric: str, base, cur, filters: dict,
 
 
 def _with_run_exclude(ws, prior: list[tuple[str, Any]], fn):
-    """Run `fn` with prior members added to run_exclude; restore caches afterward."""
+    """Run `fn` with prior members added to run_exclude; restore caches afterward.
+
+    Exclude values are normalised with workspace._as_filter_values so a scalar
+    string (or int) stays one member — never list("mobile") → ['m','o',...].
+    The original `ws.run_exclude` object is restored exactly afterward.
+    """
+    from .workspace import _as_filter_values
+
     old = getattr(ws, "run_exclude", None) or {}
-    merged = {k: list(v) if not isinstance(v, list) else list(v) for k, v in old.items()}
+    merged = {k: _as_filter_values(v) for k, v in old.items()}
     for d, k in prior:
         vals = list(merged.get(d) or [])
         if k not in vals:
