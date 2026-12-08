@@ -573,3 +573,19 @@
 **本 PR 不带（#15 的其它部分）：** pending 空结果、`chart_matches_text`、`actions_and_owners_recorded`、`nunique_in_scope`、一句账「被吸收」、以及为它们加的 route/narrative/report 改动与计数断言。
 
 **文件。** `skills/.../waterfall.py`、`ops/divisive.py`、`workspace.py`、`sources.py`、`narrative.py`、`run.py`、`report.py`、`reportpage.py`、`site/graphdata.py`、`site/templates/_appendix.html.j2`、`references/operators.md` / `operators.zh.md`、`tools/browser-check/check.mjs`、`tests/test_ratio_waterfall.py`、`tests/test_type_matching.py`、检查数断言、`docs/decisions.*`。
+
+## 2026-12-08：标量排除要规范化；对冲 = 净变化份额为负
+
+决策日期：2026-12-08。决策人：维护者（任务卡 A1 + A3）。
+
+**问题（A1）。** `_with_run_exclude` 用 `merged = {k: list(v) ...}`。范围上的标量排除如 `{device_type: "mobile"}` 会变成 `list("mobile")` → `['m','o','b','i','l','e']`，互斥瀑布步计算时排除静默失效（即使没有 prior 成员）。写成列表则不会。整数排除会抛 `TypeError`。比率互斥分块也走同一助手。
+
+**问题（A3）。** `decomposition_sentence_payload` 用 `share * net < 0` 判断对冲。`share_of_net` 相对总变化已有符号（正 = 与总变化同向）。当 net < 0 时，同向组的乘积为负，会被写成「对冲」，真正反向的反而不是。
+
+**决定。**
+
+1. **A1：** 合并 prior 成员前，用 `workspace._as_filter_values` 规范化每个排除值（list/tuple/set 保持序列；其它变成单元素列表）。按值比较 prior，已排除的值不重复加入。之后原样恢复原来的 `ws.run_exclude` 对象。`workspace._apply_slice_filters` 的排除强制转换同样处理。不重调阈值或三道门槛。
+2. **A3：** 仅当 `share_of_net < 0` 时算对冲。命名助手 `moves_against_total(step)` 放在 `_attach_share_of_net` 旁，是一句账唯一的份额符号规则。负份额仍经 `_signed_pct` 写 U+2212。`narrative.build` 里对原始分段值的 `value * sign < 0` 是另一套（已正确）旧 offsets 列表规则，不动。
+3. **本 PR 不带：** A2（主刀选择）。
+
+**文件。** `skills/.../waterfall.py`、`workspace.py`、`tests/test_fix_a1a3.py`、`docs/decisions.*`。

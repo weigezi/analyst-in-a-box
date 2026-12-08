@@ -622,3 +622,19 @@ Decision date: 2026-12-07. Decided by: maintainer (task card S-19).
 **Not in this PR (from #15):** pending empty Why/owners, `chart_matches_text`, `actions_and_owners_recorded`, `nunique_in_scope`, "absorbed" wording, and the route/narrative/report changes and count asserts that go with those.
 
 **Files.** `skills/.../waterfall.py`, `ops/divisive.py`, `workspace.py`, `sources.py`, `narrative.py`, `run.py`, `report.py`, `reportpage.py`, `site/graphdata.py`, `site/templates/_appendix.html.j2`, `references/operators.md` / `operators.zh.md`, `tools/browser-check/check.mjs`, `tests/test_ratio_waterfall.py`, `tests/test_type_matching.py`, check-count asserts, `docs/decisions.*`.
+
+## 2026-12-08: Scalar exclude normalisation; offset = negative share of net
+
+Decision date: 2026-12-08. Decided by: maintainer (task card A1 + A3).
+
+**Problem (A1).** `_with_run_exclude` built `merged = {k: list(v) ...}`. A scalar scope exclude such as `{device_type: "mobile"}` became `list("mobile")` → `['m','o','b','i','l','e']`, so while an exclusive waterfall step ran the exclusion silently stopped applying (even with no prior members). The same exclude as a list did not. An integer exclude raised `TypeError`. Ratio exclusive partitions use the same helper.
+
+**Problem (A3).** `decomposition_sentence_payload` treated a step as an offset when `share * net < 0`. `share_of_net` is already signed relative to the total (positive = same direction). When net < 0 that product is negative for every same-direction group, so they were labelled "offsets" and true offsets were not.
+
+**Decision.**
+
+1. **A1:** Normalise every exclude value with `workspace._as_filter_values` before merging prior members (list/tuple/set stay sequences; anything else is a one-element list). Compare prior members by value so an already-excluded value is not added twice. Restore the original `ws.run_exclude` object exactly afterward. Harden `workspace._apply_slice_filters` exclude coercion the same way. Do not retune thresholds or the three gates.
+2. **A3:** A group is an offset only when `share_of_net < 0`. One named helper `moves_against_total(step)` sits next to `_attach_share_of_net` and is the only share-sign rule for the accounting sentence. Negative shares keep U+2212 via `_signed_pct`. `narrative.build`'s `value * sign < 0` on raw segment values is a different (already-correct) rule for the older offsets list; leave it.
+3. **Not in this PR:** A2 (headline cut choice).
+
+**Files.** `skills/.../waterfall.py`, `workspace.py`, `tests/test_fix_a1a3.py`, `docs/decisions.*`.
