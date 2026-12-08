@@ -884,10 +884,77 @@ def confirm(workspace, answers: dict, today: dt.date | None = None) -> dict:
     has_visits_role = any(sp.get("role") == "visits" for sp in specs)
     has_records_role = any(sp.get("role") == "records" for sp in specs)
     records_as_visits = not has_visits_role and has_records_role
+    metric_conflicts = []
+    # Pass the confirmed main table explicitly; build_metrics must not infer main from spec order.
     measures, metrics, identities, by_role = draft.build_metrics(specs, id_spec, answers.get("template", "orders"), said, names,
                                                                  per_unit=per_unit, grain=d.get("grain"),
-                                                                 links=links, records_as_visits=records_as_visits)
-    north = answers.get("north_star") if answers.get("north_star") in metrics else by_role.get("amount") or next(iter(metrics), None)
+                                                                 links=links, records_as_visits=records_as_visits,
+                                                                 conflicts_out=metric_conflicts, main_source=main)
+    north_ans = answers.get("north_star")
+    if north_ans in metrics:
+        north = north_ans
+    elif north_ans:
+        # Bare column name that conflicted across tables → map to the confirmed main table's qualified id.
+        main_qualified = f"{main}__{north_ans}"
+        if main_qualified in metrics:
+            north = main_qualified
+        else:
+            north = by_role.get("amount") or next(iter(metrics), None)
+    else:
+        north = by_role.get("amount") or next(iter(metrics), None)
+    for conflict in metric_conflicts:
+        col = conflict["column"]
+        entries = conflict["entries"]
+        tables = [e["source"] for e in entries]
+        entry_ids = [e["metric_id"] for e in entries]
+        both_zh = "』和『".join(tables)
+        both_en = " and ".join(f"'{t}'" for t in tables)
+        parts_zh = "，".join(f"{e['source']} 的叫『{e['label']['zh']}』" for e in entries)
+        parts_en = ", ".join(f"the one from {e['source']} is '{e['label']['en']}'" for e in entries)
+        msg_zh = f"『{col}』在『{both_zh}』里都有，而且两张表都被选来算数。两个都保留了：{parts_zh}。"
+        msg_en = (f"'{col}' appears in both {both_en}, and both tables were chosen to compute numbers. "
+                  f"Both are kept: {parts_en}.")
+        main_src = conflict.get("main_source")
+        # Split usage: name north star and 客单价 separately with the actual ids this column provides.
+        north_here = north if north in entry_ids else None
+        aov_num = (metrics.get("per_id") or {}).get("numerator") if "per_id" in metrics else None
+        aov_here = aov_num if aov_num in entry_ids else None
+        usage_zh, usage_en = [], []
+        if north_here:
+            usage_zh.append(f"北极星按『{north_here}』算")
+            usage_en.append(f"the north star uses '{north_here}'")
+        if aov_here:
+            usage_zh.append(f"客单价按『{aov_here}』算")
+            usage_en.append(f"average order value uses '{aov_here}'")
+        if not main_src:
+            msg_zh += "没有确认的主表，比率和北极星不优先任何一方。"
+            msg_en += " No confirmed main table, so ratios and the north star do not prefer either side."
+        elif not usage_zh:
+            msg_zh += "北极星和客单价都不用这一列。"
+            msg_en += " Neither the north star nor average order value uses this column."
+        else:
+            if main_src not in tables:
+                tables_plain = "、".join(tables)
+                msg_zh += f"『{col}』在 {tables_plain} 里都有，都不是主表。"
+                msg_en += f" '{col}' appears in {both_en}, none of which is the main table."
+            msg_zh += "。".join(usage_zh) + "。"
+            msg_en += " " + "; ".join(usage_en) + "."
+            # How to change: north_star is answerable; 客单价 cannot be changed at intake.
+            if north_here:
+                others = [i for i in entry_ids if i != north_here]
+                if others:
+                    msg_zh += f"要换北极星，请把 north_star 答成『{others[0]}』。"
+                    msg_en += f" To switch the north star, answer north_star as '{others[0]}'."
+            if aov_here:
+                msg_zh += f"客单价按『{aov_here}』算，这次在采集里改不了。"
+                msg_en += (f" Average order value uses '{aov_here}'; "
+                           f"it cannot be changed during intake this time.")
+        # Always surface both languages so the overwrite is never silent in either locale.
+        # problems here are informational only: confirm still writes the workspace (see return below).
+        if lang == "zh":
+            problems.extend([msg_zh, msg_en])
+        else:
+            problems.extend([msg_en, msg_zh])
 
     project = {"name": _abs(mt["path"], ws).parent.name, "language": lang, "sources": sources}
     if external:
