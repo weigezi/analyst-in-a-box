@@ -517,9 +517,29 @@ def _ratio_grain_check(num_metric: str, den_metric: str, metrics: dict, measures
     return {"ok": False, "reason_en": "grain cannot be determined", "reason_zh": "粒度无法判断"}
 
 
+def _metric_conflict_cols(specs: list) -> set[str]:
+    """Column names chosen as non-skip metrics on more than one source table."""
+    sources_by_col: dict[str, set[str]] = {}
+    for sp in specs:
+        if sp.get("role") == "skip":
+            continue
+        sources_by_col.setdefault(sp["column"], set()).add(sp["source"])
+    return {col for col, sources in sources_by_col.items() if len(sources) > 1}
+
+
+def _conflict_metric_label(col: str, source: str, role: str, main_source: str | None, names: dict | None):
+    """Distinguishing bilingual labels when the same column name is a metric on two tables."""
+    if role == "amount" and main_source and source == main_source:
+        return {"en": "Order total", "zh": "订单总额"}
+    if role == "amount" and main_source and source != main_source:
+        return {"en": "Item price", "zh": "明细单价"}
+    base = (names or {}).get(col) or _as_name(col)
+    return {"en": f"{base['en']} ({source})", "zh": f"{base['zh']}（{source}）"}
+
+
 def build_metrics(specs: list, id_spec: dict | None, template: str, said: dict, names: dict | None = None,
                   per_unit: dict | None = None, grain: list | None = None, links: list | None = None,
-                  records_as_visits: bool = False):
+                  records_as_visits: bool = False, conflicts_out: list | None = None):
     """Measures, metrics and identities from the columns whose meaning the user confirmed.
 
     specs: [{column, role, source, date, dimensions[, columns]}]; id_spec: the order-id column, if any.
@@ -528,14 +548,29 @@ def build_metrics(specs: list, id_spec: dict | None, template: str, said: dict, 
     grain: list of {child, parent, ...} relationships from intake, used to check ratio grain compatibility.
     links: list of link dictionaries from intake, used to infer table relationships when grain is not available.
     records_as_visits: True when 'records' is used in place of 'visits' as denominator for conversion rate.
+    conflicts_out: when given, cleared and filled with one dict per conflicted column name:
+      {column, entries: [{source, metric_id, label}, ...]} — never silently overwrite same-named columns.
     """
     measures, metrics, identities, by_role = {}, {}, [], {}
     nm = lambda c: (names or {}).get(c) or _as_name(c)  # noqa: E731
+    conflict_cols = _metric_conflict_cols(specs)
+    main_source = (id_spec or {}).get("source") or next((sp["source"] for sp in specs if sp.get("role") != "skip"), None)
+    conflict_entries: dict[str, list] = {c: [] for c in conflict_cols}
     for sp in specs:
         if sp["role"] == "skip":
             continue
         col = sp["column"]
-        m = {"label": nm(col), "source": sp["source"], "agg": "sum", "column": col, "date": sp["date"],
+        source = sp["source"]
+        # Same column name on two confirmed metric tables → keep both, id carries the table name.
+        if col in conflict_cols:
+            metric_id = f"{source}__{col}"
+            measure_key = f"m_{metric_id}"
+            label = sp.get("label") or _conflict_metric_label(col, source, sp["role"], main_source, names)
+        else:
+            metric_id = col
+            measure_key = f"m_{col}"
+            label = sp.get("label") or nm(col)
+        m = {"label": nm(col), "source": source, "agg": "sum", "column": col, "date": sp["date"],
              "dimensions": list(sp["dimensions"])}
         if sp.get("count"):
             # counted, never summed: distinct values of the key, or the rows when nothing identifies one
@@ -548,11 +583,19 @@ def build_metrics(specs: list, id_spec: dict | None, template: str, said: dict, 
             m["additivity"] = sp["additivity"]
         if sp.get("additivity_basis"):
             m["additivity_basis"] = sp["additivity_basis"]
-        measures[f"m_{col}"] = m
-        metrics[col] = {"label": sp.get("label") or nm(col), "measure": f"m_{col}",
-                        "unit": "count" if sp["role"] in ("quantity", "visits", "records") else "currency",
-                        "role": sp["role"], "source": said, "status": "confirmed"}
-        by_role.setdefault(sp["role"], col)
+        measures[measure_key] = m
+        metrics[metric_id] = {"label": label, "measure": measure_key,
+                              "unit": "count" if sp["role"] in ("quantity", "visits", "records") else "currency",
+                              "role": sp["role"], "source": said, "status": "confirmed"}
+        # Prefer the main table when the same role appears on a conflicted column (first write is main specs).
+        by_role.setdefault(sp["role"], metric_id)
+        if col in conflict_cols:
+            conflict_entries[col].append({"source": source, "metric_id": metric_id, "label": label})
+    if conflicts_out is not None:
+        conflicts_out.clear()
+        for col, entries in conflict_entries.items():
+            if len({e["source"] for e in entries}) > 1:
+                conflicts_out.append({"column": col, "entries": entries, "main_source": main_source})
     if "visits" not in by_role and "records" in by_role:
         by_role["visits"] = by_role["records"]    # conversion = orders / (the records counted), when no column was called visits
     tpl = yaml.safe_load((TEMPLATES / f"{template}.yaml").read_text(encoding="utf-8"))

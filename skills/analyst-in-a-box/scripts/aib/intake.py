@@ -884,10 +884,36 @@ def confirm(workspace, answers: dict, today: dt.date | None = None) -> dict:
     has_visits_role = any(sp.get("role") == "visits" for sp in specs)
     has_records_role = any(sp.get("role") == "records" for sp in specs)
     records_as_visits = not has_visits_role and has_records_role
+    metric_conflicts = []
     measures, metrics, identities, by_role = draft.build_metrics(specs, id_spec, answers.get("template", "orders"), said, names,
                                                                  per_unit=per_unit, grain=d.get("grain"),
-                                                                 links=links, records_as_visits=records_as_visits)
-    north = answers.get("north_star") if answers.get("north_star") in metrics else by_role.get("amount") or next(iter(metrics), None)
+                                                                 links=links, records_as_visits=records_as_visits,
+                                                                 conflicts_out=metric_conflicts)
+    north_ans = answers.get("north_star")
+    if north_ans in metrics:
+        north = north_ans
+    elif north_ans:
+        # Bare column name that conflicted across tables → prefer the main table's qualified id.
+        main_qualified = f"{main}__{north_ans}"
+        north = main_qualified if main_qualified in metrics else (by_role.get("amount") or next(iter(metrics), None))
+    else:
+        north = by_role.get("amount") or next(iter(metrics), None)
+    for conflict in metric_conflicts:
+        col = conflict["column"]
+        entries = conflict["entries"]
+        tables = [e["source"] for e in entries]
+        both_zh = "』和『".join(tables)
+        both_en = " and ".join(f"'{t}'" for t in tables)
+        parts_zh = "，".join(f"{e['source']} 的叫『{e['label']['zh']}』" for e in entries)
+        parts_en = ", ".join(f"the one from {e['source']} is '{e['label']['en']}'" for e in entries)
+        msg_zh = f"『{col}』在『{both_zh}』里都有，而且两张表都被选来算数。两个都保留了：{parts_zh}。"
+        msg_en = (f"'{col}' appears in both {both_en}, and both tables were chosen to compute numbers. "
+                  f"Both are kept: {parts_en}.")
+        # Always surface both languages so the overwrite is never silent in either locale.
+        if lang == "zh":
+            problems.extend([msg_zh, msg_en])
+        else:
+            problems.extend([msg_en, msg_zh])
 
     project = {"name": _abs(mt["path"], ws).parent.name, "language": lang, "sources": sources}
     if external:
