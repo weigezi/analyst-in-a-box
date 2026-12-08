@@ -885,17 +885,21 @@ def confirm(workspace, answers: dict, today: dt.date | None = None) -> dict:
     has_records_role = any(sp.get("role") == "records" for sp in specs)
     records_as_visits = not has_visits_role and has_records_role
     metric_conflicts = []
+    # Pass the confirmed main table explicitly; build_metrics must not infer main from spec order.
     measures, metrics, identities, by_role = draft.build_metrics(specs, id_spec, answers.get("template", "orders"), said, names,
                                                                  per_unit=per_unit, grain=d.get("grain"),
                                                                  links=links, records_as_visits=records_as_visits,
-                                                                 conflicts_out=metric_conflicts)
+                                                                 conflicts_out=metric_conflicts, main_source=main)
     north_ans = answers.get("north_star")
     if north_ans in metrics:
         north = north_ans
     elif north_ans:
-        # Bare column name that conflicted across tables → prefer the main table's qualified id.
+        # Bare column name that conflicted across tables → map to the confirmed main table's qualified id.
         main_qualified = f"{main}__{north_ans}"
-        north = main_qualified if main_qualified in metrics else (by_role.get("amount") or next(iter(metrics), None))
+        if main_qualified in metrics:
+            north = main_qualified
+        else:
+            north = by_role.get("amount") or next(iter(metrics), None)
     else:
         north = by_role.get("amount") or next(iter(metrics), None)
     for conflict in metric_conflicts:
@@ -909,7 +913,11 @@ def confirm(workspace, answers: dict, today: dt.date | None = None) -> dict:
         msg_zh = f"『{col}』在『{both_zh}』里都有，而且两张表都被选来算数。两个都保留了：{parts_zh}。"
         msg_en = (f"'{col}' appears in both {both_en}, and both tables were chosen to compute numbers. "
                   f"Both are kept: {parts_en}.")
+        if not conflict.get("main_source"):
+            msg_zh += "没有确认的主表，比率和北极星不优先任何一方。"
+            msg_en += " No confirmed main table, so ratios and the north star do not prefer either side."
         # Always surface both languages so the overwrite is never silent in either locale.
+        # problems here are informational only: confirm still writes the workspace (see return below).
         if lang == "zh":
             problems.extend([msg_zh, msg_en])
         else:

@@ -527,19 +527,16 @@ def _metric_conflict_cols(specs: list) -> set[str]:
     return {col for col, sources in sources_by_col.items() if len(sources) > 1}
 
 
-def _conflict_metric_label(col: str, source: str, role: str, main_source: str | None, names: dict | None):
-    """Distinguishing bilingual labels when the same column name is a metric on two tables."""
-    if role == "amount" and main_source and source == main_source:
-        return {"en": "Order total", "zh": "订单总额"}
-    if role == "amount" and main_source and source != main_source:
-        return {"en": "Item price", "zh": "明细单价"}
+def _conflict_metric_label(col: str, source: str, names: dict | None):
+    """Label from the column's known name plus the table name — no role-based business guess."""
     base = (names or {}).get(col) or _as_name(col)
     return {"en": f"{base['en']} ({source})", "zh": f"{base['zh']}（{source}）"}
 
 
 def build_metrics(specs: list, id_spec: dict | None, template: str, said: dict, names: dict | None = None,
                   per_unit: dict | None = None, grain: list | None = None, links: list | None = None,
-                  records_as_visits: bool = False, conflicts_out: list | None = None):
+                  records_as_visits: bool = False, conflicts_out: list | None = None,
+                  main_source: str | None = None):
     """Measures, metrics and identities from the columns whose meaning the user confirmed.
 
     specs: [{column, role, source, date, dimensions[, columns]}]; id_spec: the order-id column, if any.
@@ -548,13 +545,14 @@ def build_metrics(specs: list, id_spec: dict | None, template: str, said: dict, 
     grain: list of {child, parent, ...} relationships from intake, used to check ratio grain compatibility.
     links: list of link dictionaries from intake, used to infer table relationships when grain is not available.
     records_as_visits: True when 'records' is used in place of 'visits' as denominator for conversion rate.
+    main_source: the confirmed main table name from intake (never inferred from spec order). When missing,
+      conflicted roles are not preferred for by_role / formulas.
     conflicts_out: when given, cleared and filled with one dict per conflicted column name:
-      {column, entries: [{source, metric_id, label}, ...]} — never silently overwrite same-named columns.
+      {column, entries: [{source, metric_id, label}, ...], main_source} — never silently overwrite.
     """
     measures, metrics, identities, by_role = {}, {}, [], {}
     nm = lambda c: (names or {}).get(c) or _as_name(c)  # noqa: E731
     conflict_cols = _metric_conflict_cols(specs)
-    main_source = (id_spec or {}).get("source") or next((sp["source"] for sp in specs if sp.get("role") != "skip"), None)
     conflict_entries: dict[str, list] = {c: [] for c in conflict_cols}
     for sp in specs:
         if sp["role"] == "skip":
@@ -565,7 +563,7 @@ def build_metrics(specs: list, id_spec: dict | None, template: str, said: dict, 
         if col in conflict_cols:
             metric_id = f"{source}__{col}"
             measure_key = f"m_{metric_id}"
-            label = sp.get("label") or _conflict_metric_label(col, source, sp["role"], main_source, names)
+            label = sp.get("label") or _conflict_metric_label(col, source, names)
         else:
             metric_id = col
             measure_key = f"m_{col}"
@@ -587,10 +585,17 @@ def build_metrics(specs: list, id_spec: dict | None, template: str, said: dict, 
         metrics[metric_id] = {"label": label, "measure": measure_key,
                               "unit": "count" if sp["role"] in ("quantity", "visits", "records") else "currency",
                               "role": sp["role"], "source": said, "status": "confirmed"}
-        # Prefer the main table when the same role appears on a conflicted column (first write is main specs).
-        by_role.setdefault(sp["role"], metric_id)
+        role = sp["role"]
         if col in conflict_cols:
+            # Prefer the confirmed main table explicitly — never "whoever was written first".
+            if main_source and source == main_source:
+                by_role[role] = metric_id
+            elif main_source:
+                by_role.setdefault(role, metric_id)
+            # no main_source: leave by_role unset for this conflicted role (no silent preference)
             conflict_entries[col].append({"source": source, "metric_id": metric_id, "label": label})
+        else:
+            by_role.setdefault(role, metric_id)
     if conflicts_out is not None:
         conflicts_out.clear()
         for col, entries in conflict_entries.items():

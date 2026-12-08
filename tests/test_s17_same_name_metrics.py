@@ -149,18 +149,18 @@ def test_same_name_amount_on_main_and_detail_keeps_both_with_table_ids(tmp_path)
     # main-table metric keeps cut dimensions; detail one must not overwrite it away
     assert set(measures["m_orders__price_usd"].get("dimensions") or []) >= {"channel", "device"}
 
-    # labels distinguish the two
+    # labels distinguish the two using column name + table name (no role-based business guess)
     lab_main = metrics["orders__price_usd"]["label"]
     lab_items = metrics["order_items__price_usd"]["label"]
     assert lab_main != lab_items
-    assert lab_main["en"] == "Order total" and lab_main["zh"] == "订单总额"
-    assert lab_items["en"] == "Item price" and lab_items["zh"] == "明细单价"
+    assert "orders" in lab_main["en"] and "orders" in lab_main["zh"]
+    assert "order_items" in lab_items["en"] and "order_items" in lab_items["zh"]
 
     # bilingual plain-language note in problems (no silent overwrite)
     joined = "\n".join(str(p) for p in out["problems"])
     assert "price_usd" in joined and "orders" in joined and "order_items" in joined
-    assert "订单总额" in joined and "明细单价" in joined
-    assert "Order total" in joined and "Item price" in joined
+    assert lab_main["zh"] in joined and lab_items["zh"] in joined
+    assert lab_main["en"] in joined and lab_items["en"] in joined
     assert ("都有" in joined and "两个都保留" in joined) or ("both" in joined.lower() and "kept" in joined.lower())
 
 
@@ -231,3 +231,54 @@ def test_column_only_on_detail_keeps_plain_id(tmp_path):
     joined = "\n".join(str(p) for p in out["problems"])
     assert "两个都保留" not in joined
     assert "Both are kept" not in joined
+
+
+# ---------- order independence: detail specs / files first ----------
+
+def test_detail_specs_before_main_still_prefers_confirmed_main_for_by_role():
+    """build_metrics must prefer main_source explicitly, not whoever appears first in specs."""
+    from aib import draft
+
+    said = {"kind": "user", "date": "2025-01-01"}
+    names = {"price_usd": draft.readable("price_usd")}
+    detail_first = [
+        {"column": "price_usd", "role": "amount", "source": "order_items", "date": "created_at",
+         "dimensions": []},
+        {"column": "price_usd", "role": "amount", "source": "orders", "date": "created_at",
+         "dimensions": ["channel", "device"]},
+    ]
+    main_first = list(reversed(detail_first))
+    id_spec = {"column": "order_id", "source": "orders", "date": "created_at",
+               "dimensions": ["channel", "device"]}
+
+    for specs in (detail_first, main_first):
+        conflicts = []
+        measures, metrics, identities, by_role = draft.build_metrics(
+            specs, id_spec, "orders", said, names, conflicts_out=conflicts, main_source="orders")
+        assert "orders__price_usd" in metrics and "order_items__price_usd" in metrics
+        assert measures["m_orders__price_usd"]["source"] == "orders"
+        assert measures["m_order_items__price_usd"]["source"] == "order_items"
+        assert by_role["amount"] == "orders__price_usd"
+        assert metrics["per_id"]["numerator"] == "orders__price_usd"
+        assert any(i.get("left") == "orders__price_usd" for i in identities)
+        lab_o, lab_i = metrics["orders__price_usd"]["label"], metrics["order_items__price_usd"]["label"]
+        assert lab_o != lab_i and "orders" in lab_o["en"] and "order_items" in lab_i["en"]
+        assert conflicts and conflicts[0]["main_source"] == "orders"
+
+
+def test_detail_file_written_before_main_same_conflict_result(tmp_path):
+    """CSV write order (detail first) must not change conflict ids or north_star mapping."""
+    frames = _shop_frames()
+    # write detail before main on purpose
+    ordered = {"order_items": frames["order_items"], "orders": frames["orders"]}
+    d = _init(tmp_path, ordered)
+    assert d["main"] == "orders"
+    out = _confirm(tmp_path / "ws", _base_answers(d, north_star="price_usd"))
+    model = _model(tmp_path / "ws")
+    assert "orders__price_usd" in model["metrics"] and "order_items__price_usd" in model["metrics"]
+    assert model["north_star"] == "orders__price_usd"
+    assert out["north_star"] == "orders__price_usd"
+    assert model["metrics"]["per_id"]["numerator"] == "orders__price_usd"
+    lab_o = model["metrics"]["orders__price_usd"]["label"]
+    lab_i = model["metrics"]["order_items__price_usd"]["label"]
+    assert lab_o != lab_i and "orders" in lab_o["en"] and "order_items" in lab_i["en"]
