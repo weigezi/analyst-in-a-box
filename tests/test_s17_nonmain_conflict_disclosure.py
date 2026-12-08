@@ -121,51 +121,75 @@ def _model(ws):
     return yaml.safe_load((Path(ws) / "model.yaml").read_text(encoding="utf-8"))
 
 
-def _run_nonmain(tmp_path, detail_a, detail_b):
+def _run_nonmain(tmp_path, detail_a, detail_b, north_star="price_usd"):
     frames = _three_table_frames(detail_a, detail_b)
     d = _init(tmp_path, frames)
-    out = _confirm(tmp_path / "ws", _answers_main_skip_two_details(d, detail_a, detail_b))
+    out = _confirm(tmp_path / "ws", _answers_main_skip_two_details(d, detail_a, detail_b, north_star=north_star))
     model = _model(tmp_path / "ws")
     assert out["intake"]["main"] == "orders", "main must stay orders (not flipped to a detail)"
-    return out, model
+    return out, model, d
 
 
 def test_nonmain_conflict_problems_name_the_actual_north_star_pick(tmp_path):
     """Bare north_star with two non-main price_usd metrics: problems must name the real pick and the other id."""
-    out, model = _run_nonmain(tmp_path, "aa_lines", "zz_lines")
+    out, model, _ = _run_nonmain(tmp_path, "aa_lines", "zz_lines")
     north = model["north_star"]
-    assert north in ("aa_lines__price_usd", "zz_lines__price_usd")
-    other = "zz_lines__price_usd" if north == "aa_lines__price_usd" else "aa_lines__price_usd"
+    assert north == "aa_lines__price_usd"
+    other = "zz_lines__price_usd"
     assert other in model["metrics"]
+    aov = model["metrics"]["per_id"]["numerator"]
     joined = "\n".join(str(p) for p in out["problems"])
-    # disclose the actual pick (same as model north_star) and the other optional id
-    assert north in joined
+    assert f"北极星按『{north}』算" in joined and f"the north star uses '{north}'" in joined
+    assert f"客单价按『{aov}』算" in joined and f"average order value uses '{aov}'" in joined
     assert other in joined
-    assert "price_usd" in joined and "aa_lines" in joined and "zz_lines" in joined
-    assert ("都不是主表" in joined) or ("not" in joined.lower() and "main" in joined.lower())
-    assert ("暂按" in joined) or ("using" in joined.lower()) or ("use" in joined.lower())
-    assert ("north_star" in joined) or ("北极星" in joined)
+    assert "都不是主表" in joined and "none of which is the main table" in joined
+    assert "要换北极星，请把 north_star 答成" in joined and "To switch the north star, answer north_star as" in joined
 
 
 def test_nonmain_conflict_table_name_sort_reversal_discloses_that_run_pick(tmp_path):
-    """Renaming details so sorted() order flips: disclosed id must match that run's actual north_star."""
-    # aa < zz → expect aa pick when both present; yy < zz → expect yy pick
-    cases = [("aa_lines", "zz_lines"), ("yy_lines", "zz_lines")]
-    picks = []
-    for a, b in cases:
-        # fresh tmp_path subdir per case
+    """Truly reverse which detail sorts first: assert the exact pick each time.
+
+    May already be green on d31ed1a (pick behaviour); not counted as red-proof for tip wording.
+    """
+    import json
+    # aa < zz → aa wins; yy < zz → yy wins (different first-sorted detail)
+    cases = [
+        (("aa_lines", "zz_lines"), "aa_lines__price_usd"),
+        (("yy_lines", "zz_lines"), "yy_lines__price_usd"),
+    ]
+    for (a, b), expected in cases:
         sub = tmp_path / f"{a}_{b}"
         sub.mkdir()
-        out, model = _run_nonmain(sub, a, b)
-        north = model["north_star"]
-        picks.append(north)
-        other = f"{b}__price_usd" if north == f"{a}__price_usd" else f"{a}__price_usd"
-        if north not in (f"{a}__price_usd", f"{b}__price_usd"):
-            # still a conflict pick from the two details
-            other = next(x for x in (f"{a}__price_usd", f"{b}__price_usd") if x != north)
-        joined = "\n".join(str(p) for p in out["problems"])
-        assert north in joined
-        assert other in joined
+        out, model, _ = _run_nonmain(sub, a, b)
+        assert model["north_star"] == expected
         assert out["intake"]["main"] == "orders"
-    # sort-reversal of detail names must be able to change which detail wins (still disclosed)
-    assert picks[0] != picks[1]
+        joined = "\n".join(str(p) for p in out["problems"])
+        # disclosed pick id appears (compatible with pre- and post-tip-wording)
+        assert expected in joined
+
+
+def test_nonmain_after_switching_north_star_still_discloses_aov_unchanged(tmp_path):
+    """Follow the tip: set north_star to the other id; tip must still name 客单价 and say intake cannot change it."""
+    import json
+    detail_a, detail_b = "aa_lines", "zz_lines"
+    frames = _three_table_frames(detail_a, detail_b)
+    d = _init(tmp_path, frames)
+    _confirm(tmp_path / "ws", _answers_main_skip_two_details(d, detail_a, detail_b, north_star="price_usd"))
+    model1 = _model(tmp_path / "ws")
+    assert model1["north_star"] == "aa_lines__price_usd"
+    aov_id = model1["metrics"]["per_id"]["numerator"]
+    assert aov_id == "aa_lines__price_usd"
+
+    # draft.json was rewritten by the first confirm — rebuild answers from it
+    d2 = json.loads((tmp_path / "ws" / "draft.json").read_text(encoding="utf-8"))
+    switched = "zz_lines__price_usd"
+    out2 = _confirm(tmp_path / "ws",
+                    _answers_main_skip_two_details(d2, detail_a, detail_b, north_star=switched))
+    model2 = _model(tmp_path / "ws")
+    assert model2["north_star"] == switched
+    assert model2["metrics"]["per_id"]["numerator"] == aov_id
+    joined = "\n".join(str(p) for p in out2["problems"])
+    assert f"北极星按『{switched}』算" in joined and f"the north star uses '{switched}'" in joined
+    assert f"客单价按『{aov_id}』算" in joined and f"average order value uses '{aov_id}'" in joined
+    assert "这次在采集里改不了" in joined and "cannot be changed during intake this time" in joined
+    assert "客单价" in joined and "average order value" in joined

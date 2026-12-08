@@ -21,7 +21,7 @@ def _rng():
     return np.random.default_rng(17)
 
 
-def _shop_frames(extra_item_col=False):
+def _shop_frames(extra_item_col=False, with_cogs=False):
     """orders (main) + order_items (detail), both with price_usd; item prices sum to the order total."""
     rng = _rng()
     n_orders = 180
@@ -35,6 +35,8 @@ def _shop_frames(extra_item_col=False):
         "price_usd": rng.uniform(5, 80, int(per.sum())).round(2),
         "sku": rng.choice(list("WXYZ"), int(per.sum())),
     })
+    if with_cogs:
+        items["cogs_usd"] = rng.uniform(1, 40, int(per.sum())).round(2)
     if extra_item_col:
         items["line_fee"] = rng.uniform(1, 9, int(per.sum())).round(2)
     amount = items.groupby("order_id").price_usd.sum().round(2).reindex(oid).values
@@ -45,6 +47,8 @@ def _shop_frames(extra_item_col=False):
         "channel": rng.choice(["search", "social", "direct"], n_orders),
         "device": rng.choice(["mobile", "desktop"], n_orders),
     })
+    if with_cogs:
+        orders["cogs_usd"] = items.groupby("order_id").cogs_usd.sum().round(2).reindex(oid).values
     return {"orders": orders, "order_items": items}
 
 
@@ -162,10 +166,10 @@ def test_same_name_amount_on_main_and_detail_keeps_both_with_table_ids(tmp_path)
     assert lab_main["zh"] in joined and lab_items["zh"] in joined
     assert lab_main["en"] in joined and lab_items["en"] in joined
     assert ("都有" in joined and "两个都保留" in joined) or ("both" in joined.lower() and "kept" in joined.lower())
-    # main-vs-detail: say which id ratios / north star actually use
-    assert ("比率和北极星按『orders__price_usd』算" in joined) or (
-        "Ratios and the north star use 'orders__price_usd'" in joined
-    )
+    # main-vs-detail: north star and 客单价 each named with the actual id (both languages)
+    assert "北极星按『orders__price_usd』算" in joined and "the north star uses 'orders__price_usd'" in joined
+    assert "客单价按『orders__price_usd』算" in joined and "average order value uses 'orders__price_usd'" in joined
+    assert "比率和北极星按" not in joined and "Ratios and the north star use" not in joined
 
 
 def test_conflict_north_star_bare_name_maps_to_main_table_id(tmp_path):
@@ -303,6 +307,42 @@ def test_detail_table_name_sort_before_or_after_main_same_conflict_result(tmp_pa
     lab_d = model["metrics"][detail_id]["label"]
     assert lab_o != lab_d and "orders" in lab_o["en"] and detail_name in lab_d["en"]
     joined = "\n".join(str(p) for p in out["problems"])
-    assert ("比率和北极星按『orders__price_usd』算" in joined) or (
-        "Ratios and the north star use 'orders__price_usd'" in joined
-    )
+    assert "北极星按『orders__price_usd』算" in joined and "the north star uses 'orders__price_usd'" in joined
+    assert "客单价按『orders__price_usd』算" in joined and "average order value uses 'orders__price_usd'" in joined
+    assert "比率和北极星按" not in joined and "Ratios and the north star use" not in joined
+
+
+def test_main_detail_conflict_north_star_detail_splits_north_and_aov_tips(tmp_path):
+    """north_star = detail id: tip must split — north star says detail, 客单价 says main; never bundle them."""
+    d = _init(tmp_path, _shop_frames())
+    out = _confirm(tmp_path / "ws", _base_answers(d, north_star="order_items__price_usd"))
+    model = _model(tmp_path / "ws")
+    assert model["north_star"] == "order_items__price_usd"
+    assert model["metrics"]["per_id"]["numerator"] == "orders__price_usd"
+    joined = "\n".join(str(p) for p in out["problems"])
+    assert "北极星按『order_items__price_usd』算" in joined and "the north star uses 'order_items__price_usd'" in joined
+    assert "客单价按『orders__price_usd』算" in joined and "average order value uses 'orders__price_usd'" in joined
+    assert "比率和北极星按『order_items__price_usd』" not in joined
+    assert "Ratios and the north star use 'order_items__price_usd'" not in joined
+    assert "客单价按『order_items__price_usd』" not in joined
+    assert "average order value uses 'order_items__price_usd'" not in joined
+
+
+def test_two_column_conflicts_only_north_star_column_claims_north_star(tmp_path):
+    """price_usd + cogs_usd both conflict: only the north-star column may say 北极星按…"""
+    d = _init(tmp_path, _shop_frames(with_cogs=True))
+    ans = _base_answers(d, north_star="price_usd")
+    # both amount columns on main; both on detail
+    ans["measure_columns"] = ["price_usd", "cogs_usd"]
+    ans["measure_roles"] = {"price_usd": "amount", "cogs_usd": "cost"}
+    ans["role:order_items.price_usd"] = "amount"
+    ans["role:order_items.cogs_usd"] = "cost"
+    out = _confirm(tmp_path / "ws", ans)
+    model = _model(tmp_path / "ws")
+    assert model["north_star"] == "orders__price_usd"
+    joined = "\n".join(str(p) for p in out["problems"])
+    price_msgs = "\n".join(p for p in out["problems"] if "price_usd" in p and "cogs_usd" not in p)
+    cogs_msgs = "\n".join(p for p in out["problems"] if "cogs_usd" in p)
+    assert "北极星按『orders__price_usd』算" in price_msgs and "the north star uses 'orders__price_usd'" in price_msgs
+    assert "北极星按" not in cogs_msgs and "the north star uses" not in cogs_msgs
+    assert "比率和北极星按" not in joined and "Ratios and the north star use" not in joined
