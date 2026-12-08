@@ -915,37 +915,40 @@ def confirm(workspace, answers: dict, today: dt.date | None = None) -> dict:
         msg_en = (f"'{col}' appears in both {both_en}, and both tables were chosen to compute numbers. "
                   f"Both are kept: {parts_en}.")
         main_src = conflict.get("main_source")
+        # Split usage: name north star and 客单价 separately with the actual ids this column provides.
+        north_here = north if north in entry_ids else None
+        aov_num = (metrics.get("per_id") or {}).get("numerator") if "per_id" in metrics else None
+        aov_here = aov_num if aov_num in entry_ids else None
+        usage_zh, usage_en = [], []
+        if north_here:
+            usage_zh.append(f"北极星按『{north_here}』算")
+            usage_en.append(f"the north star uses '{north_here}'")
+        if aov_here:
+            usage_zh.append(f"客单价按『{aov_here}』算")
+            usage_en.append(f"average order value uses '{aov_here}'")
         if not main_src:
             msg_zh += "没有确认的主表，比率和北极星不优先任何一方。"
             msg_en += " No confirmed main table, so ratios and the north star do not prefer either side."
-        elif main_src in tables:
-            # Main is one of the conflicting sources: say which id ratios / north star actually use.
-            used = north if north in entry_ids else (by_role.get("amount") if by_role.get("amount") in entry_ids
-                                                    else f"{main_src}__{col}")
-            msg_zh += f"比率和北极星按『{used}』算。"
-            msg_en += f" Ratios and the north star use '{used}'."
+        elif not usage_zh:
+            msg_zh += "北极星和客单价都不用这一列。"
+            msg_en += " Neither the north star nor average order value uses this column."
         else:
-            # Confirmed main exists, but this conflict is only among non-main tables: disclose the pick.
-            chosen = north if north in entry_ids else (by_role.get("amount") if by_role.get("amount") in entry_ids
-                                                      else None)
-            if chosen in entry_ids:
-                others = [i for i in entry_ids if i != chosen]
-                other = others[0] if others else chosen
-                bits_zh, bits_en = [], []
-                if north == chosen:
-                    bits_zh.append("北极星")
-                    bits_en.append("north star")
-                if by_role.get("amount") == chosen and "per_id" in metrics:
-                    bits_zh.append("客单价")
-                    bits_en.append("average order value")
-                what_zh = "、".join(bits_zh) or "比率和北极星"
-                what_en = " / ".join(bits_en) or "ratios and the north star"
+            if main_src not in tables:
                 tables_plain = "、".join(tables)
-                msg_zh += (f"『{col}』在 {tables_plain} 里都有，都不是主表，{what_zh}暂按『{chosen}』算；"
-                           f"要换另一个，请把 north_star 答成『{other}』。")
-                msg_en += (f" '{col}' appears in {both_en}, none of which is the main table; "
-                           f"{what_en} temporarily use '{chosen}'. "
-                           f"To switch, answer north_star as '{other}'.")
+                msg_zh += f"『{col}』在 {tables_plain} 里都有，都不是主表。"
+                msg_en += f" '{col}' appears in {both_en}, none of which is the main table."
+            msg_zh += "。".join(usage_zh) + "。"
+            msg_en += " " + "; ".join(usage_en) + "."
+            # How to change: north_star is answerable; 客单价 cannot be changed at intake.
+            if north_here:
+                others = [i for i in entry_ids if i != north_here]
+                if others:
+                    msg_zh += f"要换北极星，请把 north_star 答成『{others[0]}』。"
+                    msg_en += f" To switch the north star, answer north_star as '{others[0]}'."
+            if aov_here:
+                msg_zh += f"客单价按『{aov_here}』算，这次在采集里改不了。"
+                msg_en += (f" Average order value uses '{aov_here}'; "
+                           f"it cannot be changed during intake this time.")
         # Always surface both languages so the overwrite is never silent in either locale.
         # problems here are informational only: confirm still writes the workspace (see return below).
         if lang == "zh":
