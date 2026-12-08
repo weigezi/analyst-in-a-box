@@ -162,6 +162,10 @@ def test_same_name_amount_on_main_and_detail_keeps_both_with_table_ids(tmp_path)
     assert lab_main["zh"] in joined and lab_items["zh"] in joined
     assert lab_main["en"] in joined and lab_items["en"] in joined
     assert ("都有" in joined and "两个都保留" in joined) or ("both" in joined.lower() and "kept" in joined.lower())
+    # main-vs-detail: say which id ratios / north star actually use
+    assert ("比率和北极星按『orders__price_usd』算" in joined) or (
+        "Ratios and the north star use 'orders__price_usd'" in joined
+    )
 
 
 def test_conflict_north_star_bare_name_maps_to_main_table_id(tmp_path):
@@ -266,19 +270,39 @@ def test_detail_specs_before_main_still_prefers_confirmed_main_for_by_role():
         assert conflicts and conflicts[0]["main_source"] == "orders"
 
 
-def test_detail_file_written_before_main_same_conflict_result(tmp_path):
-    """CSV write order (detail first) must not change conflict ids or north_star mapping."""
+@pytest.mark.parametrize("detail_name", ["aa_items", "zz_items"])
+def test_detail_table_name_sort_before_or_after_main_same_conflict_result(tmp_path, detail_name):
+    """intake lists tables via sorted(); renaming the detail so it sorts before or after
+    'orders' must not change main preference for conflict ids / north_star."""
     frames = _shop_frames()
-    # write detail before main on purpose
-    ordered = {"order_items": frames["order_items"], "orders": frames["orders"]}
-    d = _init(tmp_path, ordered)
+    frames = {"orders": frames["orders"], detail_name: frames["order_items"]}
+    d = _init(tmp_path, frames)
     assert d["main"] == "orders"
-    out = _confirm(tmp_path / "ws", _base_answers(d, north_star="price_usd"))
+    # answers helper hard-codes order_items role keys — build answers for the renamed detail
+    ans = _base_answers(d, north_star="price_usd")
+    # rewrite kind/role keys from order_items → detail_name when the helper used the old name
+    if "kind:order_items" in ans:
+        ans[f"kind:{detail_name}"] = ans.pop("kind:order_items")
+    for old in list(ans):
+        if old.startswith("role:order_items."):
+            ans[old.replace("role:order_items.", f"role:{detail_name}.", 1)] = ans.pop(old)
+        if old.startswith("link:") and "order_items" in old:
+            ans[old.replace("order_items", detail_name)] = ans.pop(old)
+    ans[f"kind:{detail_name}"] = "business"
+    ans[f"role:{detail_name}.price_usd"] = "amount"
+    ans[f"role:{detail_name}.item_id"] = "skip"
+    ans[f"role:{detail_name}.order_id"] = "skip"
+    out = _confirm(tmp_path / "ws", ans)
     model = _model(tmp_path / "ws")
-    assert "orders__price_usd" in model["metrics"] and "order_items__price_usd" in model["metrics"]
+    detail_id = f"{detail_name}__price_usd"
+    assert "orders__price_usd" in model["metrics"] and detail_id in model["metrics"]
     assert model["north_star"] == "orders__price_usd"
     assert out["north_star"] == "orders__price_usd"
     assert model["metrics"]["per_id"]["numerator"] == "orders__price_usd"
     lab_o = model["metrics"]["orders__price_usd"]["label"]
-    lab_i = model["metrics"]["order_items__price_usd"]["label"]
-    assert lab_o != lab_i and "orders" in lab_o["en"] and "order_items" in lab_i["en"]
+    lab_d = model["metrics"][detail_id]["label"]
+    assert lab_o != lab_d and "orders" in lab_o["en"] and detail_name in lab_d["en"]
+    joined = "\n".join(str(p) for p in out["problems"])
+    assert ("比率和北极星按『orders__price_usd』算" in joined) or (
+        "Ratios and the north star use 'orders__price_usd'" in joined
+    )
