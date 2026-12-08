@@ -147,25 +147,36 @@ def test_nonmain_conflict_problems_name_the_actual_north_star_pick(tmp_path):
 
 
 def test_nonmain_conflict_table_name_sort_reversal_discloses_that_run_pick(tmp_path):
-    """Truly reverse which detail sorts first: assert the exact pick each time.
+    """Same shared table flips sort rank across two pairs: first wins, then loses.
 
-    May already be green on d31ed1a (pick behaviour); not counted as red-proof for tip wording.
+    Pair 1 (mm_lines, zz_lines): mm sorts before zz → mm is north_star.
+    Pair 2 (aa_lines, mm_lines): aa sorts before mm → aa is north_star; mm is not.
+    Not counted as red-proof for tip wording (pick behaviour may already be green on d31ed1a).
     """
-    import json
-    # aa < zz → aa wins; yy < zz → yy wins (different first-sorted detail)
     cases = [
-        (("aa_lines", "zz_lines"), "aa_lines__price_usd"),
-        (("yy_lines", "zz_lines"), "yy_lines__price_usd"),
+        # (detail_a, detail_b, expected_north, other_id)
+        ("mm_lines", "zz_lines", "mm_lines__price_usd", "zz_lines__price_usd"),
+        ("aa_lines", "mm_lines", "aa_lines__price_usd", "mm_lines__price_usd"),
     ]
-    for (a, b), expected in cases:
+    picks = []
+    for a, b, expected, other in cases:
         sub = tmp_path / f"{a}_{b}"
         sub.mkdir()
         out, model, _ = _run_nonmain(sub, a, b)
         assert model["north_star"] == expected
+        picks.append(model["north_star"])
         assert out["intake"]["main"] == "orders"
         joined = "\n".join(str(p) for p in out["problems"])
-        # disclosed pick id appears (compatible with pre- and post-tip-wording)
         assert expected in joined
+        assert other in joined
+        assert (
+            f"要换北极星，请把 north_star 答成『{other}』" in joined
+            and f"To switch the north star, answer north_star as '{other}'" in joined
+        )
+    # Second pair: shared mm_lines lost the sort race and is not north_star
+    assert picks[0] == "mm_lines__price_usd"
+    assert picks[1] == "aa_lines__price_usd"
+    assert model["north_star"] != "mm_lines__price_usd"
 
 
 def test_nonmain_after_switching_north_star_still_discloses_aov_unchanged(tmp_path):
