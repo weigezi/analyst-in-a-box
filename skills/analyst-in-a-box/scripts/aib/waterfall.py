@@ -95,6 +95,21 @@ def _attach_share_of_net(steps: list[dict], net_change: float) -> None:
         s["share_of_movement"] = safe_div(abs(val), abs_sum) if abs_sum else 0.0
 
 
+def moves_against_total(step: dict) -> bool:
+    """True when this step moves against the total (share_of_net < 0).
+
+    share_of_net is already signed relative to the net change (positive = same
+    direction as the total). Do not multiply share by net again — that reverses
+    the label whenever the total falls.
+    """
+    share = step.get("share_of_net")
+    if share is None:
+        return False
+    if not (isinstance(share, (int, float)) and math.isfinite(float(share))):
+        return False
+    return float(share) < 0
+
+
 def contribution_steps(result: dict, *, dimension: str, keep: int = 4,
                        filters: dict | None = None) -> dict[str, Any]:
     """Per-dimension detail waterfall: top enums + separate residual (not the main conclusion)."""
@@ -564,7 +579,7 @@ def decomposition_sentence_payload(wf: dict, *, labels: dict[str, str] | None = 
         lab_zh = labels_zh.get(mid) or fallback
         piece_en = f"{lab_en} {_signed_pct(share)}" if share is not None else lab_en
         piece_zh = f"{lab_zh} {_signed_pct(share)}" if share is not None else lab_zh
-        if share is not None and share * net < 0:
+        if moves_against_total(st):
             offsets_en.append(piece_en)
             offsets_zh.append(piece_zh)
         else:

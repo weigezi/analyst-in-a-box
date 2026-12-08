@@ -226,6 +226,87 @@ def test_scalar_and_list_exclude_give_identical_waterfall(tmp_path):
         assert wf_scalar["key_members"] == wf_list["key_members"]
 
 
+# ---------- A3 ----------
+
+def test_offsets_when_total_falls():
+    """Offset = share_of_net < 0; same-direction groups are never labelled offsets."""
+    # Net falls (−100). Same-direction groups have positive share; the against group has negative share.
+    steps_down = [
+        {"label_key": "gsearch", "dimension": "utm_source", "value": -80.0,
+         "share_of_net": 0.8, "residual": False},
+        {"label_key": "bsearch", "dimension": "utm_source", "value": -40.0,
+         "share_of_net": 0.4, "residual": False},
+        {"label_key": "socialbook", "dimension": "utm_source", "value": 20.0,
+         "share_of_net": -0.2, "residual": False},
+        {"label_key": None, "dimension": None, "value": 0.0, "share_of_net": 0.0, "residual": True},
+    ]
+    wf_down = {"net_change": -100.0, "steps": steps_down, "key_members": [
+        {"dimension": "utm_source", "key": "gsearch"},
+        {"dimension": "utm_source", "key": "bsearch"},
+        {"dimension": "utm_source", "key": "socialbook"},
+    ]}
+    labels = {
+        "utm_source:gsearch": "gsearch",
+        "utm_source:bsearch": "bsearch",
+        "utm_source:socialbook": "socialbook",
+    }
+    sent = waterfall.decomposition_sentence_payload(wf_down, labels=labels)
+    assert "offsets" in sent["en"]
+    assert "对冲" in sent["zh"]
+    assert "socialbook" in sent["en"]
+    assert "\u2212" in sent["en"]
+    en_off = sent["en"].split("offsets ", 1)[1]
+    zh_off = sent["zh"].split("对冲 ", 1)[1]
+    assert "socialbook" in en_off
+    assert "gsearch" not in en_off and "bsearch" not in en_off
+    assert "socialbook" in zh_off
+    assert "gsearch" not in zh_off and "bsearch" not in zh_off
+    assert "gsearch" in sent["en"].split("offsets", 1)[0]
+    assert "bsearch" in sent["en"].split("offsets", 1)[0]
+
+    assert waterfall.moves_against_total(steps_down[0]) is False
+    assert waterfall.moves_against_total(steps_down[1]) is False
+    assert waterfall.moves_against_total(steps_down[2]) is True
+
+    # Symmetry when net rises.
+    steps_up = [
+        {"label_key": "gsearch", "dimension": "utm_source", "value": 80.0,
+         "share_of_net": 0.8, "residual": False},
+        {"label_key": "bsearch", "dimension": "utm_source", "value": 40.0,
+         "share_of_net": 0.4, "residual": False},
+        {"label_key": "socialbook", "dimension": "utm_source", "value": -20.0,
+         "share_of_net": -0.2, "residual": False},
+        {"label_key": None, "dimension": None, "value": 0.0, "share_of_net": 0.0, "residual": True},
+    ]
+    wf_up = {"net_change": 100.0, "steps": steps_up, "key_members": [
+        {"dimension": "utm_source", "key": "gsearch"},
+        {"dimension": "utm_source", "key": "bsearch"},
+        {"dimension": "utm_source", "key": "socialbook"},
+    ]}
+    sent_up = waterfall.decomposition_sentence_payload(wf_up, labels=labels)
+    en_off_up = sent_up["en"].split("offsets ", 1)[1]
+    zh_off_up = sent_up["zh"].split("对冲 ", 1)[1]
+    assert "socialbook" in en_off_up and "gsearch" not in en_off_up
+    assert "socialbook" in zh_off_up and "gsearch" not in zh_off_up
+    assert "\u2212" in sent_up["en"]
+    assert waterfall.moves_against_total(steps_up[2]) is True
+    assert waterfall.moves_against_total(steps_up[0]) is False
+
+
+def test_helper_is_the_only_sign_rule():
+    """Fail if the old share * net < pattern reappears in the package."""
+    bad = []
+    for path in sorted(PKG.rglob("*.py")):
+        text = path.read_text(encoding="utf-8")
+        if "share * net <" in text or "share*net <" in text:
+            bad.append(str(path.relative_to(PKG.parent.parent.parent)))
+    assert not bad, f"forbidden share*net sign rule in: {bad}"
+    assert callable(waterfall.moves_against_total)
+    src = (PKG / "waterfall.py").read_text(encoding="utf-8")
+    assert "def moves_against_total(" in src
+    assert "def _attach_share_of_net(" in src
+
+
 @pytest.mark.skipif(not os.environ.get("MAVEN_FUZZY_DIR"),
                     reason="MAVEN_FUZZY_DIR not set; synthetic Maven-shaped tests cover A1/A3")
 def test_optional_real_maven_folder_readable():
