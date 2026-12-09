@@ -819,6 +819,26 @@ def _cut_table(ws, world, cut, unit, lang):
         return _table([t["segment"], f"{a} %", f"{b} %", t["mix"], t["performance"], t["unmatched"], t["share"]],
                       [[sl(x["key"]), pct(x["growth_a"]), pct(x["growth_b"]), pp(x["mix"]), pp(x["performance"]), pp(x["unmatched"]), pct(x["share"])]
                        for x in r["segments"]])
+    if op == "second_order_sides_rate":
+        # Ratio metric two-side comparison: use side names as headers, format by unit
+        a, b = (seg_label(ws, world, cut["side_dimension"], v, lang) for v in cut["sides"])
+        # For unit=ratio, use pp; for unit=currency, use currency format
+        vf = pp if unit == "ratio" else (lambda v: fmt(v, unit, True))
+        tot = math.fsum(abs(x["total"]) for x in r["segments"]) or None
+        return _table([t["segment"], a, b, t["structure"], t["rate"], t["interaction"], t["share_abs"]],
+                      [[sl(x["key"]), vf(x.get("structure", 0)), vf(x.get("rate", 0)), vf(x.get("interaction", 0)),
+                        vf(x["total"]), pct(abs(x["total"]) / tot if tot else None, False)]
+                       for x in r["segments"]])
+    if op == "second_order_time" and "structure" in (r["segments"][0] if r["segments"] else {}):
+        # Ratio metric over time: has structure/rate/interaction/total fields
+        # For unit=ratio, use pp; for unit=currency, use currency format
+        vf = pp if unit == "ratio" else (lambda v: fmt(v, unit, True))
+        tot = math.fsum(abs(x["total"]) for x in r["segments"]) or None
+        return _table([t["segment"], t["structure"], t["rate"], t["interaction"], t["delta"], t["share_abs"]],
+                      [[sl(x["key"]), vf(x["structure"]), vf(x["rate"]), vf(x["interaction"]),
+                        vf(x["total"]), pct(abs(x["total"]) / tot if tot else None, False)]
+                       for x in r["segments"]])
+    # Additive second-order time: has contrib_w1/contrib_w2 fields
     rows = []
     for x in r["segments"]:
         a, b = x.get("contrib_w1"), x.get("contrib_w2")
@@ -836,7 +856,11 @@ def _value_text(cut, unit):
         return lambda v: fmt(v, unit, True)
     if r["operator"] == "divisive":
         return lambda v: fmt(v, unit, True)
-    return pp
+    # Second-order operators: format by unit
+    # unit=ratio -> pp (percentage points); unit=currency -> currency format
+    if unit == "ratio":
+        return pp
+    return lambda v: fmt(v, unit, True)
 
 
 def _cut_value(cut):
@@ -1399,7 +1423,16 @@ def render(ws, s, lang="zh", out_dir: Path | None = None) -> str:
     if not base_empty:
         if s["order"] == "second_sides" and first and first_cut.get("reach") != "outside_network":
             a, b = (seg_label(ws, world, s["cuts"][0]["side_dimension"], v, lang) for v in s["cuts"][0]["sides"])
-            L.append(head + p["colon"] + t["gap_a_b"].format(a=a, b=b, ga=pct(first["growth_a"]), gb=pct(first["growth_b"]), gap=pp(first["gap"])) + mark)
+            # Format growth and gap by unit: currency uses currency format, ratio uses pct/pp
+            if unit == "currency":
+                ga_text = fmt(first["growth_a"], unit, True)
+                gb_text = fmt(first["growth_b"], unit, True)
+                gap_text = fmt(first["gap"], unit, True)
+            else:
+                ga_text = pct(first["growth_a"])
+                gb_text = pct(first["growth_b"])
+                gap_text = pp(first["gap"])
+            L.append(head + p["colon"] + t["gap_a_b"].format(a=a, b=b, ga=ga_text, gb=gb_text, gap=gap_text) + mark)
         else:
             L.append(_headline(t, p, mlab, period, unit, ratio, q["total_base"], q["total_cur"]) + mark)
     if not blocked and first and first_cut.get("reach") != "outside_network" and first.get("larger_effect") in ("structure", "rate", "mix", "performance"):
@@ -1454,7 +1487,9 @@ def render(ws, s, lang="zh", out_dir: Path | None = None) -> str:
         elif r["operator"] in ("additive", "divisive"):
             L += ["", t["main_rate"].format(seg=segname, v=fmt(val, unit, True))]
         else:
-            L += ["", t["main_abs"].format(seg=segname, v=pp(val), p=pct(r.get("top1_abs_share"), False))]
+            # Second-order: format by unit (pp for ratio, currency format for currency)
+            val_text = pp(val) if unit == "ratio" else fmt(val, unit, True)
+            L += ["", t["main_abs"].format(seg=segname, v=val_text, p=pct(r.get("top1_abs_share"), False))]
         if rest and rest.get("rest_usual_change") is not None:
             f_ = (lambda x: fmt(x, unit, True)) if rest["kind"] == "rate_difference" else pct
             L.append(t["rest_line"].format(r=f_(rest["rest_change"]), u=f_(rest["rest_usual_change"]),

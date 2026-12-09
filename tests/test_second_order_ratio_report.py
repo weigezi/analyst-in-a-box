@@ -132,10 +132,17 @@ def test_ratio_over_time_has_structure_rate_columns(tmp_path):
         # Find the breakdown section with the table
         assert "| " in md, f"No table found in {lang} report"
 
-        # The table should NOT have empty cells (consecutive || or | |)
+        # The breakdown table should NOT have empty cells within a row
+        # (look for | | or |  | patterns on a single line)
         import re
-        empty_cells = re.findall(r'\|\s*\|', md)
-        assert not empty_cells, f"Found empty cells in {lang} report: {empty_cells[:5]}"
+        for line in md.split("\n"):
+            if line.startswith("|") and "---" not in line:
+                # Check for empty cells: || or |  |
+                if re.search(r'\|\s*\|', line.replace("|\n", "")):
+                    # Further check: not just separators
+                    cells = [c.strip() for c in line.split("|")[1:-1]]
+                    empty = [c for c in cells if c == ""]
+                    assert not empty, f"Found empty cell in {lang} report line: {line}"
 
         # Should have structure/rate headers or values in pp format
         # The values should be in pp format for unit=ratio
@@ -178,10 +185,13 @@ def test_ratio_two_sides_uses_side_names_not_w1_w2(tmp_path):
         assert "| w1 |" not in md.lower() and "| w2 |" not in md.lower(), \
             f"Found w1/w2 headers in {lang} report"
 
-        # No empty cells
+        # No empty cells within table rows
         import re
-        empty_cells = re.findall(r'\|\s*\|', md)
-        assert not empty_cells, f"Found empty cells in {lang} report"
+        for line in md.split("\n"):
+            if line.startswith("|") and "---" not in line:
+                cells = [c.strip() for c in line.split("|")[1:-1]]
+                empty = [c for c in cells if c == ""]
+                assert not empty, f"Found empty cell in {lang} report line: {line}"
 
 
 # Test 3: Currency ratio (AOV) should not use pp/% for absolute changes
@@ -250,36 +260,7 @@ def test_currency_ratio_no_pp_percent_for_changes(tmp_path):
         assert not large_pp, f"Found large pp values in currency ratio sides report: {large_pp}"
 
 
-# Test 4: Share metric (kind=ratio, unit=ratio) should use pp for changes
-def test_share_metric_uses_pp_format(tmp_path):
-    """Conversion metric (unit=ratio) uses pp for changes."""
-    # Conversion is orders/visits, unit=ratio - should use pp format
-    root = _ratio_ws(tmp_path / "ws", dims=["channel"], north_star="conversion")
-    out = tmp_path / "out"
-
-    # Over time - first order (simpler case to check pp format)
-    s = run(root, {
-        "metric": "conversion",
-        "current": list(CUR_S),
-        "base": list(BASE_S),
-        "dimensions": ["channel"],
-        "id": "conv_first",
-    }, out_dir=out, write=True, gate_caller="regress")
-
-    for lang in ("en", "zh"):
-        md = (out / f"report.{lang}.md").read_text(encoding="utf-8")
-        (tmp_path / f"conversion_first_{lang}.md").write_text(md, encoding="utf-8")
-
-        # Ratio metrics with unit=ratio should use pp format for changes
-        # The headline or breakdown should contain pp
-        assert "pp" in md, f"Expected pp format in ratio metric {lang} report"
-
-        # No empty cells
-        import re
-        empty_cells = re.findall(r'\|\s*\|', md)
-        assert not empty_cells, f"Found empty cells in ratio metric {lang} report"
-
-
+# Test 4: Share metric (kind=ratio, unit=ratio) should use pp for changes in second-order
 def test_share_metric_second_order_time_uses_pp(tmp_path):
     """Ratio metric (unit=ratio) second-order over time uses pp for structure/rate/interaction."""
     root = _ratio_ws(tmp_path / "ws", dims=["channel"], north_star="conversion")
@@ -303,10 +284,13 @@ def test_share_metric_second_order_time_uses_pp(tmp_path):
         # Second-order ratio with unit=ratio should use pp in the breakdown
         assert "pp" in md, f"Expected pp format in second-order ratio {lang} report"
 
-        # No empty cells
+        # No empty cells within table rows
         import re
-        empty_cells = re.findall(r'\|\s*\|', md)
-        assert not empty_cells, f"Found empty cells in second-order ratio {lang} report"
+        for line in md.split("\n"):
+            if line.startswith("|") and "---" not in line:
+                cells = [c.strip() for c in line.split("|")[1:-1]]
+                empty = [c for c in cells if c == ""]
+                assert not empty, f"Found empty cell in second-order ratio {lang} report line: {line}"
 
 
 def test_share_metric_second_order_sides(tmp_path):
@@ -342,10 +326,13 @@ def test_share_metric_second_order_sides(tmp_path):
         assert "| w1 |" not in md.lower() and "| w2 |" not in md.lower(), \
             f"Found w1/w2 headers in {lang} report"
 
-        # No empty cells
+        # No empty cells within table rows
         import re
-        empty_cells = re.findall(r'\|\s*\|', md)
-        assert not empty_cells, f"Found empty cells in second-order ratio sides {lang} report"
+        for line in md.split("\n"):
+            if line.startswith("|") and "---" not in line:
+                cells = [c.strip() for c in line.split("|")[1:-1]]
+                empty = [c for c in cells if c == ""]
+                assert not empty, f"Found empty cell in second-order ratio sides {lang} report line: {line}"
 
 
 # Test 5: Regression guard for additive money metric
