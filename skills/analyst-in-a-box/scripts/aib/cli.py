@@ -244,6 +244,19 @@ def _value_after(argv, flags):
 def _plain_error(exc, argv) -> str | None:
     """One sentence saying what to do next for the failures a user causes (a wrong path, a broken input file), else None."""
     import pandas.errors as pde
+    from .workspace import FilterColumnMissing
+    if isinstance(exc, FilterColumnMissing):
+        if exc.dimension:
+            return (
+                f"维度「{exc.dimension}」的过滤列「{exc.column}」在来源「{exc.source}」里不存在。请到模型里核对这个维度的 column 是否和表头一致。 / "
+                f"Filter column \"{exc.column}\" for dimension \"{exc.dimension}\" does not exist in source \"{exc.source}\". "
+                f"Check the dimension's column in the model matches the table header."
+            )
+        return (
+            f"过滤列「{exc.column}」在来源「{exc.source}」里不存在。请到模型里核对这个维度的 column 是否和表头一致。 / "
+            f"Filter column \"{exc.column}\" does not exist in source \"{exc.source}\". "
+            f"Check the dimension's column in the model matches the table header."
+        )
     if isinstance(exc, (FileNotFoundError, NotADirectoryError)):
         if Path(str(exc.filename or "")).name == "draft.json":
             return "There is no draft in this workspace yet. Run `init` on your data first, then `confirm`."

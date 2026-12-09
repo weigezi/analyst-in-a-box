@@ -231,11 +231,15 @@ def assess(ws, metric, base, cur, filters, holidays=frozenset(), metrics=None, p
 
 
 def _frame(ws, measure, w, filters):
+    from .workspace import FilterColumnMissing
     spec = ws.measures[measure]
     df = ws.sources.frame(spec["source"])
     d = df[(df[spec["date"]] >= pd.Timestamp(w[0])) & (df[spec["date"]] <= pd.Timestamp(w[1]))]
     for k, v in (filters or {}).items():
-        d = d[d[ws.column(measure, k)].isin(v if isinstance(v, (list, tuple, set)) else [v])]
+        col = ws.column(measure, k)
+        if col not in d.columns:
+            raise FilterColumnMissing(col, spec["source"], dimension=k)
+        d = d[d[col].isin(v if isinstance(v, (list, tuple, set)) else [v])]
     if ws.exclude_days:
         d = d[~d[spec["date"]].isin([pd.Timestamp(x) for x in ws.exclude_days])]
     return d
