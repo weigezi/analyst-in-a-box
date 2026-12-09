@@ -619,3 +619,152 @@ def test_N_second_time_does_not_swallow_filter_column_missing(tmp_path):
         "FilterColumnMissing should propagate, not be caught by except ValueError. "
         f"errors recorded: {s['errors']}"
     )
+
+
+# ============================================================================
+# Dimension id in error message tests
+# ============================================================================
+
+def test_O_error_has_dimension_id_in_exception_and_stderr(tmp_path, capsys):
+    """FilterColumnMissing must include dimension id in both exception and CLI stderr.
+    
+    Required by task: 报错要点名是哪个过滤条件或哪个维度（维度 id）
+    - Exception object has dimension attribute
+    - Exception message has dimension id (中英文)
+    - CLI stderr has dimension id (中英文)
+    """
+    from aib import cli
+    from aib.workspace import FilterColumnMissing
+    
+    # Test exception object has dimension attribute
+    exc = FilterColumnMissing("missing_column", "data", dimension="bad_dim")
+    assert exc.dimension == "bad_dim", f"exception should have dimension attribute, got: {exc.dimension}"
+    
+    # Exception message should include dimension id
+    err_msg = str(exc)
+    assert "bad_dim" in err_msg, f"exception message should include dimension id, got: {err_msg}"
+    assert "维度「bad_dim」" in err_msg, f"should have Chinese dimension reference, got: {err_msg}"
+    assert 'dimension "bad_dim"' in err_msg, f"should have English dimension reference, got: {err_msg}"
+    
+    # CLI _plain_error should include dimension id
+    cli_msg = cli._plain_error(exc, ["run", "--workspace", "/fake"])
+    assert cli_msg is not None, "_plain_error should recognize FilterColumnMissing with dimension"
+    assert "bad_dim" in cli_msg, f"CLI message should include dimension id, got: {cli_msg}"
+    assert "维度「bad_dim」" in cli_msg, f"CLI message should have Chinese dimension reference, got: {cli_msg}"
+    assert 'dimension "bad_dim"' in cli_msg, f"CLI message should have English dimension reference, got: {cli_msg}"
+
+
+def test_P_cli_via_main_exits_2_with_bilingual_error(tmp_path, capsys):
+    """CLI via main() must exit 2 with bilingual error when filter column is missing.
+    
+    Required by task: 真正走命令行（subprocess 跑 cli，或调 cli.main(argv) 并捕获 stderr）
+    - Exit code == 2
+    - stderr has 「过滤列」and「filter column」
+    - stderr does NOT have「Something went wrong」
+    """
+    from aib import cli
+    
+    df = pair([
+        {"region": "east", "amount_base": 100, "amount_cur": 50},
+        {"region": "west", "amount_base": 100, "amount_cur": 50},
+    ])
+    root = _write_ws_with_bad_dimension(tmp_path / "cli_main", df)
+    
+    # Call via CLI main() with filter that triggers FilterColumnMissing
+    rc = cli.main(["run", "--workspace", str(root), "--metric", "amount",
+                   "--current", "2026-10-01", "2026-10-07", "--base", "yoy",
+                   "--filter", "bad_dim=value"])
+    cap = capsys.readouterr()
+    
+    assert rc == 2, f"expected exit code 2, got {rc}"
+    assert "过滤列" in cap.err, f"stderr should contain Chinese '过滤列', got: {cap.err}"
+    assert "filter column" in cap.err.lower(), f"stderr should contain 'filter column', got: {cap.err}"
+    assert "Something went wrong" not in cap.err, f"stderr should NOT contain 'Something went wrong', got: {cap.err}"
+
+
+# ============================================================================
+# Source name assertions for remaining tests
+# ============================================================================
+
+def test_C2_multiple_filters_error_names_source(tmp_path):
+    """Multiple filters with one missing should name the source in error."""
+    from aib.workspace import FilterColumnMissing
+    
+    df = pair([
+        {"region": "east", "category": "A", "amount_base": 100, "amount_cur": 50},
+        {"region": "west", "category": "B", "amount_base": 100, "amount_cur": 50},
+    ])
+    # Need a workspace with region as valid dimension and bad_dim as bad dimension
+    root = _write_ws_with_bad_dimension(tmp_path / "c2_source", df)
+    ws = Workspace(root)
+    
+    with pytest.raises(FilterColumnMissing) as exc_info:
+        # Try to filter by both region (valid) and bad_dim (invalid)
+        ws.total("amount", tuple(CUR), {"region": "east", "bad_dim": "value"})
+    
+    err = exc_info.value
+    assert err.source == "data", f"source should be 'data', got: {err.source}"
+
+
+def test_E2_exclude_error_names_source(tmp_path):
+    """Exclude filter error should name the source."""
+    from aib.workspace import FilterColumnMissing
+    
+    df = pair([
+        {"region": "east", "amount_base": 100, "amount_cur": 50},
+        {"region": "west", "amount_base": 100, "amount_cur": 50},
+    ])
+    root = _write_ws_with_bad_dimension(tmp_path / "e2_source", df)
+    ws = Workspace(root)
+    
+    # Set run_exclude with the bad dimension
+    ws.run_exclude = {"bad_dim": ["value_to_exclude"]}
+    
+    with pytest.raises(FilterColumnMissing) as exc_info:
+        ws.total("amount", tuple(CUR))
+    
+    err = exc_info.value
+    assert err.source == "data", f"source should be 'data', got: {err.source}"
+
+
+def test_F2_valid_filter_plus_missing_exclude_names_source(tmp_path):
+    """Valid filter + missing exclude error should name the source."""
+    from aib.workspace import FilterColumnMissing
+    
+    df = pair([
+        {"region": "east", "amount_base": 100, "amount_cur": 50},
+        {"region": "west", "amount_base": 100, "amount_cur": 50},
+    ])
+    root = _write_ws_with_bad_dimension(tmp_path / "f2_source", df)
+    ws = Workspace(root)
+    
+    # Set run_exclude with the bad dimension
+    ws.run_exclude = {"bad_dim": ["value_to_exclude"]}
+    
+    with pytest.raises(FilterColumnMissing) as exc_info:
+        # Valid filter on region, bad exclude on bad_dim
+        ws.total("amount", tuple(CUR), {"region": "east"})
+    
+    err = exc_info.value
+    assert err.source == "data", f"source should be 'data', got: {err.source}"
+
+
+def test_I2_group_size_exclude_error_names_source(tmp_path):
+    """group_size exclude error should name the source."""
+    from aib.workspace import FilterColumnMissing
+    
+    df = pair([
+        {"region": "east", "amount_base": 100, "amount_cur": 50},
+        {"region": "west", "amount_base": 100, "amount_cur": 50},
+    ])
+    root = _write_ws_with_bad_dimension(tmp_path / "i2_source", df)
+    ws = Workspace(root)
+    
+    # Set run_exclude with the bad dimension
+    ws.run_exclude = {"bad_dim": ["value_to_exclude"]}
+    
+    with pytest.raises(FilterColumnMissing) as exc_info:
+        ws.group_size("amount_m", tuple(CUR))
+    
+    err = exc_info.value
+    assert err.source == "data", f"source should be 'data', got: {err.source}"
