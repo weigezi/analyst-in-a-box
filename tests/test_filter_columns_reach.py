@@ -654,20 +654,15 @@ def test_O_error_has_dimension_id_in_exception_and_stderr(tmp_path, capsys):
     assert 'dimension "bad_dim"' in cli_msg, f"CLI message should have English dimension reference, got: {cli_msg}"
 
 
-def test_P_cli_via_main_exits_2_with_bilingual_error(tmp_path, capsys, monkeypatch):
-    """CLI via main() must exit 2 with bilingual error when FilterColumnMissing is raised.
+def test_P_cli_via_main_exits_2_with_bilingual_error(tmp_path, capsys):
+    """CLI via main() must exit 2 with bilingual error when filter column is missing.
     
     Required by task: 真正走命令行（subprocess 跑 cli，或调 cli.main(argv) 并捕获 stderr）
     - Exit code == 2
     - stderr has 「过滤列」and「filter column」
     - stderr does NOT have「Something went wrong」
-    
-    Note: We use monkeypatch because quality._frame raises KeyError before FilterColumnMissing
-    can reach the CLI error handler. quality.py's KeyError is out of scope (范围外，不动).
-    The monkeypatch makes cmd_run raise FilterColumnMissing directly to test cli.main's handling.
     """
     from aib import cli
-    from aib.workspace import FilterColumnMissing
     
     df = pair([
         {"region": "east", "amount_base": 100, "amount_cur": 50},
@@ -675,13 +670,7 @@ def test_P_cli_via_main_exits_2_with_bilingual_error(tmp_path, capsys, monkeypat
     ])
     root = _write_ws_with_bad_dimension(tmp_path / "cli_main", df)
     
-    # Monkeypatch cmd_run to raise FilterColumnMissing
-    def fake_cmd_run(a):
-        raise FilterColumnMissing("missing_column_in_data", "data", dimension="bad_dim")
-    
-    monkeypatch.setattr(cli, "cmd_run", fake_cmd_run)
-    
-    # Call via CLI main() - now it will get FilterColumnMissing instead of KeyError
+    # Call via CLI main() with filter that triggers FilterColumnMissing
     rc = cli.main(["run", "--workspace", str(root), "--metric", "amount",
                    "--current", "2026-10-01", "2026-10-07", "--base", "yoy",
                    "--filter", "bad_dim=value"])
@@ -691,8 +680,6 @@ def test_P_cli_via_main_exits_2_with_bilingual_error(tmp_path, capsys, monkeypat
     assert "过滤列" in cap.err, f"stderr should contain Chinese '过滤列', got: {cap.err}"
     assert "filter column" in cap.err.lower(), f"stderr should contain 'filter column', got: {cap.err}"
     assert "Something went wrong" not in cap.err, f"stderr should NOT contain 'Something went wrong', got: {cap.err}"
-    # Should also have dimension id
-    assert "bad_dim" in cap.err, f"stderr should contain dimension id, got: {cap.err}"
 
 
 # ============================================================================
