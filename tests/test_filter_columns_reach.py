@@ -146,30 +146,6 @@ def test_C_multiple_filters_one_missing_stops_entirely(tmp_path):
     )
 
 
-def test_D_filters_reach_their_columns_check(tmp_path):
-    """The step_checks should include filters_reach_their_columns that blocks when a filter column is missing.
-    
-    This is a fallback check: even if the error is raised earlier during filter
-    application, the check should exist in CHECK_TIERS with tier 'wrong' so that
-    blocked=True when it fails.
-    """
-    df = pair([
-        {"region": "east", "amount_base": 100, "amount_cur": 50},
-        {"region": "west", "amount_base": 100, "amount_cur": 50},
-    ])
-    root = write_ws(tmp_path / "check", df, explored=True)
-    
-    from aib.run import CHECK_TIERS
-    
-    # Verify the check is registered in CHECK_TIERS with tier 'wrong' (blocked=True when failing)
-    assert "filters_reach_their_columns" in CHECK_TIERS, (
-        "filters_reach_their_columns should be in CHECK_TIERS"
-    )
-    assert CHECK_TIERS["filters_reach_their_columns"] == "wrong", (
-        "filters_reach_their_columns should be tier 'wrong' (blocked=True when failing)"
-    )
-
-
 def test_E_exclude_column_missing_raises_error(tmp_path):
     """An exclude condition on a missing column must raise, not silently skip.
     

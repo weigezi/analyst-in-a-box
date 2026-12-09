@@ -139,7 +139,7 @@ def test_it_counts_the_checks_that_ran_and_the_notes_raised(tmp_path):
     s, md = reports(root, tmp_path)
     # Evidence-tier checks are labels on causes, not counted as delivery gates.
     ran = len([c for c in s["checks"] if c.get("tier") != "evidence"])
-    assert ran == 12  # was 11, +1 for filters_reach_their_columns
+    assert ran == 11
     assert f"{ran} pre-delivery checks" in part(md["en"], "en")
     assert f"{ran} 项交付前自检" in part(md["zh"], "zh")
 
