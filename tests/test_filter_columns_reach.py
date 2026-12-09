@@ -598,6 +598,8 @@ def test_Q_quality_frame_error_includes_source_name(tmp_path):
     
     Before the fix, quality._frame raised KeyError when filter column was missing.
     After the fix, it raises FilterColumnMissing with the source name.
+    
+    Test fails on assertion (not exception type) when fix is not applied.
     """
     from aib import quality
     from aib.workspace import FilterColumnMissing
@@ -609,12 +611,18 @@ def test_Q_quality_frame_error_includes_source_name(tmp_path):
     root = _write_ws_with_bad_dimension(tmp_path / "test_q", df)
     ws = Workspace(root)
     
-    with pytest.raises(FilterColumnMissing) as exc_info:
+    # Catch any exception, then assert it's the right type with right attributes
+    exc = None
+    try:
         quality._frame(ws, "amount_m", ("2026-10-01", "2026-10-07"), {"bad_dim": "value"})
+    except Exception as e:
+        exc = e
     
-    err = exc_info.value
-    assert err.source == "data", f"source should be 'data', got: {err.source}"
-    assert err.dimension == "bad_dim", f"dimension should be 'bad_dim', got: {err.dimension}"
+    assert exc is not None, "quality._frame should raise an exception for missing filter column"
+    assert isinstance(exc, FilterColumnMissing), \
+        f"quality._frame should raise FilterColumnMissing, got {type(exc).__name__}: {exc}"
+    assert exc.source == "data", f"source should be 'data', got: {exc.source}"
+    assert exc.dimension == "bad_dim", f"dimension should be 'bad_dim', got: {exc.dimension}"
 
 
 def test_R_cli_stderr_includes_dimension_label(tmp_path, capsys):
