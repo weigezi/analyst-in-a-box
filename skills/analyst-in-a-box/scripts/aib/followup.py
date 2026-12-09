@@ -21,6 +21,16 @@ class NoSlotError(ValueError):
 
 def config(run_dir, slot_id: str, dimensions: list | None = None) -> dict:
     rec = load(run_dir)
+    if rec.get("blocked"):
+        # Decision: do not follow up on a blocked run; its numbers failed a pre-delivery check.
+        failed = [c["check"] for c in (rec.get("checks") or [])
+                  if not c.get("pass") and c.get("tier") == "wrong"]
+        why = ", ".join(failed) if failed else "pre-delivery check"
+        raise NoSlotError(
+            f"运行 {rec.get('run_id')} 被拦住了（未通过：{why}）。不能在拦住的运行上往下钻；"
+            f"先处理好没通过的自检再问。"
+            f" / Run {rec.get('run_id')} is blocked (failed: {why}). "
+            "Do not follow up on a blocked run; fix the failed check first.")
     slot = next((x for x in rec["slots"] if x["id"] == slot_id), None)
     if slot is None:
         if not rec.get("slots"):
