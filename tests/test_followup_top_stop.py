@@ -281,3 +281,35 @@ def test_followup_with_slot_still_builds_child_without_parent_stop(tmp_path, cap
     assert "parent_stop" not in rec["config"]
     cfg = followup_config(parent_dir, slot, ["channel"])
     assert "parent_stop" not in cfg
+
+
+@pytest.mark.parametrize("with_dimensions", [False, True], ids=["no_dimensions", "with_dimensions"])
+def test_omitting_slot_when_parent_has_slots_does_not_mention_dimensions(tmp_path, capsys, with_dimensions):
+    """Parent has slots and --slot is omitted: refuse naming the slots; never suggest --dimensions."""
+    run_dir = tmp_path / "has_slots"
+    run_dir.mkdir()
+    slots = [
+        {"id": "channel=marketplace", "dimension": "channel", "value": "marketplace",
+         "path": [], "filters": {}, "extra": []},
+        {"id": "channel=direct", "dimension": "channel", "value": "direct",
+         "path": [], "filters": {}, "extra": []},
+    ]
+    (run_dir / "record.json").write_text(json.dumps({
+        "run_id": "with-slots",
+        "blocked": False,
+        "slots": slots,
+        "config": {"metric": "revenue", "filters": {}},
+        "cuts": [{"decision": {"then": {"action": "drill", "reason": "single_point"}}}],
+        "order": "first",
+    }), encoding="utf-8")
+    argv = ["followup", "--workspace", str(tmp_path), "--from", str(run_dir)]
+    if with_dimensions:
+        argv.extend(["--dimensions", "region"])
+    rc, out, err = _cli(capsys, argv)
+    assert rc == 2
+    assert "Traceback" not in err
+    assert "channel=marketplace" in err and "channel=direct" in err
+    assert "请选一个槽" in err and "Pick a slot id" in err
+    combined = f"{out}\n{err}"
+    assert "--dimensions" not in combined
+    assert "dimensions" not in combined.lower()
