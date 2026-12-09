@@ -593,6 +593,30 @@ def test_P_cli_via_main_exits_2_with_bilingual_error(tmp_path, capsys):
     assert "Something went wrong" not in cap.err, f"stderr should NOT contain 'Something went wrong', got: {cap.err}"
 
 
+def test_Q_quality_frame_error_includes_source_name(tmp_path):
+    """quality._frame FilterColumnMissing must include source name.
+    
+    Before the fix, quality._frame raised KeyError when filter column was missing.
+    After the fix, it raises FilterColumnMissing with the source name.
+    """
+    from aib import quality
+    from aib.workspace import FilterColumnMissing
+    
+    df = pair([
+        {"region": "east", "amount_base": 100, "amount_cur": 50},
+        {"region": "west", "amount_base": 100, "amount_cur": 50},
+    ])
+    root = _write_ws_with_bad_dimension(tmp_path / "test_q", df)
+    ws = Workspace(root)
+    
+    with pytest.raises(FilterColumnMissing) as exc_info:
+        quality._frame(ws, "amount_m", ("2026-10-01", "2026-10-07"), {"bad_dim": "value"})
+    
+    err = exc_info.value
+    assert err.source == "data", f"source should be 'data', got: {err.source}"
+    assert err.dimension == "bad_dim", f"dimension should be 'bad_dim', got: {err.dimension}"
+
+
 # ============================================================================
 # Source name assertions for remaining tests
 # ============================================================================
