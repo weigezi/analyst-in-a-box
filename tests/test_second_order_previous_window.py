@@ -14,8 +14,12 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
+from aib import run as run_mod
 from aib.run import run
 from aib.workspace import Workspace, shift_window, window
+
+# Resolved at test time so a missing class is an assertion failure, not ImportError on collect.
+PreviousWindowError = getattr(run_mod, "PreviousWindowError", None)
 
 sys.path.insert(0, str(Path(__file__).parent))
 import synth  # noqa: E402
@@ -164,11 +168,22 @@ def test_traceability_previous_window_via_config_and_existing_fields(tmp_path):
     assert not any(isinstance(n, dict) and "previous_window_source" in n for n in s.get("notes") or [])
 
 
-# ---------- red on 2580dc4: invalid windows raise (no silent fallback) ----------
+# ---------- invalid windows: dedicated PreviousWindowError, bilingual zh / en ----------
+
+def _assert_bilingual_previous_window_error(exc_info, *needles_zh_en):
+    """Must be PreviousWindowError; message carries each Chinese and English needle."""
+    assert PreviousWindowError is not None, "PreviousWindowError is not defined on aib.run"
+    assert exc_info.type is PreviousWindowError
+    msg = str(exc_info.value)
+    assert " / " in msg, "bilingual errors use ' / ' between Chinese and English"
+    for needle in needles_zh_en:
+        assert needle in msg, f"missing {needle!r} in {msg!r}"
+
 
 def test_previous_window_overlapping_current_raises(tmp_path):
+    assert PreviousWindowError is not None, "PreviousWindowError is not defined on aib.run"
     ws = _ws(tmp_path)
-    with pytest.raises((ValueError, TypeError, RuntimeError)) as ei:
+    with pytest.raises(PreviousWindowError) as ei:
         run(ws, {
             "metric": "revenue",
             "current": CUR,
@@ -177,15 +192,22 @@ def test_previous_window_overlapping_current_raises(tmp_path):
             "previous_window": ["2026-10-20", "2026-10-26"],  # overlaps current
             "dimensions": ["channel"],
         }, write=False)
-    msg = str(ei.value).lower()
-    assert "overlap" in msg or "overlapp" in msg
+    _assert_bilingual_previous_window_error(
+        ei,
+        "重叠",
+        "请选一个在",
+        "之前结束",
+        "overlaps comparison window",
+        "pick an earlier window that ends before",
+    )
 
 
 def test_previous_window_outside_data_range_raises(tmp_path):
+    assert PreviousWindowError is not None, "PreviousWindowError is not defined on aib.run"
     ws = _ws(tmp_path)
     lo, hi = ws.data_range("revenue")
     assert lo == dt.date(2025, 9, 1) and hi == dt.date(2026, 10, 31)
-    with pytest.raises((ValueError, TypeError, RuntimeError)) as ei:
+    with pytest.raises(PreviousWindowError) as ei:
         run(ws, {
             "metric": "revenue",
             "current": CUR,
@@ -194,14 +216,23 @@ def test_previous_window_outside_data_range_raises(tmp_path):
             "previous_window": ["2024-01-01", "2024-01-07"],  # before data
             "dimensions": ["channel"],
         }, write=False)
-    msg = str(ei.value).lower()
-    assert "range" in msg or "outside" in msg or "data" in msg
+    _assert_bilingual_previous_window_error(
+        ei,
+        "超出数据范围",
+        "请选落在",
+        "内的日期",
+        "outside data range",
+        "pick dates inside",
+        str(lo),
+        str(hi),
+    )
 
 
 def test_previous_window_empty_raises(tmp_path):
     """Hole 2026-09-01..07 has no rows; specifying it must raise, not fall back to default."""
+    assert PreviousWindowError is not None, "PreviousWindowError is not defined on aib.run"
     ws = _ws(tmp_path)
-    with pytest.raises((ValueError, TypeError, RuntimeError)) as ei:
+    with pytest.raises(PreviousWindowError) as ei:
         run(ws, {
             "metric": "revenue",
             "current": CUR,
@@ -210,8 +241,57 @@ def test_previous_window_empty_raises(tmp_path):
             "previous_window": ["2026-09-01", "2026-09-07"],
             "dimensions": ["channel"],
         }, write=False)
-    msg = str(ei.value).lower()
-    assert "empty" in msg or "no data" in msg or "row" in msg
+    _assert_bilingual_previous_window_error(
+        ei,
+        "没有数据",
+        "请另选有数据的窗口",
+        "is empty",
+        "pick a window that has data",
+    )
+
+
+def test_previous_window_malformed_raises(tmp_path):
+    assert PreviousWindowError is not None, "PreviousWindowError is not defined on aib.run"
+    ws = _ws(tmp_path)
+    with pytest.raises(PreviousWindowError) as ei:
+        run(ws, {
+            "metric": "revenue",
+            "current": CUR,
+            "base": "yoy",
+            "previous": True,
+            "previous_window": ["2026-10-05"],  # one date only
+            "dimensions": ["channel"],
+        }, write=False)
+    _assert_bilingual_previous_window_error(
+        ei,
+        "必须是起止两个日期",
+        "must be START END",
+        "两个日期",
+        "two dates",
+    )
+
+
+def test_previous_window_start_after_end_raises(tmp_path):
+    assert PreviousWindowError is not None, "PreviousWindowError is not defined on aib.run"
+    ws = _ws(tmp_path)
+    with pytest.raises(PreviousWindowError) as ei:
+        run(ws, {
+            "metric": "revenue",
+            "current": CUR,
+            "base": "yoy",
+            "previous": True,
+            "previous_window": ["2026-10-11", "2026-10-05"],  # start after end
+            "dimensions": ["channel"],
+        }, write=False)
+    _assert_bilingual_previous_window_error(
+        ei,
+        "开始日",
+        "晚于结束日",
+        "start",
+        "is after end",
+        "开始日不晚于结束日",
+        "on or before the end",
+    )
 
 
 # ---------- green on 2580dc4: regression when key absent ----------
