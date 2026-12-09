@@ -1,0 +1,95 @@
+"""Rework 1: previous_window must not silently accept wrong configs.
+
+New tests only. Fictional daily data. No expected.yaml.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+import json
+import sys
+from pathlib import Path
+
+import pandas as pd
+import pytest
+
+from aib import cli
+from aib import report
+from aib import reportpage
+from aib import run as run_mod
+from aib.run import run
+from aib.workspace import Workspace
+
+sys.path.insert(0, str(Path(__file__).parent))
+import synth  # noqa: E402
+
+CUR = ["2026-10-19", "2026-10-25"]
+PreviousWindowError = getattr(run_mod, "PreviousWindowError", None)
+
+
+def _daily_rows(*, drop_days=(), extra_end="2026-11-05"):
+    rows = []
+    drop = {dt.date.fromisoformat(x) if isinstance(x, str) else x for x in drop_days}
+    for d in pd.date_range("2025-09-01", extra_end, freq="D"):
+        day = d.date()
+        if day in drop:
+            continue
+        if dt.date(2026, 9, 1) <= day <= dt.date(2026, 9, 7):
+            continue  # keep the empty hole from the sibling test file
+        for ch, rev in (("east", 10.0), ("west", 20.0)):
+            rows.append({
+                "order_id": f"{day}-{ch}",
+                "order_date": day.isoformat(),
+                "channel": ch,
+                "revenue": rev,
+                "region": "x",
+            })
+    return pd.DataFrame(rows)
+
+
+def _ws(tmp_path, **kw) -> Workspace:
+    return Workspace(synth.workspace(tmp_path / "ws", _daily_rows(**kw), dims=["channel"]))
+
+
+def _cli(capsys, ws, cfg: dict):
+    path = Path(ws.root) / "_cfg.json"
+    path.write_text(json.dumps(cfg), encoding="utf-8")
+    rc = cli.main(["run", "--workspace", str(ws.root), "--config", str(path)])
+    return rc, capsys.readouterr().err
+
+
+# ---------- item 1: later-than-current must raise ----------
+
+def test_previous_window_later_than_current_raises_typed(tmp_path):
+    """A previous window entirely after current must raise PreviousWindowError (not run)."""
+    assert PreviousWindowError is not None, "PreviousWindowError missing"
+    ws = _ws(tmp_path)
+    with pytest.raises(PreviousWindowError) as ei:
+        run(ws, {
+            "metric": "revenue",
+            "current": CUR,
+            "base": "yoy",
+            "previous": True,
+            "previous_window": ["2026-10-26", "2026-11-01"],  # after current
+            "dimensions": ["channel"],
+        }, write=False)
+    msg = str(ei.value)
+    assert ei.type is PreviousWindowError
+    assert " / " in msg
+    assert "晚于" in msg or "之后" in msg or "不早于" in msg or "必须早于" in msg
+    assert "later" in msg.lower() or "after" in msg.lower() or "before" in msg.lower()
+
+
+def test_previous_window_later_than_current_cli_exit2(tmp_path, capsys):
+    ws = _ws(tmp_path)
+    rc, err = _cli(capsys, ws, {
+        "metric": "revenue",
+        "current": CUR,
+        "base": "yoy",
+        "previous": True,
+        "previous_window": ["2026-10-26", "2026-11-01"],
+        "dimensions": ["channel"],
+    })
+    assert rc == 2
+    assert "Something went wrong" not in err and "Traceback" not in err
+    assert " / " in err
