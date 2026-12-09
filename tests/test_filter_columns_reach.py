@@ -96,11 +96,13 @@ def _write_ws_with_bad_dimension(root: Path, df: pd.DataFrame) -> Path:
 
 
 def test_B_filter_column_missing_raises_error(tmp_path):
-    """When filter column does NOT exist in dataframe: raise error with column name in message.
+    """When filter column does NOT exist in dataframe: raise FilterColumnMissing with bilingual message.
     
     This tests the main bug: dimension exists (passes ws.column()), but the actual
     column in the dataframe doesn't exist. Currently this is SILENTLY SKIPPED.
     """
+    from aib.workspace import FilterColumnMissing
+    
     df = pair([
         {"region": "east", "amount_base": 100, "amount_cur": 50},
         {"region": "west", "amount_base": 100, "amount_cur": 50},
@@ -110,14 +112,13 @@ def test_B_filter_column_missing_raises_error(tmp_path):
     
     # Try to filter by bad_dim (dimension exists, but column doesn't exist in data)
     # On 2580dc4 this silently returns unfiltered total (100 instead of error)
-    with pytest.raises(Exception) as exc_info:
+    with pytest.raises(FilterColumnMissing) as exc_info:
         ws.total("amount", tuple(CUR), {"bad_dim": "value"})
     
-    # Error message must include the column name
+    # Error message must be bilingual and include the column name
     err_msg = str(exc_info.value)
-    assert "missing_column_in_data" in err_msg or "bad_dim" in err_msg, (
-        f"error message should mention the column or dimension, got: {err_msg}"
-    )
+    assert "missing_column_in_data" in err_msg, f"should name the column, got: {err_msg}"
+    assert "过滤列" in err_msg and "filter column" in err_msg.lower(), f"should be bilingual, got: {err_msg}"
 
 
 def test_C_multiple_filters_one_missing_stops_entirely(tmp_path):
@@ -126,6 +127,8 @@ def test_C_multiple_filters_one_missing_stops_entirely(tmp_path):
     When one filter column doesn't exist, the entire operation should fail.
     It must not silently apply only the valid filters.
     """
+    from aib.workspace import FilterColumnMissing
+    
     df = pair([
         {"region": "east", "category": "A", "amount_base": 100, "amount_cur": 10},
         {"region": "east", "category": "B", "amount_base": 50, "amount_cur": 20},
@@ -137,13 +140,12 @@ def test_C_multiple_filters_one_missing_stops_entirely(tmp_path):
     # Filter has one valid column (region) and one invalid column (bad_dim)
     # On 2580dc4 this silently applies only the region filter (returns 30 for east)
     # It should fail with an error
-    with pytest.raises(Exception) as exc_info:
+    with pytest.raises(FilterColumnMissing) as exc_info:
         ws.total("amount", tuple(CUR), {"region": "east", "bad_dim": "value"})
     
     err_msg = str(exc_info.value)
-    assert "missing_column_in_data" in err_msg or "bad_dim" in err_msg, (
-        f"error message should mention the missing column, got: {err_msg}"
-    )
+    assert "missing_column_in_data" in err_msg, f"should name the column, got: {err_msg}"
+    assert "过滤列" in err_msg and "filter column" in err_msg.lower(), f"should be bilingual, got: {err_msg}"
 
 
 def test_E_exclude_column_missing_raises_error(tmp_path):
@@ -152,6 +154,8 @@ def test_E_exclude_column_missing_raises_error(tmp_path):
     The exclude path (xcols in _apply_slice_filters) must also raise
     FilterColumnMissing when the column doesn't exist in the dataframe.
     """
+    from aib.workspace import FilterColumnMissing
+    
     df = pair([
         {"region": "east", "amount_base": 100, "amount_cur": 50},
         {"region": "west", "amount_base": 100, "amount_cur": 50},
@@ -165,13 +169,12 @@ def test_E_exclude_column_missing_raises_error(tmp_path):
     
     # On 2580dc4 this silently returns unfiltered total (100 instead of error)
     # because xcols with missing column was skipped
-    with pytest.raises(Exception) as exc_info:
+    with pytest.raises(FilterColumnMissing) as exc_info:
         ws.total("amount", tuple(CUR))
     
     err_msg = str(exc_info.value)
-    assert "missing_column_in_data" in err_msg or "bad_dim" in err_msg, (
-        f"error message should mention the column or dimension, got: {err_msg}"
-    )
+    assert "missing_column_in_data" in err_msg, f"should name the column, got: {err_msg}"
+    assert "过滤列" in err_msg and "filter column" in err_msg.lower(), f"should be bilingual, got: {err_msg}"
 
 
 def test_F_valid_filter_plus_missing_exclude_raises_error(tmp_path):
@@ -180,6 +183,8 @@ def test_F_valid_filter_plus_missing_exclude_raises_error(tmp_path):
     Mixed case: the include filter works, but the exclude filter is on a column
     that doesn't exist. The whole operation should fail.
     """
+    from aib.workspace import FilterColumnMissing
+    
     df = pair([
         {"region": "east", "category": "A", "amount_base": 100, "amount_cur": 10},
         {"region": "east", "category": "B", "amount_base": 50, "amount_cur": 20},
@@ -193,13 +198,12 @@ def test_F_valid_filter_plus_missing_exclude_raises_error(tmp_path):
     
     # Try to filter by region (valid) while excluding by bad_dim (invalid)
     # This should fail because of the exclude column, not silently apply only the include
-    with pytest.raises(Exception) as exc_info:
+    with pytest.raises(FilterColumnMissing) as exc_info:
         ws.total("amount", tuple(CUR), {"region": "east"})
     
     err_msg = str(exc_info.value)
-    assert "missing_column_in_data" in err_msg or "bad_dim" in err_msg, (
-        f"error message should mention the missing column, got: {err_msg}"
-    )
+    assert "missing_column_in_data" in err_msg, f"should name the column, got: {err_msg}"
+    assert "过滤列" in err_msg and "filter column" in err_msg.lower(), f"should be bilingual, got: {err_msg}"
 
 
 def _write_ws_with_non_additive_metric(root: Path, df: pd.DataFrame) -> Path:
@@ -278,4 +282,55 @@ def test_G_non_additive_filter_missing_raises_bilingual_error(tmp_path):
     err_msg = str(exc_info.value)
     # Must be bilingual (Chinese and English) and name the column
     assert "missing_column_in_data" in err_msg, f"should name the column, got: {err_msg}"
-    assert "过滤列" in err_msg or "filter column" in err_msg.lower(), f"should be bilingual, got: {err_msg}"
+    assert "过滤列" in err_msg and "filter column" in err_msg.lower(), f"should be bilingual, got: {err_msg}"
+
+
+def test_H_group_size_filter_missing_raises_bilingual_error(tmp_path):
+    """group_size() with a missing filter column must raise FilterColumnMissing, not KeyError.
+    
+    The filters loop in group_size does d[col] which raises KeyError on missing column.
+    It should raise FilterColumnMissing with bilingual message instead.
+    """
+    from aib.workspace import FilterColumnMissing
+    
+    df = pair([
+        {"region": "east", "amount_base": 100, "amount_cur": 50},
+        {"region": "west", "amount_base": 100, "amount_cur": 50},
+    ])
+    root = _write_ws_with_bad_dimension(tmp_path / "group_size_filter", df)
+    ws = Workspace(root)
+    
+    # group_size with a filter on bad_dim
+    with pytest.raises(FilterColumnMissing) as exc_info:
+        ws.group_size("amount_m", tuple(CUR), filters={"bad_dim": "value"})
+    
+    err_msg = str(exc_info.value)
+    assert "missing_column_in_data" in err_msg, f"should name the column, got: {err_msg}"
+    assert "过滤列" in err_msg and "filter column" in err_msg.lower(), f"should be bilingual, got: {err_msg}"
+
+
+def test_I_group_size_exclude_missing_raises_bilingual_error(tmp_path):
+    """group_size() with a missing exclude column must raise FilterColumnMissing, not silently skip.
+    
+    The run_exclude loop in group_size has `if col in d.columns:` which silently skips
+    missing columns. It should raise FilterColumnMissing with bilingual message instead.
+    """
+    from aib.workspace import FilterColumnMissing
+    
+    df = pair([
+        {"region": "east", "amount_base": 100, "amount_cur": 50},
+        {"region": "west", "amount_base": 100, "amount_cur": 50},
+    ])
+    root = _write_ws_with_bad_dimension(tmp_path / "group_size_exclude", df)
+    ws = Workspace(root)
+    
+    # Set run_exclude with the bad dimension
+    ws.run_exclude = {"bad_dim": ["value_to_exclude"]}
+    
+    # group_size should raise, not silently skip the exclude
+    with pytest.raises(FilterColumnMissing) as exc_info:
+        ws.group_size("amount_m", tuple(CUR))
+    
+    err_msg = str(exc_info.value)
+    assert "missing_column_in_data" in err_msg, f"should name the column, got: {err_msg}"
+    assert "过滤列" in err_msg and "filter column" in err_msg.lower(), f"should be bilingual, got: {err_msg}"
