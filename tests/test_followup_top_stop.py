@@ -313,3 +313,34 @@ def test_omitting_slot_when_parent_has_slots_does_not_mention_dimensions(tmp_pat
     combined = f"{out}\n{err}"
     assert "--dimensions" not in combined
     assert "dimensions" not in combined.lower()
+
+
+def test_allowlisted_top_stop_with_slots_omitting_slot_does_not_write_parent_stop(tmp_path, capsys):
+    """Slots present + allow-listed (reason, order) + --dimensions but no --slot: refuse; never write parent_stop.
+
+    Guards the `not rec.get("slots")` conjunct on the continue path: without it, this case would continue.
+    """
+    run_dir = tmp_path / "allow_with_slots"
+    run_dir.mkdir()
+    (run_dir / "record.json").write_text(json.dumps({
+        "run_id": "quiet-but-slotted",
+        "blocked": False,
+        "slots": [{
+            "id": "channel=marketplace", "dimension": "channel", "value": "marketplace",
+            "path": [], "filters": {}, "extra": [],
+        }],
+        "config": {"metric": "revenue", "filters": {}, "current": WEEK, "base": "yoy"},
+        "cuts": [{"decision": {"then": {"action": "stop", "reason": "whole_number_within_usual_range"}}}],
+        "order": "first",
+    }), encoding="utf-8")
+    with pytest.raises(NoSlotError) as excinfo:
+        followup_config(run_dir, None, ["region"])
+    assert "parent_stop" not in str(excinfo.value)
+    assert "请选一个槽" in str(excinfo.value) or "Pick a slot id" in str(excinfo.value)
+
+    rc, out, err = _cli(capsys, ["followup", "--workspace", str(tmp_path), "--from", str(run_dir),
+                                 "--dimensions", "region"])
+    assert rc == 2
+    assert "Traceback" not in err
+    assert "channel=marketplace" in err
+    assert "parent_stop" not in err and "parent_stop" not in out
