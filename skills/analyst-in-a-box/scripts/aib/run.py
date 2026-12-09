@@ -440,9 +440,12 @@ def _stamp_cut(ws, cut, rule):
 
 def _cut(ws, s, dim, scope, path, role, cand=None, candidates=None, rule=None):
     """Cut once: exact decomposition, small-group ranking for ratios, each group's z and size, then the gate."""
+    from .workspace import FilterColumnMissing
     m = s["metric"]
     try:
         res = (cand or {}).get("_res") or search.decompose(ws, m, dim, s["base"], s["current"], scope)[1]
+    except FilterColumnMissing:
+        raise
     except ValueError as exc:
         err = {"dimension": dim, "filters": dict(scope), "error": str(exc)}
         if has_families(ws):
@@ -618,6 +621,7 @@ def _each(ws, s, order):
 
 
 def step_second_sides(ws, s):
+    from .workspace import FilterColumnMissing
     m = s["metric"]
     comp = next(c for c in ws.model.get("comparisons", []) if c["id"] == s["config"]["compare"])
     dim, (a, b) = comp["dimension"], comp["sides"]
@@ -632,6 +636,8 @@ def step_second_sides(ws, s):
             res.update(operator="second_order_sides_rate", growth_a=res["growth_w2"], growth_b=res["growth_w1"], gap=res["growth_change"])
         else:
             res = second_order.across_sides(sa, sb, label=comp["id"], names=(a, b))
+    except FilterColumnMissing:
+        raise
     except ValueError as exc:
         err = {"dimension": seg, "filters": dict(s["filters"]), "error": str(exc)}
         if has_families(ws):
@@ -652,6 +658,7 @@ def step_second_sides(ws, s):
 
 
 def step_second_time(ws, s):
+    from .workspace import FilterColumnMissing
     m, how = s["metric"], s["config"].get("base", "yoy")
     w2, b2 = s["current"], s["base"]
     w1 = shift_window(w2, "pop")
@@ -668,6 +675,8 @@ def step_second_time(ws, s):
     fn = second_order.across_time_rate if ws.metrics[m].get("kind") == "ratio" else second_order.across_time
     try:
         res = fn(s1, s2, label=seg)
+    except FilterColumnMissing:
+        raise
     except ValueError as exc:
         err = {"dimension": seg, "filters": dict(s["filters"]), "error": str(exc)}
         if has_families(ws):
