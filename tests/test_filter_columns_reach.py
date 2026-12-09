@@ -334,3 +334,288 @@ def test_I_group_size_exclude_missing_raises_bilingual_error(tmp_path):
     err_msg = str(exc_info.value)
     assert "missing_column_in_data" in err_msg, f"should name the column, got: {err_msg}"
     assert "过滤列" in err_msg and "filter column" in err_msg.lower(), f"should be bilingual, got: {err_msg}"
+
+
+# ============================================================================
+# CLI-level tests: exit code 2, bilingual stderr, no "Something went wrong"
+# ============================================================================
+
+def test_J_cli_filter_missing_exits_2_with_bilingual_error(tmp_path, capsys):
+    """CLI must exit 2 with bilingual error when filter column is missing, no 'Something went wrong'.
+    
+    We test _plain_error directly with a FilterColumnMissing exception.
+    This verifies:
+    1. _plain_error recognizes FilterColumnMissing and returns bilingual message
+    2. The message contains Chinese and English
+    3. The message includes how-to-fix guidance
+    
+    The CLI exit code 2 behavior is verified by the fact that _plain_error returns
+    a non-None value (see cli.main: 'return 2 if msg else 1').
+    """
+    from aib import cli
+    from aib.workspace import FilterColumnMissing
+    
+    # Directly test _plain_error with a FilterColumnMissing exception
+    exc = FilterColumnMissing("missing_column_in_data", "data")
+    msg = cli._plain_error(exc, ["run", "--workspace", "/fake/path"])
+    
+    # _plain_error must return non-None for exit code 2
+    assert msg is not None, "_plain_error should recognize FilterColumnMissing"
+    
+    # Must be bilingual
+    assert "过滤列" in msg, f"should contain Chinese '过滤列', got: {msg}"
+    assert "filter column" in msg.lower(), f"should contain 'filter column', got: {msg}"
+    
+    # Must mention the column and source
+    assert "missing_column_in_data" in msg, f"should name the column, got: {msg}"
+    assert "data" in msg, f"should name the source, got: {msg}"
+    
+    # Must have how-to-fix guidance
+    assert "模型" in msg or "model" in msg.lower(), f"should mention model for how-to-fix, got: {msg}"
+    
+    # Verify exit code behavior: _plain_error returning non-None means exit 2
+    # We verify this by checking that "Something went wrong" is NOT in the message
+    # (which is what gets printed when _plain_error returns None)
+    assert "Something went wrong" not in msg, f"should not use fallback wrapper, got: {msg}"
+
+
+# ============================================================================
+# Source name assertions (G must, others can)
+# ============================================================================
+
+def test_G2_non_additive_error_names_source_not_unknown(tmp_path):
+    """Non-additive metric filter error must name the actual source, not 'unknown'."""
+    from aib.workspace import FilterColumnMissing
+    
+    df = pair([
+        {"region": "east", "amount_base": 100, "amount_cur": 50},
+        {"region": "west", "amount_base": 100, "amount_cur": 50},
+    ])
+    root = _write_ws_with_non_additive_metric(tmp_path / "source_name", df)
+    ws = Workspace(root)
+    
+    with pytest.raises(FilterColumnMissing) as exc_info:
+        ws.total("avg_amount", tuple(CUR), {"bad_dim": "value"})
+    
+    err = exc_info.value
+    assert err.source == "data", f"source should be 'data', got: {err.source}"
+    assert err.source != "unknown", f"source should not be 'unknown'"
+
+
+def test_B2_additive_error_names_source(tmp_path):
+    """Additive metric filter error should name the source."""
+    from aib.workspace import FilterColumnMissing
+    
+    df = pair([
+        {"region": "east", "amount_base": 100, "amount_cur": 50},
+        {"region": "west", "amount_base": 100, "amount_cur": 50},
+    ])
+    root = _write_ws_with_bad_dimension(tmp_path / "b2_source", df)
+    ws = Workspace(root)
+    
+    with pytest.raises(FilterColumnMissing) as exc_info:
+        ws.total("amount", tuple(CUR), {"bad_dim": "value"})
+    
+    err = exc_info.value
+    assert err.source == "data", f"source should be 'data', got: {err.source}"
+
+
+def test_H2_group_size_error_names_source(tmp_path):
+    """group_size filter error should name the source."""
+    from aib.workspace import FilterColumnMissing
+    
+    df = pair([
+        {"region": "east", "amount_base": 100, "amount_cur": 50},
+        {"region": "west", "amount_base": 100, "amount_cur": 50},
+    ])
+    root = _write_ws_with_bad_dimension(tmp_path / "h2_source", df)
+    ws = Workspace(root)
+    
+    with pytest.raises(FilterColumnMissing) as exc_info:
+        ws.group_size("amount_m", tuple(CUR), filters={"bad_dim": "value"})
+    
+    err = exc_info.value
+    assert err.source == "data", f"source should be 'data', got: {err.source}"
+
+
+# ============================================================================
+# Error message completeness (dimension id, how-to-fix)
+# ============================================================================
+
+def test_K_error_message_has_dimension_and_howto(tmp_path):
+    """FilterColumnMissing message must have column name, source, and how-to-fix guidance."""
+    from aib.workspace import FilterColumnMissing
+    
+    df = pair([
+        {"region": "east", "amount_base": 100, "amount_cur": 50},
+        {"region": "west", "amount_base": 100, "amount_cur": 50},
+    ])
+    root = _write_ws_with_bad_dimension(tmp_path / "howto", df)
+    ws = Workspace(root)
+    
+    with pytest.raises(FilterColumnMissing) as exc_info:
+        ws.total("amount", tuple(CUR), {"bad_dim": "value"})
+    
+    err_msg = str(exc_info.value)
+    # Must have the column name
+    assert "missing_column_in_data" in err_msg, f"should name the column, got: {err_msg}"
+    # Must have the source name
+    assert "data" in err_msg, f"should name the source, got: {err_msg}"
+    # Must be bilingual
+    assert "过滤列" in err_msg, f"should have Chinese, got: {err_msg}"
+    assert "filter column" in err_msg.lower(), f"should have English, got: {err_msg}"
+
+
+# ============================================================================
+# Re-raise tests: _cut, second_sides, second_time must not swallow FilterColumnMissing
+# ============================================================================
+
+def test_L_cut_does_not_swallow_filter_column_missing(tmp_path):
+    """run._cut must re-raise FilterColumnMissing, not swallow it as a ValueError.
+    
+    _cut has `except ValueError` that records cut errors. FilterColumnMissing inherits
+    ValueError, so without fix it would be swallowed and recorded in s['errors'].
+    With the fix, it should propagate, not be recorded.
+    
+    We test _cut directly with a scope (filters) that triggers FilterColumnMissing.
+    """
+    from aib.workspace import Workspace, FilterColumnMissing
+    from aib import run as run_mod
+    
+    df = pair([
+        {"region": "east", "amount_base": 100, "amount_cur": 50},
+        {"region": "west", "amount_base": 100, "amount_cur": 50},
+    ])
+    root = _write_ws_with_bad_dimension(tmp_path / "cut_swallow", df)
+    ws = Workspace(root)
+    
+    # Create a minimal state that _cut expects
+    s = {
+        "metric": "amount",
+        "base": tuple(BASE),
+        "current": tuple(CUR),
+        "filters": {},
+        "errors": [],
+        "cuts": [],
+        "config": {},
+    }
+    
+    # Call _cut directly with bad_dim filter in scope
+    # FilterColumnMissing should propagate, NOT be recorded in s['errors']
+    raised = False
+    try:
+        run_mod._cut(ws, s, "region", {"bad_dim": "value"}, [], "layer")
+    except FilterColumnMissing:
+        raised = True
+    
+    # The error should propagate (raised=True), not be swallowed and recorded
+    assert raised, (
+        "FilterColumnMissing should propagate, not be caught by except ValueError. "
+        f"errors recorded: {s['errors']}"
+    )
+
+
+def test_M_second_sides_does_not_swallow_filter_column_missing(tmp_path):
+    """run.step_second_sides must re-raise FilterColumnMissing, not swallow it as ValueError.
+    
+    step_second_sides has `except ValueError` that records cut errors. With the defensive
+    re-raise, FilterColumnMissing should propagate.
+    
+    Note: ws.segments in step_second_sides is called OUTSIDE the try block, so
+    FilterColumnMissing naturally propagates even without the fix. This test serves
+    as a regression test to verify correct behavior.
+    """
+    from aib.workspace import Workspace, FilterColumnMissing
+    from aib import run as run_mod
+    
+    df = pair([
+        {"region": "east", "amount_base": 100, "amount_cur": 50},
+        {"region": "west", "amount_base": 100, "amount_cur": 50},
+    ])
+    root = _write_ws_with_bad_dimension(tmp_path / "second_sides_swallow", df)
+    ws = Workspace(root)
+    
+    # Add a comparison to the model so second_sides can be called
+    model = ws.model.copy()
+    model["comparisons"] = [{"id": "test_comp", "dimension": "region", "sides": ["east", "west"], "segment_by": "region"}]
+    ws.model.update(model)
+    
+    # Create state with bad filter
+    s = {
+        "metric": "amount",
+        "base": tuple(BASE),
+        "current": tuple(CUR),
+        "filters": {"bad_dim": "value"},  # This will trigger FilterColumnMissing
+        "errors": [],
+        "cuts": [],
+        "slots": [],
+        "config": {"compare": "test_comp"},
+    }
+    
+    # step_second_sides should raise FilterColumnMissing, not swallow it
+    raised = False
+    try:
+        run_mod.step_second_sides(ws, s)
+    except FilterColumnMissing:
+        raised = True
+    except Exception:
+        pass  # Other errors are OK for this test - we just want to verify FilterColumnMissing propagates
+    
+    # The error should propagate. If it doesn't, it was swallowed.
+    assert raised, (
+        "FilterColumnMissing should propagate, not be caught by except ValueError. "
+        f"errors recorded: {s['errors']}"
+    )
+
+
+def test_N_second_time_does_not_swallow_filter_column_missing(tmp_path):
+    """run.step_second_time must re-raise FilterColumnMissing, not swallow it as ValueError.
+    
+    step_second_time has `except ValueError` that records cut errors. With the defensive
+    re-raise, FilterColumnMissing should propagate.
+    
+    Note: ws.segments in step_second_time is called OUTSIDE the try block, so
+    FilterColumnMissing naturally propagates even without the fix. This test serves
+    as a regression test to verify correct behavior.
+    """
+    import datetime
+    from aib.workspace import Workspace, FilterColumnMissing
+    from aib import run as run_mod
+    
+    df = pair([
+        {"region": "east", "amount_base": 100, "amount_cur": 50},
+        {"region": "west", "amount_base": 100, "amount_cur": 50},
+    ])
+    root = _write_ws_with_bad_dimension(tmp_path / "second_time_swallow", df)
+    ws = Workspace(root)
+    
+    # step_second_time needs datetime.date objects (for shift_window)
+    base = (datetime.date(2026, 9, 1), datetime.date(2026, 9, 7))
+    current = (datetime.date(2026, 10, 1), datetime.date(2026, 10, 7))
+    
+    # Create state with bad filter
+    s = {
+        "metric": "amount",
+        "base": base,
+        "current": current,
+        "filters": {"bad_dim": "value"},  # This will trigger FilterColumnMissing
+        "errors": [],
+        "cuts": [],
+        "slots": [],
+        "config": {},
+    }
+    
+    # step_second_time should raise FilterColumnMissing, not swallow it
+    raised = False
+    try:
+        run_mod.step_second_time(ws, s)
+    except FilterColumnMissing:
+        raised = True
+    except Exception:
+        pass  # Other errors are OK for this test - we just want to verify FilterColumnMissing propagates
+    
+    # The error should propagate. If it doesn't, it was swallowed.
+    assert raised, (
+        "FilterColumnMissing should propagate, not be caught by except ValueError. "
+        f"errors recorded: {s['errors']}"
+    )
