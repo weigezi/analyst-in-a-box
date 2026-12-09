@@ -133,6 +133,13 @@ def _second_time_windows(ws, s) -> tuple:
             f"请选一个在 {w2[0]} 之前结束的更早窗口。"
             f" / previous_window {w1[0]}..{w1[1]} overlaps comparison window {w2[0]}..{w2[1]}; "
             f"pick an earlier window that ends before {w2[0]}.")
+    # Entirely after current: not an overlap, but not a previous period either.
+    if w1[0] > w2[1]:
+        raise PreviousWindowError(
+            f"previous_window {w1[0]}..{w1[1]} 晚于对比窗口 {w2[0]}..{w2[1]}；"
+            f"请选一个在 {w2[0]} 之前结束的更早窗口。"
+            f" / previous_window {w1[0]}..{w1[1]} is later than comparison window {w2[0]}..{w2[1]}; "
+            f"pick an earlier window that ends before {w2[0]}.")
     lo, hi = ws.data_range(s["metric"])
     if w1[0] < lo or w1[1] > hi:
         raise PreviousWindowError(
