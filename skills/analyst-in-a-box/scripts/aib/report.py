@@ -19,6 +19,7 @@ T = {
     "zh": {
         "conclusion": "结论", "unusual": "算不算异常", "breakdown": "拆解", "why": "为什么", "who": "谁该做什么",
         "confirm": "待你确认", "appendix": "附：这次用了什么", "segment": "分组", "base": "基期", "cur": "本期",
+        "prev_period": "上期 {a}~{b}",
         "delta": "变化", "share": "占变化", "structure": "结构", "rate": "指标", "interaction": "交叉",
         "mix": "结构差异", "performance": "表现差异", "unmatched": "只在一边有", "factor": "因子",
         "contribution": "贡献", "vs": "对比", "main_from": "主要来自", "of_change": "占变化的",
@@ -254,6 +255,7 @@ T = {
     "en": {
         "conclusion": "Conclusion", "unusual": "Is it unusual?", "breakdown": "Breakdown", "why": "Why", "who": "Who should act",
         "confirm": "Waiting for you", "appendix": "Appendix: what this run used", "segment": "Segment", "base": "Base",
+        "prev_period": "previous period {a}~{b}",
         "cur": "Current", "delta": "Change", "share": "Share of change", "structure": "Structure", "rate": "Rate",
         "interaction": "Interaction", "mix": "Mix", "performance": "Performance", "unmatched": "One side only",
         "factor": "Factor", "contribution": "Contribution", "vs": "vs", "main_from": "Mainly from", "of_change": "of the change",
@@ -1391,6 +1393,9 @@ def render(ws, s, lang="zh", out_dir: Path | None = None) -> str:
     period = f"{s['current'][0]}~{s['current'][1]} {t['vs']} {s['base'][0]}~{s['base'][1]}"
     first_cut = s["cuts"][0] if s["cuts"] and not blocked else None
     first = first_cut["result"] if first_cut else None
+    if s.get("order") == "second_time" and first and first.get("previous_window"):
+        pw = first["previous_window"]
+        period = f"{period}{p['semi']}{t['prev_period'].format(a=pw[0], b=pw[1])}"
     head = f"**{mlab}**{p['open']}{period}{p['close']}"
     n = {} if blocked else (s.get("narrative") or {})
     mark = t["in_doubt_mark"] if (data_suspect or quality_suspect) and not hard_block else ""
