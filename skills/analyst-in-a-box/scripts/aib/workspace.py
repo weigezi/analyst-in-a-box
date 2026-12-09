@@ -43,6 +43,24 @@ class InferredNotADefinition(ValueError):
         super().__init__(f"error: {self.error_id}: inferred {what} is not a usable definition until confirmed")
 
 
+class FilterColumnMissing(ValueError):
+    """A filter names a column that does not exist in the source table.
+    
+    过滤条件里的列在表里找不到。
+    A filter column does not exist in the table being read.
+    """
+
+    error_id = "filter_column_missing"
+
+    def __init__(self, column: str, source: str):
+        self.column = column
+        self.source = source
+        super().__init__(
+            f"error: {self.error_id}: 过滤列「{column}」在来源「{source}」里不存在 / "
+            f"filter column \"{column}\" does not exist in source \"{source}\""
+        )
+
+
 def accepted_status(via: str = "picked") -> str:
     """Status for an answer the user accepted. `via` is picked | bulk_accept (from answers._via)."""
     if via == "bulk_accept" and not ACCEPT_ALL_CONFIRMS:
@@ -372,17 +390,18 @@ class Workspace:
         exc = self.run_exclude or {}
         return {self.column(name, k): _as_filter_values(v) for k, v in exc.items()}
 
-    def _apply_slice_filters(self, df, fcols: dict, xcols: dict):
+    def _apply_slice_filters(self, df, fcols: dict, xcols: dict, *, source: str = "unknown"):
         d = df
         for col, val in fcols.items():
             if col not in d.columns:
-                continue
+                raise FilterColumnMissing(col, source)
             vals = _coerce_to_series(d[col], _as_filter_values(val))
             d = d[d[col].isin(vals)]
         for col, vals in xcols.items():
-            if col in d.columns:
-                coerced = _coerce_to_series(d[col], _as_filter_values(vals))
-                d = d[~d[col].isin(coerced)]
+            if col not in d.columns:
+                raise FilterColumnMissing(col, source)
+            coerced = _coerce_to_series(d[col], _as_filter_values(vals))
+            d = d[~d[col].isin(coerced)]
         return d
 
     def _daily_frame(self, name, cols, fcols, once=False):
@@ -394,7 +413,7 @@ class Workspace:
         if key not in self._daily:
             m = self.measures[name]
             d = self.sources.frame_once(m["source"]) if once else self.sources.frame(m["source"])
-            d = self._apply_slice_filters(d, fcols, xcols)
+            d = self._apply_slice_filters(d, fcols, xcols, source=m["source"])
             if m.get("where_filled"):
                 d = d[d[m["where_filled"]].notna()]
             import pandas as pd
@@ -434,7 +453,7 @@ class Workspace:
             import pandas as pd
             df = df[~df[m["date"]].isin([pd.Timestamp(x) for x in self.exclude_days])]
         if xcols:
-            df = self._apply_slice_filters(df, {}, xcols)
+            df = self._apply_slice_filters(df, {}, xcols, source=m["source"])
         return aggregate(df, m["agg"], m.get("column"), m["date"], w, cols, fcols, m.get("where_filled"))
 
     def excluding(self, days):

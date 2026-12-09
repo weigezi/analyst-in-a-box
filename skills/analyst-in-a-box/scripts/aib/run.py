@@ -1023,6 +1023,9 @@ def step_checks(ws, s):
     ratio_issues = _check_ratios_within_bounds(ws, s)
     add("ratios_within_bounds", not ratio_issues, "; ".join(ratio_issues[:3]))
 
+    filter_col_issues = s.get("filter_column_errors") or []
+    add("filters_reach_their_columns", not filter_col_issues, "; ".join(filter_col_issues[:3]))
+
     add("segments_add_up_to_total", *_reconcile(ws, s))
     bad = [r.get("label") for r in _results(s) if not r.get("closed")]
     add("every_decomposition_closes", not bad, ", ".join(map(str, bad)))
@@ -1129,6 +1132,7 @@ CHECK_TIERS = {
     "contribution_shares_sum_to_100pct": "wrong",
     "main_chart_adds_up": "wrong",
     "ratios_within_bounds": "wrong",
+    "filters_reach_their_columns": "wrong",
     "data_quality": "data",
     "windows_same_length": "data",
     "base_has_data": "data",

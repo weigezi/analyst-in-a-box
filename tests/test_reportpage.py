@@ -91,7 +91,7 @@ def test_check_cards_split_three_delivery_tiers(public_run):
     assert "算错档" in page and "数据档" in page and "证据档" in page
     assert "挡报告的两类" not in page
     cc = reportpage.check_counts(s)
-    assert cc["w_n"] == 7 and cc["d_n"] == 4 and cc["e_n"] == 4
+    assert cc["w_n"] == 8 and cc["d_n"] == 4 and cc["e_n"] == 4  # w_n was 7, +1 for filters_reach_their_columns
     assert f"{cc['w_ok']}/{cc['w_n']}" in page
     assert f"{cc['d_ok']}/{cc['d_n']}" in page
     assert f"{cc['e_ok']}/{cc['e_n']}" in page
