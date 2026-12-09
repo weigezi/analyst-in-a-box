@@ -233,3 +233,27 @@ def test_reproduce_command_includes_previous_window(tmp_path):
     cmd = reportpage._command(s)
     assert "--previous-window" in cmd
     assert "2026-10-05" in cmd and "2026-10-11" in cmd
+
+
+# ---------- (a) CLI --previous-window flag end-to-end ----------
+
+def test_cli_previous_window_flag_uses_specified_window(tmp_path, capsys):
+    """Drive aib run with --previous-window START END (not only --config)."""
+    ws = _ws(tmp_path)
+    rc = cli.main([
+        "run", "--workspace", str(ws.root),
+        "--metric", "revenue",
+        "--current", *CUR,
+        "--base", "yoy",
+        "--previous-window", "2026-10-05", "2026-10-11",
+        "--dimensions", "channel",
+        "--out", str(tmp_path / "out"),
+    ])
+    err = capsys.readouterr().err
+    assert rc in (0, 1), f"unexpected rc={rc} err={err}"  # 0 ok, 1 if blocked
+    assert "Something went wrong" not in err and "Traceback" not in err
+    rec = json.loads((tmp_path / "out" / "record.json").read_text(encoding="utf-8"))
+    assert rec["config"].get("previous") is True
+    assert [str(x) for x in rec["config"]["previous_window"]] == ["2026-10-05", "2026-10-11"]
+    pw = rec["cuts"][0]["result"]["previous_window"]
+    assert [str(x) for x in pw] == ["2026-10-05", "2026-10-11"]
