@@ -350,7 +350,7 @@ def _main(argv):
     p = commands.add_parser("followup", help="ask inside one cause of an earlier run")
     p.add_argument("--workspace", required=True)
     p.add_argument("--from", dest="from_dir", required=True, help="the earlier run's folder (it holds record.json)")
-    p.add_argument("--slot", required=True, help="a slot id from that run, e.g. channel=marketplace")
+    p.add_argument("--slot", help="a slot id from that run, e.g. channel=marketplace; omit only for an allow-listed top-level stop with --dimensions")
     p.add_argument("--dimensions", help="comma-separated dimensions to cut next")
     p.add_argument("--out")
     p.set_defaults(fn=cmd_followup)
