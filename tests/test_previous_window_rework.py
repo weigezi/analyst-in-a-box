@@ -196,3 +196,23 @@ def test_previous_window_without_previous_cli_exit2(tmp_path, capsys):
     })
     assert rc == 2
     assert "Something went wrong" not in err and "Traceback" not in err
+
+
+# ---------- item 4: md report names previous period date range ----------
+
+def test_md_report_names_previous_period_dates(tmp_path):
+    ws = _ws(tmp_path)
+    s = run(ws, {
+        "metric": "revenue",
+        "current": CUR,
+        "base": "yoy",
+        "previous": True,
+        "previous_window": ["2026-10-05", "2026-10-11"],
+        "dimensions": ["channel"],
+    }, write=False)
+    zh = report.render(ws, s, "zh")
+    en = report.render(ws, s, "en")
+    assert "2026-10-05" in zh and "2026-10-11" in zh
+    assert "上期" in zh
+    assert "2026-10-05" in en and "2026-10-11" in en
+    assert "previous" in en.lower()
