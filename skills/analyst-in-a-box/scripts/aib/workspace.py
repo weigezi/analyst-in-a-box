@@ -454,7 +454,8 @@ class Workspace:
             df = df[~df[m["date"]].isin([pd.Timestamp(x) for x in self.exclude_days])]
         if xcols:
             df = self._apply_slice_filters(df, {}, xcols, source=m["source"])
-        return aggregate(df, m["agg"], m.get("column"), m["date"], w, cols, fcols, m.get("where_filled"))
+        return aggregate(df, m["agg"], m.get("column"), m["date"], w, cols, fcols, m.get("where_filled"),
+                         source=m["source"])
 
     def excluding(self, days):
         """Context manager: leave these days out of every window until the block ends."""
@@ -515,7 +516,7 @@ class Workspace:
         spec = self.sources.specs[source]
         date = (spec.get("date_columns") or [None])[0]
         df = self.sources.frame(source)
-        return aggregate(df, "count", None, date, w, list(by or []), filters or {})
+        return aggregate(df, "count", None, date, w, list(by or []), filters or {}, source=source)
 
     def group_size(self, measure: str, w: tuple, by=None, filters=None) -> tuple:
         """(size per group, unit) behind a measure in a window: how many of the things it is about, not how many rows.

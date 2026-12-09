@@ -256,17 +256,19 @@ def _align_date_window(df: pd.DataFrame, date_col: str, window: tuple) -> tuple[
 
 def aggregate(df: pd.DataFrame, agg: str, column: str | None, date_col: str,
               window: tuple, by: list | None = None, filters: dict | None = None,
-              where_filled: str | None = None) -> pd.Series | float:
+              where_filled: str | None = None, *, source: str = "unknown") -> pd.Series | float:
     """Aggregate one measure over a date window [start, end] inclusive, optionally grouped."""
     df, start, end = _align_date_window(df, date_col, window)
     d = df[(df[date_col] >= start) & (df[date_col] <= end)]
     if where_filled:
         d = d[d[where_filled].notna()]
     if filters:
-        from .workspace import _coerce_to_series  # delayed: avoid import cycle with workspace → sources
+        from .workspace import _coerce_to_series, FilterColumnMissing  # delayed: avoid import cycle
         for col, val in filters.items():
+            if col not in d.columns:
+                raise FilterColumnMissing(col, source)
             vals = list(val) if isinstance(val, (list, tuple, set)) else [val]
-            vals = _coerce_to_series(d[col], vals) if col in d.columns else vals
+            vals = _coerce_to_series(d[col], vals)
             d = d[d[col].isin(vals)]
     by = list(by or [])
 
