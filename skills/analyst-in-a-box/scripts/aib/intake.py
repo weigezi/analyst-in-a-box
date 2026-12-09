@@ -851,15 +851,54 @@ def confirm(workspace, answers: dict, today: dt.date | None = None) -> dict:
                 ext["dimension_columns"] = {lk["right_column"]: lk["left_column"] for lk in mine}
             external[n] = ext
         elif k == "calendar":
-            a, b = t["start_end"]
             text = answers.get(f"event_text:{n}") or (t["word_columns"] or [None])[0]
-            ren = {text: "name", a: "start", b: "end"}
+            single_day = False  # Flag for single-day calendar shape
+            # Handle different calendar table shapes
+            if t.get("start_end"):
+                # Shape: start-end (two date columns in order) - existing behavior
+                a, b = t["start_end"]
+            elif len(t["date_columns"]) == 1:
+                # Shape: single-day calendar (one date column, name columns)
+                # Each row is treated as a single day: start == end
+                # Rule: table has exactly one date column, all other columns are name-like (text, not numbers)
+                a = t["date_columns"][0]
+                b = None  # Will use a copy for end
+                single_day = True
+                # Non-blocking warning in both Chinese and English
+                problems.append(
+                    f"「{n}」只有一列日期「{a}」，按起止同一天读取（每行是一天，不合并多行）。"
+                )
+                problems.append(
+                    f"Table \"{n}\" has only one date column \"{a}\"; treating each row as a single day (start = end, rows not merged)."
+                )
+            elif len(t["date_columns"]) >= 2:
+                # Shape: two or more date columns but not in start-end order
+                # Ask the user which columns to use for start and end
+                start_col = answers.get(f"calendar_start:{n}")
+                end_col = answers.get(f"calendar_end:{n}")
+                if start_col and end_col and start_col in t["date_columns"] and end_col in t["date_columns"]:
+                    a, b = start_col, end_col
+                else:
+                    raise _ask_calendar_columns(ws, d, n, t, lang)
+            else:
+                # Shape: no date columns at all
+                raise _ask_calendar_columns(ws, d, n, t, lang)
+            
+            if single_day:
+                # For single-day calendars, we rename the date column to "start"
+                # and mark that "end" should copy from "start" (handled by sources.py)
+                ren = {text: "name", a: "start"}
+                spec = {**_spec(t, ws), "role": "calendar", "rename": ren, "single_day": True}
+            else:
+                ren = {text: "name", a: "start", b: "end"}
+                spec = {**_spec(t, ws), "role": "calendar", "rename": ren}
+            
             # the calendar reader needs exactly these three names; a column already called that is moved aside
             for target in ("name", "start", "end"):
                 clash = next((c for c in frames[n].columns if c == target and ren.get(c) != target and c not in ren), None)
                 if clash:
                     ren[clash] = f"{clash}_original"
-            external[n] = {**_spec(t, ws), "role": "calendar", "rename": ren}
+            external[n] = spec
         elif k == "events":
             a, b = t["start_end"]
             text = answers.get(f"event_text:{n}") or (t["word_columns"] or [None])[0]
@@ -1103,6 +1142,58 @@ def _ask_join_kind(table, answered, main, lang):
                {"value": "business", "label": "查找表，同时也要拿来数个数（比如每行是一次访问，要数访问量）" if zh else
                 "a lookup that is also counted (each row is a visit, and the visits are to be counted)"}],
               lang, suggested="lookup")
+
+
+def _ask_calendar_columns(ws, d, table, t, lang):
+    """Ask the user which columns should be used for start and end dates in a calendar.
+    
+    Called when a table is chosen as a calendar but:
+    - Has two or more date columns not in start <= end order, OR
+    - Has no date columns at all.
+    
+    A holiday calendar needs three columns: name, start date, end date.
+    """
+    zh = lang == "zh"
+    date_cols = t["date_columns"]
+    qs = []
+    
+    if not date_cols:
+        # No date columns: tell the user the table is missing required columns
+        q_start = _q(
+            f"calendar_start:{table}",
+            f"「{table}」被选成节假日日历，但这张表没有日期列。节假日日历需要名称列、开始日期列和结束日期列。请补充开始日期列，或重新选择这张表的用途。",
+            f"Table \"{table}\" was chosen as a holiday calendar, but it has no date columns. "
+            f"A holiday calendar needs a name column, a start date column, and an end date column. "
+            f"Please add a start date column, or choose a different role for this table.",
+            [{"value": "none", "label": "没有开始日期列" if zh else "No start date column available"}],
+            lang
+        )
+        qs.append(q_start)
+    else:
+        # Has date columns but not in start-end order: ask which is which
+        q_start = _q(
+            f"calendar_start:{table}",
+            f"「{table}」被选成节假日日历，但看不出哪一列是开始日期、哪一列是结束日期。"
+            f"节假日日历需要名称列、开始日期列和结束日期列。请选择开始日期列。可选的日期列：{'、'.join(date_cols)}。",
+            f"Table \"{table}\" was chosen as a holiday calendar, but it is not clear which column is the start date "
+            f"and which is the end date. A holiday calendar needs a name column, a start date column, and an end date column. "
+            f"Please choose the start date column. Available date columns: {', '.join(date_cols)}.",
+            [{"value": c, "label": c} for c in date_cols],
+            lang
+        )
+        q_end = _q(
+            f"calendar_end:{table}",
+            f"请选择「{table}」的结束日期列。可选的日期列：{'、'.join(date_cols)}。",
+            f"Please choose the end date column for \"{table}\". Available date columns: {', '.join(date_cols)}.",
+            [{"value": c, "label": c} for c in date_cols],
+            lang
+        )
+        qs = [q_start, q_end]
+    
+    msg_zh = f"「{table}」被选成节假日日历，但无法确定日期列。请回答 {', '.join(q['id'] for q in qs)}，再运行 confirm。问题已写进 draft.json。"
+    msg_en = f"Table \"{table}\" was chosen as a holiday calendar, but the date columns could not be determined. " \
+             f"Answer {', '.join(q['id'] for q in qs)}, then run confirm again. The questions are saved in draft.json."
+    return _follow_up(ws, d, qs, msg_zh if zh else msg_en)
 
 
 def _ask_reversal_values(ws, d, column, joined, lang):

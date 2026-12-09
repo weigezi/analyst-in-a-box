@@ -86,9 +86,11 @@ def test_single_day_calendar_can_be_read_without_error(tmp_path):
     assert ext is not None
     assert ext["role"] == "calendar"
     
-    # The rename should map date to both start and end (same column)
+    # For single-day calendars:
+    # - The date column is renamed to "start"
+    # - The spec has single_day=True to indicate start == end for each row
     assert ext["rename"]["date"] == "start"
-    # For single-day calendars, start == end for each row
+    assert ext.get("single_day") is True
 
 
 def test_single_day_calendar_produces_same_start_end_per_row(tmp_path):
