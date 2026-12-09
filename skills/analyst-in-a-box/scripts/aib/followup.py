@@ -33,9 +33,11 @@ class NoSlotError(ValueError):
 
 def _empty_slots_message() -> str:
     return (
-        "这次运行没有可往下钻的槽（在顶层就停了）。请用 `run --dimensions …` 指定要再切的维度。"
+        "这次运行没有可往下钻的槽（在顶层就停了）。请用 `run --dimensions …` 指定要再切的维度，"
+        "或对允许的顶层停用 `followup --dimensions …`。"
         " / This run has no drill-down slots (it stopped at the top). "
-        "Use `run --dimensions …` to cut again on the dimensions you want.")
+        "Use `run --dimensions …` to cut again on the dimensions you want, "
+        "or `followup --dimensions …` for an allow-listed top stop.")
 
 
 def _top_stop_pair(rec: dict) -> tuple[str, str] | None:
