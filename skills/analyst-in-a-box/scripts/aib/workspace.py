@@ -534,13 +534,16 @@ class Workspace:
             d = d[~d[m["date"]].isin([pd.Timestamp(x) for x in self.exclude_days])]
         for k, v in (filters or {}).items():
             col = self.column(measure, k)
+            if col not in d.columns:
+                raise FilterColumnMissing(col, m["source"])
             vals = _coerce_to_series(d[col], _as_filter_values(v))
             d = d[d[col].isin(vals)]
         for k, v in (self.run_exclude or {}).items():
             col = self.column(measure, k)
-            if col in d.columns:
-                vals = _coerce_to_series(d[col], _as_filter_values(v))
-                d = d[~d[col].isin(vals)]
+            if col not in d.columns:
+                raise FilterColumnMissing(col, m["source"])
+            vals = _coerce_to_series(d[col], _as_filter_values(v))
+            d = d[~d[col].isin(vals)]
         cols = [self.column(measure, x) for x in (by or [])]
         unit = self._count_unit(m)
         if unit is None:
