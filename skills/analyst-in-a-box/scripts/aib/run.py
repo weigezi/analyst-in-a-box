@@ -239,6 +239,19 @@ def step_frame(ws, s):
     # Question-stated conditions (include and exclude) define the analysis scope: those
     # dimensions are not cut again or reported as findings.
     question_scope = {**{k: incl[k] for k in incl}, **{k: excl[k] for k in excl}}
+    if c.get("previous_window") is not None:
+        if c.get("compare"):
+            raise PreviousWindowError(
+                "previous_window 不能与 compare 一起用；二阶比两侧请去掉 previous_window，"
+                "比两段时间请改用 previous: true。"
+                " / previous_window cannot be used with compare; for two sides drop previous_window, "
+                "for two time windows set previous: true instead.")
+        if not c.get("previous"):
+            raise PreviousWindowError(
+                "配置里写了 previous_window 但没有 previous: true，这个参数会被忽略；"
+                "请加上 previous: true，或删掉 previous_window。"
+                " / config has previous_window but not previous: true, so it would be ignored; "
+                "set previous: true, or remove previous_window.")
     s.update(metric=c["metric"], current=cur, base=base, filters=incl, exclude_filters=dict(excl),
              scope=c.get("scope"), question_scope=question_scope,
              unconfirmed_formulas=unconfirmed_formula_notes(ws, c["metric"]),
