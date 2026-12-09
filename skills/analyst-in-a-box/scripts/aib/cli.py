@@ -29,7 +29,7 @@ import yaml
 from . import confirm_card, docs_gen, draft, evolve, explore, findings, followup, intake, netpage
 from .card import CardNotApproved, card_not_approved_message
 from .followup import NoSlotError
-from .run import run
+from .run import PreviousWindowError, run
 from .validate import all_problems
 from .workspace import Workspace
 
@@ -262,6 +262,8 @@ def _plain_error(exc, argv) -> str | None:
         return (f"The input '{given[0]}' is not valid YAML or JSON ({str(exc).splitlines()[0]}). Fix that file and retry."
                 if given else f"An input is not valid YAML or JSON ({str(exc).splitlines()[0]}).")
     if isinstance(exc, NoSlotError):
+        return str(exc)
+    if isinstance(exc, PreviousWindowError):
         return str(exc)
     return None
 

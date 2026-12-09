@@ -95,8 +95,8 @@ def _base_window_empty(ws, s, w: tuple) -> tuple:
 class PreviousWindowError(ValueError):
     """Caller-set previous_window is invalid (malformed, inverted, overlaps current, outside range, or empty).
 
-    Message is bilingual: Chinese sentence, then ' / ', then English. Not registered in cli._plain_error
-    so `aib run` keeps exit code 1 and still prints the message in the short failure line.
+    Message is bilingual: Chinese sentence, then ' / ', then English. cli._plain_error returns str(exc)
+    so `aib run` prints that sentence and exits 2 (same clean path as NoSlotError).
     """
 
 
