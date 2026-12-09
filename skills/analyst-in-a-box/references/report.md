@@ -38,7 +38,7 @@ In conversation, lead with the conclusion in two or three sentences, then offer 
   and size", never "the cause". One that did not is "timing matches, not proven". Read out the refutation condition.
 - **Within the usual range.** Say so plainly; the breakdown is still useful, but it is not an anomaly.
 - **A blocked report** ("wrong" tier failure). When a "wrong" tier pre-delivery check failed (arithmetic invariants: segments add up, contributions sum to 100%, ratios within bounds), the page speaks with one voice: the first block says what failed in plain words and that no number below is a finding yet. The tables stay, labelled as computed from the data as loaded; the main cause, ruled-out list, what led, the drill sentences, owners and questions are left out, and Why and Who say the check failed. Do not read a blocked page's numbers out as conclusions.
-- **Check #13 `ratios_within_bounds`.** A count/count "part over whole" ratio (conversion rate and the like) must stay in [0, 1] for every period and segment the run expands in the metric tree. A value outside that range is a "wrong" tier failure and blocks the report with a plain-language sentence (zh and en).
+- **The `ratios_within_bounds` check.** A count/count "part over whole" ratio (conversion rate and the like) must stay in [0, 1] for every period and segment the run expands in the metric tree. A value outside that range is a "wrong" tier failure and blocks the report with a plain-language sentence (zh and en).
 - **A suspect report** ("data" tier failure). When a "data" tier check failed (unequal windows, missing base period, data quality issues), the report proceeds but the first line flags it as suspect. All conclusions are marked suspect. While data is in doubt, no cause may be called "data-verified".
 - **Evidence tier failures.** Checks in the "evidence" tier are informational: every slot explained or flagged, outside events labelled. These do not block or suspect the report; they appear as evidence tier annotations on each cause.
 - **Direction words.** "Rose", "fell", "up" and "down" follow the sign of the unrounded change. When both values print the same at the precision shown, the report says there is no visible change at this precision and gives both values with enough digits to tell them apart.
@@ -85,7 +85,7 @@ only the largest rise or fall.
 conclusion, full report, steps, process & trace, provenance | workspace (structure layer). Case layer uses blue
 `#1f4e79`; structure uses teal `#0f766e`. Every key number is a `.num` with a popup `file · field path`. The page
 is a single offline file (no CDN, no build). Check counts are health (P1 `quality.checks`) / self (P5 tiers
-`wrong`+`data`) / evidence (P5 tier `evidence`) — do not conflate the 7 health checks with the 13 delivery checks.
+`wrong`+`data`) / evidence (P5 tier `evidence`) — do not conflate the health checks with the pre-delivery checks.
 R1 (top-row concentration) is a data note only; R2 (rebound) is written when the base window itself moved outside
 the usual range in the opposite direction under period-over-period history.
 
