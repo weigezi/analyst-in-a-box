@@ -14,12 +14,11 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
-from aib import run as run_mod
+import json
+
+from aib import cli
 from aib.run import run
 from aib.workspace import Workspace, shift_window, window
-
-# Resolved at test time so a missing class is an assertion failure, not ImportError on collect.
-PreviousWindowError = getattr(run_mod, "PreviousWindowError", None)
 
 sys.path.insert(0, str(Path(__file__).parent))
 import synth  # noqa: E402
@@ -168,32 +167,39 @@ def test_traceability_previous_window_via_config_and_existing_fields(tmp_path):
     assert not any(isinstance(n, dict) and "previous_window_source" in n for n in s.get("notes") or [])
 
 
-# ---------- invalid windows: dedicated PreviousWindowError, bilingual zh / en ----------
+# ---------- invalid windows via CLI: exit 2, clean bilingual stderr ----------
 
-def _assert_bilingual_previous_window_error(exc_info, *needles_zh_en):
-    """Must be PreviousWindowError; message carries each Chinese and English needle."""
-    assert PreviousWindowError is not None, "PreviousWindowError is not defined on aib.run"
-    assert exc_info.type is PreviousWindowError
-    msg = str(exc_info.value)
-    assert " / " in msg, "bilingual errors use ' / ' between Chinese and English"
+def _run_cli_previous_window(capsys, ws: Workspace, previous_window, *, base="yoy"):
+    """Drive `aib run` with previous_window in --config (supports malformed shapes)."""
+    cfg = {
+        "metric": "revenue",
+        "current": CUR,
+        "base": base if isinstance(base, str) else list(base),
+        "previous": True,
+        "previous_window": previous_window,
+        "dimensions": ["channel"],
+    }
+    cfg_path = Path(ws.root) / "_prev_window_cfg.json"
+    cfg_path.write_text(json.dumps(cfg), encoding="utf-8")
+    rc = cli.main(["run", "--workspace", str(ws.root), "--config", str(cfg_path)])
+    err = capsys.readouterr().err
+    return rc, err
+
+
+def _assert_clean_exit2(rc, err, *needles_zh_en):
+    assert rc == 2, f"expected exit 2, got {rc}; stderr={err!r}"
+    assert "Something went wrong" not in err
+    assert "Traceback" not in err
+    assert " / " in err, "bilingual errors use ' / ' between Chinese and English"
     for needle in needles_zh_en:
-        assert needle in msg, f"missing {needle!r} in {msg!r}"
+        assert needle in err, f"missing {needle!r} in {err!r}"
 
 
-def test_previous_window_overlapping_current_raises(tmp_path):
-    assert PreviousWindowError is not None, "PreviousWindowError is not defined on aib.run"
+def test_previous_window_overlapping_current_raises(tmp_path, capsys):
     ws = _ws(tmp_path)
-    with pytest.raises(PreviousWindowError) as ei:
-        run(ws, {
-            "metric": "revenue",
-            "current": CUR,
-            "base": "yoy",
-            "previous": True,
-            "previous_window": ["2026-10-20", "2026-10-26"],  # overlaps current
-            "dimensions": ["channel"],
-        }, write=False)
-    _assert_bilingual_previous_window_error(
-        ei,
+    rc, err = _run_cli_previous_window(capsys, ws, ["2026-10-20", "2026-10-26"])
+    _assert_clean_exit2(
+        rc, err,
         "重叠",
         "请选一个在",
         "之前结束",
@@ -202,22 +208,13 @@ def test_previous_window_overlapping_current_raises(tmp_path):
     )
 
 
-def test_previous_window_outside_data_range_raises(tmp_path):
-    assert PreviousWindowError is not None, "PreviousWindowError is not defined on aib.run"
+def test_previous_window_outside_data_range_raises(tmp_path, capsys):
     ws = _ws(tmp_path)
     lo, hi = ws.data_range("revenue")
     assert lo == dt.date(2025, 9, 1) and hi == dt.date(2026, 10, 31)
-    with pytest.raises(PreviousWindowError) as ei:
-        run(ws, {
-            "metric": "revenue",
-            "current": CUR,
-            "base": "yoy",
-            "previous": True,
-            "previous_window": ["2024-01-01", "2024-01-07"],  # before data
-            "dimensions": ["channel"],
-        }, write=False)
-    _assert_bilingual_previous_window_error(
-        ei,
+    rc, err = _run_cli_previous_window(capsys, ws, ["2024-01-01", "2024-01-07"])
+    _assert_clean_exit2(
+        rc, err,
         "超出数据范围",
         "请选落在",
         "内的日期",
@@ -228,21 +225,12 @@ def test_previous_window_outside_data_range_raises(tmp_path):
     )
 
 
-def test_previous_window_empty_raises(tmp_path):
+def test_previous_window_empty_raises(tmp_path, capsys):
     """Hole 2026-09-01..07 has no rows; specifying it must raise, not fall back to default."""
-    assert PreviousWindowError is not None, "PreviousWindowError is not defined on aib.run"
     ws = _ws(tmp_path)
-    with pytest.raises(PreviousWindowError) as ei:
-        run(ws, {
-            "metric": "revenue",
-            "current": CUR,
-            "base": "yoy",
-            "previous": True,
-            "previous_window": ["2026-09-01", "2026-09-07"],
-            "dimensions": ["channel"],
-        }, write=False)
-    _assert_bilingual_previous_window_error(
-        ei,
+    rc, err = _run_cli_previous_window(capsys, ws, ["2026-09-01", "2026-09-07"])
+    _assert_clean_exit2(
+        rc, err,
         "没有数据",
         "请另选有数据的窗口",
         "is empty",
@@ -250,20 +238,11 @@ def test_previous_window_empty_raises(tmp_path):
     )
 
 
-def test_previous_window_malformed_raises(tmp_path):
-    assert PreviousWindowError is not None, "PreviousWindowError is not defined on aib.run"
+def test_previous_window_malformed_raises(tmp_path, capsys):
     ws = _ws(tmp_path)
-    with pytest.raises(PreviousWindowError) as ei:
-        run(ws, {
-            "metric": "revenue",
-            "current": CUR,
-            "base": "yoy",
-            "previous": True,
-            "previous_window": ["2026-10-05"],  # one date only
-            "dimensions": ["channel"],
-        }, write=False)
-    _assert_bilingual_previous_window_error(
-        ei,
+    rc, err = _run_cli_previous_window(capsys, ws, ["2026-10-05"])  # one date only
+    _assert_clean_exit2(
+        rc, err,
         "必须是起止两个日期",
         "must be START END",
         "两个日期",
@@ -271,20 +250,11 @@ def test_previous_window_malformed_raises(tmp_path):
     )
 
 
-def test_previous_window_start_after_end_raises(tmp_path):
-    assert PreviousWindowError is not None, "PreviousWindowError is not defined on aib.run"
+def test_previous_window_start_after_end_raises(tmp_path, capsys):
     ws = _ws(tmp_path)
-    with pytest.raises(PreviousWindowError) as ei:
-        run(ws, {
-            "metric": "revenue",
-            "current": CUR,
-            "base": "yoy",
-            "previous": True,
-            "previous_window": ["2026-10-11", "2026-10-05"],  # start after end
-            "dimensions": ["channel"],
-        }, write=False)
-    _assert_bilingual_previous_window_error(
-        ei,
+    rc, err = _run_cli_previous_window(capsys, ws, ["2026-10-11", "2026-10-05"])
+    _assert_clean_exit2(
+        rc, err,
         "开始日",
         "晚于结束日",
         "start",
