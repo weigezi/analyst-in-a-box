@@ -87,9 +87,8 @@ def config(run_dir, slot_id: str | None = None, dimensions: list | None = None) 
             raise NoSlotError(_empty_slots_message())
         known = ", ".join(x["id"] for x in rec["slots"])
         raise NoSlotError(
-            f"请选一个槽再往下钻（现有槽：{known}），或对允许的顶层停用 `followup --dimensions …`。"
-            f" / Pick a slot id (its slots: {known}), or for an allow-listed top stop use "
-            "`followup --dimensions …` without --slot.")
+            f"请选一个槽再往下钻（现有槽：{known}）。"
+            f" / Pick a slot id (its slots: {known}).")
     slot = next((x for x in rec["slots"] if x["id"] == slot_id), None)
     if slot is None:
         if not rec.get("slots"):
