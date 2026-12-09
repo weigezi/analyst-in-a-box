@@ -626,7 +626,7 @@ def test_Q_quality_frame_error_includes_source_name(tmp_path):
 
 
 def test_R_cli_stderr_includes_dimension_label(tmp_path, capsys):
-    """CLI stderr should include dimension label (中文「维度」or English 'dimension').
+    """CLI stderr should include dimension id (bad_dim).
     
     Required by task: 报错要点名是哪个过滤条件或哪个维度（维度 id）
     """
@@ -643,9 +643,112 @@ def test_R_cli_stderr_includes_dimension_label(tmp_path, capsys):
                    "--filter", "bad_dim=value"])
     cap = capsys.readouterr()
     
-    # Should have "维度" or "dimension" label (not just the dimension id)
-    assert "维度" in cap.err or "dimension" in cap.err.lower(), \
-        f"stderr should contain dimension label (维度 or dimension), got: {cap.err}"
+    # Should have dimension id in stderr
+    assert "bad_dim" in cap.err, \
+        f"stderr should contain dimension id 'bad_dim', got: {cap.err}"
+
+
+def _write_ws_with_mean_metric_bad_dimension(root: Path, df: pd.DataFrame) -> Path:
+    """Write a workspace with a mean metric where a dimension points to a missing column.
+    
+    Mean metrics go through sources.aggregate, which currently raises FilterColumnMissing
+    without dimension id. This tests that the dimension id is included.
+    """
+    root = Path(root)
+    root.mkdir(parents=True, exist_ok=True)
+    df.to_csv(root / "data.csv", index=False)
+    
+    skip = {"order_date", "amount"}
+    actual_cols = [c for c in df.columns if c not in skip]
+    
+    dims = {d: {"label": d, "column": d} for d in actual_cols}
+    dims["bad_dim"] = {"label": "bad dimension", "column": "missing_column_in_data"}
+    
+    with open(root / "project.yaml", "w") as f:
+        yaml.safe_dump({
+            "name": "test",
+            "language": "en",
+            "sources": {"data": {"type": "csv", "path": "data.csv", "date_columns": ["order_date"]}},
+        }, f)
+    
+    with open(root / "model.yaml", "w") as f:
+        yaml.safe_dump({
+            "north_star": "avg_amount",
+            "measures": {
+                "avg_amount_m": {
+                    "source": "data",
+                    "agg": "mean",  # mean goes through sources.aggregate
+                    "column": "amount",
+                    "date": "order_date",
+                    "dimensions": actual_cols + ["bad_dim"],
+                },
+            },
+            "metrics": {"avg_amount": {"label": "Average Amount", "measure": "avg_amount_m", "unit": "currency"}},
+            "dimensions": dims,
+            "exploration": {"stage": "E1"},
+        }, f)
+    
+    from aib.defaults import rules as default_rules
+    with open(root / "rules.yaml", "w") as f:
+        yaml.safe_dump(default_rules(), f)
+    
+    with open(root / "world.yaml", "w") as f:
+        yaml.safe_dump({"entities": [], "relations": [], "mechanisms": [], "events": [], "actions": []}, f)
+    
+    from aib import confirm_card
+    confirm_card.confirm_card(root, {"card": "approve_direction", "quote": "direction ok"})
+    
+    return root
+
+
+def test_S_mean_metric_filter_missing_has_dimension_id(tmp_path):
+    """Mean metric with missing filter column should raise FilterColumnMissing with dimension id.
+    
+    Mean/min/max metrics go through sources.aggregate. The error should include dimension id.
+    """
+    from aib.workspace import FilterColumnMissing
+    
+    df = pair([
+        {"region": "east", "amount_base": 100, "amount_cur": 50},
+        {"region": "west", "amount_base": 100, "amount_cur": 50},
+    ])
+    root = _write_ws_with_mean_metric_bad_dimension(tmp_path / "mean_metric", df)
+    ws = Workspace(root)
+    
+    exc = None
+    try:
+        ws.total("avg_amount", tuple(CUR), {"bad_dim": "value"})
+    except Exception as e:
+        exc = e
+    
+    assert exc is not None, "ws.total should raise an exception for missing filter column"
+    assert isinstance(exc, FilterColumnMissing), \
+        f"ws.total should raise FilterColumnMissing, got {type(exc).__name__}: {exc}"
+    assert exc.dimension == "bad_dim", f"dimension should be 'bad_dim', got: {exc.dimension}"
+
+
+def test_T_mean_metric_cli_has_dimension_id(tmp_path, capsys):
+    """CLI with mean metric and missing filter should show dimension id in stderr.
+    
+    Real aib run path, no monkeypatch.
+    """
+    from aib import cli
+    
+    df = pair([
+        {"region": "east", "amount_base": 100, "amount_cur": 50},
+        {"region": "west", "amount_base": 100, "amount_cur": 50},
+    ])
+    root = _write_ws_with_mean_metric_bad_dimension(tmp_path / "mean_cli", df)
+    
+    rc = cli.main(["run", "--workspace", str(root), "--metric", "avg_amount",
+                   "--current", "2026-10-01", "2026-10-07", "--base", "yoy",
+                   "--filter", "bad_dim=value"])
+    cap = capsys.readouterr()
+    
+    assert rc == 2, f"expected exit code 2, got {rc}"
+    assert "bad_dim" in cap.err, f"stderr should contain dimension id 'bad_dim', got: {cap.err}"
+    assert "Something went wrong" not in cap.err, \
+        f"stderr should NOT contain 'Something went wrong', got: {cap.err}"
 
 
 # ============================================================================
