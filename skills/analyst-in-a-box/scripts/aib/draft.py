@@ -172,20 +172,65 @@ CALENDAR_SINGLE_DAY_PROBLEM = {
           "(start = end, rows not merged).",
 }
 
+CALENDAR_DUP_DROPPED_PROBLEM = {
+    "zh": "「{table}」有 {n} 行与另一行同名且起止日期完全相同，已去重只计一次。",
+    "en": "Table \"{table}\": dropped {n} exact duplicate row(s) with the same name and start/end dates "
+          "(counted once).",
+}
+
+CALENDAR_EMPTY_NAME_PROBLEM = {
+    "zh": "「{table}」有 {n} 行节假日名称为空，已保留为空字符串（不会读成 nan）。",
+    "en": "Table \"{table}\": {n} row(s) had an empty holiday name; kept as an empty string "
+          "(not the text 'nan').",
+}
+
 
 def is_single_day_calendar(t: dict) -> bool:
     """True when a table chosen as calendar should be read one row per day (start == end, rows not merged).
 
     Both conditions must hold: exactly one date column, and every other column is name-like
-    (text / category / unique — not a number, not another date, not a measure).
+    (text / category / unique — not a number, not another date, not a measure). At least one
+    name-like column is required so the calendar reader has a name.
     """
     dates = t.get("date_columns") or []
     if len(dates) != 1:
         return False
     if t.get("number_columns") or t.get("measure_columns"):
         return False
+    words = t.get("word_columns") or []
+    if not words:
+        return False
     return True
 
+
+def calendar_name_value(value) -> str:
+    """Holiday name for one cell: empty/missing → \"\", never the literal string 'nan'."""
+    if value is None or (isinstance(value, float) and pd.isna(value)) or pd.isna(value):
+        return ""
+    text = str(value).strip()
+    if not text or text.lower() == "nan":
+        return ""
+    return text
+
+
+def inspect_calendar_rows(df: pd.DataFrame, name_col: str, start_col: str, end_col: str) -> dict:
+    """Read name/start/end once before writing the calendar. Returns counts and whether any start is after end."""
+    names = df[name_col].map(calendar_name_value) if name_col in df.columns else pd.Series([""] * len(df))
+    starts = pd.to_datetime(df[start_col], errors="coerce")
+    ends = pd.to_datetime(df[end_col], errors="coerce")
+    start_after_end = bool((starts.notna() & ends.notna() & (starts > ends)).any())
+    empty_names = int((names == "").sum())
+    keyed = pd.DataFrame({
+        "name": names,
+        "start": starts.dt.strftime("%Y-%m-%d"),
+        "end": ends.dt.strftime("%Y-%m-%d"),
+    })
+    dropped_duplicates = int(len(keyed) - len(keyed.drop_duplicates()))
+    return {
+        "start_after_end": start_after_end,
+        "empty_names": empty_names,
+        "dropped_duplicates": dropped_duplicates,
+    }
 
 def _int_between(s: pd.Series, lo: int, hi: int) -> bool:
     v = s.dropna()
