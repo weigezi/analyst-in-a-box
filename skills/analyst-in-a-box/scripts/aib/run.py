@@ -152,6 +152,22 @@ def _second_time_windows(ws, s) -> tuple:
             f"previous_window {w1[0]}..{w1[1]} 没有数据（{reason}）；请另选有数据的窗口，或先补数据再跑。"
             f" / previous_window {w1[0]}..{w1[1]} is empty ({reason}); "
             "pick a window that has data, or fill the data and run again.")
+    # User-specified previous must have a row on every calendar day in the window.
+    # (Product-picked previous still uses the soft quality calendar_complete path.)
+    cal = windows.days(w1)
+    src_name, date_col = ws.source_of(s["metric"])
+    import pandas as pd
+    frame = ws.sources.frame(src_name)
+    seen = set(pd.to_datetime(frame[date_col]).dt.date.unique())
+    missing = [d for d in cal if d not in seen]
+    if missing:
+        n_miss = len(missing)
+        dates = ", ".join(d.isoformat() for d in missing)
+        raise PreviousWindowError(
+            f"previous_window {w1[0]}..{w1[1]} 缺 {n_miss} 天数据（{dates}）；"
+            f"请另选每天都有数据的窗口，或先补齐这些日期再跑。"
+            f" / previous_window {w1[0]}..{w1[1]} is missing {n_miss} day(s) of data ({dates}); "
+            "pick a window with data on every calendar day, or fill those dates and run again.")
 
     if isinstance(how, str):
         b1 = shift_window(w1, how)
