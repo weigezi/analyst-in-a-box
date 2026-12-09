@@ -92,13 +92,21 @@ def _base_window_empty(ws, s, w: tuple) -> tuple:
     return False, ""
 
 
+class PreviousWindowError(ValueError):
+    """Caller-set previous_window is invalid (malformed, inverted, overlaps current, outside range, or empty).
+
+    Message is bilingual: Chinese sentence, then ' / ', then English. Not registered in cli._plain_error
+    so `aib run` keeps exit code 1 and still prints the message in the short failure line.
+    """
+
+
 def _second_time_windows(ws, s) -> tuple:
     """(previous window w1, previous base b1) for second_time.
 
     When config.previous_window is absent, the product picks w1 = pop(current) and derives b1
     the same way as before (byte-identical). When present as START END, that window is used;
-    invalid values raise ValueError (no silent fallback): overlap with current, outside the
-    metric's data range, or empty of rows/denominator.
+    invalid values raise PreviousWindowError (no silent fallback): overlap with current, outside
+    the metric's data range, or empty of rows/denominator.
     """
     how = s["config"].get("base", "yoy")
     w2, b2 = s["current"], s["base"]
@@ -109,23 +117,34 @@ def _second_time_windows(ws, s) -> tuple:
         return w1, b1
 
     if not isinstance(raw, (list, tuple)) or len(raw) != 2:
-        raise ValueError("previous_window must be START END (two dates)")
+        raise PreviousWindowError(
+            "previous_window 必须是起止两个日期（START END）；请改成两个日期再跑。"
+            " / previous_window must be START END (two dates); pass two dates and run again.")
     w1 = window(*raw)
     if w1[0] > w1[1]:
-        raise ValueError(
-            f"previous_window is empty: start {w1[0]} is after end {w1[1]}")
+        raise PreviousWindowError(
+            f"previous_window 为空：开始日 {w1[0]} 晚于结束日 {w1[1]}；请改成开始日不晚于结束日。"
+            f" / previous_window is empty: start {w1[0]} is after end {w1[1]}; "
+            "pick a start on or before the end.")
     # Overlap with the comparison (current) window.
     if not (w1[1] < w2[0] or w2[1] < w1[0]):
-        raise ValueError(
-            f"previous_window {w1[0]}..{w1[1]} overlaps comparison window {w2[0]}..{w2[1]}")
+        raise PreviousWindowError(
+            f"previous_window {w1[0]}..{w1[1]} 与对比窗口 {w2[0]}..{w2[1]} 重叠；"
+            f"请选一个在 {w2[0]} 之前结束的更早窗口。"
+            f" / previous_window {w1[0]}..{w1[1]} overlaps comparison window {w2[0]}..{w2[1]}; "
+            f"pick an earlier window that ends before {w2[0]}.")
     lo, hi = ws.data_range(s["metric"])
     if w1[0] < lo or w1[1] > hi:
-        raise ValueError(
-            f"previous_window {w1[0]}..{w1[1]} is outside data range {lo}..{hi}")
+        raise PreviousWindowError(
+            f"previous_window {w1[0]}..{w1[1]} 超出数据范围 {lo}..{hi}；请选落在 {lo}..{hi} 内的日期。"
+            f" / previous_window {w1[0]}..{w1[1]} is outside data range {lo}..{hi}; "
+            f"pick dates inside {lo}..{hi}.")
     empty, reason = _base_window_empty(ws, s, w1)
     if empty:
-        raise ValueError(
-            f"previous_window {w1[0]}..{w1[1]} is empty ({reason})")
+        raise PreviousWindowError(
+            f"previous_window {w1[0]}..{w1[1]} 没有数据（{reason}）；请另选有数据的窗口，或先补数据再跑。"
+            f" / previous_window {w1[0]}..{w1[1]} is empty ({reason}); "
+            "pick a window that has data, or fill the data and run again.")
 
     if isinstance(how, str):
         b1 = shift_window(w1, how)
