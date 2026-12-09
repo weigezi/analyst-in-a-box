@@ -474,6 +474,9 @@ class Workspace:
         if xcols:
             xcol_to_dim = {self.column(name, k): k for k in (self.run_exclude or {})}
             df = self._apply_slice_filters(df, {}, xcols, source=m["source"], col_to_dim=xcol_to_dim)
+        for col in fcols:
+            if col not in df.columns:
+                raise FilterColumnMissing(col, m["source"], dimension=col_to_dim.get(col))
         return aggregate(df, m["agg"], m.get("column"), m["date"], w, cols, fcols, m.get("where_filled"),
                          source=m["source"])
 
