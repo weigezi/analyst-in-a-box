@@ -135,3 +135,64 @@ def test_previous_window_missing_days_cli_exit2(tmp_path, capsys):
     assert rc == 2
     assert "Something went wrong" not in err and "Traceback" not in err
     assert "2026-10-06" in err and "2026-10-07" in err
+
+
+# ---------- item 3: previous_window without previous / with compare ----------
+
+def test_previous_window_without_previous_raises_typed(tmp_path):
+    assert PreviousWindowError is not None
+    ws = _ws(tmp_path)
+    with pytest.raises(PreviousWindowError) as ei:
+        run(ws, {
+            "metric": "revenue",
+            "current": CUR,
+            "base": "yoy",
+            # previous omitted
+            "previous_window": ["2026-10-05", "2026-10-11"],
+            "dimensions": ["channel"],
+        }, write=False)
+    msg = str(ei.value)
+    assert ei.type is PreviousWindowError
+    assert " / " in msg
+    assert "previous" in msg.lower()
+    assert "忽略" in msg or "无效" in msg or "需要" in msg or "必须" in msg
+
+
+def test_previous_window_with_compare_raises_typed(tmp_path):
+    assert PreviousWindowError is not None
+    ws = _ws(tmp_path)
+    # comparisons entry needed for second_sides; raise must happen before that is used
+    model = Path(ws.root) / "model.yaml"
+    text = model.read_text(encoding="utf-8")
+    if "comparisons: []" in text:
+        model.write_text(text.replace(
+            "comparisons: []",
+            "comparisons:\n- id: sides_ab\n  dimension: channel\n  sides: [east, west]\n  segment_by: region\n",
+        ), encoding="utf-8")
+        ws = Workspace(ws.root)
+    with pytest.raises(PreviousWindowError) as ei:
+        run(ws, {
+            "metric": "revenue",
+            "current": CUR,
+            "base": "yoy",
+            "compare": "sides_ab",
+            "previous_window": ["2026-10-05", "2026-10-11"],
+            "dimensions": ["channel"],
+        }, write=False)
+    msg = str(ei.value)
+    assert ei.type is PreviousWindowError
+    assert " / " in msg
+    assert "compare" in msg.lower()
+
+
+def test_previous_window_without_previous_cli_exit2(tmp_path, capsys):
+    ws = _ws(tmp_path)
+    rc, err = _cli(capsys, ws, {
+        "metric": "revenue",
+        "current": CUR,
+        "base": "yoy",
+        "previous_window": ["2026-10-05", "2026-10-11"],
+        "dimensions": ["channel"],
+    })
+    assert rc == 2
+    assert "Something went wrong" not in err and "Traceback" not in err
