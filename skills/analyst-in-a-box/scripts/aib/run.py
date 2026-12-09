@@ -92,6 +92,92 @@ def _base_window_empty(ws, s, w: tuple) -> tuple:
     return False, ""
 
 
+class PreviousWindowError(ValueError):
+    """Caller-set previous_window is invalid (malformed, inverted, overlaps current, outside range, or empty).
+
+    Message is bilingual: Chinese sentence, then ' / ', then English. cli._plain_error returns str(exc)
+    so `aib run` prints that sentence and exits 2 (same clean path as NoSlotError).
+    """
+
+
+def _second_time_windows(ws, s) -> tuple:
+    """(previous window w1, previous base b1) for second_time.
+
+    When config.previous_window is absent, the product picks w1 = pop(current) and derives b1
+    the same way as before (byte-identical). When present as START END, that window is used;
+    invalid values raise PreviousWindowError (no silent fallback): overlap with current, outside
+    the metric's data range, or empty of rows/denominator.
+    """
+    how = s["config"].get("base", "yoy")
+    w2, b2 = s["current"], s["base"]
+    raw = s["config"].get("previous_window")
+    if raw is None:
+        w1 = shift_window(w2, "pop")
+        b1 = shift_window(w1, how) if isinstance(how, str) else shift_window(b2, "pop")
+        return w1, b1
+
+    if not isinstance(raw, (list, tuple)) or len(raw) != 2:
+        raise PreviousWindowError(
+            "previous_window 必须是起止两个日期（START END）；请改成两个日期再跑。"
+            " / previous_window must be START END (two dates); pass two dates and run again.")
+    w1 = window(*raw)
+    if w1[0] > w1[1]:
+        raise PreviousWindowError(
+            f"previous_window 为空：开始日 {w1[0]} 晚于结束日 {w1[1]}；请改成开始日不晚于结束日。"
+            f" / previous_window is empty: start {w1[0]} is after end {w1[1]}; "
+            "pick a start on or before the end.")
+    # Overlap with the comparison (current) window.
+    if not (w1[1] < w2[0] or w2[1] < w1[0]):
+        raise PreviousWindowError(
+            f"previous_window {w1[0]}..{w1[1]} 与对比窗口 {w2[0]}..{w2[1]} 重叠；"
+            f"请选一个在 {w2[0]} 之前结束的更早窗口。"
+            f" / previous_window {w1[0]}..{w1[1]} overlaps comparison window {w2[0]}..{w2[1]}; "
+            f"pick an earlier window that ends before {w2[0]}.")
+    # Entirely after current: not an overlap, but not a previous period either.
+    if w1[0] > w2[1]:
+        raise PreviousWindowError(
+            f"previous_window {w1[0]}..{w1[1]} 晚于对比窗口 {w2[0]}..{w2[1]}；"
+            f"请选一个在 {w2[0]} 之前结束的更早窗口。"
+            f" / previous_window {w1[0]}..{w1[1]} is later than comparison window {w2[0]}..{w2[1]}; "
+            f"pick an earlier window that ends before {w2[0]}.")
+    lo, hi = ws.data_range(s["metric"])
+    if w1[0] < lo or w1[1] > hi:
+        raise PreviousWindowError(
+            f"previous_window {w1[0]}..{w1[1]} 超出数据范围 {lo}..{hi}；请选落在 {lo}..{hi} 内的日期。"
+            f" / previous_window {w1[0]}..{w1[1]} is outside data range {lo}..{hi}; "
+            f"pick dates inside {lo}..{hi}.")
+    empty, reason = _base_window_empty(ws, s, w1)
+    if empty:
+        raise PreviousWindowError(
+            f"previous_window {w1[0]}..{w1[1]} 没有数据（{reason}）；请另选有数据的窗口，或先补数据再跑。"
+            f" / previous_window {w1[0]}..{w1[1]} is empty ({reason}); "
+            "pick a window that has data, or fill the data and run again.")
+    # User-specified previous must have a row on every calendar day in the window.
+    # (Product-picked previous still uses the soft quality calendar_complete path.)
+    cal = windows.days(w1)
+    src_name, date_col = ws.source_of(s["metric"])
+    import pandas as pd
+    frame = ws.sources.frame(src_name)
+    seen = set(pd.to_datetime(frame[date_col]).dt.date.unique())
+    missing = [d for d in cal if d not in seen]
+    if missing:
+        n_miss = len(missing)
+        dates = ", ".join(d.isoformat() for d in missing)
+        raise PreviousWindowError(
+            f"previous_window {w1[0]}..{w1[1]} 缺 {n_miss} 天数据（{dates}）；"
+            f"请另选每天都有数据的窗口，或先补齐这些日期再跑。"
+            f" / previous_window {w1[0]}..{w1[1]} is missing {n_miss} day(s) of data ({dates}); "
+            "pick a window with data on every calendar day, or fill those dates and run again.")
+
+    if isinstance(how, str):
+        b1 = shift_window(w1, how)
+    else:
+        # Same calendar offset as current vs its explicit base (not pop of b2, which only
+        # matches when w1 itself is pop of current).
+        b1 = (w1[0] - (w2[0] - b2[0]), w1[1] - (w2[1] - b2[1]))
+    return w1, b1
+
+
 def _all_comparison_windows_check(ws, s) -> tuple:
     """Every comparison window the run needs.
 
@@ -108,9 +194,7 @@ def _all_comparison_windows_check(ws, s) -> tuple:
             failed.append({"window": name, "start": str(win[0]), "end": str(win[1]),
                            "reason": reason})
     if s.get("order") == "second_time":
-        how = s["config"].get("base", "yoy")
-        w1 = shift_window(s["current"], "pop")
-        b1 = shift_window(w1, how) if isinstance(how, str) else shift_window(s["base"], "pop")
+        w1, b1 = _second_time_windows(ws, s)
         for name, win in (("previous", w1), ("previous_base", b1)):
             empty, reason = _base_window_empty(ws, s, win)
             if empty:
@@ -155,6 +239,19 @@ def step_frame(ws, s):
     # Question-stated conditions (include and exclude) define the analysis scope: those
     # dimensions are not cut again or reported as findings.
     question_scope = {**{k: incl[k] for k in incl}, **{k: excl[k] for k in excl}}
+    if c.get("previous_window") is not None:
+        if c.get("compare"):
+            raise PreviousWindowError(
+                "previous_window 不能与 compare 一起用；二阶比两侧请去掉 previous_window，"
+                "比两段时间请改用 previous: true。"
+                " / previous_window cannot be used with compare; for two sides drop previous_window, "
+                "for two time windows set previous: true instead.")
+        if not c.get("previous"):
+            raise PreviousWindowError(
+                "配置里写了 previous_window 但没有 previous: true，这个参数会被忽略；"
+                "请加上 previous: true，或删掉 previous_window。"
+                " / config has previous_window but not previous: true, so it would be ignored; "
+                "set previous: true, or remove previous_window.")
     s.update(metric=c["metric"], current=cur, base=base, filters=incl, exclude_filters=dict(excl),
              scope=c.get("scope"), question_scope=question_scope,
              unconfirmed_formulas=unconfirmed_formula_notes(ws, c["metric"]),
@@ -652,10 +749,9 @@ def step_second_sides(ws, s):
 
 
 def step_second_time(ws, s):
-    m, how = s["metric"], s["config"].get("base", "yoy")
+    m = s["metric"]
     w2, b2 = s["current"], s["base"]
-    w1 = shift_window(w2, "pop")
-    b1 = shift_window(w1, how) if isinstance(how, str) else shift_window(b2, "pop")
+    w1, b1 = _second_time_windows(ws, s)
     pr = (ws.model.get("priorities") or {}).get(m, {})
     stated = bool(s["config"].get("dimensions") or (pr.get("order") and pr.get("status") == "confirmed"))
     if has_families(ws) and not stated:

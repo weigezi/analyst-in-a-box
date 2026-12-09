@@ -117,6 +117,7 @@ Map the question to a run, then call `run`. Details and edge cases: [references/
 | "Why did revenue fall last week?" | `--metric revenue --current <Mon> <Sun> --base yoy` (or `pop` if they say "vs last week") |
 | "Why did the east region fall?" | add `--filter region=east` |
 | "Why is Q3 growth lower than Q2?" | second order across time: `--current <Q3> --base yoy --previous` |
+| "Why is this week's growth different from the week of …?" | second order across time with an explicit earlier window: `--current <this week> --base yoy --previous-window <START> <END>` (implies `--previous`; omit the flag to use the product's previous window of the same length) |
 | "Why did offline grow faster than online?" | second order across sides: `--compare <id>`; add the comparison to `model.yaml` first if it is missing |
 | "Visitors went up but conversion fell" | first order; the formula breakdown in the report answers it |
 | "Why did October fall vs September?" (month to date) | `--current <Oct 1> <today> --base pop`: the base is Sep 1 to the same day |
