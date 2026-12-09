@@ -93,3 +93,45 @@ def test_previous_window_later_than_current_cli_exit2(tmp_path, capsys):
     assert rc == 2
     assert "Something went wrong" not in err and "Traceback" not in err
     assert " / " in err
+
+
+# ---------- item 2: missing days in previous_window must raise ----------
+
+def test_previous_window_missing_days_raises_typed(tmp_path):
+    """Hole of two calendar days inside previous_window must raise with count and dates."""
+    assert PreviousWindowError is not None
+    # Drop Oct 6 and Oct 7 inside SPECIFIED-like window Oct 5-11.
+    ws = _ws(tmp_path, drop_days=["2026-10-06", "2026-10-07"])
+    with pytest.raises(PreviousWindowError) as ei:
+        run(ws, {
+            "metric": "revenue",
+            "current": CUR,
+            "base": "yoy",
+            "previous": True,
+            "previous_window": ["2026-10-05", "2026-10-11"],
+            "dimensions": ["channel"],
+        }, write=False)
+    msg = str(ei.value)
+    assert ei.type is PreviousWindowError
+    assert " / " in msg
+    assert "2" in msg  # two missing days
+    assert "2026-10-06" in msg and "2026-10-07" in msg
+    assert "缺" in msg or "少" in msg or "缺失" in msg
+    assert "missing" in msg.lower()
+    # Never name amounts.
+    assert "revenue" not in msg.lower() or "metric" in msg.lower()
+
+
+def test_previous_window_missing_days_cli_exit2(tmp_path, capsys):
+    ws = _ws(tmp_path, drop_days=["2026-10-06", "2026-10-07"])
+    rc, err = _cli(capsys, ws, {
+        "metric": "revenue",
+        "current": CUR,
+        "base": "yoy",
+        "previous": True,
+        "previous_window": ["2026-10-05", "2026-10-11"],
+        "dimensions": ["channel"],
+    })
+    assert rc == 2
+    assert "Something went wrong" not in err and "Traceback" not in err
+    assert "2026-10-06" in err and "2026-10-07" in err
