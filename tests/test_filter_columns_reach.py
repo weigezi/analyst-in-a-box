@@ -168,3 +168,59 @@ def test_D_filters_reach_their_columns_check(tmp_path):
     assert CHECK_TIERS["filters_reach_their_columns"] == "wrong", (
         "filters_reach_their_columns should be tier 'wrong' (blocked=True when failing)"
     )
+
+
+def test_E_exclude_column_missing_raises_error(tmp_path):
+    """An exclude condition on a missing column must raise, not silently skip.
+    
+    The exclude path (xcols in _apply_slice_filters) must also raise
+    FilterColumnMissing when the column doesn't exist in the dataframe.
+    """
+    df = pair([
+        {"region": "east", "amount_base": 100, "amount_cur": 50},
+        {"region": "west", "amount_base": 100, "amount_cur": 50},
+    ])
+    root = _write_ws_with_bad_dimension(tmp_path / "exclude_missing", df)
+    ws = Workspace(root)
+    
+    # Set run_exclude to use the bad dimension (column doesn't exist in data)
+    # This exercises the xcols path in _apply_slice_filters
+    ws.run_exclude = {"bad_dim": ["value_to_exclude"]}
+    
+    # On 2580dc4 this silently returns unfiltered total (100 instead of error)
+    # because xcols with missing column was skipped
+    with pytest.raises(Exception) as exc_info:
+        ws.total("amount", tuple(CUR))
+    
+    err_msg = str(exc_info.value)
+    assert "missing_column_in_data" in err_msg or "bad_dim" in err_msg, (
+        f"error message should mention the column or dimension, got: {err_msg}"
+    )
+
+
+def test_F_valid_filter_plus_missing_exclude_raises_error(tmp_path):
+    """A valid include filter combined with an exclude on a missing column must raise.
+    
+    Mixed case: the include filter works, but the exclude filter is on a column
+    that doesn't exist. The whole operation should fail.
+    """
+    df = pair([
+        {"region": "east", "category": "A", "amount_base": 100, "amount_cur": 10},
+        {"region": "east", "category": "B", "amount_base": 50, "amount_cur": 20},
+        {"region": "west", "category": "A", "amount_base": 50, "amount_cur": 70},
+    ])
+    root = _write_ws_with_bad_dimension(tmp_path / "mixed_exclude", df)
+    ws = Workspace(root)
+    
+    # Set run_exclude with the bad dimension
+    ws.run_exclude = {"bad_dim": ["value_to_exclude"]}
+    
+    # Try to filter by region (valid) while excluding by bad_dim (invalid)
+    # This should fail because of the exclude column, not silently apply only the include
+    with pytest.raises(Exception) as exc_info:
+        ws.total("amount", tuple(CUR), {"region": "east"})
+    
+    err_msg = str(exc_info.value)
+    assert "missing_column_in_data" in err_msg or "bad_dim" in err_msg, (
+        f"error message should mention the missing column, got: {err_msg}"
+    )
