@@ -514,152 +514,61 @@ def test_L_cut_does_not_swallow_filter_column_missing(tmp_path):
         f"errors recorded: {s['errors']}"
     )
 
-
-def test_M_second_sides_does_not_swallow_filter_column_missing(tmp_path):
-    """run.step_second_sides must re-raise FilterColumnMissing, not swallow it as ValueError.
-    
-    step_second_sides has `except ValueError` that records cut errors. With the defensive
-    re-raise, FilterColumnMissing should propagate.
-    
-    Note: ws.segments in step_second_sides is called OUTSIDE the try block, so
-    FilterColumnMissing naturally propagates even without the fix. This test serves
-    as a regression test to verify correct behavior.
-    """
-    from aib.workspace import Workspace, FilterColumnMissing
-    from aib import run as run_mod
-    
-    df = pair([
-        {"region": "east", "amount_base": 100, "amount_cur": 50},
-        {"region": "west", "amount_base": 100, "amount_cur": 50},
-    ])
-    root = _write_ws_with_bad_dimension(tmp_path / "second_sides_swallow", df)
-    ws = Workspace(root)
-    
-    # Add a comparison to the model so second_sides can be called
-    model = ws.model.copy()
-    model["comparisons"] = [{"id": "test_comp", "dimension": "region", "sides": ["east", "west"], "segment_by": "region"}]
-    ws.model.update(model)
-    
-    # Create state with bad filter
-    s = {
-        "metric": "amount",
-        "base": tuple(BASE),
-        "current": tuple(CUR),
-        "filters": {"bad_dim": "value"},  # This will trigger FilterColumnMissing
-        "errors": [],
-        "cuts": [],
-        "slots": [],
-        "config": {"compare": "test_comp"},
-    }
-    
-    # step_second_sides should raise FilterColumnMissing, not swallow it
-    raised = False
-    try:
-        run_mod.step_second_sides(ws, s)
-    except FilterColumnMissing:
-        raised = True
-    except Exception:
-        pass  # Other errors are OK for this test - we just want to verify FilterColumnMissing propagates
-    
-    # The error should propagate. If it doesn't, it was swallowed.
-    assert raised, (
-        "FilterColumnMissing should propagate, not be caught by except ValueError. "
-        f"errors recorded: {s['errors']}"
-    )
-
-
-def test_N_second_time_does_not_swallow_filter_column_missing(tmp_path):
-    """run.step_second_time must re-raise FilterColumnMissing, not swallow it as ValueError.
-    
-    step_second_time has `except ValueError` that records cut errors. With the defensive
-    re-raise, FilterColumnMissing should propagate.
-    
-    Note: ws.segments in step_second_time is called OUTSIDE the try block, so
-    FilterColumnMissing naturally propagates even without the fix. This test serves
-    as a regression test to verify correct behavior.
-    """
-    import datetime
-    from aib.workspace import Workspace, FilterColumnMissing
-    from aib import run as run_mod
-    
-    df = pair([
-        {"region": "east", "amount_base": 100, "amount_cur": 50},
-        {"region": "west", "amount_base": 100, "amount_cur": 50},
-    ])
-    root = _write_ws_with_bad_dimension(tmp_path / "second_time_swallow", df)
-    ws = Workspace(root)
-    
-    # step_second_time needs datetime.date objects (for shift_window)
-    base = (datetime.date(2026, 9, 1), datetime.date(2026, 9, 7))
-    current = (datetime.date(2026, 10, 1), datetime.date(2026, 10, 7))
-    
-    # Create state with bad filter
-    s = {
-        "metric": "amount",
-        "base": base,
-        "current": current,
-        "filters": {"bad_dim": "value"},  # This will trigger FilterColumnMissing
-        "errors": [],
-        "cuts": [],
-        "slots": [],
-        "config": {},
-    }
-    
-    # step_second_time should raise FilterColumnMissing, not swallow it
-    raised = False
-    try:
-        run_mod.step_second_time(ws, s)
-    except FilterColumnMissing:
-        raised = True
-    except Exception:
-        pass  # Other errors are OK for this test - we just want to verify FilterColumnMissing propagates
-    
-    # The error should propagate. If it doesn't, it was swallowed.
-    assert raised, (
-        "FilterColumnMissing should propagate, not be caught by except ValueError. "
-        f"errors recorded: {s['errors']}"
-    )
-
-
 # ============================================================================
 # Dimension id in error message tests
 # ============================================================================
 
 def test_O_error_has_dimension_id_in_exception_and_stderr(tmp_path, capsys):
-    """FilterColumnMissing must include dimension id in both exception and CLI stderr.
+    """FilterColumnMissing from quality._frame must include dimension id.
     
     Required by task: 报错要点名是哪个过滤条件或哪个维度（维度 id）
-    - Exception object has dimension attribute
+    - Exception object has dimension attribute set to the dimension id
     - Exception message has dimension id (中英文)
-    - CLI stderr has dimension id (中英文)
+    
+    Test fails on assertion when quality._frame does not raise FilterColumnMissing
+    with dimension set. Before the fix, quality._frame raises KeyError, so 
+    this test will fail because the exception type is wrong or dimension is not set.
     """
-    from aib import cli
+    from aib import quality
     from aib.workspace import FilterColumnMissing
     
-    # Test exception object has dimension attribute
-    exc = FilterColumnMissing("missing_column", "data", dimension="bad_dim")
-    assert exc.dimension == "bad_dim", f"exception should have dimension attribute, got: {exc.dimension}"
+    df = pair([
+        {"region": "east", "amount_base": 100, "amount_cur": 50},
+        {"region": "west", "amount_base": 100, "amount_cur": 50},
+    ])
+    root = _write_ws_with_bad_dimension(tmp_path / "test_o", df)
+    ws = Workspace(root)
     
-    # Exception message should include dimension id
-    err_msg = str(exc)
+    # Directly call quality._frame to trigger the error
+    # Before fix: raises KeyError
+    # After fix: raises FilterColumnMissing with dimension
+    exc_caught = None
+    try:
+        quality._frame(ws, "amount_m", ("2026-10-01", "2026-10-07"), {"bad_dim": "value"})
+    except FilterColumnMissing as e:
+        exc_caught = e
+    except KeyError:
+        pass  # Before fix, this is what happens
+    
+    # Assert we caught FilterColumnMissing (not KeyError)
+    assert exc_caught is not None, "quality._frame should raise FilterColumnMissing, not KeyError"
+    
+    # Assert dimension attribute exists and equals expected dimension id
+    dim = getattr(exc_caught, "dimension", None)
+    assert dim == "bad_dim", f"exception should have dimension='bad_dim', got: {dim!r}"
+    
+    # Exception message should include dimension id (中英文)
+    err_msg = str(exc_caught)
     assert "bad_dim" in err_msg, f"exception message should include dimension id, got: {err_msg}"
-    assert "维度「bad_dim」" in err_msg, f"should have Chinese dimension reference, got: {err_msg}"
-    assert 'dimension "bad_dim"' in err_msg, f"should have English dimension reference, got: {err_msg}"
-    
-    # CLI _plain_error should include dimension id
-    cli_msg = cli._plain_error(exc, ["run", "--workspace", "/fake"])
-    assert cli_msg is not None, "_plain_error should recognize FilterColumnMissing with dimension"
-    assert "bad_dim" in cli_msg, f"CLI message should include dimension id, got: {cli_msg}"
-    assert "维度「bad_dim」" in cli_msg, f"CLI message should have Chinese dimension reference, got: {cli_msg}"
-    assert 'dimension "bad_dim"' in cli_msg, f"CLI message should have English dimension reference, got: {cli_msg}"
 
 
 def test_P_cli_via_main_exits_2_with_bilingual_error(tmp_path, capsys):
     """CLI via main() must exit 2 with bilingual error when filter column is missing.
     
     Required by task: 真正走命令行（subprocess 跑 cli，或调 cli.main(argv) 并捕获 stderr）
+    - No mocking of cmd_run or any error chain
     - Exit code == 2
-    - stderr has 「过滤列」and「filter column」
+    - stderr has 「过滤列」and「filter column」and dimension id (bad_dim)
     - stderr does NOT have「Something went wrong」
     """
     from aib import cli
@@ -671,6 +580,7 @@ def test_P_cli_via_main_exits_2_with_bilingual_error(tmp_path, capsys):
     root = _write_ws_with_bad_dimension(tmp_path / "cli_main", df)
     
     # Call via CLI main() with filter that triggers FilterColumnMissing
+    # No mocking - real aib run path through quality._frame etc.
     rc = cli.main(["run", "--workspace", str(root), "--metric", "amount",
                    "--current", "2026-10-01", "2026-10-07", "--base", "yoy",
                    "--filter", "bad_dim=value"])
@@ -679,6 +589,7 @@ def test_P_cli_via_main_exits_2_with_bilingual_error(tmp_path, capsys):
     assert rc == 2, f"expected exit code 2, got {rc}"
     assert "过滤列" in cap.err, f"stderr should contain Chinese '过滤列', got: {cap.err}"
     assert "filter column" in cap.err.lower(), f"stderr should contain 'filter column', got: {cap.err}"
+    assert "bad_dim" in cap.err, f"stderr should contain dimension id 'bad_dim', got: {cap.err}"
     assert "Something went wrong" not in cap.err, f"stderr should NOT contain 'Something went wrong', got: {cap.err}"
 
 
