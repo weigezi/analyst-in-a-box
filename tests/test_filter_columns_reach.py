@@ -617,6 +617,29 @@ def test_Q_quality_frame_error_includes_source_name(tmp_path):
     assert err.dimension == "bad_dim", f"dimension should be 'bad_dim', got: {err.dimension}"
 
 
+def test_R_cli_stderr_includes_dimension_label(tmp_path, capsys):
+    """CLI stderr should include dimension label (中文「维度」or English 'dimension').
+    
+    Required by task: 报错要点名是哪个过滤条件或哪个维度（维度 id）
+    """
+    from aib import cli
+    
+    df = pair([
+        {"region": "east", "amount_base": 100, "amount_cur": 50},
+        {"region": "west", "amount_base": 100, "amount_cur": 50},
+    ])
+    root = _write_ws_with_bad_dimension(tmp_path / "cli_dimension_label", df)
+    
+    rc = cli.main(["run", "--workspace", str(root), "--metric", "amount",
+                   "--current", "2026-10-01", "2026-10-07", "--base", "yoy",
+                   "--filter", "bad_dim=value"])
+    cap = capsys.readouterr()
+    
+    # Should have "维度" or "dimension" label (not just the dimension id)
+    assert "维度" in cap.err or "dimension" in cap.err.lower(), \
+        f"stderr should contain dimension label (维度 or dimension), got: {cap.err}"
+
+
 # ============================================================================
 # Source name assertions for remaining tests
 # ============================================================================
