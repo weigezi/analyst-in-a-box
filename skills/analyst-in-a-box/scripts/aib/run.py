@@ -92,6 +92,50 @@ def _base_window_empty(ws, s, w: tuple) -> tuple:
     return False, ""
 
 
+def _second_time_windows(ws, s) -> tuple:
+    """(previous window w1, previous base b1) for second_time.
+
+    When config.previous_window is absent, the product picks w1 = pop(current) and derives b1
+    the same way as before (byte-identical). When present as START END, that window is used;
+    invalid values raise ValueError (no silent fallback): overlap with current, outside the
+    metric's data range, or empty of rows/denominator.
+    """
+    how = s["config"].get("base", "yoy")
+    w2, b2 = s["current"], s["base"]
+    raw = s["config"].get("previous_window")
+    if raw is None:
+        w1 = shift_window(w2, "pop")
+        b1 = shift_window(w1, how) if isinstance(how, str) else shift_window(b2, "pop")
+        return w1, b1
+
+    if not isinstance(raw, (list, tuple)) or len(raw) != 2:
+        raise ValueError("previous_window must be START END (two dates)")
+    w1 = window(*raw)
+    if w1[0] > w1[1]:
+        raise ValueError(
+            f"previous_window is empty: start {w1[0]} is after end {w1[1]}")
+    # Overlap with the comparison (current) window.
+    if not (w1[1] < w2[0] or w2[1] < w1[0]):
+        raise ValueError(
+            f"previous_window {w1[0]}..{w1[1]} overlaps comparison window {w2[0]}..{w2[1]}")
+    lo, hi = ws.data_range(s["metric"])
+    if w1[0] < lo or w1[1] > hi:
+        raise ValueError(
+            f"previous_window {w1[0]}..{w1[1]} is outside data range {lo}..{hi}")
+    empty, reason = _base_window_empty(ws, s, w1)
+    if empty:
+        raise ValueError(
+            f"previous_window {w1[0]}..{w1[1]} is empty ({reason})")
+
+    if isinstance(how, str):
+        b1 = shift_window(w1, how)
+    else:
+        # Same calendar offset as current vs its explicit base (not pop of b2, which only
+        # matches when w1 itself is pop of current).
+        b1 = (w1[0] - (w2[0] - b2[0]), w1[1] - (w2[1] - b2[1]))
+    return w1, b1
+
+
 def _all_comparison_windows_check(ws, s) -> tuple:
     """Every comparison window the run needs.
 
@@ -108,9 +152,7 @@ def _all_comparison_windows_check(ws, s) -> tuple:
             failed.append({"window": name, "start": str(win[0]), "end": str(win[1]),
                            "reason": reason})
     if s.get("order") == "second_time":
-        how = s["config"].get("base", "yoy")
-        w1 = shift_window(s["current"], "pop")
-        b1 = shift_window(w1, how) if isinstance(how, str) else shift_window(s["base"], "pop")
+        w1, b1 = _second_time_windows(ws, s)
         for name, win in (("previous", w1), ("previous_base", b1)):
             empty, reason = _base_window_empty(ws, s, win)
             if empty:
@@ -652,10 +694,9 @@ def step_second_sides(ws, s):
 
 
 def step_second_time(ws, s):
-    m, how = s["metric"], s["config"].get("base", "yoy")
+    m = s["metric"]
     w2, b2 = s["current"], s["base"]
-    w1 = shift_window(w2, "pop")
-    b1 = shift_window(w1, how) if isinstance(how, str) else shift_window(b2, "pop")
+    w1, b1 = _second_time_windows(ws, s)
     pr = (ws.model.get("priorities") or {}).get(m, {})
     stated = bool(s["config"].get("dimensions") or (pr.get("order") and pr.get("status") == "confirmed"))
     if has_families(ws) and not stated:

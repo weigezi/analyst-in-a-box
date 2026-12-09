@@ -144,6 +144,9 @@ def cmd_run(a):
         cfg["compare"] = a.compare
     if a.previous:
         cfg["previous"] = True
+    if getattr(a, "previous_window", None):
+        cfg["previous_window"] = list(a.previous_window)
+        cfg["previous"] = True
     if a.dimensions:
         cfg["dimensions"] = a.dimensions.split(",")
     if a.filter:
@@ -336,6 +339,8 @@ def _main(argv):
     p.add_argument("--base", nargs="+", help="yoy, pop, or START END")
     p.add_argument("--compare", help="a comparison id from model.yaml (second order, two sides)")
     p.add_argument("--previous", action="store_true", help="second order: compare with the previous window's change")
+    p.add_argument("--previous-window", nargs=2, metavar=("START", "END"),
+                   help="second order: explicit earlier window (START END); implies --previous")
     p.add_argument("--dimensions", help="comma-separated cut order for this run")
     p.add_argument("--filter", action="append", help="dimension=value, repeatable")
     p.add_argument("--scope", help="named scope id from model.yaml scopes")
