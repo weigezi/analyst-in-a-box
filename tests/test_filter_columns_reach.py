@@ -200,3 +200,82 @@ def test_F_valid_filter_plus_missing_exclude_raises_error(tmp_path):
     assert "missing_column_in_data" in err_msg or "bad_dim" in err_msg, (
         f"error message should mention the missing column, got: {err_msg}"
     )
+
+
+def _write_ws_with_non_additive_metric(root: Path, df: pd.DataFrame) -> Path:
+    """Write a workspace with a non-additive metric (mean) that goes through sources.aggregate.
+    
+    Non-additive metrics don't use _daily_frame/_apply_slice_filters; they go
+    directly to sources.aggregate which has its own filter handling.
+    """
+    root = Path(root)
+    root.mkdir(parents=True, exist_ok=True)
+    df.to_csv(root / "data.csv", index=False)
+    
+    skip = {"order_date", "amount"}
+    actual_cols = [c for c in df.columns if c not in skip]
+    
+    dims = {d: {"label": d, "column": d} for d in actual_cols}
+    dims["bad_dim"] = {"label": "bad dimension", "column": "missing_column_in_data"}
+    
+    with open(root / "project.yaml", "w") as f:
+        yaml.safe_dump({
+            "name": "test",
+            "language": "en",
+            "sources": {"data": {"type": "csv", "path": "data.csv", "date_columns": ["order_date"]}},
+        }, f)
+    
+    with open(root / "model.yaml", "w") as f:
+        yaml.safe_dump({
+            "north_star": "avg_amount",
+            "measures": {
+                "avg_amount_m": {
+                    "source": "data",
+                    "agg": "mean",  # non-additive: goes through sources.aggregate
+                    "column": "amount",
+                    "date": "order_date",
+                    "dimensions": actual_cols + ["bad_dim"],
+                },
+            },
+            "metrics": {"avg_amount": {"label": "Average Amount", "measure": "avg_amount_m", "unit": "currency"}},
+            "dimensions": dims,
+            "exploration": {"stage": "E1"},
+        }, f)
+    
+    from aib.defaults import rules as default_rules
+    with open(root / "rules.yaml", "w") as f:
+        yaml.safe_dump(default_rules(), f)
+    
+    with open(root / "world.yaml", "w") as f:
+        yaml.safe_dump({"entities": [], "relations": [], "mechanisms": [], "events": [], "actions": []}, f)
+    
+    from aib import confirm_card
+    confirm_card.confirm_card(root, {"card": "approve_direction", "quote": "direction ok"})
+    
+    return root
+
+
+def test_G_non_additive_filter_missing_raises_bilingual_error(tmp_path):
+    """Non-additive metrics (mean, min, max) go through sources.aggregate, not _apply_slice_filters.
+    
+    When a filter column doesn't exist, sources.aggregate must raise FilterColumnMissing
+    (not KeyError), with a bilingual message naming the column.
+    """
+    from aib.workspace import FilterColumnMissing
+    
+    df = pair([
+        {"region": "east", "amount_base": 100, "amount_cur": 50},
+        {"region": "west", "amount_base": 100, "amount_cur": 50},
+    ])
+    root = _write_ws_with_non_additive_metric(tmp_path / "non_additive", df)
+    ws = Workspace(root)
+    
+    # Filter by bad_dim on a non-additive metric
+    # This goes through sources.aggregate, not _apply_slice_filters
+    with pytest.raises(FilterColumnMissing) as exc_info:
+        ws.total("avg_amount", tuple(CUR), {"bad_dim": "value"})
+    
+    err_msg = str(exc_info.value)
+    # Must be bilingual (Chinese and English) and name the column
+    assert "missing_column_in_data" in err_msg, f"should name the column, got: {err_msg}"
+    assert "过滤列" in err_msg or "filter column" in err_msg.lower(), f"should be bilingual, got: {err_msg}"
