@@ -163,6 +163,30 @@ def measure_columns(df: pd.DataFrame, number_columns: list[str]) -> list[str]:
     return [c for c in number_columns if not is_identifier(df[c]) and df[c].nunique(dropna=True) >= lo]
 
 
+# Holiday calendar: one row per day. Written into project.yaml external specs; sources.frame copies start → end.
+CALENDAR_SINGLE_DAY_KEY = "single_day"
+
+CALENDAR_SINGLE_DAY_PROBLEM = {
+    "zh": "「{table}」只有一列日期「{column}」，按起止同一天读取（每行是一天，不合并多行）。",
+    "en": "Table \"{table}\" has only one date column \"{column}\"; treating each row as a single day "
+          "(start = end, rows not merged).",
+}
+
+
+def is_single_day_calendar(t: dict) -> bool:
+    """True when a table chosen as calendar should be read one row per day (start == end, rows not merged).
+
+    Both conditions must hold: exactly one date column, and every other column is name-like
+    (text / category / unique — not a number, not another date, not a measure).
+    """
+    dates = t.get("date_columns") or []
+    if len(dates) != 1:
+        return False
+    if t.get("number_columns") or t.get("measure_columns"):
+        return False
+    return True
+
+
 def _int_between(s: pd.Series, lo: int, hi: int) -> bool:
     v = s.dropna()
     return bool(len(v)) and pd.api.types.is_numeric_dtype(s) and bool((v == v.round()).all()) and bool(v.between(lo, hi).all())

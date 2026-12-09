@@ -168,6 +168,10 @@ class Sources:
                 df = LOADERS[kind](spec, self.root)
             if spec.get("rename"):
                 df = df.rename(columns=spec["rename"])
+            # One-row-per-day holiday calendars store only start; end is the same day (flag set at intake).
+            if spec.get("role") == "calendar" and spec.get("single_day") and "start" in df.columns and "end" not in df.columns:
+                df = df.copy()
+                df["end"] = df["start"]
             for col in spec.get("date_columns", []):
                 s = pd.to_datetime(df[col])
                 if getattr(s.dt, "tz", None) is not None:
