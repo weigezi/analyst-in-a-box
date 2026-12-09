@@ -33,7 +33,8 @@ T = {
         "no_history": "历史太短，判断不了这一期算不算异常。",
         "market_own": "同期大盘 {mg}，按大盘应变化 {mp}，实际变化 {d}；自己的部分 {op}，占 {os}。下滑是自己的问题，往内部拆。",
         "market_market": "同期大盘 {mg}，按大盘应变化 {mp}，实际变化 {d}；大部分是跟着大盘走的（占 {ms}）。",
-        "calendar": "注意：两期的节假日对不齐（{items}），同比会被日历放大或压低。",
+        "calendar": "注意：两期的节假日对不齐（{items}），{cmp}会被日历放大或压低。",
+        "cmp_yoy": "同比", "cmp_pop": "环比",
         "mechanism": "机制", "event": "事件", "hypothesis": "推测", "supported": "推测，已过三道检查",
         "timing_only": "推测，只有时间对得上，未证实", "not_supported": "推测，时间都对不上",
         "timing": "时间", "slice": "影响的那一块", "size": "量级", "evidence": "证据",
@@ -88,7 +89,7 @@ T = {
         "dec_break_down_internally": "往内部拆",
         "no_breakdown": "这次没有算出拆解{reason}。", "no_breakdown_why": "没有算出拆解，所以没有点名原因。",
         "no_breakdown_dims": "：这个指标在这个工作区里没有可以切的维度", "flat_head": "**{m}**{p}在这个精度下看不出变化（基期 {b}，本期 {c}）。",
-        "gap_a_b": "{a} 同比 {ga}，{b} 同比 {gb}，差 {gap}。", "horizontal": "按公式拆",
+        "gap_a_b": "{a} {cmp} {ga}，{b} {cmp} {gb}，差 {gap}。", "horizontal": "按公式拆",
         "rate_change": "从 {b} 到 {c}（{d}）。", "amount_change": "比基期 {g}（{b} → {c}）。",
         "main_share": "主要来自 **{seg}**：{v}，占全部变化的 {p}。",
         "main_over": "主要来自 **{seg}**：{v}，单它一项就比总变化（{total}）还大，其他各组合计 {rest}，抵掉了一部分。",
@@ -269,7 +270,8 @@ T = {
         "no_history": "Not enough history to say whether this period is unusual.",
         "market_own": "The market moved {mg}; following the market we would have changed by {mp}, we actually changed by {d}. Our own part is {op} ({os}). It is our own problem; break it down internally.",
         "market_market": "The market moved {mg}; following the market we would have changed by {mp}, we actually changed by {d}. Most of it moved with the market ({ms}).",
-        "calendar": "Note: the two periods hold different holidays ({items}); year-on-year figures are distorted by the calendar.",
+        "calendar": "Note: the two periods hold different holidays ({items}); {cmp} figures are distorted by the calendar.",
+        "cmp_yoy": "year on year", "cmp_pop": "period over period",
         "mechanism": "Mechanism", "event": "Event", "hypothesis": "Hypothesis", "supported": "Hypothesis, passed all three checks",
         "timing_only": "Hypothesis, timing matches only, not proven", "not_supported": "Hypothesis, timing does not match",
         "timing": "Timing", "slice": "Affected slice", "size": "Size", "evidence": "Evidence",
@@ -324,7 +326,7 @@ T = {
         "dec_break_down_internally": "break down internally",
         "no_breakdown": "No breakdown was computed{reason}.", "no_breakdown_why": "No breakdown was computed, so no cause is named.",
         "no_breakdown_dims": ": this metric has no dimension to cut by in this workspace", "flat_head": "**{m}**{p} showed no visible change at this precision (base: {b}, current: {c}).",
-        "gap_a_b": "{a} {ga} year on year, {b} {gb}; a gap of {gap}.", "horizontal": "By formula",
+        "gap_a_b": "{a} {ga} {cmp}, {b} {gb}; a gap of {gap}.", "horizontal": "By formula",
         "rate_change": " moved from {b} to {c} ({d}).", "amount_change": " {g} vs base ({b} → {c}).",
         "main_share": "Mainly from **{seg}**: {v}, {p} of the total change.",
         "main_over": "Mainly from **{seg}**: {v}. This one item is larger than the total change ({total}); the other groups added {rest} and offset part of it.",
@@ -534,6 +536,11 @@ def pp(v):
     return "—" if v is None else _m(f"{v * 100:+.1f}pp")
 
 
+def _cmp_label(t, s) -> str:
+    """Name the comparison the way the run configured it: pop → 环比 / period over period, else 同比 / year on year."""
+    return t["cmp_pop" if (s.get("config") or {}).get("base") == "pop" else "cmp_yoy"]
+
+
 BLANK = {"en": "(blank)", "zh": "(空)"}
 
 
@@ -563,8 +570,10 @@ def _headline(t, p, mlab, period, unit, ratio, base, cur):
         b, c = (fmt(base, unit),) * 2 if base == cur else _distinct(base, cur)
         return t["flat_head"].format(m=mlab, p=per, b=b, c=c)
     if ratio:
+        # unit=ratio: the gap between two rates is percentage points, not a percent of a percent.
+        d_text = _m(f"{d * 100:+.2f}pp") if unit == "ratio" else fmt(d, unit, True)
         return t["head_rate"].format(m=mlab, p=per, dir=t["rise" if d >= 0 else "fall"],
-                                     b=fmt(base, unit), c=fmt(cur, unit), d=fmt(d, unit, True))
+                                     b=fmt(base, unit), c=fmt(cur, unit), d=d_text)
     g = cur / base - 1 if base else None
     return t["head_amount"].format(m=mlab, p=per, dir=t["up" if d >= 0 else "down"],
                                    a=fmt(abs(d), "count" if unit != "ratio" and abs(d) >= 0.5 else unit), g=pct(g),
@@ -816,7 +825,8 @@ def _cut_table(ws, world, cut, unit, lang):
                         pct(abs(x["total"]) / tot if tot else None, False)] for x in r["segments"]])
     if op == "second_order_sides":
         a, b = (seg_label(ws, world, cut["side_dimension"], v, lang) for v in cut["sides"])
-        return _table([t["segment"], f"{a} %", f"{b} %", t["mix"], t["performance"], t["unmatched"], t["share"]],
+        # Signed share of net change: same idea as share_abs, not the ambiguous "share of change" label.
+        return _table([t["segment"], f"{a} %", f"{b} %", t["mix"], t["performance"], t["unmatched"], t["share_abs"]],
                       [[sl(x["key"]), pct(x["growth_a"]), pct(x["growth_b"]), pp(x["mix"]), pp(x["performance"]), pp(x["unmatched"]), pct(x["share"])]
                        for x in r["segments"]])
     rows = []
@@ -824,7 +834,7 @@ def _cut_table(ws, world, cut, unit, lang):
         a, b = x.get("contrib_w1"), x.get("contrib_w2")
         rows.append([sl(x["key"]), pp(a) if a is not None else "", pp(b) if b is not None else "",
                      pp(x["change"]) if unit != "currency" or a is not None else fmt(x["change"], unit, True), pct(x["share"])])
-    return _table([t["segment"], "w1", "w2", t["delta"], t["share"]], rows)
+    return _table([t["segment"], "w1", "w2", t["delta"], t["share_abs"]], rows)
 
 
 def _value_text(cut, unit):
@@ -1198,7 +1208,12 @@ def _not_checked(ws, s, lang):
     items = [t[f"agg_{x['agg']}"].format(column=x["column"], source=x["source"]) + " (" + t["dated_by"].format(date=x["date"]) + ")"
              for x in f["measures"]]
     L = [t["nc_used"].format(items=p["semi"].join(items)), t["nc_as_is"]]
-    L.append(t["nc_cut"].format(cut=p["comma"].join(map(dim, f["cut"]))) if f["cut"] else t["nc_no_cut"])
+    # "No cut was made" only when there is truly no breakdown (no dimension cut and no formula/other table).
+    has_other_breakdown = bool(s.get("horizontal") or s.get("tree") or s.get("pvm") or s.get("growth_accounting"))
+    if f["cut"]:
+        L.append(t["nc_cut"].format(cut=p["comma"].join(map(dim, f["cut"]))))
+    elif not has_other_breakdown:
+        L.append(t["nc_no_cut"])
     if f["not_cut"]:
         L.append(t["nc_not_cut"].format(rest=p["comma"].join(map(dim, f["not_cut"]))))
     if f["removed"]:
@@ -1399,7 +1414,9 @@ def render(ws, s, lang="zh", out_dir: Path | None = None) -> str:
     if not base_empty:
         if s["order"] == "second_sides" and first and first_cut.get("reach") != "outside_network":
             a, b = (seg_label(ws, world, s["cuts"][0]["side_dimension"], v, lang) for v in s["cuts"][0]["sides"])
-            L.append(head + p["colon"] + t["gap_a_b"].format(a=a, b=b, ga=pct(first["growth_a"]), gb=pct(first["growth_b"]), gap=pp(first["gap"])) + mark)
+            L.append(head + p["colon"] + t["gap_a_b"].format(
+                a=a, b=b, ga=pct(first["growth_a"]), gb=pct(first["growth_b"]), gap=pp(first["gap"]),
+                cmp=_cmp_label(t, s)) + mark)
         else:
             L.append(_headline(t, p, mlab, period, unit, ratio, q["total_base"], q["total_cur"]) + mark)
     if not blocked and first and first_cut.get("reach") != "outside_network" and first.get("larger_effect") in ("structure", "rate", "mix", "performance"):
@@ -1414,7 +1431,9 @@ def render(ws, s, lang="zh", out_dir: Path | None = None) -> str:
     # Cite the P2 accounting sentence (built with the main waterfall); do not re-judge members here.
     sent = n.get("decomposition_sentence") or {}
     sent_text = sent.get(lang) or sent.get("en") or sent.get("zh")
-    if not blocked and sent_text:
+    # A "no cut / no breakdown" accounting line is wrong when a formula (or other) breakdown table exists.
+    has_other_breakdown = bool(s.get("horizontal") or s.get("tree") or s.get("pvm") or s.get("growth_accounting"))
+    if not blocked and sent_text and not (sent.get("no_cut") and has_other_breakdown):
         L += ["", sent_text]
         if n.get("residual_concentrated_note"):
             L.append(t["residual_concentrated_note"])
@@ -1561,7 +1580,7 @@ def render(ws, s, lang="zh", out_dir: Path | None = None) -> str:
     if q.get("holiday_misaligned"):
         items = p["comma"].join(f"{h.get('label_' + lang) or h['name']} {h['base_days']}→{h['current_days']}"
                                 for h in q["calendar"]["holidays"] if h["difference"])
-        L += ["", t["calendar"].format(items=items)]
+        L += ["", t["calendar"].format(items=items, cmp=_cmp_label(t, s))]
     L.append("")
 
     L += [f"## {t['breakdown']}", ""]
