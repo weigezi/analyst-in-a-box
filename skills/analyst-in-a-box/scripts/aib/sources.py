@@ -168,6 +168,18 @@ class Sources:
                 df = LOADERS[kind](spec, self.root)
             if spec.get("rename"):
                 df = df.rename(columns=spec["rename"])
+            if spec.get("role") == "calendar":
+                from . import draft
+                df = df.copy()
+                # One-row-per-day holiday calendars store only start; end is the same day (flag set at intake).
+                if spec.get("single_day") and "start" in df.columns and "end" not in df.columns:
+                    df["end"] = df["start"]
+                if "name" in df.columns:
+                    df["name"] = df["name"].map(draft.calendar_name_value)
+                # Exact same name + start + end counts once (qualify row-sum vs set must agree per name).
+                subset = [c for c in ("name", "start", "end") if c in df.columns]
+                if len(subset) == 3:
+                    df = df.drop_duplicates(subset=subset)
             for col in spec.get("date_columns", []):
                 s = pd.to_datetime(df[col])
                 if getattr(s.dt, "tz", None) is not None:
