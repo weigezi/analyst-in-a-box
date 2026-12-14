@@ -149,3 +149,50 @@ def test_unrelated_derived_dim_is_not_a_hit(tmp_path):
 def test_ordinary_dim_is_not_a_hit(tmp_path):
     ws = _ws(tmp_path, dims=["region"])
     assert not dimension_comes_from_metric(ws, "amount", "region")
+
+
+def test_by_key_count_only_reaches_no_value_column(tmp_path):
+    """by_key [oid] (row count): columns[0] is a key → skip; no columns[1] → empty raw set."""
+    from aib.structure_cause import _derive_by_name, _raw_columns
+    ws = _ws(
+        tmp_path, dims=["rows_per_order_band"],
+        measures={
+            "orders_m": {"source": "data", "agg": "count_distinct", "column": "oid",
+                         "date": "order_date", "dimensions": ["rows_per_order_band"]},
+        },
+        metrics={"orders": {"label": "Orders", "measure": "orders_m", "unit": "count"}},
+        derive=[
+            {"name": "n", "op": "by_key", "columns": ["oid"]},
+            {"name": "rows_per_order_band", "op": "bands", "columns": ["n"],
+             "edges": [0, 1, 2], "labels": ["one", "many"]},
+        ],
+    )
+    assert metric_value_columns(ws, "orders") == {"oid"}
+    assert _raw_columns("n", _derive_by_name(ws)) == set()
+    assert _raw_columns("rows_per_order_band", _derive_by_name(ws)) == set()
+    assert not dimension_comes_from_metric(ws, "orders", "rows_per_order_band")
+
+
+def test_by_key_sum_div_bands_chain_hits_amount(tmp_path):
+    """per_order_amount_band = bands(div(by_key sum [oid, amount], by_key count [oid]))."""
+    from aib.structure_cause import _derive_by_name, _raw_columns
+    derive = [
+        {"name": "s", "op": "by_key", "columns": ["oid", "amount"]},
+        {"name": "n", "op": "by_key", "columns": ["oid"]},
+        {"name": "avg", "op": "div", "columns": ["s", "n"]},
+        {"name": "per_order_amount_band", "op": "bands", "columns": ["avg"],
+         "edges": [0, 50, 100], "labels": ["lo", "hi"]},
+    ]
+    ws = _ws(tmp_path, dims=["per_order_amount_band"], derive=derive)
+    raw = _raw_columns("per_order_amount_band", _derive_by_name(ws))
+    assert raw == {"amount"}
+    assert dimension_comes_from_metric(ws, "amount", "per_order_amount_band")
+    # Key oid alone must not create a hit for an oid-based order-count metric via this chain's n.
+    assert not dimension_comes_from_metric(
+        _ws(tmp_path / "o", dims=["per_order_amount_band"], measures={
+            "orders_m": {"source": "data", "agg": "count_distinct", "column": "oid",
+                         "date": "order_date", "dimensions": ["per_order_amount_band"]},
+        }, metrics={"orders": {"label": "Orders", "measure": "orders_m", "unit": "count"}},
+            derive=derive),
+        "orders", "per_order_amount_band",
+    )

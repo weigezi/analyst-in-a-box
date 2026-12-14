@@ -1,7 +1,10 @@
 """Report-side: a derived dimension built from the analysed metric is structure, not a cause.
 
 Reads only Workspace (metrics, measures, sources.specs[*].derive_columns). Follows each
-entry's `columns` list only — never op names, never per-question logic.
+entry's `columns` list (and ignores extra keys such as bands' `edges` / `labels`).
+
+Exception (data-driven): for some ops, certain column *positions* are grouping keys, not
+value sources — skip those indices when tracing. No column-name special cases.
 """
 
 from __future__ import annotations
@@ -9,9 +12,22 @@ from __future__ import annotations
 NOTE_ZH = "这是结构，不是原因。"
 NOTE_EN = "This is structure, not a cause."
 
+# Per-op indices in `columns` that are grouping keys (not value sources to follow).
+# by_key: columns[0] is the key (e.g. order id); columns[1] if present is the value.
+KEY_COLUMN_INDEX: dict[str, frozenset[int]] = {
+    "by_key": frozenset({0}),
+}
+
 
 def note(lang: str) -> str:
     return NOTE_ZH if lang == "zh" else NOTE_EN
+
+
+def _value_columns(entry: dict) -> list[str]:
+    """Columns to follow for tracing: skip key positions for the entry's op."""
+    cols = list(entry.get("columns") or [])
+    skip = KEY_COLUMN_INDEX.get(str(entry.get("op") or ""), frozenset())
+    return [str(c) for i, c in enumerate(cols) if i not in skip]
 
 
 def _metric_measures(ws, metric: str) -> list[str]:
@@ -45,9 +61,9 @@ def metric_value_columns(ws, metric: str) -> set[str]:
     return cols
 
 
-def _derive_by_name(ws) -> dict[str, list[str]]:
-    """Map derived column name → its input `columns` list (later specs win on duplicate names)."""
-    out: dict[str, list[str]] = {}
+def _derive_by_name(ws) -> dict[str, dict]:
+    """Map derived column name → the derive entry (later specs win on duplicate names)."""
+    out: dict[str, dict] = {}
     specs = getattr(getattr(ws, "sources", None), "specs", None) or {}
     for src in specs.values():
         if not isinstance(src, dict):
@@ -59,12 +75,16 @@ def _derive_by_name(ws) -> dict[str, list[str]]:
             cols = entry.get("columns")
             if not name or not isinstance(cols, (list, tuple)):
                 continue
-            out[str(name)] = [str(c) for c in cols]
+            out[str(name)] = entry
     return out
 
 
-def _raw_columns(name: str, derive: dict[str, list[str]], seen: set[str] | None = None) -> set[str]:
-    """Follow derive_columns chains to raw (non-derived) columns via `columns` only."""
+def _raw_columns(name: str, derive: dict[str, dict], seen: set[str] | None = None) -> set[str]:
+    """Follow derive_columns chains to raw columns via value-source `columns` only.
+
+    Key positions (see KEY_COLUMN_INDEX) are skipped. A by_key row-count with only the
+    key column therefore contributes no value columns.
+    """
     seen = seen or set()
     if name in seen:
         return set()
@@ -72,7 +92,7 @@ def _raw_columns(name: str, derive: dict[str, list[str]], seen: set[str] | None 
     if name not in derive:
         return {name}
     out: set[str] = set()
-    for col in derive[name]:
+    for col in _value_columns(derive[name]):
         if col in derive:
             out |= _raw_columns(col, derive, seen)
         else:

@@ -355,3 +355,62 @@ def test_reg_region_and_amount_band_in_one_run_note_once(tmp_path):
     en = report.render(ws, s, "en", out_dir=None)
     assert _note_count(zh, NOTE_ZH) == 1
     assert _note_count(en, NOTE_EN) == 1
+
+
+# ---------- by_key chains (declarations injected; loader ops not on main yet) ----------
+
+def test_by_key_count_band_with_order_count_metric_no_note(tmp_path):
+    """rows_per_order_band = bands(by_key count [oid]); metric = count_distinct(oid) → no note."""
+    frame = _rows()
+    frame = frame.rename(columns={"amount_band": "rows_per_order_band"})
+    dims = ["rows_per_order_band", "region"]
+    root = build_ws(
+        tmp_path / "bk_miss", dims=dims, frame=frame,
+        measures={
+            "orders_m": {
+                "source": "data", "agg": "count_distinct", "column": "oid",
+                "date": "order_date", "dimensions": dims,
+            },
+        },
+        metrics={
+            "orders": {
+                "label": {"en": "Orders", "zh": "订单"},
+                "measure": "orders_m", "unit": "count",
+            },
+        },
+    )
+    ws = Workspace(root)
+    _inject_derive(ws, [
+        {"name": "n", "op": "by_key", "columns": ["oid"]},
+        {"name": "rows_per_order_band", "op": "bands", "columns": ["n"],
+         "edges": [0, 1, 2], "labels": ["one", "many"]},
+    ])
+    s = _run(ws, "orders", ["rows_per_order_band"], tmp_path, "bk_miss")
+    zh = report.render(ws, s, "zh", out_dir=None)
+    en = report.render(ws, s, "en", out_dir=None)
+    assert NOTE_ZH not in zh and NOTE_EN not in en
+
+
+def test_by_key_sum_div_bands_amount_hit_note_once_not_main(tmp_path):
+    """per_order_amount_band = bands(div(by_key sum [oid, amount], by_key count [oid]))."""
+    frame = _rows()
+    frame = frame.rename(columns={"amount_band": "per_order_amount_band"})
+    dims = ["per_order_amount_band", "region"]
+    root = build_ws(tmp_path / "bk_hit", dims=dims, frame=frame)
+    ws = Workspace(root)
+    _inject_derive(ws, [
+        {"name": "s", "op": "by_key", "columns": ["oid", "amount"]},
+        {"name": "n", "op": "by_key", "columns": ["oid"]},
+        {"name": "avg", "op": "div", "columns": ["s", "n"]},
+        {"name": "per_order_amount_band", "op": "bands", "columns": ["avg"],
+         "edges": [0, 50, 200], "labels": ["lo", "hi"]},
+    ])
+    s = _run(ws, "amount", ["per_order_amount_band"], tmp_path, "bk_hit")
+    zh = report.render(ws, s, "zh", out_dir=None)
+    en = report.render(ws, s, "en", out_dir=None)
+    assert _note_count(zh, NOTE_ZH) == 1
+    assert _note_count(en, NOTE_EN) == 1
+    main = (s.get("narrative") or {}).get("main")
+    assert main is None or main.get("dimension") != "per_order_amount_band"
+    assert not _main_cause_line(_conclusion(zh), "zh")
+    assert not _main_cause_line(_conclusion(en), "en")
