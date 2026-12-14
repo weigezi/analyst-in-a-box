@@ -19,13 +19,6 @@ from .workspace import label
 def _structure_dim(ws, s, dim: str | None) -> bool:
     return bool(dim) and structure_cause.dimension_comes_from_metric(ws, s.get("metric"), dim)
 
-
-def _with_structure_note(ws, s, dim: str | None, lang: str, text: str) -> str:
-    """Append the structure note when this dimension comes from the analysed metric."""
-    if not _structure_dim(ws, s, dim):
-        return text
-    return structure_cause.with_note(text, lang)
-
 T = {
     "zh": {
         "conclusion": "结论", "unusual": "算不算异常", "breakdown": "拆解", "why": "为什么", "who": "谁该做什么",
@@ -1058,7 +1051,6 @@ def _cut_verdict(ws, world, s, cut, lang):
         led = t["dom_general_change"]
     else:
         led = _dominance(ws, world, cut, lang)
-    led = _with_structure_note(ws, s, cut.get("dimension"), lang, led)
     return out + ["", t["dominance"].format(t=led)]
 
 
@@ -1364,6 +1356,8 @@ def render(ws, s, lang="zh", out_dir: Path | None = None) -> str:
     unit = ws.metrics[m].get("unit")
     mlab = label(ws.metrics[m].get("label", m), lang)
     q = s["qualify"]
+    # Structure note at most once: first place a metric-derived dimension appears.
+    note_once = structure_cause.NoteOnce(lang)
     title = label(s["config"].get("question"), lang) if s["config"].get("question") else f"{mlab} {s['current'][0]}~{s['current'][1]}"
     L = [f"# {title}", ""]
     hard_block = s["blocked"]
@@ -1451,17 +1445,6 @@ def render(ws, s, lang="zh", out_dir: Path | None = None) -> str:
     # A "no cut / no breakdown" accounting line is wrong when a formula (or other) breakdown table exists.
     has_other_breakdown = bool(s.get("horizontal") or s.get("tree") or s.get("pvm") or s.get("growth_accounting"))
     if not blocked and sent_text and not (sent.get("no_cut") and has_other_breakdown):
-        # Cross-cell sentence: mark when any named step dimension comes from the metric.
-        chart = (s.get("charts") or {}).get("waterfall") or {}
-        step_dims = {st.get("dimension") for st in (chart.get("steps") or []) if st.get("dimension")}
-        for d in step_dims:
-            if _structure_dim(ws, s, d):
-                sent_text = structure_cause.with_note(sent_text, lang)
-                break
-        else:
-            # First-pass single-dimension sentence path (no chart steps): use the first cut dim.
-            if first_cut and _structure_dim(ws, s, first_cut.get("dimension")):
-                sent_text = structure_cause.with_note(sent_text, lang)
         L += ["", sent_text]
         if n.get("residual_concentrated_note"):
             L.append(t["residual_concentrated_note"])
@@ -1474,28 +1457,24 @@ def render(ws, s, lang="zh", out_dir: Path | None = None) -> str:
                 f"{seg_label(ws, world, dist_dim, d['key'], lang)}"
                 f" {fmt(d['value'], unit, True)}" for d in dist if d.get("key") is not None)
             if items:
-                line = t["general_change_dist"].format(items=items)
-                L.append(_with_structure_note(ws, s, dist_dim, lang, line))
+                L.append(t["general_change_dist"].format(items=items))
         res = n.get("residual") or {}
         if res:
             L.append(t["general_change_residual"].format(
                 n=res.get("n_groups") or 0, v=fmt(res.get("value"), unit, True),
                 p=pct(res.get("contribution"), False)))
         if n.get("offsets"):
-            line = t["offsets"].format(items=p["comma"].join(
-                f"{seg_label(ws, world, o['dimension'], o['key'], lang)} {fmt(o['value'], unit, True)}" for o in n["offsets"]))
-            if any(_structure_dim(ws, s, o.get("dimension")) for o in n["offsets"]):
-                line = structure_cause.with_note(line, lang)
-            L.append(line)
+            L.append(t["offsets"].format(items=p["comma"].join(
+                f"{seg_label(ws, world, o['dimension'], o['key'], lang)} {fmt(o['value'], unit, True)}" for o in n["offsets"])))
     elif not blocked and n.get("main") and (top is None or top.get("merged_from")):
         # Finding that cleared the three gates without (or beyond) a drill leaf.
+        # Structure dims are excluded from narrative.main; if one slips through, note once here.
         mcell = n["main"]
         dim = mcell.get("dimension")
         if dim and dim not in (s.get("question_scope") or {}):
             segname = f"{label(ws.dimensions.get(dim, {}).get('label', dim), lang)}={seg_label(ws, world, dim, mcell['key'], lang)}"
             line = t["main_rate"].format(seg=segname, v=fmt(mcell.get("value"), unit, True))
-            # If a conclusion sentence must mention a structure dim, it carries the note (never main-cause).
-            L += ["", _with_structure_note(ws, s, dim, lang, line)]
+            L += ["", note_once.apply(line, _structure_dim(ws, s, dim))]
     if top and not top.get("merged_from") and n.get("main"):
         cut = s["cuts"][top["cut"]]
         r = cut["result"]
@@ -1510,7 +1489,7 @@ def render(ws, s, lang="zh", out_dir: Path | None = None) -> str:
             line = t["main_rate"].format(seg=segname, v=fmt(val, unit, True))
         else:
             line = t["main_abs"].format(seg=segname, v=pp(val), p=pct(r.get("top1_abs_share"), False))
-        L += ["", _with_structure_note(ws, s, main_dim, lang, line)]
+        L += ["", note_once.apply(line, _structure_dim(ws, s, main_dim))]
         if rest and rest.get("rest_usual_change") is not None:
             f_ = (lambda x: fmt(x, unit, True)) if rest["kind"] == "rate_difference" else pct
             L.append(t["rest_line"].format(r=f_(rest["rest_change"]), u=f_(rest["rest_usual_change"]),
@@ -1534,11 +1513,8 @@ def render(ws, s, lang="zh", out_dir: Path | None = None) -> str:
                 items=p["comma"].join(f"{w['window'][0][5:]}~{w['window'][1][5:]} {fw(w['whole_change'])} / {fs(w['change'])}" for w in rw)))
         # No main/secondary boilerplate pairing — only independently passing cells.
         if n.get("offsets"):
-            line = t["offsets"].format(items=p["comma"].join(
-                f"{seg_label(ws, world, o['dimension'], o['key'], lang)} {fmt(o['value'], unit, True)}" for o in n["offsets"]))
-            if any(_structure_dim(ws, s, o.get("dimension")) for o in n["offsets"]):
-                line = structure_cause.with_note(line, lang)
-            L.append(line)
+            L.append(t["offsets"].format(items=p["comma"].join(
+                f"{seg_label(ws, world, o['dimension'], o['key'], lang)} {fmt(o['value'], unit, True)}" for o in n["offsets"])))
         term = top.get("dominant_term")
         solid = [c for c in top["citations"] if c.get("explains", "change") == "change"
                  and (c["checks"]["status"] == "supported" if c.get("external") else c.get("status") == "confirmed")]
@@ -1568,9 +1544,10 @@ def render(ws, s, lang="zh", out_dir: Path | None = None) -> str:
     ro = [] if blocked else _ruled_out(ws, s, n, lang, unit)
     if ro:
         ro_line = t["ruled_out"].format(items=p["semi"].join(ro))
-        if any(_structure_dim(ws, s, r.get("dimension")) for r in (n.get("ruled_out") or []) if r.get("kind") == "cut_spread"):
-            ro_line = structure_cause.with_note(ro_line, lang)
-        L += ["", ro_line]
+        # First place the dimension name often appears in the conclusion.
+        hit_ro = any(_structure_dim(ws, s, r.get("dimension"))
+                     for r in (n.get("ruled_out") or []) if r.get("kind") == "cut_spread")
+        L += ["", note_once.apply(ro_line, hit_ro)]
     L.append("")
 
     L += [f"## {t['unusual']}", ""]
@@ -1645,8 +1622,8 @@ def render(ws, s, lang="zh", out_dir: Path | None = None) -> str:
         L.append("")
     for i, cut in enumerate(s["cuts"]):
         dl = label(ws.dimensions[cut["dimension"]].get("label", cut["dimension"]), lang)
-        if _structure_dim(ws, s, cut.get("dimension")):
-            dl = structure_cause.with_note(dl, lang)
+        # First cut heading for a metric-derived dim gets the note if conclusion did not already.
+        dl = note_once.apply(dl, _structure_dim(ws, s, cut.get("dimension")))
         scope = " / ".join(f"{label(ws.dimensions[k].get('label', k), lang)}={seg_label(ws, world, k, val, lang)}" for k, val in cut["filters"].items())
         L += [f"### {i + 1}. {dl}" + (f"{p['open']}{scope}{p['close']}" if scope else ""), ""]
         if cut.get("reach") == "outside_network":
@@ -1659,14 +1636,16 @@ def render(ws, s, lang="zh", out_dir: Path | None = None) -> str:
         if out_dir is not None:
             vf = _cut_value(cut)
             tot_abs = math.fsum(abs(x[vf]) for x in cut["result"]["segments"]) or None
+            # Chart caption uses the plain dim label (note already placed once above when hit).
+            dlab = label(ws.dimensions[cut["dimension"]].get("label", cut["dimension"]), lang)
             rows = [(seg_label(ws, world, cut["dimension"], x["key"], lang), x[vf], abs(x[vf]) / tot_abs if tot_abs else None)
                     for x in cut["result"]["segments"]]
             charts = Path(out_dir) / "charts"
             charts.mkdir(parents=True, exist_ok=True)
             name = f"cut{i + 1}.{lang}.svg"
-            (charts / name).write_text(bar_svg(rows, f"{dl}{p['open']}{t['bar_note']}{p['close']}", _value_text(cut, unit)),
+            (charts / name).write_text(bar_svg(rows, f"{dlab}{p['open']}{t['bar_note']}{p['close']}", _value_text(cut, unit)),
                                        encoding="utf-8")
-            L += ["", f"![{dl}](charts/{name})"]
+            L += ["", f"![{dlab}](charts/{name})"]
         L.append("")
     tree = s.get("tree")
     if tree and len(tree["identities"]) > 1:

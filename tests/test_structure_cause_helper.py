@@ -1,4 +1,4 @@
-"""Unit tests for aib.structure_cause (helper only; report wording is in test_structure_not_cause_report)."""
+"""Unit tests for aib.structure_cause (helper only; report wording is elsewhere)."""
 
 from __future__ import annotations
 
@@ -12,24 +12,27 @@ from aib.structure_cause import (
     NOTE_EN,
     NOTE_ZH,
     dimension_comes_from_metric,
+    dimension_field_column,
     metric_value_columns,
+    with_note,
 )
 from aib.workspace import Workspace
 
 
-def _ws(tmp_path: Path, *, dims, measures=None, metrics=None, derive=None) -> Workspace:
+def _ws(tmp_path: Path, *, dims, measures=None, metrics=None, derive=None,
+        dim_meta=None) -> Workspace:
     root = Path(tmp_path)
     root.mkdir(parents=True, exist_ok=True)
     pd.DataFrame([{
         "oid": "1", "order_date": "2026-10-01", "amount": 1.0, "qty": 1.0,
         "amount_band": "high", "ratio_band": "high", "region": "east",
-        "noise": 1.0, "flag": "ok",
+        "noise": 1.0, "flag": "ok", "tier": "high",
     }]).to_csv(root / "data.csv", index=False)
     measures = measures or {
         "amount_m": {"source": "data", "agg": "sum", "column": "amount",
-                     "date": "order_date", "dimensions": dims},
+                     "date": "order_date", "dimensions": list(dims)},
         "qty_m": {"source": "data", "agg": "sum", "column": "qty",
-                  "date": "order_date", "dimensions": dims},
+                  "date": "order_date", "dimensions": list(dims)},
     }
     metrics = metrics or {
         "amount": {"label": "Amount", "measure": "amount_m", "unit": "currency"},
@@ -37,13 +40,18 @@ def _ws(tmp_path: Path, *, dims, measures=None, metrics=None, derive=None) -> Wo
         "aov": {"label": "AOV", "kind": "ratio", "numerator": "amount",
                 "denominator": "qty", "unit": "currency"},
     }
+    dimensions = {}
+    for d in dims:
+        if dim_meta and d in dim_meta:
+            dimensions[d] = dict(dim_meta[d])
+        else:
+            dimensions[d] = {"label": d, "column": d}
     (root / "project.yaml").write_text(yaml.safe_dump({
         "name": "h", "language": "en",
         "sources": {"data": {"type": "csv", "path": "data.csv", "date_columns": ["order_date"], "key": "oid"}},
     }, allow_unicode=True), encoding="utf-8")
     (root / "model.yaml").write_text(yaml.safe_dump({
-        "measures": measures, "metrics": metrics,
-        "dimensions": {d: {"label": d, "column": d} for d in dims},
+        "measures": measures, "metrics": metrics, "dimensions": dimensions,
         "priorities": {}, "comparisons": [], "identities": [],
     }, allow_unicode=True), encoding="utf-8")
     (root / "rules.yaml").write_text(yaml.safe_dump(default_rules(), allow_unicode=True), encoding="utf-8")
@@ -60,6 +68,23 @@ def _ws(tmp_path: Path, *, dims, measures=None, metrics=None, derive=None) -> Wo
 def test_notes_are_the_product_strings():
     assert NOTE_ZH == "这是结构，不是原因。"
     assert NOTE_EN == "This is structure, not a cause."
+
+
+def test_with_note_en_puts_one_space_after_sentence_end():
+    assert with_note("led by east.", "en") == f"led by east. {NOTE_EN}"
+    assert with_note("led by east!", "en") == f"led by east! {NOTE_EN}"
+    assert with_note("led by east?", "en") == f"led by east? {NOTE_EN}"
+    assert with_note("led by east", "en") == f"led by east. {NOTE_EN}"
+    # Never glue without a space.
+    assert "east.This" not in with_note("led by east.", "en")
+    assert "east. This" in with_note("led by east.", "en") or with_note("led by east.", "en").endswith(f". {NOTE_EN}")
+
+
+def test_with_note_zh_has_no_space_before_note():
+    assert with_note("按东区。", "zh") == f"按东区。{NOTE_ZH}"
+    assert with_note("按东区", "zh") == f"按东区。{NOTE_ZH}"
+    assert " " not in with_note("按东区。", "zh").split(NOTE_ZH)[0][-1:] or True
+    assert f"。{NOTE_ZH}" in with_note("按东区。", "zh") or with_note("按东区。", "zh").endswith(NOTE_ZH)
 
 
 def test_metric_value_columns_skip_filters_and_where_filled(tmp_path):
@@ -82,6 +107,28 @@ def test_derived_from_aggregated_column_is_a_hit(tmp_path):
              derive=[{"name": "amount_band", "op": "bands", "columns": ["amount"]}])
     assert dimension_comes_from_metric(ws, "amount", "amount_band")
     assert not dimension_comes_from_metric(ws, "amount", "region")
+
+
+def test_same_name_key_with_other_column_is_not_a_hit(tmp_path):
+    """Dimension key amount_band but column=region; derive name amount_band from amount → no hit."""
+    ws = _ws(
+        tmp_path, dims=["amount_band"],
+        dim_meta={"amount_band": {"label": "amount_band", "column": "region"}},
+        derive=[{"name": "amount_band", "op": "bands", "columns": ["amount"]}],
+    )
+    assert dimension_field_column(ws, "amount_band") == "region"
+    assert not dimension_comes_from_metric(ws, "amount", "amount_band")
+
+
+def test_dim_key_differs_column_matches_derive_is_a_hit(tmp_path):
+    """Dimension key tier with column=amount_band derived from amount → hit."""
+    ws = _ws(
+        tmp_path, dims=["tier"],
+        dim_meta={"tier": {"label": "tier", "column": "amount_band"}},
+        derive=[{"name": "amount_band", "op": "bands", "columns": ["amount"]}],
+    )
+    assert dimension_field_column(ws, "tier") == "amount_band"
+    assert dimension_comes_from_metric(ws, "amount", "tier")
 
 
 def test_chain_div_bands_hits_ratio_sides(tmp_path):

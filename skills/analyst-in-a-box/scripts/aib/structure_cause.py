@@ -1,7 +1,7 @@
 """Report-side: a derived dimension built from the analysed metric is structure, not a cause.
 
-Reads only Workspace (metrics, measures, sources.specs[*].derive_columns). No op names, no
-column-name special cases, no per-question logic.
+Reads only Workspace (metrics, measures, sources.specs[*].derive_columns). Follows each
+entry's `columns` list only — never op names, never per-question logic.
 """
 
 from __future__ import annotations
@@ -64,7 +64,7 @@ def _derive_by_name(ws) -> dict[str, list[str]]:
 
 
 def _raw_columns(name: str, derive: dict[str, list[str]], seen: set[str] | None = None) -> set[str]:
-    """Follow derive_columns chains to raw (non-derived) columns."""
+    """Follow derive_columns chains to raw (non-derived) columns via `columns` only."""
     seen = seen or set()
     if name in seen:
         return set()
@@ -80,23 +80,25 @@ def _raw_columns(name: str, derive: dict[str, list[str]], seen: set[str] | None 
     return out
 
 
-def _dimension_column(ws, dimension: str) -> str:
+def dimension_field_column(ws, dimension: str) -> str:
+    """The column this dimension cuts on: model `column` if present, else the dimension key."""
     meta = (ws.dimensions or {}).get(dimension) or {}
-    return str(meta.get("column") or dimension)
+    if isinstance(meta, dict) and "column" in meta and meta["column"] is not None and meta["column"] != "":
+        return str(meta["column"])
+    return str(dimension)
 
 
 def dimension_comes_from_metric(ws, metric: str, dimension: str) -> bool:
-    """True iff the dimension is a derived column whose chain reaches a metric value column."""
+    """True iff the dimension's field column is a derive_columns `name` whose chain hits the metric."""
     if not dimension or not metric:
         return False
     derive = _derive_by_name(ws)
     if not derive:
         return False
-    col = _dimension_column(ws, dimension)
-    # Must itself appear as a derive_columns `name` (ordinary dims are never hits).
-    if col not in derive and dimension not in derive:
+    # Use the dimension's `column` when set; fall back to the key only when `column` is absent.
+    start = dimension_field_column(ws, dimension)
+    if start not in derive:
         return False
-    start = col if col in derive else dimension
     raw = _raw_columns(start, derive)
     return bool(raw & metric_value_columns(ws, metric))
 
@@ -119,15 +121,34 @@ def structure_dimensions(ws, s: dict) -> set[str]:
 
 
 def with_note(text: str, lang: str) -> str:
-    """Append the structure note once if it is not already present."""
+    """Append the structure note once if it is not already present.
+
+    zh: no space before the note. en: exactly one space before the note.
+    """
     n = note(lang)
     if not text:
         return n
     if n in text:
         return text
-    # Keep a single space (or Chinese period context) before the note.
-    if text[-1] in "。．.!？?":
-        return f"{text}{n}"
     if lang == "zh":
-        return f"{text}{n}" if text.endswith(("，", "：", "、")) else f"{text}。{n}"
-    return f"{text} {n}" if text.endswith((".", ":", ",")) else f"{text}. {n}"
+        if text[-1] in "。．.!？?，：、":
+            return f"{text}{n}"
+        return f"{text}。{n}"
+    # English: always one space before the note.
+    if text[-1] in ".!?,:;":
+        return f"{text} {n}"
+    return f"{text}. {n}"
+
+
+class NoteOnce:
+    """Append the structure note at most once per report (md or HTML page)."""
+
+    def __init__(self, lang: str):
+        self.lang = lang
+        self.done = False
+
+    def apply(self, text: str, hit: bool) -> str:
+        if not hit or self.done:
+            return text
+        self.done = True
+        return with_note(text, self.lang)

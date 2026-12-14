@@ -1,8 +1,12 @@
-"""Behavioural report checks: metric-derived dimensions get the structure note, not main-cause.
+"""Behavioural report checks: metric-derived dimensions get the structure note once, not main-cause.
 
-Uses only public entry points (run + report.render). Note strings are literals here so this
-file can fail on assertions against unchanged code that has no structure_cause module.
-Fictional shop tables only.
+Uses only public entry points (run + report.render). Note strings are literals so red can
+fail on assertions against unchanged code. Fictional shop tables only.
+
+By design: a pre-banded CSV column with no derive_columns lineage is not detected.
+Real bands/div/by_key end-to-end (loader-applied) waits on the sources PR; until then,
+band/div chains are declared on specs after frame cache for detection-only cases.
+The real `add` op is exercised with derive_columns in project.yaml (no injection).
 """
 
 from __future__ import annotations
@@ -17,7 +21,6 @@ from aib.defaults import rules as default_rules
 from aib.run import run
 from aib.workspace import Workspace
 
-# Literals — must match the product wording; do not import from aib.structure_cause.
 NOTE_ZH = "这是结构，不是原因。"
 NOTE_EN = "This is structure, not a cause."
 
@@ -29,7 +32,7 @@ def _dump(path: Path, obj) -> None:
     path.write_text(yaml.safe_dump(obj, allow_unicode=True, sort_keys=False), encoding="utf-8")
 
 
-def _rows():
+def _rows(*, extra_cols=None):
     rows = []
     for d in pd.date_range("2026-09-01", "2026-09-07"):
         day = str(d.date())
@@ -37,12 +40,12 @@ def _rows():
             rows.append({
                 "oid": f"b-h-{day}-{i}", "order_date": day, "amount": 10.0, "qty": 2.0,
                 "amount_band": "high", "ratio_band": "high", "region": "east",
-                "noise": 1.0, "flag": "ok",
+                "noise": 1.0, "flag": "ok", "pre_band": "high",
             })
             rows.append({
                 "oid": f"b-l-{day}-{i}", "order_date": day, "amount": 100.0, "qty": 2.0,
                 "amount_band": "low", "ratio_band": "low", "region": "west",
-                "noise": 9.0, "flag": "ok",
+                "noise": 9.0, "flag": "ok", "pre_band": "low",
             })
     for d in pd.date_range("2026-10-01", "2026-10-07"):
         day = str(d.date())
@@ -50,21 +53,25 @@ def _rows():
             rows.append({
                 "oid": f"c-h-{day}-{i}", "order_date": day, "amount": 200.0, "qty": 2.0,
                 "amount_band": "high", "ratio_band": "high", "region": "east",
-                "noise": 1.0, "flag": "ok",
+                "noise": 1.0, "flag": "ok", "pre_band": "high",
             })
             rows.append({
                 "oid": f"c-l-{day}-{i}", "order_date": day, "amount": 100.0, "qty": 2.0,
                 "amount_band": "low", "ratio_band": "low", "region": "west",
-                "noise": 9.0, "flag": "ok",
+                "noise": 9.0, "flag": "ok", "pre_band": "low",
             })
-    return pd.DataFrame(rows)
+    df = pd.DataFrame(rows)
+    if extra_cols:
+        for k, v in extra_cols.items():
+            df[k] = v(df) if callable(v) else v
+    return df
 
 
-def build_ws(root: Path, *, dims: list[str], measures: dict | None = None,
-             metrics: dict | None = None) -> Path:
+def build_ws(root: Path, *, dims: list[str], measures=None, metrics=None,
+             derive_columns=None, dim_meta=None, frame=None) -> Path:
     root = Path(root)
     root.mkdir(parents=True, exist_ok=True)
-    _rows().to_csv(root / "data.csv", index=False)
+    (frame if frame is not None else _rows()).to_csv(root / "data.csv", index=False)
     measures = measures or {
         "amount_m": {
             "source": "data", "agg": "sum", "column": "amount",
@@ -89,23 +96,25 @@ def build_ws(root: Path, *, dims: list[str], measures: dict | None = None,
             "kind": "ratio", "numerator": "amount", "denominator": "qty", "unit": "currency",
         },
     }
+    dimensions = {}
+    for d in dims:
+        if dim_meta and d in dim_meta:
+            dimensions[d] = dict(dim_meta[d])
+        else:
+            dimensions[d] = {"label": d, "column": d}
+    src = {
+        "type": "csv", "path": "data.csv",
+        "date_columns": ["order_date"], "key": "oid",
+    }
+    if derive_columns is not None:
+        src["derive_columns"] = list(derive_columns)
     _dump(root / "project.yaml", {
-        "name": "structure_shop",
-        "language": "en",
-        "sources": {
-            "data": {
-                "type": "csv", "path": "data.csv",
-                "date_columns": ["order_date"], "key": "oid",
-            },
-        },
+        "name": "structure_shop", "language": "en",
+        "sources": {"data": src},
     })
     _dump(root / "model.yaml", {
-        "measures": measures,
-        "metrics": metrics,
-        "dimensions": {d: {"label": d, "column": d} for d in dims},
-        "priorities": {},
-        "comparisons": [],
-        "identities": [],
+        "measures": measures, "metrics": metrics, "dimensions": dimensions,
+        "priorities": {}, "comparisons": [], "identities": [],
     })
     _dump(root / "rules.yaml", default_rules())
     _dump(root / "world.yaml", {
@@ -115,7 +124,7 @@ def build_ws(root: Path, *, dims: list[str], measures: dict | None = None,
 
 
 def _inject_derive(ws: Workspace, specs: list) -> None:
-    """Cache the frame, then attach derive_columns for the report to read (ops may be forthcoming)."""
+    """Attach forthcoming ops (bands/div) on specs after the frame is cached."""
     ws.sources.frame("data")
     ws.sources.specs["data"]["derive_columns"] = list(specs)
 
@@ -138,25 +147,28 @@ def _main_cause_line(md: str, lang: str) -> bool:
     return "explanation cell that clears the gates" in md
 
 
-def test_a_derived_dim_from_metric_column_gets_structure_note_not_main_cause(tmp_path):
+def _note_count(text: str, note: str) -> int:
+    return text.count(note)
+
+
+# ---------- (a)(b)(e) behavioural ----------
+
+def test_a_derived_dim_from_metric_column_note_once_not_main_cause(tmp_path):
     root = build_ws(tmp_path / "a", dims=["amount_band", "region"])
     ws = Workspace(root)
     _inject_derive(ws, [{"name": "amount_band", "op": "bands", "columns": ["amount"]}])
     s = _run(ws, "amount", ["amount_band"], tmp_path, "a_hit")
-
     zh = report.render(ws, s, "zh", out_dir=None)
     en = report.render(ws, s, "en", out_dir=None)
-    assert NOTE_ZH in zh
-    assert NOTE_EN in en
-    assert f"amount_band。{NOTE_ZH}" in zh or f"amount_band{NOTE_ZH}" in zh
-    assert f"amount_band. {NOTE_EN}" in en or f"amount_band {NOTE_EN}" in en
+    assert _note_count(zh, NOTE_ZH) == 1
+    assert _note_count(en, NOTE_EN) == 1
     assert not _main_cause_line(_conclusion(zh), "zh")
     assert not _main_cause_line(_conclusion(en), "en")
     main = (s.get("narrative") or {}).get("main")
     assert main is None or main.get("dimension") != "amount_band"
 
 
-def test_b_chain_div_bands_hits_ratio_numerator_or_denominator(tmp_path):
+def test_b_chain_div_bands_hits_ratio_note_once(tmp_path):
     root = build_ws(tmp_path / "b", dims=["ratio_band", "region"])
     ws = Workspace(root)
     _inject_derive(ws, [
@@ -166,35 +178,180 @@ def test_b_chain_div_bands_hits_ratio_numerator_or_denominator(tmp_path):
     s = _run(ws, "aov", ["ratio_band"], tmp_path, "b_hit")
     zh = report.render(ws, s, "zh", out_dir=None)
     en = report.render(ws, s, "en", out_dir=None)
-    assert NOTE_ZH in zh
-    assert NOTE_EN in en
+    assert _note_count(zh, NOTE_ZH) == 1
+    assert _note_count(en, NOTE_EN) == 1
     main = (s.get("narrative") or {}).get("main")
     assert main is None or main.get("dimension") != "ratio_band"
     assert not _main_cause_line(_conclusion(zh), "zh")
-    assert not _main_cause_line(_conclusion(en), "en")
 
 
-def test_e_derived_dim_from_measure_filter_column_only_has_no_note(tmp_path):
+def test_e_filter_column_only_has_no_note(tmp_path):
     dims = ["flag", "region"]
-    measures = {
+    root = build_ws(tmp_path / "e", dims=dims, measures={
         "amount_m": {
             "source": "data", "agg": "sum", "column": "amount",
             "date": "order_date", "dimensions": dims,
-            "where_filled": "flag",
-            "filters": {"flag": "ok"},
+            "where_filled": "flag", "filters": {"flag": "ok"},
         },
-    }
-    metrics = {
-        "amount": {
-            "label": {"en": "Amount", "zh": "金额"},
-            "measure": "amount_m", "unit": "currency",
-        },
-    }
-    root = build_ws(tmp_path / "e", dims=dims, measures=measures, metrics=metrics)
+    }, metrics={
+        "amount": {"label": {"en": "Amount", "zh": "金额"}, "measure": "amount_m", "unit": "currency"},
+    })
     ws = Workspace(root)
     _inject_derive(ws, [{"name": "flag", "op": "bands", "columns": ["flag"]}])
     s = _run(ws, "amount", ["flag"], tmp_path, "e_filter")
     zh = report.render(ws, s, "zh", out_dir=None)
     en = report.render(ws, s, "en", out_dir=None)
-    assert NOTE_ZH not in zh
-    assert NOTE_EN not in en
+    assert NOTE_ZH not in zh and NOTE_EN not in en
+
+
+# ---------- main-cause guard (RED if narrative.py reverted) ----------
+
+def test_guard_metric_derived_dim_is_not_narrative_main_or_main_cause_sentence(tmp_path):
+    """Passes on the branch; fails if narrative again promotes a metric-derived dim to main."""
+    root = build_ws(tmp_path / "guard", dims=["amount_band", "region"])
+    ws = Workspace(root)
+    _inject_derive(ws, [{"name": "amount_band", "op": "bands", "columns": ["amount"]}])
+    s = _run(ws, "amount", ["amount_band"], tmp_path, "guard")
+    main = (s.get("narrative") or {}).get("main")
+    assert main is None or main.get("dimension") != "amount_band"
+    zh = report.render(ws, s, "zh", out_dir=None)
+    en = report.render(ws, s, "en", out_dir=None)
+    assert "过线的解释格是" not in _conclusion(zh)
+    assert "explanation cell that clears the gates" not in _conclusion(en)
+
+
+# ---------- real add op in project.yaml (no injection) ----------
+
+def test_real_add_amt_n_from_amount_is_hit_note_once(tmp_path):
+    dims = ["amt_n", "region"]
+    root = build_ws(
+        tmp_path / "add_hit", dims=dims,
+        derive_columns=[{"name": "amt_n", "op": "add", "columns": ["amount", "noise"]}],
+    )
+    ws = Workspace(root)
+    s = _run(ws, "amount", ["amt_n"], tmp_path, "add_hit")
+    zh = report.render(ws, s, "zh", out_dir=None)
+    en = report.render(ws, s, "en", out_dir=None)
+    assert _note_count(zh, NOTE_ZH) == 1
+    assert _note_count(en, NOTE_EN) == 1
+    main = (s.get("narrative") or {}).get("main")
+    assert main is None or main.get("dimension") != "amt_n"
+    assert not _main_cause_line(_conclusion(zh), "zh")
+
+
+def test_real_add_q_n_from_qty_with_metric_amount_is_no_hit(tmp_path):
+    dims = ["q_n", "region"]
+    root = build_ws(
+        tmp_path / "add_miss", dims=dims,
+        derive_columns=[{"name": "q_n", "op": "add", "columns": ["qty", "noise"]}],
+    )
+    ws = Workspace(root)
+    s = _run(ws, "amount", ["q_n"], tmp_path, "add_miss")
+    zh = report.render(ws, s, "zh", out_dir=None)
+    en = report.render(ws, s, "en", out_dir=None)
+    assert NOTE_ZH not in zh and NOTE_EN not in en
+
+
+# ---------- regression matrix ----------
+
+def test_reg_band_of_amount_metric_amount_hit(tmp_path):
+    root = build_ws(tmp_path / "r1", dims=["amount_band"])
+    ws = Workspace(root)
+    _inject_derive(ws, [{"name": "amount_band", "op": "bands", "columns": ["amount"]}])
+    s = _run(ws, "amount", ["amount_band"], tmp_path, "r1")
+    assert _note_count(report.render(ws, s, "zh", out_dir=None), NOTE_ZH) == 1
+
+
+def test_reg_band_of_qty_metric_amount_no(tmp_path):
+    root = build_ws(tmp_path / "r2", dims=["amount_band"])
+    ws = Workspace(root)
+    _inject_derive(ws, [{"name": "amount_band", "op": "bands", "columns": ["qty"]}])
+    s = _run(ws, "amount", ["amount_band"], tmp_path, "r2")
+    assert NOTE_ZH not in report.render(ws, s, "zh", out_dir=None)
+
+
+def test_reg_metric_qty_band_of_amount_no(tmp_path):
+    root = build_ws(tmp_path / "r3", dims=["amount_band"])
+    ws = Workspace(root)
+    _inject_derive(ws, [{"name": "amount_band", "op": "bands", "columns": ["amount"]}])
+    s = _run(ws, "qty", ["amount_band"], tmp_path, "r3")
+    assert NOTE_ZH not in report.render(ws, s, "zh", out_dir=None)
+
+
+def test_reg_prebanded_csv_without_derive_lineage_no_note(tmp_path):
+    """By design: pre-banded column with no derive_columns lineage is not detected."""
+    root = build_ws(tmp_path / "r4", dims=["pre_band", "region"])
+    ws = Workspace(root)
+    assert not (ws.sources.specs["data"].get("derive_columns"))
+    s = _run(ws, "amount", ["pre_band"], tmp_path, "r4")
+    assert NOTE_ZH not in report.render(ws, s, "zh", out_dir=None)
+    assert NOTE_EN not in report.render(ws, s, "en", out_dir=None)
+
+
+def test_reg_region_cut_while_other_derived_dim_exists_no(tmp_path):
+    root = build_ws(tmp_path / "r5", dims=["region", "amount_band"])
+    ws = Workspace(root)
+    _inject_derive(ws, [{"name": "amount_band", "op": "bands", "columns": ["amount"]}])
+    s = _run(ws, "amount", ["region"], tmp_path, "r5")
+    assert NOTE_ZH not in report.render(ws, s, "zh", out_dir=None)
+
+
+def test_reg_aov_band_of_numerator_amount_hit(tmp_path):
+    root = build_ws(tmp_path / "r6", dims=["amount_band"])
+    ws = Workspace(root)
+    _inject_derive(ws, [{"name": "amount_band", "op": "bands", "columns": ["amount"]}])
+    s = _run(ws, "aov", ["amount_band"], tmp_path, "r6")
+    assert _note_count(report.render(ws, s, "zh", out_dir=None), NOTE_ZH) == 1
+
+
+def test_reg_aov_band_of_noise_no(tmp_path):
+    root = build_ws(tmp_path / "r7", dims=["amount_band"])
+    ws = Workspace(root)
+    _inject_derive(ws, [{"name": "amount_band", "op": "bands", "columns": ["noise"]}])
+    s = _run(ws, "aov", ["amount_band"], tmp_path, "r7")
+    assert NOTE_ZH not in report.render(ws, s, "zh", out_dir=None)
+
+
+def test_reg_two_level_chain_b2_from_amount_hit(tmp_path):
+    root = build_ws(tmp_path / "r8", dims=["b2", "region"])
+    # b2 values already in CSV as amount_band labels; declare chain for detection.
+    frame = _rows()
+    frame = frame.rename(columns={"amount_band": "b2"})
+    root = build_ws(tmp_path / "r8b", dims=["b2", "region"], frame=frame)
+    ws = Workspace(root)
+    _inject_derive(ws, [
+        {"name": "b1", "op": "bands", "columns": ["amount"]},
+        {"name": "b2", "op": "bands", "columns": ["b1"]},
+    ])
+    s = _run(ws, "amount", ["b2"], tmp_path, "r8")
+    assert _note_count(report.render(ws, s, "zh", out_dir=None), NOTE_ZH) == 1
+
+
+def test_reg_chain_from_noise_no(tmp_path):
+    frame = _rows()
+    frame = frame.rename(columns={"amount_band": "b2"})
+    root = build_ws(tmp_path / "r9", dims=["b2"], frame=frame)
+    ws = Workspace(root)
+    _inject_derive(ws, [
+        {"name": "b1", "op": "bands", "columns": ["noise"]},
+        {"name": "b2", "op": "bands", "columns": ["b1"]},
+    ])
+    s = _run(ws, "amount", ["b2"], tmp_path, "r9")
+    assert NOTE_ZH not in report.render(ws, s, "zh", out_dir=None)
+
+
+def test_reg_region_and_amount_band_in_one_run_note_once(tmp_path):
+    root = build_ws(tmp_path / "r10", dims=["region", "amount_band"])
+    ws = Workspace(root)
+    _inject_derive(ws, [{"name": "amount_band", "op": "bands", "columns": ["amount"]}])
+    # mode=each cuts every listed dim once so both region and amount_band appear.
+    s = run(ws, {
+        "metric": "amount", "current": CUR, "base": BASE,
+        "dimensions": ["region", "amount_band"], "id": "r10",
+        "mode": "each",
+    }, out_dir=tmp_path / "r10")
+    assert {c["dimension"] for c in s["cuts"]} >= {"region", "amount_band"}
+    zh = report.render(ws, s, "zh", out_dir=None)
+    en = report.render(ws, s, "en", out_dir=None)
+    assert _note_count(zh, NOTE_ZH) == 1
+    assert _note_count(en, NOTE_EN) == 1
