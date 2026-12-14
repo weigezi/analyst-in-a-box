@@ -315,7 +315,7 @@ h1 {
   background: var(--paper);
 }
 
-/* P1 back to P0: line below the cards, label below the line */
+/* Data health check back to Clarify the question: line below the cards, label below the line */
 .row.three.steps-loop {
   grid-template-rows: auto auto;
   align-items: stretch;
@@ -339,7 +339,7 @@ h1 {
   position: relative;
   height: 30px;
 }
-/* One U from the centre of P0 to the centre of P1 (arrow column is 36px). */
+/* One U from the centre of Clarify the question to Data health check (arrow column is 36px). */
 .backloop .u {
   position: absolute;
   top: 2px;
