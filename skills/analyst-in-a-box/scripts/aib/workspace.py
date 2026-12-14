@@ -43,6 +43,31 @@ class InferredNotADefinition(ValueError):
         super().__init__(f"error: {self.error_id}: inferred {what} is not a usable definition until confirmed")
 
 
+class FilterColumnMissing(ValueError):
+    """A filter names a column that does not exist in the source table.
+    
+    过滤条件里的列在表里找不到。
+    A filter column does not exist in the table being read.
+    """
+
+    error_id = "filter_column_missing"
+
+    def __init__(self, column: str, source: str, dimension: str | None = None):
+        self.column = column
+        self.source = source
+        self.dimension = dimension
+        if dimension:
+            super().__init__(
+                f"error: {self.error_id}: 维度「{dimension}」的过滤列「{column}」在来源「{source}」里不存在 / "
+                f"filter column \"{column}\" for dimension \"{dimension}\" does not exist in source \"{source}\""
+            )
+        else:
+            super().__init__(
+                f"error: {self.error_id}: 过滤列「{column}」在来源「{source}」里不存在 / "
+                f"filter column \"{column}\" does not exist in source \"{source}\""
+            )
+
+
 def accepted_status(via: str = "picked") -> str:
     """Status for an answer the user accepted. `via` is picked | bulk_accept (from answers._via)."""
     if via == "bulk_accept" and not ACCEPT_ALL_CONFIRMS:
@@ -372,20 +397,27 @@ class Workspace:
         exc = self.run_exclude or {}
         return {self.column(name, k): _as_filter_values(v) for k, v in exc.items()}
 
-    def _apply_slice_filters(self, df, fcols: dict, xcols: dict):
+    def _apply_slice_filters(self, df, fcols: dict, xcols: dict, *, source: str = "unknown",
+                              col_to_dim: dict | None = None):
+        """Apply include and exclude filters.
+        
+        col_to_dim: optional {column_name: dimension_id} mapping for error messages.
+        """
         d = df
+        col_to_dim = col_to_dim or {}
         for col, val in fcols.items():
             if col not in d.columns:
-                continue
+                raise FilterColumnMissing(col, source, dimension=col_to_dim.get(col))
             vals = _coerce_to_series(d[col], _as_filter_values(val))
             d = d[d[col].isin(vals)]
         for col, vals in xcols.items():
-            if col in d.columns:
-                coerced = _coerce_to_series(d[col], _as_filter_values(vals))
-                d = d[~d[col].isin(coerced)]
+            if col not in d.columns:
+                raise FilterColumnMissing(col, source, dimension=col_to_dim.get(col))
+            coerced = _coerce_to_series(d[col], _as_filter_values(vals))
+            d = d[~d[col].isin(coerced)]
         return d
 
-    def _daily_frame(self, name, cols, fcols, once=False):
+    def _daily_frame(self, name, cols, fcols, once=False, col_to_dim=None):
         """Day x group table of one measure, cached: window totals become slices of it."""
         xcols = self._exclude_fcols(name)
         key = (name, tuple(cols),
@@ -394,7 +426,12 @@ class Workspace:
         if key not in self._daily:
             m = self.measures[name]
             d = self.sources.frame_once(m["source"]) if once else self.sources.frame(m["source"])
-            d = self._apply_slice_filters(d, fcols, xcols)
+            # Build col_to_dim for xcols (run_exclude) if not provided
+            if col_to_dim is None:
+                col_to_dim = {}
+            xcol_to_dim = {self.column(name, k): k for k in (self.run_exclude or {})}
+            full_col_to_dim = {**col_to_dim, **xcol_to_dim}
+            d = self._apply_slice_filters(d, fcols, xcols, source=m["source"], col_to_dim=full_col_to_dim)
             if m.get("where_filled"):
                 d = d[d[m["where_filled"]].notna()]
             import pandas as pd
@@ -412,10 +449,11 @@ class Workspace:
         once = self._reading(name, copies) == "once"
         cols = [self.column(name, d) for d in (by or [])]
         fcols = {self.column(name, k): v for k, v in (filters or {}).items()}
+        col_to_dim = {self.column(name, k): k for k in (filters or {})}
         xcols = self._exclude_fcols(name)
         if self._additive_by_day(name):
             import pandas as pd
-            f = self._daily_frame(name, cols, fcols, once)
+            f = self._daily_frame(name, cols, fcols, once, col_to_dim=col_to_dim)
             start, end = pd.Timestamp(w[0]), pd.Timestamp(w[1])
             if isinstance(f.index, pd.DatetimeIndex) and f.index.tz is not None:
                 start = start.tz_localize(None) if start.tzinfo is None else start.tz_convert(None)
@@ -434,8 +472,13 @@ class Workspace:
             import pandas as pd
             df = df[~df[m["date"]].isin([pd.Timestamp(x) for x in self.exclude_days])]
         if xcols:
-            df = self._apply_slice_filters(df, {}, xcols)
-        return aggregate(df, m["agg"], m.get("column"), m["date"], w, cols, fcols, m.get("where_filled"))
+            xcol_to_dim = {self.column(name, k): k for k in (self.run_exclude or {})}
+            df = self._apply_slice_filters(df, {}, xcols, source=m["source"], col_to_dim=xcol_to_dim)
+        for col in fcols:
+            if col not in df.columns:
+                raise FilterColumnMissing(col, m["source"], dimension=col_to_dim.get(col))
+        return aggregate(df, m["agg"], m.get("column"), m["date"], w, cols, fcols, m.get("where_filled"),
+                         source=m["source"])
 
     def excluding(self, days):
         """Context manager: leave these days out of every window until the block ends."""
@@ -496,7 +539,7 @@ class Workspace:
         spec = self.sources.specs[source]
         date = (spec.get("date_columns") or [None])[0]
         df = self.sources.frame(source)
-        return aggregate(df, "count", None, date, w, list(by or []), filters or {})
+        return aggregate(df, "count", None, date, w, list(by or []), filters or {}, source=source)
 
     def group_size(self, measure: str, w: tuple, by=None, filters=None) -> tuple:
         """(size per group, unit) behind a measure in a window: how many of the things it is about, not how many rows.
@@ -514,13 +557,16 @@ class Workspace:
             d = d[~d[m["date"]].isin([pd.Timestamp(x) for x in self.exclude_days])]
         for k, v in (filters or {}).items():
             col = self.column(measure, k)
+            if col not in d.columns:
+                raise FilterColumnMissing(col, m["source"], dimension=k)
             vals = _coerce_to_series(d[col], _as_filter_values(v))
             d = d[d[col].isin(vals)]
         for k, v in (self.run_exclude or {}).items():
             col = self.column(measure, k)
-            if col in d.columns:
-                vals = _coerce_to_series(d[col], _as_filter_values(v))
-                d = d[~d[col].isin(vals)]
+            if col not in d.columns:
+                raise FilterColumnMissing(col, m["source"], dimension=k)
+            vals = _coerce_to_series(d[col], _as_filter_values(v))
+            d = d[~d[col].isin(vals)]
         cols = [self.column(measure, x) for x in (by or [])]
         unit = self._count_unit(m)
         if unit is None:

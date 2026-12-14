@@ -440,9 +440,12 @@ def _stamp_cut(ws, cut, rule):
 
 def _cut(ws, s, dim, scope, path, role, cand=None, candidates=None, rule=None):
     """Cut once: exact decomposition, small-group ranking for ratios, each group's z and size, then the gate."""
+    from .workspace import FilterColumnMissing
     m = s["metric"]
     try:
         res = (cand or {}).get("_res") or search.decompose(ws, m, dim, s["base"], s["current"], scope)[1]
+    except FilterColumnMissing:
+        raise
     except ValueError as exc:
         err = {"dimension": dim, "filters": dict(scope), "error": str(exc)}
         if has_families(ws):
