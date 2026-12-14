@@ -63,12 +63,13 @@ def test_equal_values_say_no_visible_change_not_fell_or_rose(base_state):
 
 
 def test_the_true_sign_picks_the_word_in_both_languages(base_state):
+    # unit=ratio: the gap between two rates is percentage points (pp), not a percent sign.
     up_en = headline(base_state, "en", "ratio", 0.10, 0.12)
-    assert " rose from 10.00% to 12.00% (+2.00%)" in up_en
+    assert " rose from 10.00% to 12.00% (+2.00pp)" in up_en
     down_en = headline(base_state, "en", "ratio", 0.12, 0.10)
-    assert " fell from 12.00% to 10.00% (−2.00%)" in down_en
-    assert "升到 12.00%（+2.00%）" in headline(base_state, "zh", "ratio", 0.10, 0.12)
-    assert "降到 10.00%（−2.00%）" in headline(base_state, "zh", "ratio", 0.12, 0.10)
+    assert " fell from 12.00% to 10.00% (−2.00pp)" in down_en
+    assert "升到 12.00%（+2.00pp）" in headline(base_state, "zh", "ratio", 0.10, 0.12)
+    assert "降到 10.00%（−2.00pp）" in headline(base_state, "zh", "ratio", 0.12, 0.10)
 
 
 def test_a_small_rise_that_the_rounding_hides_is_not_called_a_fall(base_state):
