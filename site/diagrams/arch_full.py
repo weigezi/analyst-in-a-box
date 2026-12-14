@@ -165,12 +165,12 @@ COPY = {
         "ws_d": "一家公司或业务的指标、世界、规则和纠正。采集时建立，解题时复用，纠正时更新。",
         "then_ws": "确认后写入，之后复用",
         "then_steps": "然后，每道题走六步",
-        "then_p3": "到 P3",
-        "steps_label": "解题 · 六步（P0-P5）",
+        "then_p3": "到对上现实",
+        "steps_label": "解题 · 六步",
         "steps_sub": "每道题跑一遍。脚本算每一个数。",
         "steps_row1": [
             {
-                "code": "P0", "title": "把问题问清楚", "status": "partial",
+                "title": "问清问题", "status": "partial",
                 "detail": "哪个指标、怎么比。问清题靠对话，没有专门检查。",
                 "who": ["人", "AI", "脚本"], "who_line": "人出本题，AI 对成一次运行，脚本取时间窗。",
                 "layers": [
@@ -180,7 +180,7 @@ COPY = {
                 ],
             },
             {
-                "code": "P1", "title": "本题数据体检", "status": "present",
+                "title": "数据体检", "status": "present",
                 "detail": "数据够不够，有没有明显问题。",
                 "who": ["脚本", "人"], "who_line": "脚本做 7 项体检；本题数据由人提供。",
                 "layers": [
@@ -190,7 +190,7 @@ COPY = {
                 ],
             },
             {
-                "code": "P2", "title": "数学拆解", "status": "present",
+                "title": "数学拆解", "status": "present",
                 "detail": "哪块数字变了，脚本算；各项加总等于总数。",
                 "who": ["脚本", "人"], "who_line": "脚本计算；口径、切法和异常规则由人定。",
                 "layers": [
@@ -202,7 +202,7 @@ COPY = {
         ],
         "steps_row2": [
             {
-                "code": "P3", "title": "对上现实原因", "status": "partial",
+                "title": "对上现实", "status": "partial",
                 "detail": "现实里发生了什么。原因是按证据分档的假设。",
                 "who": ["AI", "脚本", "人"], "who_line": "AI 提议并标档；脚本做外部三检；人确认后才算已解释。",
                 "layers": [
@@ -212,7 +212,7 @@ COPY = {
                 ],
             },
             {
-                "code": "P4", "title": "找动作和责任方", "status": "partial",
+                "title": "动作和责任方", "status": "partial",
                 "detail": "谁该做什么。没登记就不编负责人，只列变动切片。",
                 "who": ["脚本", "人"], "who_line": "脚本列出变动切片；负责人只来自已登记的内容。",
                 "layers": [
@@ -222,24 +222,24 @@ COPY = {
                 ],
             },
             {
-                "code": "P5", "title": "出报告存结论", "status": "present",
+                "title": "出报告", "status": "present",
                 "detail": "写出报告并做三档自检，把结论存下来。",
                 "who": ["脚本", "AI", "人"], "who_line": "脚本写报告并自检；AI 先讲结论；人确认或纠正。",
                 "layers": [
-                    {"k": "skill 自带", "d": "算错拦报告，数据标存疑，证据只参考。与 P1 的 7 项不是同一套。"},
+                    {"k": "skill 自带", "d": "算错拦报告，数据标存疑，证据只参考。与数据体检的 7 项不是同一套。"},
                     {"k": "需要人输入", "d": "人确认结论，发现错了就纠正。"},
                     {"k": "用着长出来", "d": "纠正会写下原话和回归题。自动改进循环仍是规划。", "status": "partial"},
                 ],
             },
         ],
-        "back_label": '<b>回题</b>（部分）数据不够或问题不成立，回到 P0。',
+        "back_label": '<b>回题</b>（部分）数据不够或问题不成立，回到问清问题。',
         "loops_label": "循环在哪",
         "loops_sub": "斜纹卡是只做到一部分的做法。虚线框是规划，没有画进主流程。",
         "loops": [
             {
                 "title": "回题", "status": "partial",
-                "detail": "P1 发现数据不够或问题不成立，就回到 P0。",
-                "route": "P1 → P0。规定写在 skill 里；脚本不会自动停回 P0。",
+                "detail": "数据体检发现数据不够或问题不成立，就回到问清问题。",
+                "route": "数据体检 → 问清问题。规定写在 skill 里；脚本不会自动停回问清问题。",
             },
             {
                 "title": "纠正", "status": "present",
@@ -331,12 +331,12 @@ COPY = {
         "ws_d": "The metrics, world, rules and corrections of one company or business. Created at intake, reused on each question, updated by corrections.",
         "then_ws": "Written after confirmation, then reused",
         "then_steps": "Then, six steps on each question",
-        "then_p3": "To P3",
-        "steps_label": "Answering · six steps (P0-P5)",
+        "then_p3": "To Reality check",
+        "steps_label": "Solving · six steps",
         "steps_sub": "Run once per question. Scripts compute every number.",
         "steps_row1": [
             {
-                "code": "P0", "title": "Frame the question", "status": "partial",
+                "title": "Clarify the question", "status": "partial",
                 "detail": "Which metric, and what comparison. Framing is a conversation; no dedicated check.",
                 "who": ["Person", "AI", "Script"], "who_line": "The person sets the question; the AI turns it into a run; the script takes the windows.",
                 "layers": [
@@ -346,7 +346,7 @@ COPY = {
                 ],
             },
             {
-                "code": "P1", "title": "Data health check", "status": "present",
+                "title": "Data health check", "status": "present",
                 "detail": "Whether the data is enough, and whether anything is obviously wrong.",
                 "who": ["Script", "Person"], "who_line": "The script runs seven checks; the person provides this question’s data.",
                 "layers": [
@@ -356,7 +356,7 @@ COPY = {
                 ],
             },
             {
-                "code": "P2", "title": "Math breakdown", "status": "present",
+                "title": "Break it down", "status": "present",
                 "detail": "Which slice moved, computed by scripts; the parts add up to the total.",
                 "who": ["Script", "Person"], "who_line": "The script computes; definitions, cut order and unusual-change rules come from the person.",
                 "layers": [
@@ -368,7 +368,7 @@ COPY = {
         ],
         "steps_row2": [
             {
-                "code": "P3", "title": "Real-world causes", "status": "partial",
+                "title": "Reality check", "status": "partial",
                 "detail": "What happened in reality. Causes are hypotheses ranked by evidence.",
                 "who": ["AI", "Script", "Person"], "who_line": "The AI proposes and labels the tier; the script runs three external checks; not explained until confirmed.",
                 "layers": [
@@ -378,7 +378,7 @@ COPY = {
                 ],
             },
             {
-                "code": "P4", "title": "Actions and owners", "status": "partial",
+                "title": "Actions & owners", "status": "partial",
                 "detail": "Who should do what. If none is registered, list only the slices that moved; do not invent owners.",
                 "who": ["Script", "Person"], "who_line": "The script lists the slices that moved; owners come only from what was registered.",
                 "layers": [
@@ -388,24 +388,24 @@ COPY = {
                 ],
             },
             {
-                "code": "P5", "title": "Report and store", "status": "present",
+                "title": "Report", "status": "present",
                 "detail": "Write the report, run three tiers of self-checks, and store the conclusions.",
                 "who": ["Script", "AI", "Person"], "who_line": "The script writes the report and self-checks; the AI states the conclusion first; the person confirms or corrects.",
                 "layers": [
-                    {"k": "Ships with skill", "d": "Arithmetic blocks the report; data flags doubt; evidence is advisory. Not the same set as the seven P1 checks."},
+                    {"k": "Ships with skill", "d": "Arithmetic blocks the report; data flags doubt; evidence is advisory. Not the same set as the seven Data health check items."},
                     {"k": "Person provides", "d": "The person confirms the conclusion, and corrects it when it is wrong."},
                     {"k": "Grows with use", "d": "A correction writes the person’s words and a regression case. The auto-improve loop is still planned.", "status": "partial"},
                 ],
             },
         ],
-        "back_label": '<b>Back to P0</b> (partial). If the data is insufficient or the question is invalid, go back to P0.',
+        "back_label": '<b>Back to the question</b> (partial). If the data is insufficient or the question is invalid, go back to Clarify the question.',
         "loops_label": "Where the loops are",
         "loops_sub": "Hatched cards are only partly in place. The dashed box is planned and is not drawn into the main flow.",
         "loops": [
             {
-                "title": "Back to P0", "status": "partial",
-                "detail": "If P1 finds the data insufficient or the question invalid, go back to P0.",
-                "route": "P1 → P0. Written in the skill; the script does not automatically return to P0.",
+                "title": "Back to the question", "status": "partial",
+                "detail": "If Data health check finds the data insufficient or the question invalid, go back to Clarify the question.",
+                "route": "Data health check → Clarify the question. Written in the skill; the script does not automatically return.",
             },
             {
                 "title": "Correction", "status": "present",
@@ -548,7 +548,7 @@ def wrap(t, body, narrow=False):
 
 
 def linear_steps(t):
-    """One-column order for the narrow six-steps section: P0, P1, back-to-P0, P2-P5."""
+    """One-column order for the narrow six-steps section: clarify, health check, back loop, then the rest."""
     seq = t["steps_row1"] + t["steps_row2"]
     parts = []
     for i, c in enumerate(seq):
