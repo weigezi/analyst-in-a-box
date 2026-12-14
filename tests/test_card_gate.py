@@ -132,7 +132,7 @@ def test_legacy_absent_record(tmp_path):
     assert rec["card"]["state"] == "absent"
     assert {"card": "absent", "reason": "no exploration"} in rec["notes"]
     en = (tmp_path / "out" / "report.en.md").read_text(encoding="utf-8")
-    assert "not gated by E2" in en
+    assert "not gated by Confirm the map" in en
 
 
 def test_project_yaml_flag_alone_keeps_gate(tmp_path):

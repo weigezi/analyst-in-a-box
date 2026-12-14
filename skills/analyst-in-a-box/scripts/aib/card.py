@@ -209,15 +209,15 @@ def card_footer_line(card: dict, lang: str) -> str | None:
     state = card.get("state")
     if state == "absent":
         return (
-            "假设卡：未经过入职探查，分析未做 E2 方向门控。"
+            "假设卡：未经过入职探查，分析未做确认建网方向门控。"
             if lang == "zh"
-            else "Hypothesis card: no onboarding exploration; analysis was not gated by E2 direction."
+            else "Hypothesis card: no onboarding exploration; analysis was not gated by Confirm the map direction."
         )
     if state == "exempt":
         return (
-            "假设卡：回归重放豁免 E2 门控。"
+            "假设卡：回归重放豁免确认建网门控。"
             if lang == "zh"
-            else "Hypothesis card: regression replay exempt from the E2 gate."
+            else "Hypothesis card: regression replay exempt from the Confirm the map gate."
         )
     if state == "approved":
         flag = "（数据自确认后有变）" if card.get("data_changed_since_approval") else ""
