@@ -89,6 +89,7 @@ python3 scripts/aib_cli.py <命令> --workspace <目录> ...
 | 「上周营收为什么跌了？」 | `--metric revenue --current <周一> <周日> --base yoy`（用户说「比上周」就用 `pop`） |
 | 「华东为什么跌了？」 | 再加 `--filter region=east` |
 | 「Q3 增速为什么比 Q2 低？」 | 二阶，比两个时间段：`--current <Q3> --base yoy --previous` |
+| 「这周增速为什么和某周不一样？」 | 二阶，并指定更早窗口：`--current <本周> --base yoy --previous-window <START> <END>`（会带上 `--previous`；不写该参数则用产品默认的同长上一窗） |
 | 「线下为什么比线上涨得快？」 | 二阶，比维度两侧：`--compare <id>`；`model.yaml` 里没有这组对比就先加上 |
 | 「访客涨了，转化率却跌了」 | 一阶；报告里「按公式拆」那一段就是答案 |
 | 「10 月为什么比 9 月差？」（月初到今天） | `--current <10月1日> <今天> --base pop`：基期自动取 9 月 1 日到同一天 |
