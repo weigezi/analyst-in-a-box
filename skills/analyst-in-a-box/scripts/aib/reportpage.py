@@ -532,6 +532,8 @@ def _command(s: dict) -> str:
         bits += ["--compare", str(c["compare"])]
     if c.get("previous"):
         bits += ["--previous"]
+    if c.get("previous_window"):
+        bits += ["--previous-window", *map(str, c["previous_window"])]
     if c.get("dimensions"):
         bits += ["--dimensions", ",".join(c["dimensions"])]
     for k, v in (c.get("filters") or {}).items():
