@@ -20,7 +20,7 @@ import re
 import shlex
 from pathlib import Path
 
-from . import netpage, report
+from . import netpage, report, structure_cause
 from .explain import World, entry_text
 from .report import PUNCT, T, bar_svg, daily_svg, fmt, pct, pp, waterfall_svg
 from .workspace import Workspace, label
@@ -846,6 +846,18 @@ def _three_lines(ws, s, lang, nums: Nums) -> dict:
     sent = n.get("decomposition_sentence") or {}
     sent_text = sent.get(lang) or sent.get("en") or sent.get("zh")
     if sent_text:
+        chart = (s.get("charts") or {}).get("waterfall") or {}
+        step_dims = {st.get("dimension") for st in (chart.get("steps") or []) if st.get("dimension")}
+        marked = False
+        for d in step_dims:
+            if report._structure_dim(ws, s, d):
+                sent_text = structure_cause.with_note(sent_text, lang)
+                marked = True
+                break
+        if not marked:
+            first_cut = (s.get("cuts") or [None])[0]
+            if first_cut and report._structure_dim(ws, s, first_cut.get("dimension")):
+                sent_text = structure_cause.with_note(sent_text, lang)
         where.append(_e(sent_text))
         if n.get("residual_concentrated_note"):
             where.append(_e(t["residual_concentrated_note"]))
@@ -858,7 +870,8 @@ def _three_lines(ws, s, lang, nums: Nums) -> dict:
                 f"{report.seg_label(ws, world, dim, d['key'], lang)} {fmt(d['value'], unit, True)}"
                 for d in dist if d.get("key") is not None)
             if items:
-                where.append(_e(t["general_change_dist"].format(items=items)))
+                line = t["general_change_dist"].format(items=items)
+                where.append(_e(report._with_structure_note(ws, s, dim, lang, line)))
         res = n.get("residual") or {}
         if res:
             where.append(_say(nums, t["general_change_residual"],
@@ -875,19 +888,29 @@ def _three_lines(ws, s, lang, nums: Nums) -> dict:
         segname = report.slot_label(ws, world, top, lang)
         vpath = f"cuts[{top['cut']}].result.segments[{k}].{vf}"
         rest = n.get("rest")
+        main_dim = (n.get("main") or {}).get("dimension") or cut.get("dimension")
+
+        def _mark_main(html_line: str) -> str:
+            if report._structure_dim(ws, s, main_dim):
+                return html_line + _e(structure_cause.note(lang))
+            return html_line
+
         if r["operator"] == "additive" and rest:
-            where.append(_say(nums, t["main_amount"], [(fmt(val, unit, True), val, vpath), (pct(rest["top_change"]), rest["top_change"], "narrative.rest.top_change")],
-                              seg=segname, v=fmt(val, unit, True), g=pct(rest["top_change"])))
+            where.append(_mark_main(_say(nums, t["main_amount"], [(fmt(val, unit, True), val, vpath), (pct(rest["top_change"]), rest["top_change"], "narrative.rest.top_change")],
+                              seg=segname, v=fmt(val, unit, True), g=pct(rest["top_change"]))))
         elif r["operator"] in ("additive", "divisive"):
-            where.append(_say(nums, t["main_rate"], [(fmt(val, unit, True), val, vpath)], seg=segname, v=fmt(val, unit, True)))
+            where.append(_mark_main(_say(nums, t["main_rate"], [(fmt(val, unit, True), val, vpath)], seg=segname, v=fmt(val, unit, True))))
         else:
             sh = r.get("top1_abs_share")
-            where.append(_say(nums, t["main_abs"], [(pp(val), val, vpath), (pct(sh, False), sh, f"cuts[{top['cut']}].result.top1_abs_share")],
-                              seg=segname, v=pp(val), p=pct(sh, False)))
+            where.append(_mark_main(_say(nums, t["main_abs"], [(pp(val), val, vpath), (pct(sh, False), sh, f"cuts[{top['cut']}].result.top1_abs_share")],
+                              seg=segname, v=pp(val), p=pct(sh, False))))
         if n.get("offsets"):
             items = p["comma"].join(f"{report.seg_label(ws, world, o['dimension'], o['key'], lang)} {fmt(o['value'], unit, True)}" for o in n["offsets"])
-            where.append(_say(nums, t["offsets"], [(fmt(o["value"], unit, True), o["value"], f"narrative.offsets[{i}].value") for i, o in enumerate(n["offsets"])],
-                              items=items))
+            off = _say(nums, t["offsets"], [(fmt(o["value"], unit, True), o["value"], f"narrative.offsets[{i}].value") for i, o in enumerate(n["offsets"])],
+                       items=items)
+            if any(report._structure_dim(ws, s, o.get("dimension")) for o in n["offsets"]):
+                off = off + _e(structure_cause.note(lang))
+            where.append(off)
         if rest and rest.get("rest_usual_change") is not None:
             f_ = (lambda x: fmt(x, unit, True)) if rest["kind"] == "rate_difference" else pct
             judge = t[{"as_usual": "rest_same", "better": "rest_better", "worse": "rest_worse"}.get(rest["rest_verdict"], "rest_same")]
@@ -1153,6 +1176,8 @@ def _grid(ws, s, lang, nums: Nums, stages: list, writes: int) -> str:
     for i, cut in enumerate(s.get("cuts") or []):
         r = cut["result"]
         dl = label(ws.dimensions[cut["dimension"]].get("label", cut["dimension"]), lang)
+        if report._structure_dim(ws, s, cut.get("dimension")):
+            dl = structure_cause.with_note(dl, lang)
         scope = " / ".join(f"{label(ws.dimensions[k].get('label', k), lang)}={report.seg_label(ws, world, k, v, lang)}" for k, v in cut["filters"].items())
         share = r.get("top1_abs_share")
         top = report.seg_label(ws, world, cut["dimension"], r["top1_key"], lang) if r.get("top1_key") is not None else "—"
