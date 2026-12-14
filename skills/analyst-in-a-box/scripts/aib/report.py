@@ -1077,12 +1077,11 @@ def _ruled_out(ws, s, n, lang, unit):
             dim = label(ws.dimensions[r["dimension"]].get("label", r["dimension"]), lang)
             cut = next((c for c in s["cuts"] if c["dimension"] == r["dimension"] and c["filters"] == r["filters"]), None)
             if r["why"] == "whole_number_within_usual_range":
-                bit = t["ro_quiet"]
+                out.append(t["ro_quiet"])
             elif cut is not None and _big_share(ws, cut):
-                bit = t["ro_cut_big"].format(dim=dim, share=pct(cut["gate"]["top1_abs_share"], False))
+                out.append(t["ro_cut_big"].format(dim=dim, share=pct(cut["gate"]["top1_abs_share"], False)))
             else:
-                bit = t["ro_cut"].format(dim=dim)
-            out.append(_with_structure_note(ws, s, r.get("dimension"), lang, bit))
+                out.append(t["ro_cut"].format(dim=dim))
     return list(dict.fromkeys(out))
 
 
@@ -1568,7 +1567,10 @@ def render(ws, s, lang="zh", out_dir: Path | None = None) -> str:
             L.append(t["definitions_unconfirmed"])
     ro = [] if blocked else _ruled_out(ws, s, n, lang, unit)
     if ro:
-        L += ["", t["ruled_out"].format(items=p["semi"].join(ro))]
+        ro_line = t["ruled_out"].format(items=p["semi"].join(ro))
+        if any(_structure_dim(ws, s, r.get("dimension")) for r in (n.get("ruled_out") or []) if r.get("kind") == "cut_spread"):
+            ro_line = structure_cause.with_note(ro_line, lang)
+        L += ["", ro_line]
     L.append("")
 
     L += [f"## {t['unusual']}", ""]
