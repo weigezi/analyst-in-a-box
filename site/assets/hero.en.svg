@@ -1,0 +1,77 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="372" viewBox="0 0 1200 372" role="img" aria-label="analyst-in-a-box: onboarding goes Hand over tables, Q&amp;A probe, Confirm the map; each question then goes Clarify the question, Data health check, Break it down, Reality check, Actions &amp; owners, Report." xml:lang="en">
+<title>analyst-in-a-box: onboarding goes Hand over tables, Q&amp;A probe, Confirm the map; each question then goes Clarify the question, Data health check, Break it down, Reality check, Actions &amp; owners, Report.</title>
+<style>
+svg{--bg:#ffffff;--bd:#d0d7de;--fg:#1f2328;--mu:#59636e;--a1:#0969da;--a1f:#ddf4ff;--a2:#1a7f37;--a2f:#dafbe1;--a3:#bc4c00;--a3f:#fff1e5;--bub:#f6f8fa}
+@media (prefers-color-scheme: dark){svg{--bg:#161b22;--bd:#3d444d;--fg:#f0f6fc;--mu:#9198a1;--a1:#4493f8;--a1f:#0c2d6b;--a2:#3fb950;--a2f:#0f3a1d;--a3:#f0883e;--a3f:#4a2410;--bub:#21262d}}
+text{font-family:system-ui,-apple-system,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans CJK SC","Noto Sans SC",sans-serif;fill:var(--fg)}
+.card{fill:var(--bg);stroke:var(--bd)}
+.t{font-size:22px;font-weight:700}
+.tag{font-size:16px;fill:var(--mu)}
+.lab{font-size:13px;font-weight:600;letter-spacing:.5px}
+.l1{fill:var(--a1)}.l2{fill:var(--a2)}
+.b1{fill:var(--a1f);stroke:var(--a1);stroke-width:1.5}
+.b2{fill:var(--a2f);stroke:var(--a2);stroke-width:1.5}
+.b3{fill:var(--a3f);stroke:var(--a3);stroke-width:2}
+.n{font-size:15px;font-weight:700}
+.s{font-size:12px;fill:var(--mu)}
+.ar1{stroke:var(--a1);stroke-width:2;fill:none}
+.ar2{stroke:var(--a2);stroke-width:2;fill:none}
+.br{stroke:var(--mu);stroke-width:1.5;fill:none;stroke-dasharray:5 5}
+.brt{font-size:13px;fill:var(--mu)}
+.hd1{fill:var(--a1)}.hd2{fill:var(--a2)}.hdm{fill:var(--mu)}
+.bub{fill:var(--bub);stroke:var(--bd)}
+.bt{font-size:14px;font-style:italic}
+.ic{fill:none;stroke:var(--a1);stroke-width:1.5}
+.ic3{fill:none;stroke:var(--a3);stroke-width:1.5}
+</style>
+<defs>
+<marker id="m1" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path class="hd1" d="M0,0 L10,5 L0,10 z"/></marker>
+<marker id="m2" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path class="hd2" d="M0,0 L10,5 L0,10 z"/></marker>
+<marker id="mm" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path class="hdm" d="M0,0 L10,5 L0,10 z"/></marker>
+</defs>
+<rect class="card" x="0.5" y="0.5" width="1199" height="371" rx="14"/>
+<text class="t" x="40" y="46">analyst-in-a-box</text>
+<text class="tag" x="230" y="46">Turn an off-the-shelf AI into your data analyst</text>
+<text class="lab l1" x="40" y="84">Onboarding · once per business</text>
+<rect class="b1" x="40" y="96" width="360" height="72" rx="10"/>
+<text class="n" x="220" y="127" text-anchor="middle">Hand over tables</text>
+<text class="s" x="220" y="150" text-anchor="middle">Name tables, links, fields, metrics</text>
+<line class="ar1" x1="402" y1="132" x2="417" y2="132" marker-end="url(#m1)"/>
+<rect class="b1" x="420" y="96" width="360" height="72" rx="10"/>
+<text class="n" x="600" y="127" text-anchor="middle">Q&amp;A probe</text>
+<text class="s" x="600" y="150" text-anchor="middle">The AI asks and learns your business</text>
+<line class="ar1" x1="782" y1="132" x2="797" y2="132" marker-end="url(#m1)"/>
+<rect class="b1" x="800" y="96" width="360" height="72" rx="10"/>
+<text class="n" x="980" y="127" text-anchor="middle">Confirm the map</text>
+<text class="s" x="980" y="150" text-anchor="middle">You approve; saved to the workspace</text>
+<g class="ic"><rect x="58" y="118" width="30" height="26" rx="3"/><line x1="58" y1="127" x2="88" y2="127"/><line x1="58" y1="135.5" x2="88" y2="135.5"/><line x1="70" y1="118" x2="70" y2="144"/></g>
+<path class="br" d="M980 170 V188 Q980 198 970 198 H70 Q60 198 60 208 V268" marker-end="url(#mm)"/>
+<rect x="402.5" y="187" width="300" height="22" style="fill:var(--bg)"/>
+<text class="brt" x="552.5" y="203" text-anchor="middle">Once it knows your business, ask anytime</text>
+<path class="bub" d="M94 222 H320 Q332 222 332 234 V244 Q332 256 320 256 H130 L112 268 L114 256 H94 Q82 256 82 244 V234 Q82 222 94 222 Z"/>
+<text class="bt" x="207" y="244" text-anchor="middle">“Why did orders drop last week?”</text>
+<text class="lab l2" x="348" y="244">Solving · once per question</text>
+<rect class="b2" x="40" y="272" width="170" height="72" rx="10"/>
+<text class="n" x="125" y="303" text-anchor="middle">Clarify the question</text>
+<text class="s" x="125" y="326" text-anchor="middle">Which number, vs. when</text>
+<line class="ar2" x1="212" y1="308" x2="227" y2="308" marker-end="url(#m2)"/>
+<rect class="b2" x="230" y="272" width="170" height="72" rx="10"/>
+<text class="n" x="315" y="303" text-anchor="middle">Data health check</text>
+<text class="s" x="315" y="326" text-anchor="middle">Is the data good enough?</text>
+<line class="ar2" x1="402" y1="308" x2="417" y2="308" marker-end="url(#m2)"/>
+<rect class="b2" x="420" y="272" width="170" height="72" rx="10"/>
+<text class="n" x="505" y="303" text-anchor="middle">Break it down</text>
+<text class="s" x="505" y="326" text-anchor="middle">Slice it to find the cause</text>
+<line class="ar2" x1="592" y1="308" x2="607" y2="308" marker-end="url(#m2)"/>
+<rect class="b2" x="610" y="272" width="170" height="72" rx="10"/>
+<text class="n" x="695" y="303" text-anchor="middle">Reality check</text>
+<text class="s" x="695" y="326" text-anchor="middle">Match a real-world cause</text>
+<line class="ar2" x1="782" y1="308" x2="797" y2="308" marker-end="url(#m2)"/>
+<rect class="b2" x="800" y="272" width="170" height="72" rx="10"/>
+<text class="n" x="885" y="303" text-anchor="middle">Actions &amp; owners</text>
+<text class="s" x="885" y="326" text-anchor="middle">What to do, who does it</text>
+<line class="ar2" x1="972" y1="308" x2="987" y2="308" marker-end="url(#m2)"/>
+<rect class="b3" x="990" y="272" width="170" height="72" rx="10"/>
+<text class="n" x="1075" y="303" text-anchor="middle">Report</text>
+<text class="s" x="1075" y="326" text-anchor="middle">Conclusion and evidence</text>
+</svg>
