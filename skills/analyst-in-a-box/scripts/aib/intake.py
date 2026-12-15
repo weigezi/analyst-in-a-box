@@ -1265,9 +1265,14 @@ def _prior_confirmed_order_id(ws) -> str | None:
     return oid
 
 
-def _is_explicit_derived_dimensions_none(answers: dict) -> bool:
-    """True only when the person explicitly answered 「不用」 / "none" for derived_dimensions.
+# Explicit refusal for derived_dimensions: option value "none", and the option labels a person may type.
+_DERIVED_DIMENSIONS_NONE = frozenset({"none", "不用", "Do not use"})
 
+
+def _is_explicit_derived_dimensions_none(answers: dict) -> bool:
+    """True only when the person explicitly answered 「不用」 / "Do not use" / "none" for derived_dimensions.
+
+    Literal 「不用」, list 「不用」, "Do not use", list "Do not use", "none", and list "none" all refuse.
     Missing key, None, or "" (intake page treats "" as unanswered) are not an explicit refusal.
     """
     if not isinstance(answers, dict) or "derived_dimensions" not in answers:
@@ -1277,7 +1282,7 @@ def _is_explicit_derived_dimensions_none(answers: dict) -> bool:
         return False
     chosen = raw if isinstance(raw, list) else [raw]
     picks = [c for c in chosen if not (isinstance(c, str) and c.startswith("amount:"))]
-    return picks == ["none"]
+    return bool(picks) and all(p in _DERIVED_DIMENSIONS_NONE for p in picks)
 
 
 def _prior_adopted_detail_to_keep(ws, answers: dict):
@@ -1286,7 +1291,9 @@ def _prior_adopted_detail_to_keep(ws, answers: dict):
     Same workspace re-read may omit the detail table from this run's inputs. If the person already adopted
     detail-derived dimensions, did not explicitly answer 「不用」, and that detail table's file is still in
     the workspace (prior project.yaml path), keep those adopted records and their derive_columns / detail
-    sources. Explicit 「不用」 returns empty. Missing / None / "" answers are not treated as 「不用」.
+    sources. Explicit 「不用」 / "Do not use" / "none" returns empty. Missing / None / "" answers are not
+    treated as 「不用」. Answering with one (or some) prior adopted dimension name(s) keeps only those
+    chosen — unselected prior adopted dims are not added back. "adopt" (or amount-only) keeps all.
     """
     if _is_explicit_derived_dimensions_none(answers):
         return [], [], {}
@@ -1306,6 +1313,18 @@ def _prior_adopted_detail_to_keep(ws, answers: dict):
     ]
     if not prior_recs:
         return [], [], {}
+    # Explicit named selection (not adopt, not unanswered): keep only the chosen prior adopted dims.
+    raw = answers.get("derived_dimensions") if isinstance(answers, dict) else None
+    unanswered = raw is None or raw == ""
+    if not unanswered:
+        chosen = raw if isinstance(raw, list) else [raw]
+        picks = [c for c in chosen if not (isinstance(c, str) and c.startswith("amount:"))]
+        named = [str(c)[7:] for c in chosen if isinstance(c, str) and c.startswith("amount:")]
+        adopt_all = "adopt" in picks or (named and not picks)
+        if not adopt_all:
+            prior_recs = [x for x in prior_recs if x.get("dimension") in picks]
+            if not prior_recs:
+                return [], [], {}
     detail_names = []
     for x in prior_recs:
         dn = x.get("detail_table")
@@ -1358,8 +1377,6 @@ def _prior_adopted_detail_to_keep(ws, answers: dict):
     if not specs or not any(sp.get("op") == "from_detail" for sp in specs):
         return [], [], {}
     # Fresh adopted copies for this confirm's intake record (still adopted; not an explicit 「不用」).
-    raw = answers.get("derived_dimensions") if isinstance(answers, dict) else None
-    unanswered = raw is None or raw == ""
     keep_recs = []
     for x in prior_recs:
         keep_recs.append({
@@ -1884,8 +1901,9 @@ def confirm(workspace, answers: dict, today: dt.date | None = None) -> dict:
     dd_specs, dd_records = _derived_dimension_specs(d, answers, frames[main], joined, price_col,
                                                     _main_measure_column(answers, frames[main]), dd_detail)
     # Same workspace: re-read may omit the detail table from this run's inputs. If prior confirm already adopted
-    # detail-derived dimensions, this confirm did not explicitly answer 「不用」, and that detail table's file is
-    # still in the workspace, keep those two (and their bands in the model). Unanswered / None / "" is not 「不用」.
+    # detail-derived dimensions, this confirm did not explicitly answer 「不用」 / "Do not use" / "none", and that
+    # detail table's file is still in the workspace, keep prior adopted (and their bands). Unanswered / None / ""
+    # is not 「不用」. Answering with one prior dim name keeps only that one — unselected are not added back.
     keep_recs, keep_specs, keep_detail_srcs = _prior_adopted_detail_to_keep(ws, answers)
     already_dims = {x.get("dimension") for x in dd_records if x.get("adopted")}
     keep_recs = [x for x in keep_recs if x.get("dimension") not in already_dims]
