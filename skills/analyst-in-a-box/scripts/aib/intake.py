@@ -1273,6 +1273,7 @@ def _main_measure_column(answers, main_df):
 
 def _derived_dimension_specs(d, answers, main_df, joined, price_col, main_col=None, detail=None):
     """(derive_columns specs, records for intake.json) from the derived_dimensions question. No answer = its suggestion.
+    Missing key, None, or "" (intake.html treats "" as unanswered) takes the suggestion — not an explicit "none".
     A proposal that divides an amount bands the main measure's column (`main_col`), or the column named in the answer
     ("amount:<column>"): proposed on another amount column, it is computed again on that one; when the main measure's
     column is not an amount, the per-unit proposal is left out. When the person answered which column is the order id,
@@ -1284,8 +1285,10 @@ def _derived_dimension_specs(d, answers, main_df, joined, price_col, main_col=No
         return [], []
     ps = q.get("proposals") or [q["proposal"]]
     raw = answers.get("derived_dimensions")
-    via = "answer" if raw is not None else "suggested_default"
-    ans = raw if raw is not None else q.get("suggested")
+    # Same unanswered forms as netpage.write_intake: missing / None / "" — not an explicit refusal.
+    unanswered = raw is None or raw == ""
+    via = "suggested_default" if unanswered else "answer"
+    ans = q.get("suggested") if unanswered else raw
     chosen = ans if isinstance(ans, list) else [ans]
     named = [str(c)[7:] for c in chosen if isinstance(c, str) and c.startswith("amount:")]
     picks = [c for c in chosen if not (isinstance(c, str) and c.startswith("amount:"))]
