@@ -634,6 +634,22 @@ ORDER_KEY_MIN_MULTI_SHARE = 0.1
 # most of the range. With several date columns the tightest one counts (rows of one booking share the booking date).
 ORDER_KEY_MAX_SPAN_SHARE = 0.1
 
+# Field-name clues (general words only, English and Chinese): used with shape when ranking order-key candidates.
+# Never a statement that the column means that; never an exam-specific table or column name.
+_ORDER_NAME_TOKENS = ("order", "orders", "transaction", "subscription", "订单", "交易", "订阅")
+_CUSTOMER_NAME_TOKENS = ("customer", "client", "user", "member", "客户", "用户", "会员", "客人")
+
+
+def _field_name_clues(column) -> tuple[bool, bool]:
+    """(looks_like_order, looks_like_customer) from general words in the field name. English matches a token after
+    splitting on _ - space; Chinese matches as a substring. Shape still decides whether a column can be an order key."""
+    s = str(column)
+    tokens = {t.lower() for t in re.split(r"[_\-\s]+", s) if t}
+    blob = s.lower()
+    order = any(t in tokens or t in blob for t in _ORDER_NAME_TOKENS)
+    customer = any(t in tokens or t in blob for t in _CUSTOMER_NAME_TOKENS)
+    return order, customer
+
 
 def _date_frames(t, df):
     """The main table's dates as real dates: each date column, and each composite date built from its parts."""
@@ -711,15 +727,17 @@ def _unique_elsewhere(df, others) -> set:
 
 
 def _order_key(t, df, others=None):
-    """(key, orders, share of orders with 2+ rows) when the main table has many rows per order, by shape alone: a column
+    """(key, orders, share of orders with 2+ rows) when the main table has many rows per order, by shape first: a column
     with no blank, more distinct values than a dimension can have, repeated (not unique), a share of its values on two
     rows or more, never a date or a decimal, and whose typical value's rows lie close together in time (an order's rows
     within a few days of each other, a customer's spread over the whole range; see ORDER_KEY_MAX_SPAN_SHARE). Of several,
-    the tightest in time, then the one with the fewest rows per value (the most distinct values). Else None.
+    field-name clues prefer a general order word over a general customer word (English and Chinese), then the tightest
+    in time, then the one with the fewest rows per value (the most distinct values). Else None.
 
     It must be one id per order: a column that pairs one to one with another id column is that column's entity (a
     customer), not an order, and is passed over. Of several, a column that is the unique key of another table (the
-    orders table) and repeats here comes first."""
+    orders table) and repeats here comes first. A name that looks like an order does not pass a column that fails the
+    shape checks."""
     dates = _date_frames(t, df)
     date_cols = set(t.get("date_columns") or []) | {c for cd in t.get("composite_dates") or [] for c in cd["columns"]}
     if not dates:
@@ -745,7 +763,9 @@ def _order_key(t, df, others=None):
             continue
         if linked is None:
             linked = _unique_elsewhere(df, others)
-        rank = (c not in linked, span, -n)
+        order_name, customer_name = _field_name_clues(c)
+        # lower is better: linked keys first; demote customer-named; prefer order-named; then span; then most distinct
+        rank = (c not in linked, customer_name, not order_name, span, -n)
         if best is None or rank < best[3]:
             best = (c, n, multi, rank)
     return best[:3] if best else None
@@ -765,17 +785,25 @@ def _amount_guess_rank(v: pd.Series) -> float:
     return float(pd.to_numeric(v, errors="coerce").abs().sum())
 
 
-def _per_key_proposals(t, df, others=None, amount=None):
+def _per_key_proposals(t, df, others=None, amount=None, key=None):
     """Shape A, one order on many rows: per order key, the rows of the order (a quantity: people, items) and the order's
     amount. The amount is taken once when it is the same on every row of every multi-row order (the whole-order amount
     repeated), else added up over the rows. Proposed: the order's amount per row, banded, and the rows per order, banded.
     Edges come from one value per order, and every row of an order carries its order's band. With `amount` given (the
     main measure's column, or the one named in the answer), only that column is banded, whether or not it rises with
-    the rows."""
-    found = _order_key(t, df, others)
-    if found is None:
-        return []
-    key, n_orders, multi = found
+    the rows. With `key` given (the order id the person confirmed), that column is used instead of detecting one."""
+    if key is None:
+        found = _order_key(t, df, others)
+        if found is None:
+            return []
+        key, n_orders, multi = found
+    else:
+        if key not in df.columns or df[key].isna().any():
+            return []
+        sizes = df[key].value_counts()
+        n_orders, multi = int(len(sizes)), float((sizes >= 2).mean())
+        if n_orders <= draft.MAX_DIM_VALUES or n_orders == len(df):
+            return []
     skip = set(t.get("id_columns") or []) | set(t.get("row_keys") or []) | {key}
     amts = [c for c in t["number_columns"] if c in df.columns and c not in skip and _amount_like(df, c)]
     if amount is not None:
@@ -785,7 +813,7 @@ def _per_key_proposals(t, df, others=None, amount=None):
     multi_keys = rows.index[rows >= 2]
     best, amount_given = None, amount is not None
     for a in amts:
-        once = bool((g[a].nunique(dropna=True).loc[multi_keys] <= 1).all())
+        once = bool((g[a].nunique(dropna=True).loc[multi_keys] <= 1).all()) if len(multi_keys) else True
         per_order = g[a].first() if once else g[a].sum(min_count=1)
         pair = pd.DataFrame({"a": per_order, "n": rows}).dropna()
         if len(pair) < 3 or pair["a"].std() == 0 or pair["n"].std() == 0:
@@ -799,8 +827,9 @@ def _per_key_proposals(t, df, others=None, amount=None):
     taken = set(df.columns)
     rows_col = _free(f"rows_per_{key}", taken)
     count_spec = {"name": rows_col, "op": "by_key", "agg": "count", "columns": [key]}
-    base = {"key": key, "orders": int(n_orders), "multi_row_order_share": round(multi, 4), "rows_per_key_column": rows_col,
-            "blank_when": "the key is blank", "rebuild": {"shape": "per_key", "key": key}}
+    base = {"key": key, "key_status": "proposed", "orders": int(n_orders), "multi_row_order_share": round(multi, 4),
+            "rows_per_key_column": rows_col, "blank_when": "the key is blank",
+            "rebuild": {"shape": "per_key", "key": key}}
     out = []
     if best is not None:
         corr, a, once, per_order = best
@@ -900,7 +929,8 @@ def _detail_proposals(t, df, others, amount=None):
     rows_col = _free(f"rows_in_{dname}_per_{key}", taken)
     count_spec = {"name": rows_col, "op": "from_detail", "agg": "count", "columns": [key], "source": dname, "detail_key": dk}
     rows = _from_detail(df, count_spec, lambda _n: detail)
-    base = {**found, "orders": int(len(df)), "rows_per_key_column": rows_col, "blank_when": "the key is blank",
+    base = {**found, "key_status": "proposed", "orders": int(len(df)), "rows_per_key_column": rows_col,
+            "blank_when": "the key is blank",
             "rebuild": {"shape": "detail", "key": key, "detail_table": dname, "detail_key": dk}}
     skip = set(t.get("id_columns") or []) | set(t.get("row_keys") or []) | {key}
     amts = [c for c in t["number_columns"] if c in df.columns and c not in skip and _amount_like(df, c)]
@@ -999,13 +1029,40 @@ def _rebuild_with_amount(p, t, df, amount, detail):
         corr = float(pair[amount].corr(pair[q])) if len(pair) >= 3 and pair[amount].std() > 0 and pair[q].std() > 0 else 0.0
         return _same_row_build(df, amount, q, corr if np.isfinite(corr) else 0.0)
     if how.get("shape") == "per_key":
-        ps = _per_key_proposals(t, df, None, amount=amount)
+        ps = _per_key_proposals(t, df, None, amount=amount, key=how.get("key"))
         ps = [x for x in ps if x["kind"] == p["kind"] and x["key"] == how["key"]]
         return ps[0] if ps else None
     if how.get("shape") == "detail" and detail is not None:
         ps = _detail_proposals(t, df, {how["detail_table"]: (None, detail)}, amount=amount)
         ps = [x for x in ps if x["kind"] == p["kind"] and x["key"] == how["key"]]
         return ps[0] if ps else None
+    return None
+
+
+def _rebuild_with_key(p, t, df, key, detail):
+    """The same proposal kind with the order key the person confirmed. None when it does not band on that key."""
+    how = p.get("rebuild") or {}
+    amount = p.get("amount_column")
+    if how.get("shape") == "per_key":
+        ps = _per_key_proposals(t, df, None, amount=amount, key=key)
+        ps = [x for x in ps if x["kind"] == p["kind"]]
+        return ps[0] if ps else None
+    if how.get("shape") == "detail" and detail is not None and key in df.columns:
+        # Shape B: only when the confirmed id still joins the same detail table the way the draft key did.
+        dname, dk = how.get("detail_table"), how.get("detail_key")
+        if dname is None or dk is None or dk not in detail.columns:
+            return None
+        if _found_among(detail[dk], df[key]) < DETAIL_KEY_MIN_COVERAGE:
+            return None
+        if _found_among(df[key], detail[dk]) < DETAIL_MIN_ORDERS_WITH_ROWS:
+            return None
+        ps = _detail_proposals(t, df, {dname: (None, detail)}, amount=amount)
+        ps = [x for x in ps if x["kind"] == p["kind"] and x.get("detail_key") == dk]
+        if not ps:
+            return None
+        out = dict(ps[0])
+        out.update(key=key, rebuild={**how, "key": key})
+        return out
     return None
 
 
@@ -1086,7 +1143,9 @@ def _derived_dimension_specs(d, answers, main_df, joined, price_col, main_col=No
     """(derive_columns specs, records for intake.json) from the derived_dimensions question. No answer = its suggestion.
     A proposal that divides an amount bands the main measure's column (`main_col`), or the column named in the answer
     ("amount:<column>"): proposed on another amount column, it is computed again on that one; when the main measure's
-    column is not an amount, the per-unit proposal is left out. `detail`: a detail table's name -> its table."""
+    column is not an amount, the per-unit proposal is left out. When the person answered which column is the order id,
+    key-based proposals use that column (rebuilt when it differs from the draft key) and mark the key confirmed.
+    `detail`: a detail table's name -> its table."""
     q = next((x for x in d.get("questions", []) if x.get("id") == "derived_dimensions"), None)
     if not q or not (q.get("proposals") or q.get("proposal")):
         return [], []
@@ -1099,6 +1158,7 @@ def _derived_dimension_specs(d, answers, main_df, joined, price_col, main_col=No
     picks = [c for c in chosen if not (isinstance(c, str) and c.startswith("amount:"))]
     adopt_all = "adopt" in picks or (named and not picks)
     target, why_target = (named[0], "named in the answer") if named else (main_col, "the main measure's column")
+    id_col = answers.get("order_id") if answers.get("order_id") not in (None, "none") else None
     t = d.get("tables", {}).get(d.get("main")) or {"number_columns": list(main_df.columns)}
     specs, records, names = [], [], set(joined.columns)
     for p in ps:
@@ -1106,6 +1166,19 @@ def _derived_dimension_specs(d, answers, main_df, joined, price_col, main_col=No
         if not (adopt_all or p["dimension"] in picks):
             records.append({**rec, "adopted": False, "why": "answered none" if "none" in picks else "not chosen"})
             continue
+        if p.get("key") and id_col and id_col != p.get("key"):
+            dt_ = (detail or {}).get((p.get("rebuild") or {}).get("detail_table"))
+            new_p = _rebuild_with_key(p, t, main_df, id_col, dt_)
+            if new_p is None:
+                records.append({**rec, "adopted": False,
+                                "why": f"its order key '{p.get('key')}' is not the confirmed order id '{id_col}', "
+                                       f"and '{id_col}' cannot be banded this way"})
+                continue
+            p = {**new_p, "key_from_answer": {"from": rec.get("key"), "to": id_col}}
+            rec = {**{k: v for k, v in p.items() if k not in ("specs", "rebuild")}, "answer": ans, "via": via}
+        if p.get("key") and id_col:
+            p = {**p, "key_status": "confirmed"}
+            rec = {**rec, "key": p["key"], "key_status": "confirmed"}
         if p["kind"] in RATIO_KINDS and target and target != p.get("amount_column"):
             dt_ = (detail or {}).get((p.get("rebuild") or {}).get("detail_table"))
             new_p = _rebuild_with_amount(p, t, main_df, target, dt_) \
@@ -1117,6 +1190,8 @@ def _derived_dimension_specs(d, answers, main_df, joined, price_col, main_col=No
                 continue
             moved = {"from": p.get("amount_column"), "to": target, "why": why_target}
             p = {**new_p, "amount_rebound": moved}
+            if id_col and p.get("key"):
+                p = {**p, "key_status": "confirmed"}
             rec = {**{k: v for k, v in p.items() if k not in ("specs", "rebuild")}, "answer": ans, "via": via}
         if price_col and price_col in p.get("source_columns", []):
             records.append({**rec, "adopted": False, "why": f"'{price_col}' was named a unit price"})
@@ -1129,6 +1204,8 @@ def _derived_dimension_specs(d, answers, main_df, joined, price_col, main_col=No
         p = {**p, "derived_from_metric": from_metric, "reads_as": reads}
         p["specs"] = [*p["specs"][:-1], _bands_spec(p)]
         rec = {**rec, "derived_from_metric": from_metric, "reads_as": reads}
+        if p.get("key_status"):
+            rec = {**rec, "key_status": p["key_status"]}
         new = [sp for sp in p["specs"] if sp["name"] not in {x["name"] for x in specs}]
         if any(c not in main_df.columns for c in p.get("source_columns", [])) or any(sp["name"] in names for sp in new):
             records.append({**rec, "adopted": False, "why": "the columns no longer fit the main table"})
