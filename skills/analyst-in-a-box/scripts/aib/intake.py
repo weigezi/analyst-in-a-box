@@ -1151,10 +1151,13 @@ def _explain(p, lang):
 
 
 def _prior_missing_detail_tables(ws, present_names) -> list[str]:
-    """On a re-read, detail tables named by earlier detail-derived proposals that are not in this run's inputs.
+    """On a re-read, detail tables that earlier drafts needed and that are not in this run's inputs.
 
-    Reads the workspace's existing draft.json (written by a previous init). Empty when there is no prior draft, or when
-    every previously named detail table is still among the tables being read now. Order of first appearance is kept.
+    Reads the workspace's existing draft.json (written by a previous init). Sources, in order of first appearance:
+    (1) detail tables already recorded as missing on that draft (root or derived_dimensions question) — carried forward
+    so a second re-read without the detail table still says so after the first re-read replaced detail proposals;
+    (2) detail tables named by that draft's detail-derived proposals. Empty when there is no prior draft, or when every
+    previously named detail table is still among the tables being read now.
     """
     path = Path(ws) / "draft.json"
     if not path.is_file():
@@ -1163,22 +1166,30 @@ def _prior_missing_detail_tables(ws, present_names) -> list[str]:
         prev = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError, TypeError):
         return []
-    q = next((x for x in (prev.get("questions") or []) if x.get("id") == "derived_dimensions"), None)
-    if not q:
-        return []
     present = set(present_names)
     out = []
-    props = list(q.get("proposals") or [])
-    if not props and q.get("proposal"):
-        props = [q["proposal"]]
-    for p in props:
-        dname = p.get("detail_table") or (p.get("rebuild") or {}).get("detail_table")
-        if not dname or dname in present or dname in out:
-            continue
-        kind = p.get("kind")
-        shape = (p.get("rebuild") or {}).get("shape")
-        if kind in ("detail_rows", "detail_ratio") or shape == "detail":
+
+    def add(dname):
+        if dname and dname not in present and dname not in out:
             out.append(dname)
+
+    # Carry forward a prior missing-detail note: the first re-read without the detail table drops detail proposals,
+    # so later re-reads must not rely on proposals alone.
+    for dname in (prev.get("missing_detail") or []):
+        add(dname)
+    q = next((x for x in (prev.get("questions") or []) if x.get("id") == "derived_dimensions"), None)
+    if q:
+        for dname in (q.get("missing_detail") or []):
+            add(dname)
+        props = list(q.get("proposals") or [])
+        if not props and q.get("proposal"):
+            props = [q["proposal"]]
+        for p in props:
+            dname = p.get("detail_table") or (p.get("rebuild") or {}).get("detail_table")
+            kind = p.get("kind")
+            shape = (p.get("rebuild") or {}).get("shape")
+            if kind in ("detail_rows", "detail_ratio") or shape == "detail":
+                add(dname)
     return out
 
 
