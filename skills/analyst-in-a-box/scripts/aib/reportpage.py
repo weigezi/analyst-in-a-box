@@ -843,6 +843,7 @@ def _three_lines(ws, s, lang, nums: Nums) -> dict:
     if n.get("general_change") or not n.get("main"):
         top = None
     # Cite the P2 accounting sentence; do not re-select or re-judge key members here.
+    # Structure note is placed once in report.render (embedded in the full-report tab); do not repeat here.
     sent = n.get("decomposition_sentence") or {}
     sent_text = sent.get(lang) or sent.get("en") or sent.get("zh")
     if sent_text:
