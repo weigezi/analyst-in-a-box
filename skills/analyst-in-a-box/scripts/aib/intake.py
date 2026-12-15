@@ -631,8 +631,12 @@ def _same_row_build(df, a, q, corr):
 ORDER_KEY_MIN_MULTI_SHARE = 0.1
 # ...and when the rows of its typical value (the median over values with 2+ rows) lie within this share of the table's
 # whole date range. An order's rows may fall on several days (a trip split by day, a stay); a customer's rows spread over
-# most of the range. With several date columns the tightest one counts (rows of one booking share the booking date).
+# most of the range. With several date columns the tightest *usable* one counts (rows of one booking share the booking
+# date). A sparse date must not count: it can make a customer's few filled rows look close together and falsely pass.
 ORDER_KEY_MAX_SPAN_SHARE = 0.1
+# A date column is usable for that span check only when at least this share of its values are present. Below this, the
+# column is too sparse to judge whether a key's rows fall close in time (one or two filled dates always look tight).
+ORDER_KEY_DATE_MIN_NON_NULL = 0.9
 
 # Field-name clues (general words only, English and Chinese): used with shape when ranking order-key candidates.
 # Never a statement that the column means that; never an exam-specific table or column name.
@@ -665,12 +669,23 @@ def _date_frames(t, df):
 
 def _key_span_share(key: pd.Series, dates: list, multi_index) -> float:
     """Median, over the values with 2+ rows, of (last date - first date) of a value's rows, as a share of the whole date
-    range; the smallest over the date columns."""
+    range; the smallest over date columns that are filled enough to judge (see ORDER_KEY_DATE_MIN_NON_NULL).
+
+    A key value needs at least two non-null dates in that column to enter the median: a single filled date always
+    looks like span zero and must not let a sparse secondary date make a customer look like an order. When no date
+    column is usable, returns +inf so the candidate fails the span check."""
     best = float("inf")
     for d in dates:
+        if float(d.notna().mean()) < ORDER_KEY_DATE_MIN_NON_NULL:
+            continue
         whole = (d.max() - d.min()).days if d.notna().any() else 0
         g = d.groupby(key)
-        span = (g.max() - g.min()).dt.days.loc[multi_index].dropna()
+        # Non-null count per key: one filled date is not evidence the rows lie close in time.
+        cnt = g.count()
+        usable = multi_index.intersection(cnt.index[cnt >= 2])
+        if not len(usable):
+            continue
+        span = (g.max() - g.min()).dt.days.loc[usable].dropna()
         if not len(span):
             continue
         share = float(span.median()) / whole if whole > 0 else 0.0
@@ -730,9 +745,11 @@ def _order_key(t, df, others=None):
     """(key, orders, share of orders with 2+ rows) when the main table has many rows per order, by shape first: a column
     with no blank, more distinct values than a dimension can have, repeated (not unique), a share of its values on two
     rows or more, never a date or a decimal, and whose typical value's rows lie close together in time (an order's rows
-    within a few days of each other, a customer's spread over the whole range; see ORDER_KEY_MAX_SPAN_SHARE). Of several,
-    field-name clues prefer a general order word over a general customer word (English and Chinese), then the tightest
-    in time, then the one with the fewest rows per value (the most distinct values). Else None.
+    within a few days of each other, a customer's spread over the whole range; see ORDER_KEY_MAX_SPAN_SHARE). Only date
+    columns filled enough to judge count for that span (see ORDER_KEY_DATE_MIN_NON_NULL): a sparse date must not make a
+    customer look like an order when the main table already has a unique order-number column. Of several, field-name
+    clues prefer a general order word over a general customer word (English and Chinese), then the tightest in time,
+    then the one with the fewest rows per value (the most distinct values). Else None.
 
     It must be one id per order: a column that pairs one to one with another id column is that column's entity (a
     customer), not an order, and is passed over. Of several, a column that is the unique key of another table (the
