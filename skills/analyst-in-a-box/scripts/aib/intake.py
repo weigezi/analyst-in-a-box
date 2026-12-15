@@ -1150,27 +1150,95 @@ def _explain(p, lang):
             f"{what}, in {k} bands whose edges are {p['edges_from']['en']}: {bands}")
 
 
-def _derived_dimension_question(t, df, lang, others=None):
+def _prior_missing_detail_tables(ws, present_names) -> list[str]:
+    """On a re-read, detail tables named by earlier detail-derived proposals that are not in this run's inputs.
+
+    Reads the workspace's existing draft.json (written by a previous init). Empty when there is no prior draft, or when
+    every previously named detail table is still among the tables being read now. Order of first appearance is kept.
+    """
+    path = Path(ws) / "draft.json"
+    if not path.is_file():
+        return []
+    try:
+        prev = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError, TypeError):
+        return []
+    q = next((x for x in (prev.get("questions") or []) if x.get("id") == "derived_dimensions"), None)
+    if not q:
+        return []
+    present = set(present_names)
+    out = []
+    props = list(q.get("proposals") or [])
+    if not props and q.get("proposal"):
+        props = [q["proposal"]]
+    for p in props:
+        dname = p.get("detail_table") or (p.get("rebuild") or {}).get("detail_table")
+        if not dname or dname in present or dname in out:
+            continue
+        kind = p.get("kind")
+        shape = (p.get("rebuild") or {}).get("shape")
+        if kind in ("detail_rows", "detail_ratio") or shape == "detail":
+            out.append(dname)
+    return out
+
+
+def _missing_detail_reread_note(names, lang) -> str:
+    """Plain words: the missing piece is the detail table; earlier detail-derived dimensions are not available."""
+    zh = lang == "zh"
+    if not names:
+        return ""
+    if zh:
+        joined = "、".join(f"「{n}」" for n in names)
+        return (f"先前提出的明细派生维度要用明细表{joined}，但这张表不在这次输入里；"
+                f"那些明细派生维度现在不可用（缺的是明细表）。")
+    joined = ", ".join(f"'{n}'" for n in names)
+    verb = "is" if len(names) == 1 else "are"
+    return (f"Earlier detail-derived dimensions need detail table(s) {joined}, which {verb} missing from this "
+            f"run's inputs; those detail-derived dimensions are not available (the missing piece is the detail table).")
+
+
+def _derived_dimension_question(t, df, lang, others=None, missing_detail_tables=None):
     """The proposals as one question with a suggested answer: adopt (all of them). An unanswered question is taken as its
     suggestion (see _derived_dimension_specs), so a run nobody watches still gets the dimensions; "none" leaves them out,
     and a list of dimension names keeps only those. "amount:<column>" bands by that amount column instead of the main
-    measure's."""
+    measure's.
+    `missing_detail_tables`: on a re-read, detail tables named by an earlier draft's detail-derived proposals that are not
+    in this run's inputs. Named in plain words; those earlier detail dims are not listed as available. Per-key
+    (e.g. customer) proposals may still appear — they do not replace the missing-detail notice."""
     ps = _derived_dimension_proposals(t, df, others)
-    if not ps:
+    missing = [n for n in (missing_detail_tables or []) if n]
+    if not ps and not missing:
         return None
     zh = lang == "zh"
+    miss_note = _missing_detail_reread_note(missing, lang)
+    miss_prefix_zh = (f"{miss_note}\n" if miss_note else "")
+    miss_prefix_en = (f"{miss_note}\n" if miss_note else "")
+    if not ps:
+        # Re-read lost the detail table and nothing else bands: still say what is missing; do not invent detail dims.
+        return _q("derived_dimensions",
+                  f"{miss_prefix_zh}这次输入里算不出可用的派生分档维度。用这些分档当维度切数吗？不回答按建议采用。",
+                  f"{miss_prefix_en}No usable derived band dimensions can be computed from this run's inputs. "
+                  f"Cut the numbers by these bands? Unanswered means the suggestion is taken.",
+                  [{"value": "none", "label": "不用" if zh else "Do not use"},
+                   {"value": "adopt", "label": "采用这些分档维度" if zh else "Use these bands as dimensions"}],
+                  lang, suggested="none", proposals=[],
+                  note=miss_note, missing_detail=list(missing))
     items = ("\n".join(f"{i}. {_explain(p, lang)}" for i, p in enumerate(ps, 1)))
     amt = any(p["kind"] in RATIO_KINDS for p in ps)
     note_zh = "\n金额默认用主指标所在的那一列（确认时按主指标换算一次）；要用别的金额列，回答 amount:<列名>。" if amt else ""
     note_en = ("\nThe amount is by default the column of the main measure (re-banded once at confirm if that is another "
                "column); to band by another amount column, answer amount:<column>.") if amt else ""
+    extra = {}
+    if missing:
+        extra["note"] = miss_note
+        extra["missing_detail"] = list(missing)
     return _q("derived_dimensions",
-              f"可以从数据里算出新的切分维度：\n{items}{note_zh}\n用这些分档当维度切数吗？不回答按建议采用。",
-              f"New dimensions can be computed from the data:\n{items}{note_en}\nCut the numbers by these bands? Unanswered means the suggestion is taken.",
+              f"{miss_prefix_zh}可以从数据里算出新的切分维度：\n{items}{note_zh}\n用这些分档当维度切数吗？不回答按建议采用。",
+              f"{miss_prefix_en}New dimensions can be computed from the data:\n{items}{note_en}\nCut the numbers by these bands? Unanswered means the suggestion is taken.",
               [{"value": "adopt", "label": "采用这些分档维度" if zh else "Use these bands as dimensions"},
                {"value": "none", "label": "不用" if zh else "Do not use"},
                *[{"value": p["dimension"], "label": (f"只用 {p['dimension']}" if zh else f"Only {p['dimension']}")} for p in ps]],
-              lang, suggested="adopt", proposal=ps[0], proposals=ps)
+              lang, suggested="adopt", proposal=ps[0], proposals=ps, **extra)
 
 
 def _main_measure_column(answers, main_df):
@@ -1488,13 +1556,21 @@ def _derive(paths, workspace, lang="zh", main=None) -> dict:
         if q["id"].startswith("role:"):
             q["table"] = main
     main_qs = _derived_questions(main_qs, tables[main], frames[main], lang)
+    # Re-read of a self-built main: if an earlier draft named detail-derived dims whose detail table is not in this
+    # run's inputs, say so in plain words — do not silently switch to other dims as if nothing was missing.
+    missing_detail = _prior_missing_detail_tables(ws, tables.keys())
     dq = _derived_dimension_question(tables[main], frames[main], lang,
-                                     {n: (tables[n], frames[n]) for n in tables if n != main})
+                                     {n: (tables[n], frames[n]) for n in tables if n != main},
+                                     missing_detail_tables=missing_detail)
     if dq is not None:
         main_qs.append(dq)
     qs += main_qs
-    return {"kind": "tables", "language": lang, "main": main, "tables": tables, "links": links, "joins": joins, "grain": grain,
-            "belongs_to": fds, "quiet_weekdays": quiet, "joined_profile": prof, "questions": qs}
+    out = {"kind": "tables", "language": lang, "main": main, "tables": tables, "links": links, "joins": joins, "grain": grain,
+           "belongs_to": fds, "quiet_weekdays": quiet, "joined_profile": prof, "questions": qs}
+    if missing_detail:
+        out["missing_detail"] = list(missing_detail)
+        out["notes"] = _missing_detail_reread_note(missing_detail, lang)
+    return out
 
 
 # ---------------------------------------------------------------- confirm
