@@ -877,11 +877,12 @@ def _per_key_proposals(t, df, others=None, amount=None, key=None):
 
 def _detail_table(t, df, others):
     """Shape B: the main table has one row per order (a key with no blank and no repeat), and another table's column
-    repeats that key (its detail: people of a booking, lines of an order). Found by values only: the detail column has
+    repeats that key (its detail: people of a booking, lines of an order). Found by shape first: the detail column has
     more distinct values than a dimension can have, a share of them on two rows or more, nearly all its rows find their
     order, at least half the orders have rows there, and it does not pair one to one with another id column of the
     detail table (then it is that entity's key, not an order's). Of several, the best coverage, then the most orders with
-    rows. Returns {key, detail_table, detail_key, ...} or None."""
+    rows; field-name clues then prefer a general order word over a general customer word on the main key (English and
+    Chinese). Returns {key, detail_table, detail_key, ...} or None."""
     if not others:
         return None
     date_cols = set(t.get("date_columns") or []) | {c for cd in t.get("composite_dates") or [] for c in cd["columns"]}
@@ -907,7 +908,9 @@ def _detail_table(t, df, others):
                     continue
                 if _paired_one_to_one(d, dk, d_dates) is not None:
                     continue
-                rank = (cov, with_rows)
+                order_name, customer_name = _field_name_clues(mk)
+                # higher is better: coverage, orders with rows; prefer order-named; demote customer-named
+                rank = (cov, with_rows, order_name, not customer_name)
                 if best is None or rank > best[0]:
                     best = (rank, {"key": mk, "detail_table": name, "detail_key": dk, "detail_rows": int(len(d)),
                                    "detail_key_coverage": round(cov, 4), "orders_with_detail_rows": round(with_rows, 4),
@@ -915,13 +918,51 @@ def _detail_table(t, df, others):
     return best[1] if best else None
 
 
-def _detail_proposals(t, df, others, amount=None):
+def _detail_join(df, key, detail, dk):
+    """Coverage of the detail key among the main key, and share of main keys with detail rows; or None when either
+    falls short."""
+    if key not in df.columns or dk not in detail.columns:
+        return None
+    if df[key].isna().any() or not df[key].is_unique:
+        return None
+    cov = _found_among(detail[dk], df[key])
+    with_rows = _found_among(df[key], detail[dk])
+    if cov < DETAIL_KEY_MIN_COVERAGE or with_rows < DETAIL_MIN_ORDERS_WITH_ROWS:
+        return None
+    sizes = detail[dk].dropna().value_counts()
+    return {"key": key, "detail_key": dk, "detail_rows": int(len(detail)),
+            "detail_key_coverage": round(cov, 4), "orders_with_detail_rows": round(with_rows, 4),
+            "multi_row_order_share": round(float((sizes >= 2).mean()), 4) if len(sizes) else 0.0}
+
+
+def _detail_proposals(t, df, others, amount=None, key=None, detail_key=None):
     """Shape B proposals: rows per order counted in the detail table and attached to the order (always proposed when it
     bands: Chef, a count of people or items per order can be a cause), and the order's amount ÷ those rows (an order
-    with no detail rows gets no value). The amount is the main table's own amount column (`amount` when given)."""
-    found = _detail_table(t, df, others)
-    if found is None:
-        return []
+    with no detail rows gets no value). The amount is the main table's own amount column (`amount` when given). With
+    `key` (and optional `detail_key`) given — the order id the person confirmed — that main column is used instead of
+    detecting one; the from_detail specs read that column."""
+    if key is None:
+        found = _detail_table(t, df, others)
+        if found is None:
+            return []
+    else:
+        if not others or key not in df.columns:
+            return []
+        found = None
+        for name, (_dt, detail) in others.items():
+            dks = [detail_key] if detail_key is not None else list(detail.columns)
+            for dk in dks:
+                if dk is None or dk not in detail.columns:
+                    continue
+                joined = _detail_join(df, key, detail, dk)
+                if joined is None:
+                    continue
+                cand = {**joined, "detail_table": name}
+                if found is None or (cand["detail_key_coverage"], cand["orders_with_detail_rows"]) > (
+                        found["detail_key_coverage"], found["orders_with_detail_rows"]):
+                    found = cand
+        if found is None:
+            return []
     from .sources import _bands, _from_detail
     key, dname, dk = found["key"], found["detail_table"], found["detail_key"]
     detail = others[dname][1]
@@ -1033,14 +1074,16 @@ def _rebuild_with_amount(p, t, df, amount, detail):
         ps = [x for x in ps if x["kind"] == p["kind"] and x["key"] == how["key"]]
         return ps[0] if ps else None
     if how.get("shape") == "detail" and detail is not None:
-        ps = _detail_proposals(t, df, {how["detail_table"]: (None, detail)}, amount=amount)
+        ps = _detail_proposals(t, df, {how["detail_table"]: (None, detail)}, amount=amount,
+                               key=how.get("key"), detail_key=how.get("detail_key"))
         ps = [x for x in ps if x["kind"] == p["kind"] and x["key"] == how["key"]]
         return ps[0] if ps else None
     return None
 
 
 def _rebuild_with_key(p, t, df, key, detail):
-    """The same proposal kind with the order key the person confirmed. None when it does not band on that key."""
+    """The same proposal kind with the order key the person confirmed. None when it does not band on that key.
+    Specs (by_key / from_detail columns) use the confirmed key, not only the key field on the proposal."""
     how = p.get("rebuild") or {}
     amount = p.get("amount_column")
     if how.get("shape") == "per_key":
@@ -1052,17 +1095,11 @@ def _rebuild_with_key(p, t, df, key, detail):
         dname, dk = how.get("detail_table"), how.get("detail_key")
         if dname is None or dk is None or dk not in detail.columns:
             return None
-        if _found_among(detail[dk], df[key]) < DETAIL_KEY_MIN_COVERAGE:
+        if _detail_join(df, key, detail, dk) is None:
             return None
-        if _found_among(df[key], detail[dk]) < DETAIL_MIN_ORDERS_WITH_ROWS:
-            return None
-        ps = _detail_proposals(t, df, {dname: (None, detail)}, amount=amount)
-        ps = [x for x in ps if x["kind"] == p["kind"] and x.get("detail_key") == dk]
-        if not ps:
-            return None
-        out = dict(ps[0])
-        out.update(key=key, rebuild={**how, "key": key})
-        return out
+        ps = _detail_proposals(t, df, {dname: (None, detail)}, amount=amount, key=key, detail_key=dk)
+        ps = [x for x in ps if x["kind"] == p["kind"] and x.get("detail_key") == dk and x.get("key") == key]
+        return ps[0] if ps else None
     return None
 
 
@@ -1145,6 +1182,7 @@ def _derived_dimension_specs(d, answers, main_df, joined, price_col, main_col=No
     ("amount:<column>"): proposed on another amount column, it is computed again on that one; when the main measure's
     column is not an amount, the per-unit proposal is left out. When the person answered which column is the order id,
     key-based proposals use that column (rebuilt when it differs from the draft key) and mark the key confirmed.
+    A key-based proposal is not adopted while the order id is unconfirmed: the draft key stays a proposal only.
     `detail`: a detail table's name -> its table."""
     q = next((x for x in d.get("questions", []) if x.get("id") == "derived_dimensions"), None)
     if not q or not (q.get("proposals") or q.get("proposal")):
@@ -1165,6 +1203,10 @@ def _derived_dimension_specs(d, answers, main_df, joined, price_col, main_col=No
         rec = {**{k: v for k, v in p.items() if k not in ("specs", "rebuild")}, "answer": ans, "via": via}
         if not (adopt_all or p["dimension"] in picks):
             records.append({**rec, "adopted": False, "why": "answered none" if "none" in picks else "not chosen"})
+            continue
+        if p.get("key") and not id_col:
+            records.append({**rec, "adopted": False,
+                            "why": "order id is not confirmed; the draft order key stays a proposal"})
             continue
         if p.get("key") and id_col and id_col != p.get("key"):
             dt_ = (detail or {}).get((p.get("rebuild") or {}).get("detail_table"))
