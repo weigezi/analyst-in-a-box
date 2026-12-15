@@ -35,26 +35,139 @@ MONTHS.update({m[:3]: i for m, i in list(MONTHS.items())})
 
 
 DERIVE_OPS = {"add": lambda a, b: a + b, "sub": lambda a, b: a - b, "mul": lambda a, b: a * b}
+# Operations that are not a plain two-column arithmetic: a ratio that is blank where it cannot be taken, and bands.
+DERIVE_SPECIAL = ("div", "bands", "by_key")
+# by_key: one number per value of a key column (an order), put back on every row with that key.
+BY_KEY_AGGS = ("count", "sum", "first")
+# from_detail: the same three, but over the rows of another source (a detail table whose key repeats), attached back to
+# this table by key. The other source is read through the Sources it is loaded by (see Sources.frame), never joined.
+DERIVE_SPECIAL = (*DERIVE_SPECIAL, "from_detail")
 
 
-def apply_derived_columns(df: pd.DataFrame, specs: list) -> pd.DataFrame:
-    """New numeric columns from two existing ones, in order (a later one may use an earlier one):
-    [{name, op: add|sub|mul, columns: [a, b]}]. A fixed set of operations, never an expression that is evaluated.
-    A blank in either column gives a blank."""
+def needs_other_source(specs) -> bool:
+    """Whether a list of derived columns reads another source (op from_detail)."""
+    return any((sp or {}).get("op") == "from_detail" for sp in specs or [])
+
+
+def _numeric(df, name, c):
+    if c not in df.columns:
+        raise ValueError(f"derived column '{name}': no column '{c}' in the table")
+    if not pd.api.types.is_numeric_dtype(df[c]) or pd.api.types.is_bool_dtype(df[c]):
+        raise ValueError(f"derived column '{name}': column '{c}' is not a number")
+
+
+def _bands(s: pd.Series, edges: list, labels: list) -> pd.Series:
+    """Each value in the band [edge i-1, edge i): below the first edge is the first band, from the last edge up the last.
+    A blank stays blank. The result is text (one label per band), so it reads as an ordinary category."""
+    bins = [float("-inf"), *[float(e) for e in edges], float("inf")]
+    cut = pd.cut(s.astype(float), bins=bins, right=False, labels=list(labels))
+    return cut.astype(object).where(cut.notna(), None)
+
+
+def _by_key(df: pd.DataFrame, agg: str, key: str, value: str | None) -> pd.Series:
+    """count: rows with this key; sum: the value added over the key's rows (blank when all are blank); first: the first
+    filled value of the key's rows. A row with a blank key gets a blank."""
+    k = df[key]
+    if agg == "count":
+        per = k.dropna().value_counts()
+    elif agg == "sum":
+        per = df[value].groupby(k, dropna=True).sum(min_count=1)
+    else:
+        per = df[value].groupby(k, dropna=True).first()
+    return k.map(per).astype(float)
+
+
+def _key_text(s: pd.Series) -> pd.Series:
+    """An id as text, blank kept blank. Whole numbers stored as decimals (an id column with a blank is read as 1.0, 2.0)
+    are written without the ".0", so 1.0 here finds "1" there."""
+    v = s
+    if pd.api.types.is_float_dtype(s) and (s.dropna() % 1 == 0).all():
+        v = s.astype("Int64")
+    return v.astype(object).where(s.notna(), None).map(lambda x: None if x is None else str(x))
+
+
+def _from_detail(df: pd.DataFrame, sp: dict, lookup) -> pd.Series:
+    """One number per key of this table, from the rows of another source with that key: count (0 for a key with no rows
+    there), sum (blank when all are blank) or first."""
+    name, cols = sp.get("name"), list(sp.get("columns") or [])
+    src = sp.get("source")
+    if not src or not isinstance(src, str):
+        raise ValueError(f"derived column '{name}': op from_detail needs 'source', the name of the detail table's source")
+    if lookup is None:
+        raise ValueError(f"derived column '{name}': op from_detail reads source '{src}', which can only be done through Sources")
+    detail = lookup(src)
+    dk = sp.get("detail_key") or cols[0]
+    if cols[0] not in df.columns:
+        raise ValueError(f"derived column '{name}': no column '{cols[0]}' in the table")
+    if dk not in detail.columns:
+        raise ValueError(f"derived column '{name}': source '{src}' has no column '{dk}'")
+    if len(cols) > 1:
+        _numeric(detail, name, cols[1])
+    k, dkey = df[cols[0]], detail[dk]
+    if k.dtype != dkey.dtype:      # the same id read as a number in one file and as text in the other
+        k, dkey = _key_text(k), _key_text(dkey)
+    agg = sp.get("agg")
+    if agg == "count":
+        per = dkey.dropna().value_counts()
+        return k.map(per).astype(float).where(k.isna(), k.map(per).fillna(0).astype(float))
+    vals = detail[cols[1]].groupby(dkey, dropna=True)
+    per = vals.sum(min_count=1) if agg == "sum" else vals.first()
+    return k.map(per).astype(float)
+
+
+def apply_derived_columns(df: pd.DataFrame, specs: list, lookup=None) -> pd.DataFrame:
+    """New columns from existing ones, in order (a later one may use an earlier one). A fixed set of operations, never an
+    expression that is evaluated:
+      [{name, op: add|sub|mul, columns: [a, b]}]  a blank in either column gives a blank;
+      [{name, op: div, columns: [a, b]}]          a / b, blank where b is blank, zero or below;
+      [{name, op: bands, columns: [a], edges: [e1, ...], labels: [l0, l1, ...]}]  the band each value of a falls in,
+          with literal edges (written at intake, never recomputed on load) and one label more than there are edges;
+      [{name, op: by_key, agg: count, columns: [key]}] or [{name, op: by_key, agg: sum|first, columns: [key, a]}]
+          one number per key (rows of an order, the order's amount added up or taken once), on every row of that key;
+      [{name, op: from_detail, agg: count, columns: [key], source: S, detail_key: k}] or
+      [{name, op: from_detail, agg: sum|first, columns: [key, a], source: S, detail_key: k}]
+          the same per key, but over the rows of source S whose column k equals this table's key (a of S), attached back
+          to this table by key; needs `lookup` (a source name -> its table, Sources.frame).
+    Other keys of a spec (an explanation of where the edges came from) are kept as they are and not read here."""
     for sp in specs or []:
         name, op, cols = sp.get("name"), sp.get("op"), list(sp.get("columns") or [])
-        if op not in DERIVE_OPS:
-            raise ValueError(f"derived column '{name}': op must be one of {', '.join(DERIVE_OPS)}, not {op!r}")
-        if len(cols) != 2:
-            raise ValueError(f"derived column '{name}': needs exactly two columns, got {len(cols)}")
+        if op not in DERIVE_OPS and op not in DERIVE_SPECIAL:
+            raise ValueError(f"derived column '{name}': op must be one of {', '.join([*DERIVE_OPS, *DERIVE_SPECIAL])}, not {op!r}")
+        if op in ("by_key", "from_detail") and sp.get("agg") not in BY_KEY_AGGS:
+            raise ValueError(f"derived column '{name}': agg must be one of {', '.join(BY_KEY_AGGS)}, not {sp.get('agg')!r}")
+        need = 1 if op == "bands" or (op in ("by_key", "from_detail") and sp.get("agg") == "count") else 2
+        if len(cols) != need:
+            raise ValueError(f"derived column '{name}': needs exactly {'one column' if need == 1 else 'two columns'}, got {len(cols)}")
         if not name or name in df.columns:
             raise ValueError(f"derived column '{name}': the table already has a column of that name")
+        if op == "from_detail":
+            df[name] = _from_detail(df, sp, lookup)
+            continue
+        if op == "by_key":
+            if cols[0] not in df.columns:
+                raise ValueError(f"derived column '{name}': no column '{cols[0]}' in the table")
+            for c in cols[1:]:
+                _numeric(df, name, c)
+            df[name] = _by_key(df, sp["agg"], cols[0], cols[1] if len(cols) > 1 else None)
+            continue
         for c in cols:
-            if c not in df.columns:
-                raise ValueError(f"derived column '{name}': no column '{c}' in the table")
-            if not pd.api.types.is_numeric_dtype(df[c]) or pd.api.types.is_bool_dtype(df[c]):
-                raise ValueError(f"derived column '{name}': column '{c}' is not a number")
-        df[name] = DERIVE_OPS[op](df[cols[0]], df[cols[1]])
+            _numeric(df, name, c)
+        if op == "div":
+            a, b = df[cols[0]].astype(float), df[cols[1]].astype(float)
+            ok = b.notna() & (b > 0) & a.notna()
+            df[name] = (a / b.where(ok)).where(ok)
+        elif op == "bands":
+            edges, labels = list(sp.get("edges") or []), list(sp.get("labels") or [])
+            if not edges or any(not isinstance(e, (int, float)) or isinstance(e, bool) for e in edges):
+                raise ValueError(f"derived column '{name}': edges must be a non-empty list of numbers "
+                             "(YAML reads 1e3 as text: write 1000 or 1.0e+3)")
+            if any(b <= a for a, b in zip(edges, edges[1:])):
+                raise ValueError(f"derived column '{name}': edges must increase")
+            if len(labels) != len(edges) + 1 or len(set(map(str, labels))) != len(labels):
+                raise ValueError(f"derived column '{name}': needs {len(edges) + 1} different labels, one per band")
+            df[name] = _bands(df[cols[0]], edges, [str(x) for x in labels])
+        else:
+            df[name] = DERIVE_OPS[op](df[cols[0]], df[cols[1]])
     return df
 
 
@@ -78,15 +191,20 @@ def clean(df: pd.DataFrame, derive: list | None = None, exclude_rows: dict | Non
     for d in derive or []:
         df[d["name"]] = derive_dates(df, d)
     df = apply_derived_columns(df, derive_columns)
+    df = exclude(df, exclude_rows)
+    for c in df.columns:
+        if pd.api.types.is_datetime64_any_dtype(df[c]) and getattr(df[c].dt, "tz", None) is not None:
+            df[c] = df[c].dt.tz_convert(None)
+    return df.drop_duplicates() if drop_duplicates else df
+
+
+def exclude(df: pd.DataFrame, exclude_rows: dict | None) -> pd.DataFrame:
     # Cancelled, refunded or otherwise reversed rows, as named by the user at intake ({column: [values]}). They are
     # dropped here, once, so every number, every quality check and every group size sees the same table.
     for col, values in (exclude_rows or {}).items():
         if col in df.columns:
             df = df[~df[col].astype(str).isin([str(v) for v in values])]
-    for c in df.columns:
-        if pd.api.types.is_datetime64_any_dtype(df[c]) and getattr(df[c].dt, "tz", None) is not None:
-            df[c] = df[c].dt.tz_convert(None)
-    return df.drop_duplicates() if drop_duplicates else df
+    return df
 
 
 def derive_dates(df: pd.DataFrame, spec: dict) -> pd.Series:
@@ -108,18 +226,25 @@ def derive_dates(df: pd.DataFrame, spec: dict) -> pd.Series:
     raise ValueError(f"unknown composite date kind: {k}")
 
 
+def _own_derive(spec):
+    """The derived columns a loader applies by itself: all of them, unless one reads another source (from_detail); then
+    none, and Sources.frame applies the whole list in order (a loader called alone gets the table without them)."""
+    specs = spec.get("derive_columns")
+    return None if needs_other_source(specs) else specs
+
+
 @loader("csv")
 def _csv(spec, root):
     opts = {**READ_AS_TEXT, **READ_CSV_ONCE, **spec.get("options", {})}
     return clean(pd.read_csv(root / spec["path"], **opts), spec.get("derive_dates"), spec.get("exclude_rows"),
-                 spec.get("drop_duplicates", False), spec.get("derive_columns"))
+                 spec.get("drop_duplicates", False), _own_derive(spec))
 
 
 @loader("excel")
 def _excel(spec, root):
     opts = {**READ_AS_TEXT, **spec.get("options", {})}
     return clean(pd.read_excel(root / spec["path"], sheet_name=spec.get("sheet", 0), **opts), spec.get("derive_dates"),
-                 spec.get("exclude_rows"), spec.get("drop_duplicates", False), spec.get("derive_columns"))
+                 spec.get("exclude_rows"), spec.get("drop_duplicates", False), _own_derive(spec))
 
 
 @loader("sqlite")
@@ -127,7 +252,7 @@ def _sqlite(spec, root):
     con = sqlite3.connect(root / spec["path"])
     try:
         sql = spec.get("query") or f'SELECT * FROM "{spec["table"]}"'
-        return pd.read_sql_query(sql, con)
+        return apply_derived_columns(pd.read_sql_query(sql, con), _own_derive(spec))
     finally:
         con.close()
 
@@ -138,7 +263,7 @@ def _duckdb(spec, root):
     con = duckdb.connect(str(root / spec["path"]), read_only=True)
     try:
         sql = spec.get("query") or f'SELECT * FROM "{spec["table"]}"'
-        return con.execute(sql).df()
+        return apply_derived_columns(con.execute(sql).df(), _own_derive(spec))
     finally:
         con.close()
 
@@ -164,6 +289,14 @@ class Sources:
                 df = self._join(name, spec)
             elif kind not in LOADERS:
                 raise ValueError(f"source '{name}': unsupported type '{kind}' (supported: {', '.join([*LOADERS, 'join'])})")
+            elif needs_other_source(spec.get("derive_columns")):
+                # derived columns that read another source (from_detail): loaded without them, then applied here in the
+                # same order as clean does (derived columns, then the excluded rows), with this Sources as the lookup
+                plain = {k: v for k, v in spec.items() if k not in ("derive_columns", "exclude_rows", "drop_duplicates")}
+                df = apply_derived_columns(LOADERS[kind](plain, self.root), spec.get("derive_columns"), lookup=self.frame)
+                df = exclude(df, spec.get("exclude_rows"))
+                if spec.get("drop_duplicates"):
+                    df = df.drop_duplicates()
             else:
                 df = LOADERS[kind](spec, self.root)
             if spec.get("rename"):
