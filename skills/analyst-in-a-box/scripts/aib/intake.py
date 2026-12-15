@@ -1040,14 +1040,23 @@ ROWS_KINDS = ("per_key_rows", "detail_rows")
 RATIO_KINDS = ("same_row_ratio", "per_key_ratio", "detail_ratio")
 
 
-def _derived_dimension_proposals(t, df, others=None):
+def _derived_dimension_proposals(t, df, others=None, confirmed_order_id=None):
     """Every shape that applies, ranked by how strongly its two numbers rise together (the order's amount and its rows,
     or the two same-row columns); at equal strength the per-unit value comes before the plain count. At most two.
     A detail table that joins the main table by its key (shape B) is preferred: when it gives proposals, only those.
-    When the detail gives rows per order, that count is always one of the two."""
-    cands = _detail_proposals(t, df, others)
-    if not cands:
-        cands = [p for p in [_same_row_proposal(t, df), *_per_key_proposals(t, df, others)] if p is not None]
+    When the detail gives rows per order, that count is always one of the two.
+    `confirmed_order_id`: when the person already answered which column is the order id (and that column is still on
+    the main table), key-based shapes use only that column — do not auto-pick another column (e.g. customer) as the
+    order key after a rebuild/re-read."""
+    oid = confirmed_order_id if confirmed_order_id and confirmed_order_id in df.columns else None
+    if oid is not None:
+        cands = _detail_proposals(t, df, others, key=oid)
+        if not cands:
+            cands = [p for p in [_same_row_proposal(t, df), *_per_key_proposals(t, df, others, key=oid)] if p is not None]
+    else:
+        cands = _detail_proposals(t, df, others)
+        if not cands:
+            cands = [p for p in [_same_row_proposal(t, df), *_per_key_proposals(t, df, others)] if p is not None]
     cands.sort(key=lambda p: -p["score"])
     top = cands[:DERIVED_DIM_MAX]
     rows = [p for p in cands if p["kind"] in ROWS_KINDS]
@@ -1056,8 +1065,8 @@ def _derived_dimension_proposals(t, df, others=None):
     return top
 
 
-def _derived_dimension_proposal(t, df, others=None):
-    ps = _derived_dimension_proposals(t, df, others)
+def _derived_dimension_proposal(t, df, others=None, confirmed_order_id=None):
+    ps = _derived_dimension_proposals(t, df, others, confirmed_order_id=confirmed_order_id)
     return ps[0] if ps else None
 
 
@@ -1150,6 +1159,29 @@ def _explain(p, lang):
             f"{what}, in {k} bands whose edges are {p['edges_from']['en']}: {bands}")
 
 
+def _prior_confirmed_order_id(ws) -> str | None:
+    """Order id the person already confirmed on this workspace (intake.json), if any.
+
+    Used on a re-read so derived-dimension proposals keep that column as the order key and do not auto-pick
+    another column (for example a customer id) as if it were the order. Missing, "none", or "" means not
+    confirmed yet.
+    """
+    path = Path(ws) / "intake.json"
+    if not path.is_file():
+        return None
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError, TypeError):
+        return None
+    answers = data.get("answers") if isinstance(data, dict) else None
+    if not isinstance(answers, dict):
+        return None
+    oid = answers.get("order_id")
+    if oid in (None, "none", "") or not isinstance(oid, str):
+        return None
+    return oid
+
+
 def _prior_missing_detail_tables(ws, present_names) -> list[str]:
     """On a re-read, detail tables that earlier drafts needed and that are not in this run's inputs.
 
@@ -1208,15 +1240,17 @@ def _missing_detail_reread_note(names, lang) -> str:
             f"run's inputs; those detail-derived dimensions are not available (the missing piece is the detail table).")
 
 
-def _derived_dimension_question(t, df, lang, others=None, missing_detail_tables=None):
+def _derived_dimension_question(t, df, lang, others=None, missing_detail_tables=None, confirmed_order_id=None):
     """The proposals as one question with a suggested answer: adopt (all of them). An unanswered question is taken as its
     suggestion (see _derived_dimension_specs), so a run nobody watches still gets the dimensions; "none" leaves them out,
     and a list of dimension names keeps only those. "amount:<column>" bands by that amount column instead of the main
     measure's.
     `missing_detail_tables`: on a re-read, detail tables named by an earlier draft's detail-derived proposals that are not
     in this run's inputs. Named in plain words; those earlier detail dims are not listed as available. Per-key
-    (e.g. customer) proposals may still appear — they do not replace the missing-detail notice."""
-    ps = _derived_dimension_proposals(t, df, others)
+    (e.g. customer) proposals may still appear — they do not replace the missing-detail notice.
+    `confirmed_order_id`: prior confirmed order id on this workspace; when set, proposals use that column as the order
+    key and do not treat another column (e.g. customer) as the order."""
+    ps = _derived_dimension_proposals(t, df, others, confirmed_order_id=confirmed_order_id)
     missing = [n for n in (missing_detail_tables or []) if n]
     if not ps and not missing:
         return None
@@ -1572,10 +1606,14 @@ def _derive(paths, workspace, lang="zh", main=None) -> dict:
     main_qs = _derived_questions(main_qs, tables[main], frames[main], lang)
     # Re-read of a self-built main: if an earlier draft named detail-derived dims whose detail table is not in this
     # run's inputs, say so in plain words — do not silently switch to other dims as if nothing was missing.
+    # If the person already confirmed the order id on this workspace, keep that column as the order key — do not
+    # auto-pick a customer column as the order after rebuild/re-read.
     missing_detail = _prior_missing_detail_tables(ws, tables.keys())
+    prior_oid = _prior_confirmed_order_id(ws)
     dq = _derived_dimension_question(tables[main], frames[main], lang,
                                      {n: (tables[n], frames[n]) for n in tables if n != main},
-                                     missing_detail_tables=missing_detail)
+                                     missing_detail_tables=missing_detail,
+                                     confirmed_order_id=prior_oid)
     if dq is not None:
         main_qs.append(dq)
     qs += main_qs
