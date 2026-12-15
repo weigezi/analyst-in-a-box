@@ -1265,6 +1265,112 @@ def _prior_confirmed_order_id(ws) -> str | None:
     return oid
 
 
+def _is_explicit_derived_dimensions_none(answers: dict) -> bool:
+    """True only when the person explicitly answered 「不用」 / "none" for derived_dimensions.
+
+    Missing key, None, or "" (intake page treats "" as unanswered) are not an explicit refusal.
+    """
+    if not isinstance(answers, dict) or "derived_dimensions" not in answers:
+        return False
+    raw = answers.get("derived_dimensions")
+    if raw is None or raw == "":
+        return False
+    chosen = raw if isinstance(raw, list) else [raw]
+    picks = [c for c in chosen if not (isinstance(c, str) and c.startswith("amount:"))]
+    return picks == ["none"]
+
+
+def _prior_adopted_detail_to_keep(ws, answers: dict):
+    """Prior adopted detail-derived dimensions to keep on this confirm.
+
+    Same workspace re-read may omit the detail table from this run's inputs. If the person already adopted
+    detail-derived dimensions, did not explicitly answer 「不用」, and that detail table's file is still in
+    the workspace (prior project.yaml path), keep those adopted records and their derive_columns / detail
+    sources. Explicit 「不用」 returns empty. Missing / None / "" answers are not treated as 「不用」.
+    """
+    if _is_explicit_derived_dimensions_none(answers):
+        return [], [], {}
+    intake_path = Path(ws) / "intake.json"
+    project_path = Path(ws) / "project.yaml"
+    if not intake_path.is_file() or not project_path.is_file():
+        return [], [], {}
+    try:
+        data = json.loads(intake_path.read_text(encoding="utf-8"))
+        prior_proj = yaml.safe_load(project_path.read_text(encoding="utf-8")) or {}
+    except (OSError, json.JSONDecodeError, TypeError, yaml.YAMLError):
+        return [], [], {}
+    confirmed = (data.get("confirmed") if isinstance(data, dict) else None) or {}
+    prior_recs = [
+        x for x in (confirmed.get("derived_dimensions") or [])
+        if isinstance(x, dict) and x.get("adopted") and x.get("kind") in ("detail_rows", "detail_ratio")
+    ]
+    if not prior_recs:
+        return [], [], {}
+    detail_names = []
+    for x in prior_recs:
+        dn = x.get("detail_table")
+        if dn and dn not in detail_names:
+            detail_names.append(dn)
+    if not detail_names:
+        return [], [], {}
+    prior_sources = prior_proj.get("sources") if isinstance(prior_proj, dict) else None
+    if not isinstance(prior_sources, dict):
+        return [], [], {}
+    detail_srcs = {}
+    for dn in detail_names:
+        src = prior_sources.get(dn)
+        if not isinstance(src, dict):
+            return [], [], {}
+        path = src.get("path")
+        if not path or not _abs(path, ws).is_file():
+            # Detail table no longer in the workspace — do not keep.
+            return [], [], {}
+        detail_srcs[dn] = {k: v for k, v in src.items() if k in ("type", "path")}
+        if "type" not in detail_srcs[dn]:
+            detail_srcs[dn]["type"] = "csv"
+    needed = set()
+    for x in prior_recs:
+        if x.get("dimension"):
+            needed.add(x["dimension"])
+        if x.get("rows_per_key_column"):
+            needed.add(x["rows_per_key_column"])
+        if x.get("ratio_column"):
+            needed.add(x["ratio_column"])
+    specs = []
+    seen = set()
+    for src in prior_sources.values():
+        if not isinstance(src, dict):
+            continue
+        for sp in (src.get("derive_columns") or []):
+            if not isinstance(sp, dict) or not sp.get("name"):
+                continue
+            name = sp["name"]
+            if name in seen:
+                continue
+            keep = name in needed or (
+                sp.get("op") == "from_detail" and sp.get("source") in detail_names
+            )
+            if not keep:
+                continue
+            specs.append(sp)
+            seen.add(name)
+            needed.add(name)
+    if not specs or not any(sp.get("op") == "from_detail" for sp in specs):
+        return [], [], {}
+    # Fresh adopted copies for this confirm's intake record (still adopted; not an explicit 「不用」).
+    raw = answers.get("derived_dimensions") if isinstance(answers, dict) else None
+    unanswered = raw is None or raw == ""
+    keep_recs = []
+    for x in prior_recs:
+        keep_recs.append({
+            **x,
+            "adopted": True,
+            "answer": "adopt" if unanswered else raw,
+            "via": "prior_adopted_kept" if unanswered else "answer",
+        })
+    return keep_recs, specs, detail_srcs
+
+
 def _prior_missing_detail_tables(ws, present_names) -> list[str]:
     """On a re-read, detail tables that earlier drafts needed and that are not in this run's inputs.
 
@@ -1777,6 +1883,20 @@ def confirm(workspace, answers: dict, today: dt.date | None = None) -> dict:
             dd_detail[dn] = frames[dn] if dn in frames else draft.load_table(_abs(tables[dn]["path"], ws))[0]
     dd_specs, dd_records = _derived_dimension_specs(d, answers, frames[main], joined, price_col,
                                                     _main_measure_column(answers, frames[main]), dd_detail)
+    # Same workspace: re-read may omit the detail table from this run's inputs. If prior confirm already adopted
+    # detail-derived dimensions, this confirm did not explicitly answer 「不用」, and that detail table's file is
+    # still in the workspace, keep those two (and their bands in the model). Unanswered / None / "" is not 「不用」.
+    keep_recs, keep_specs, keep_detail_srcs = _prior_adopted_detail_to_keep(ws, answers)
+    already_dims = {x.get("dimension") for x in dd_records if x.get("adopted")}
+    keep_recs = [x for x in keep_recs if x.get("dimension") not in already_dims]
+    already_names = {sp.get("name") for sp in dd_specs}
+    keep_specs = [sp for sp in keep_specs if sp.get("name") not in already_names]
+    if keep_specs:
+        for dn, spec in keep_detail_srcs.items():
+            if dn not in dd_detail:
+                dd_detail[dn] = draft.load_table(_abs(spec["path"], ws))[0]
+        dd_specs = [*dd_specs, *keep_specs]
+        dd_records = [*dd_records, *keep_recs]
     if dd_specs:
         joined = apply_derived_columns(joined, dd_specs, lookup=lambda n: dd_detail[n])
     wanted = list(answers.get("dimensions") or [])
@@ -1832,12 +1952,16 @@ def confirm(workspace, answers: dict, today: dt.date | None = None) -> dict:
         sources[main]["key"] = id_col
     # a detail table an adopted derived dimension counts rows in (op from_detail) is read as a source of its own
     for dn in sorted({sp["source"] for sp in dd_specs if sp.get("op") == "from_detail"}):
-        if dn not in tables:
+        if dn in tables:
+            sources.setdefault(dn, _spec(tables[dn], ws))
+        elif dn in keep_detail_srcs:
+            # Prior detail table still in the workspace (path from earlier confirm), though not in this run's inputs.
+            sources.setdefault(dn, keep_detail_srcs[dn])
+        else:
             raise ValueError(
                 f"detail table '{dn}' is missing from this run's inputs; "
                 f"cannot compute from_detail derived dimensions that read it"
             )
-        sources.setdefault(dn, _spec(tables[dn], ws))
 
     roles = _main_roles(ws, d, answers, main, joined, price_col, per_unit, {x["name"] for x in derived}, lang)
     main_grain = mt.get("grain", "per_event")
