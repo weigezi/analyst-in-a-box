@@ -95,7 +95,14 @@ def _from_detail(df: pd.DataFrame, sp: dict, lookup) -> pd.Series:
         raise ValueError(f"derived column '{name}': op from_detail needs 'source', the name of the detail table's source")
     if lookup is None:
         raise ValueError(f"derived column '{name}': op from_detail reads source '{src}', which can only be done through Sources")
-    detail = lookup(src)
+    try:
+        detail = lookup(src)
+    except KeyError as e:
+        # Detail table not in this run's sources: say so — do not pretend the derived column is available.
+        raise ValueError(
+            f"derived column '{name}': detail table '{src}' is missing from this run's sources "
+            f"(from_detail cannot be computed without it)"
+        ) from e
     dk = sp.get("detail_key") or cols[0]
     if cols[0] not in df.columns:
         raise ValueError(f"derived column '{name}': no column '{cols[0]}' in the table")
@@ -286,7 +293,15 @@ class Sources:
                 raise KeyError(f"unknown source '{name}'")
             kind = spec.get("type")
             if kind == "join":
+                # Rebuilt main table: lookups first, then derive_columns (including from_detail). Dropping derive here
+                # would silently lose detail-based dimensions that were already proposed.
                 df = self._join(name, spec)
+                derive = spec.get("derive_columns")
+                if derive:
+                    df = apply_derived_columns(df, derive, lookup=self.frame if needs_other_source(derive) else None)
+                    df = exclude(df, spec.get("exclude_rows"))
+                    if spec.get("drop_duplicates"):
+                        df = df.drop_duplicates()
             elif kind not in LOADERS:
                 raise ValueError(f"source '{name}': unsupported type '{kind}' (supported: {', '.join([*LOADERS, 'join'])})")
             elif needs_other_source(spec.get("derive_columns")):

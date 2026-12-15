@@ -1083,14 +1083,18 @@ def _rebuild_with_amount(p, t, df, amount, detail):
 
 def _rebuild_with_key(p, t, df, key, detail):
     """The same proposal kind with the order key the person confirmed. None when it does not band on that key.
-    Specs (by_key / from_detail columns) use the confirmed key, not only the key field on the proposal."""
+    Specs (by_key / from_detail columns) use the confirmed key, not only the key field on the proposal.
+    For a detail-shaped proposal, `detail` must be the detail table's frame; None means that table is not in this
+    run's inputs (caller must say so — do not pretend the dimension can still be computed)."""
     how = p.get("rebuild") or {}
     amount = p.get("amount_column")
     if how.get("shape") == "per_key":
         ps = _per_key_proposals(t, df, None, amount=amount, key=key)
         ps = [x for x in ps if x["kind"] == p["kind"]]
         return ps[0] if ps else None
-    if how.get("shape") == "detail" and detail is not None and key in df.columns:
+    if how.get("shape") == "detail":
+        if detail is None or key not in df.columns:
+            return None
         # Shape B: only when the confirmed id still joins the same detail table the way the draft key did.
         dname, dk = how.get("detail_table"), how.get("detail_key")
         if dname is None or dk is None or dk not in detail.columns:
@@ -1101,6 +1105,18 @@ def _rebuild_with_key(p, t, df, key, detail):
         ps = [x for x in ps if x["kind"] == p["kind"] and x.get("detail_key") == dk and x.get("key") == key]
         return ps[0] if ps else None
     return None
+
+
+def _missing_detail_why(p) -> str | None:
+    """Plain-words reason when a detail-shaped proposal cannot be rebuilt because the detail table is not in inputs."""
+    how = p.get("rebuild") or {}
+    if how.get("shape") != "detail":
+        return None
+    dname = how.get("detail_table")
+    if not dname:
+        return "the detail table is missing from this run's inputs; cannot rebuild the derived dimension"
+    return (f"detail table '{dname}' is missing from this run's inputs; "
+            f"cannot rebuild the derived dimension")
 
 
 def _explain(p, lang):
@@ -1209,12 +1225,18 @@ def _derived_dimension_specs(d, answers, main_df, joined, price_col, main_col=No
                             "why": "order id is not confirmed; the draft order key stays a proposal"})
             continue
         if p.get("key") and id_col and id_col != p.get("key"):
-            dt_ = (detail or {}).get((p.get("rebuild") or {}).get("detail_table"))
+            dname = (p.get("rebuild") or {}).get("detail_table")
+            dt_ = (detail or {}).get(dname) if dname else None
+            if (p.get("rebuild") or {}).get("shape") == "detail" and dname and dt_ is None:
+                records.append({**rec, "adopted": False, "why": _missing_detail_why(p)})
+                continue
             new_p = _rebuild_with_key(p, t, main_df, id_col, dt_)
             if new_p is None:
+                miss = _missing_detail_why(p) if (p.get("rebuild") or {}).get("shape") == "detail" and dt_ is None else None
                 records.append({**rec, "adopted": False,
-                                "why": f"its order key '{p.get('key')}' is not the confirmed order id '{id_col}', "
-                                       f"and '{id_col}' cannot be banded this way"})
+                                "why": miss or (
+                                    f"its order key '{p.get('key')}' is not the confirmed order id '{id_col}', "
+                                    f"and '{id_col}' cannot be banded this way")})
                 continue
             p = {**new_p, "key_from_answer": {"from": rec.get("key"), "to": id_col}}
             rec = {**{k: v for k, v in p.items() if k not in ("specs", "rebuild")}, "answer": ans, "via": via}
@@ -1222,13 +1244,19 @@ def _derived_dimension_specs(d, answers, main_df, joined, price_col, main_col=No
             p = {**p, "key_status": "confirmed"}
             rec = {**rec, "key": p["key"], "key_status": "confirmed"}
         if p["kind"] in RATIO_KINDS and target and target != p.get("amount_column"):
-            dt_ = (detail or {}).get((p.get("rebuild") or {}).get("detail_table"))
+            dname = (p.get("rebuild") or {}).get("detail_table")
+            dt_ = (detail or {}).get(dname) if dname else None
+            if (p.get("rebuild") or {}).get("shape") == "detail" and dname and dt_ is None:
+                records.append({**rec, "adopted": False, "why": _missing_detail_why(p)})
+                continue
             new_p = _rebuild_with_amount(p, t, main_df, target, dt_) \
                 if target in main_df.columns and _amount_like(main_df, target) else None
             if new_p is None:
+                miss = _missing_detail_why(p) if (p.get("rebuild") or {}).get("shape") == "detail" and dt_ is None else None
                 records.append({**rec, "adopted": False,
-                                "why": f"its amount column '{p.get('amount_column')}' is not {why_target} '{target}', "
-                                       f"and '{target}' cannot be banded this way"})
+                                "why": miss or (
+                                    f"its amount column '{p.get('amount_column')}' is not {why_target} '{target}', "
+                                    f"and '{target}' cannot be banded this way")})
                 continue
             moved = {"from": p.get("amount_column"), "to": target, "why": why_target}
             p = {**new_p, "amount_rebound": moved}
@@ -1577,10 +1605,15 @@ def confirm(workspace, answers: dict, today: dt.date | None = None) -> dict:
         main_src["exclude_rows"] = {rc: list(rv)}
         joined = joined[~joined[rc].astype(str).isin([str(v) for v in rv])]
     if joins:
+        # Rebuild the main as a join of the row source + lookups. Keep derive_columns (including from_detail) on that
+        # rebuilt main so detail-based dimensions are not quietly left only on the side base and dropped from main.
+        derive_cols = main_src.pop("derive_columns", None)
         sources[f"{main}_rows"] = main_src
         for j in joins:
             sources[j["source"]] = {**_spec(tables[j["source"]], ws), "key": j["on"][next(iter(j["on"]))]}
         sources[main] = {"type": "join", "base": f"{main}_rows", "joins": joins}
+        if derive_cols:
+            sources[main]["derive_columns"] = derive_cols
     else:
         sources[main] = main_src
     sources[main]["date_columns"] = [date_col]
@@ -1588,6 +1621,11 @@ def confirm(workspace, answers: dict, today: dt.date | None = None) -> dict:
         sources[main]["key"] = id_col
     # a detail table an adopted derived dimension counts rows in (op from_detail) is read as a source of its own
     for dn in sorted({sp["source"] for sp in dd_specs if sp.get("op") == "from_detail"}):
+        if dn not in tables:
+            raise ValueError(
+                f"detail table '{dn}' is missing from this run's inputs; "
+                f"cannot compute from_detail derived dimensions that read it"
+            )
         sources.setdefault(dn, _spec(tables[dn], ws))
 
     roles = _main_roles(ws, d, answers, main, joined, price_col, per_unit, {x["name"] for x in derived}, lang)
