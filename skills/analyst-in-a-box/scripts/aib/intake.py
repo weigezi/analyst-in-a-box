@@ -492,6 +492,1218 @@ def _derived_questions(main_qs, t, df, lang):
     return [*main_qs[:i], *new, *main_qs[i:]]
 
 
+# ---------------------------------------------------------------- derived dimensions
+
+# Band edges for a per-unit value: the quartiles of the whole main table at intake, else its tertiles when the quartiles
+# tie. Written into project.yaml as literal numbers, never recomputed when the data is loaded again.
+DERIVED_DIM_QUANTILES = ((0.25, 0.5, 0.75), (1 / 3, 2 / 3))
+
+
+def _nice(x: float):
+    """Three significant digits, so a band edge reads as a number a person would write (12.5, not 12.4873)."""
+    x = float(x)
+    if not np.isfinite(x) or x == 0:
+        return 0.0 if x == 0 else x
+    digits = 2 - int(np.floor(np.log10(abs(x))))
+    v = round(x, digits)
+    return int(v) if digits <= 0 or float(v).is_integer() else float(v)
+
+
+def _num_text(v) -> str:
+    return f"{v:,.10g}"
+
+
+def _band_labels(edges: list) -> list:
+    """'1) < a', '2) a - b', ..., 'k) >= z': the number in front keeps the bands in order wherever they are sorted as text."""
+    out = [f"1) < {_num_text(edges[0])}"]
+    out += [f"{i}) {_num_text(a)} - {_num_text(b)}" for i, (a, b) in enumerate(zip(edges, edges[1:]), 2)]
+    out.append(f"{len(edges) + 1}) >= {_num_text(edges[-1])}")
+    return out
+
+
+def _band_edges(r: pd.Series):
+    """(quantiles, edges, labels, rows per band) for 3 to 5 bands that each hold rows, or None."""
+    from .sources import _bands
+    for qs in DERIVED_DIM_QUANTILES:
+        raw = [float(r.quantile(q)) for q in qs]
+        for edges in ([_nice(x) for x in raw], [round(x, 6) for x in raw]):
+            if any(b <= a for a, b in zip(edges, edges[1:])):
+                continue
+            labels = _band_labels(edges)
+            counts = _bands(r, edges, labels).value_counts()
+            per = {lb: int(counts.get(lb, 0)) for lb in labels}
+            if 3 <= len(labels) <= 5 and all(per.values()):
+                return list(qs), edges, labels, per
+    return None
+
+
+def _quantity_like(df, c) -> bool:
+    """Shape only: whole numbers, every value at least 1, a few distinct values (the people or items on one row)."""
+    s = df[c]
+    if not pd.api.types.is_integer_dtype(s) or pd.api.types.is_bool_dtype(s) or draft.is_identifier(s):
+        return False
+    v = s.dropna()
+    return len(v) > 0 and v.min() >= 1 and 2 <= v.nunique() <= draft.MAX_DIM_VALUES
+
+
+def _amount_like(df, c) -> bool:
+    """Shape only: decimals, never below zero, too many distinct values to be a group (a measured amount)."""
+    s = df[c]
+    if not pd.api.types.is_float_dtype(s):
+        return False
+    v = s.dropna()
+    return len(v) > 0 and v.min() >= 0 and v.nunique() > draft.MAX_DIM_VALUES
+
+
+def _small_int_edges(v: pd.Series):
+    """For a few whole numbers (rows per order: 1, 2, 3, 4 ...) whose quantiles tie: one band per value from the second up,
+    the last band open ('>= 5'). 3 to 5 bands, each holding values, or None."""
+    from .sources import _bands
+    uniq = sorted(v.dropna().unique())
+    if len(uniq) < 3:
+        return None
+    edges = [_nice(x) for x in uniq[1:5]]
+    if any(b <= a for a, b in zip(edges, edges[1:])):
+        return None
+    labels = _band_labels(edges)
+    counts = _bands(v, edges, labels).value_counts()
+    per = {lb: int(counts.get(lb, 0)) for lb in labels}
+    if not all(per.values()):
+        return None
+    return "distinct_values", edges, labels, per
+
+
+def _quantile_text(qs) -> str:
+    return "/".join(f"{x:.2f}" for x in qs) if isinstance(qs, list) else qs
+
+
+def _same_row_proposal(t, df):
+    """A per-unit value of each row, banded: an amount-like column divided by a quantity-like column of the main table,
+    chosen by shape alone (never by a column's name). Of several pairs, the one whose two columns rise together most;
+    none when no pair rises together. Returns the proposal, or None."""
+    skip = set(t.get("id_columns") or []) | set(t.get("row_keys") or [])
+    nums = [c for c in t["number_columns"] if c in df.columns and c not in skip]
+    qty = [c for c in nums if _quantity_like(df, c)]
+    amt = [c for c in nums if c not in qty and _amount_like(df, c)]
+    best = None
+    for a in amt:
+        for q in qty:
+            pair = df[[a, q]].dropna().astype(float)
+            if len(pair) < 3 or pair[a].std() == 0 or pair[q].std() == 0:
+                continue
+            corr = float(pair[a].corr(pair[q]))
+            if np.isfinite(corr) and corr > 0 and (best is None or corr > best[0]):
+                best = (corr, a, q)
+    if best is None:
+        return None
+    corr, a, q = best
+    return _same_row_build(df, a, q, corr)
+
+
+def _same_row_build(df, a, q, corr):
+    """The same-row proposal for amount column a over quantity column q (see _same_row_proposal)."""
+    ratio = f"{a}_per_{q}"
+    while ratio in df.columns or f"{ratio}_band" in df.columns:
+        ratio += "_2"
+    band = f"{ratio}_band"
+    num, den = df[a].astype(float), df[q].astype(float)
+    ok = den.notna() & (den > 0) & num.notna()
+    r = (num / den.where(ok))[ok]
+    if r.nunique() < 3:
+        return None
+    found = _band_edges(r)
+    if found is None:
+        return None
+    qs, edges, labels, per = found
+    qtext = _quantile_text(qs)
+    p = {"kind": "same_row_ratio", "dimension": band, "ratio_column": ratio, "numerator": a, "denominator": q,
+         "amount_column": a, "rebuild": {"shape": "same_row", "quantity": q}, "source_columns": [a, q], "score": corr, "quantiles": qs, "edges": edges,
+         "labels": labels, "rows": int(ok.sum()), "rows_per_band": per,
+         "blank_when": "the denominator is blank, zero or below, or the numerator is blank",
+         "edges_from": {"zh": f"主表全部 {int(ok.sum()):,} 行的「{a}÷{q}」在 E0 时按分位点 {qtext} 算出，写成固定数字，之后不再重算",
+                        "en": f"the {qtext} quantiles of {a} / {q} over all {int(ok.sum()):,} rows of the main table, computed once at "
+                              "intake (E0) and written as fixed numbers"}}
+    p["specs"] = [{"name": ratio, "op": "div", "columns": [a, q]}, _bands_spec(p)]
+    return p
+
+
+# A column is read as an order key (one order, many rows) when at least this share of its values has two rows or more.
+ORDER_KEY_MIN_MULTI_SHARE = 0.1
+# ...and when the rows of its typical value (the median over values with 2+ rows) lie within this share of the table's
+# whole date range. An order's rows may fall on several days (a trip split by day, a stay); a customer's rows spread over
+# most of the range. With several date columns the tightest one counts (rows of one booking share the booking date).
+# When shape already shows the main table is one row per order (a unique non-amount id, and no repeating column looks
+# like one-order-many-rows on filled-enough dates), a sparse date must not count: it can make a customer's few filled
+# rows look close together and falsely pass. Those sparse guards do not apply when shape does not establish that.
+ORDER_KEY_MAX_SPAN_SHARE = 0.1
+# Under that one-row-per-order shape only: a date column is usable for the span check when at least this share of its
+# values are present. Below this, the column is too sparse to judge whether a key's rows fall close in time.
+ORDER_KEY_DATE_MIN_NON_NULL = 0.9
+
+# Field-name clues (general words only, English and Chinese): used with shape when ranking order-key candidates.
+# Never a statement that the column means that; never an exam-specific table or column name.
+_ORDER_NAME_TOKENS = ("order", "orders", "transaction", "subscription", "订单", "交易", "订阅")
+_CUSTOMER_NAME_TOKENS = ("customer", "client", "user", "member", "客户", "用户", "会员", "客人")
+
+
+def _field_name_clues(column) -> tuple[bool, bool]:
+    """(looks_like_order, looks_like_customer) from general words in the field name. English matches a token after
+    splitting on _ - space; Chinese matches as a substring. Shape still decides whether a column can be an order key."""
+    s = str(column)
+    tokens = {t.lower() for t in re.split(r"[_\-\s]+", s) if t}
+    blob = s.lower()
+    order = any(t in tokens or t in blob for t in _ORDER_NAME_TOKENS)
+    customer = any(t in tokens or t in blob for t in _CUSTOMER_NAME_TOKENS)
+    return order, customer
+
+
+def _date_frames(t, df):
+    """The main table's dates as real dates: each date column, and each composite date built from its parts."""
+    out = []
+    for c in t.get("date_columns") or []:
+        if c in df.columns:
+            out.append(pd.to_datetime(df[c], errors="coerce"))
+    for cd in t.get("composite_dates") or []:
+        if all(c in df.columns for c in cd["columns"]):
+            out.append(derive_dates(df, cd))
+    return [s.dt.tz_convert(None) if getattr(s.dt, "tz", None) is not None else s for s in out]
+
+
+def _key_span_share(key: pd.Series, dates: list, multi_index, *, guard_sparse: bool = False) -> float:
+    """Median, over the values with 2+ rows, of (last date - first date) of a value's rows, as a share of the whole date
+    range; the smallest over the date columns.
+
+    When `guard_sparse` is true (main table already one row per order by shape), only date columns filled enough to
+    judge count (see ORDER_KEY_DATE_MIN_NON_NULL), and a key value needs at least two non-null dates in that column to
+    enter the median: a single filled date always looks like span zero and must not let a sparse secondary date make a
+    customer look like an order. When no date column is usable under that guard, returns +inf so the candidate fails.
+    When `guard_sparse` is false, every date column participates and a single non-null date may enter the median
+    (baseline e84108b5)."""
+    best = float("inf")
+    for d in dates:
+        if guard_sparse and float(d.notna().mean()) < ORDER_KEY_DATE_MIN_NON_NULL:
+            continue
+        whole = (d.max() - d.min()).days if d.notna().any() else 0
+        g = d.groupby(key)
+        if guard_sparse:
+            # Non-null count per key: one filled date is not evidence the rows lie close in time.
+            cnt = g.count()
+            usable = multi_index.intersection(cnt.index[cnt >= 2])
+            if not len(usable):
+                continue
+            span = (g.max() - g.min()).dt.days.loc[usable].dropna()
+        else:
+            span = (g.max() - g.min()).dt.days.loc[multi_index].dropna()
+        if not len(span):
+            continue
+        share = float(span.median()) / whole if whole > 0 else 0.0
+        best = min(best, share)
+    return best
+
+
+def _unique_non_amount_ids(df, date_cols) -> list:
+    """Columns that are unique, non-null, id-like, and not an amount — shape only, never by field name."""
+    out = []
+    for c in df.columns:
+        s = df[c]
+        if c in date_cols or not _id_like(s) or s.isna().any() or not s.is_unique:
+            continue
+        if _amount_like(df, c):
+            continue
+        out.append(c)
+    return out
+
+
+def _repeating_looks_like_order_on_dates(df, dates, date_cols) -> bool:
+    """True when some repeating column passes the order-key shape checks on these dates (baseline span, no sparse guard).
+
+    Used to tell a unique order-number column (one row per order) from a unique row number sitting beside a real
+    repeating order id. Field names are not consulted."""
+    if not dates:
+        return False
+    for c in df.columns:
+        s = df[c]
+        if c in date_cols or pd.api.types.is_float_dtype(s) or pd.api.types.is_bool_dtype(s) or s.isna().any():
+            continue
+        if pd.api.types.is_datetime64_any_dtype(s):
+            continue
+        sizes = s.value_counts()
+        n = len(sizes)
+        if n <= draft.MAX_DIM_VALUES or n == len(s):
+            continue
+        if float((sizes >= 2).mean()) < ORDER_KEY_MIN_MULTI_SHARE:
+            continue
+        span = _key_span_share(s, dates, sizes.index[sizes >= 2], guard_sparse=False)
+        if span > ORDER_KEY_MAX_SPAN_SHARE:
+            continue
+        if _paired_one_to_one(df, c, date_cols) is not None:
+            continue
+        return True
+    return False
+
+
+def _one_row_per_order_by_shape(df, dates, date_cols) -> bool:
+    """True when shape already shows one row per order: a unique non-amount id exists, and on filled-enough dates no
+    repeating column looks like one-order-many-rows.
+
+    Do not treat any unique column alone as a unique order-number column. If every date is sparse, shape cannot tell a
+    unique order number from a unique row number — return False so the span check stays at baseline."""
+    if not _unique_non_amount_ids(df, date_cols):
+        return False
+    filled = [d for d in dates if float(d.notna().mean()) >= ORDER_KEY_DATE_MIN_NON_NULL]
+    if not filled:
+        return False
+    return not _repeating_looks_like_order_on_dates(df, filled, date_cols)
+
+
+def _paired_one_to_one(df, c, skip=()):
+    """Another column that pairs one to one with column c (the same number of distinct values, and each value of one
+    with exactly one value of the other, both ways): then c is a second name of that column's entity (a customer number
+    next to a customer id), not an order of its own. Decimals, dates and yes/no columns are not ids. Else None."""
+    n = df[c].nunique(dropna=True)
+    for d in df.columns:
+        s = df[d]
+        if d == c or d in skip or pd.api.types.is_float_dtype(s) or pd.api.types.is_bool_dtype(s) \
+                or pd.api.types.is_datetime64_any_dtype(s):
+            continue
+        if s.nunique(dropna=True) != n:
+            continue
+        pairs = df[[c, d]].dropna().drop_duplicates()
+        if len(pairs) == n and pairs[c].nunique() == n and pairs[d].nunique() == n:
+            return d
+    return None
+
+
+# A key of the main table "is found" in another table, or a detail key "finds" its order, when at least this share of
+# its rows' values is among the other column's values.
+DETAIL_KEY_MIN_COVERAGE = 0.95
+# ...and a detail table counts only when at least this share of the orders have rows in it.
+DETAIL_MIN_ORDERS_WITH_ROWS = 0.5
+
+
+def _id_like(s) -> bool:
+    return not (pd.api.types.is_float_dtype(s) or pd.api.types.is_bool_dtype(s) or pd.api.types.is_datetime64_any_dtype(s))
+
+
+def _found_among(values: pd.Series, others: pd.Series) -> float:
+    v = values.dropna().astype(str)
+    return float(v.isin(set(others.dropna().astype(str))).mean()) if len(v) else 0.0
+
+
+def _unique_elsewhere(df, others) -> set:
+    """Columns of the main table whose values are the unique key of another table (one row per value there)."""
+    out = set()
+    for _name, (_t, o) in (others or {}).items():
+        keys = [oc for oc in o.columns if _id_like(o[oc]) and o[oc].notna().all() and o[oc].is_unique
+                and len(o) > draft.MAX_DIM_VALUES]
+        for c in df.columns:
+            if c in out or not _id_like(df[c]):
+                continue
+            if any(_found_among(df[c], o[oc]) >= DETAIL_KEY_MIN_COVERAGE for oc in keys):
+                out.add(c)
+    return out
+
+
+def _order_key(t, df, others=None):
+    """(key, orders, share of orders with 2+ rows) when the main table has many rows per order, by shape first: a column
+    with no blank, more distinct values than a dimension can have, repeated (not unique), a share of its values on two
+    rows or more, never a date or a decimal, and whose typical value's rows lie close together in time (an order's rows
+    within a few days of each other, a customer's spread over the whole range; see ORDER_KEY_MAX_SPAN_SHARE). When shape
+    already shows one row per order (unique non-amount id, and repeating columns are not one-order-many-rows on
+    filled-enough dates), only date columns filled enough to judge count for that span (see ORDER_KEY_DATE_MIN_NON_NULL)
+    and each key needs two non-null dates: a sparse date must not make a customer look like an order. Otherwise the span
+    check stays at baseline (every date column, single non-null dates allowed). Of several, field-name clues prefer a
+    general order word over a general customer word (English and Chinese), then the tightest in time, then the one with
+    the fewest rows per value (the most distinct values). Else None.
+
+    It must be one id per order: a column that pairs one to one with another id column is that column's entity (a
+    customer), not an order, and is passed over. Of several, a column that is the unique key of another table (the
+    orders table) and repeats here comes first. A name that looks like an order does not pass a column that fails the
+    shape checks. Field names are never enough alone to treat a column as a confirmed order number."""
+    dates = _date_frames(t, df)
+    date_cols = set(t.get("date_columns") or []) | {c for cd in t.get("composite_dates") or [] for c in cd["columns"]}
+    if not dates:
+        return None
+    guard_sparse = _one_row_per_order_by_shape(df, dates, date_cols)
+    best, linked = None, None
+    for c in df.columns:
+        s = df[c]
+        if c in date_cols or pd.api.types.is_float_dtype(s) or pd.api.types.is_bool_dtype(s) or s.isna().any():
+            continue
+        if pd.api.types.is_datetime64_any_dtype(s):
+            continue
+        sizes = s.value_counts()
+        n = len(sizes)
+        if n <= draft.MAX_DIM_VALUES or n == len(s):
+            continue
+        multi = float((sizes >= 2).mean())
+        if multi < ORDER_KEY_MIN_MULTI_SHARE:
+            continue
+        span = _key_span_share(s, dates, sizes.index[sizes >= 2], guard_sparse=guard_sparse)
+        if span > ORDER_KEY_MAX_SPAN_SHARE:
+            continue
+        if _paired_one_to_one(df, c, date_cols) is not None:
+            continue
+        if linked is None:
+            linked = _unique_elsewhere(df, others)
+        order_name, customer_name = _field_name_clues(c)
+        # lower is better: linked keys first; demote customer-named; prefer order-named; then span; then most distinct
+        rank = (c not in linked, customer_name, not order_name, span, -n)
+        if best is None or rank < best[3]:
+            best = (c, n, multi, rank)
+    return best[:3] if best else None
+
+
+def _free(name, taken):
+    while name in taken:
+        name += "_2"
+    taken.add(name)
+    return name
+
+
+def _amount_guess_rank(v: pd.Series) -> float:
+    """At E0 the main measure is not chosen yet. Of several amount columns, the one shown first is the one with the
+    largest total (what an order brings in is usually more than any one cost of it), not the one
+    that rises most with the rows (a cost per person does). confirm then bands the main measure's column."""
+    return float(pd.to_numeric(v, errors="coerce").abs().sum())
+
+
+def _per_key_proposals(t, df, others=None, amount=None, key=None):
+    """Shape A, one order on many rows: per order key, the rows of the order (a quantity: people, items) and the order's
+    amount. The amount is taken once when it is the same on every row of every multi-row order (the whole-order amount
+    repeated), else added up over the rows. Proposed: the order's amount per row, banded, and the rows per order, banded.
+    Edges come from one value per order, and every row of an order carries its order's band. With `amount` given (the
+    main measure's column, or the one named in the answer), only that column is banded, whether or not it rises with
+    the rows. With `key` given (the order id the person confirmed), that column is used instead of detecting one."""
+    if key is None:
+        found = _order_key(t, df, others)
+        if found is None:
+            return []
+        key, n_orders, multi = found
+    else:
+        if key not in df.columns or df[key].isna().any():
+            return []
+        sizes = df[key].value_counts()
+        n_orders, multi = int(len(sizes)), float((sizes >= 2).mean())
+        if n_orders <= draft.MAX_DIM_VALUES or n_orders == len(df):
+            return []
+    skip = set(t.get("id_columns") or []) | set(t.get("row_keys") or []) | {key}
+    amts = [c for c in t["number_columns"] if c in df.columns and c not in skip and _amount_like(df, c)]
+    if amount is not None:
+        amts = [amount] if amount in df.columns and amount != key and _amount_like(df, amount) else []
+    g = df.groupby(key)
+    rows = g.size().astype(float)
+    multi_keys = rows.index[rows >= 2]
+    best, amount_given = None, amount is not None
+    for a in amts:
+        once = bool((g[a].nunique(dropna=True).loc[multi_keys] <= 1).all()) if len(multi_keys) else True
+        per_order = g[a].first() if once else g[a].sum(min_count=1)
+        pair = pd.DataFrame({"a": per_order, "n": rows}).dropna()
+        if len(pair) < 3 or pair["a"].std() == 0 or pair["n"].std() == 0:
+            continue
+        corr = float(pair["a"].corr(pair["n"]))
+        if amount_given and np.isfinite(corr):
+            best = (corr, a, once, per_order)
+        elif best is None or _amount_guess_rank(pair["a"]) > _amount_guess_rank(best[3]):
+            best = (corr if np.isfinite(corr) else 0.0, a, once, per_order)
+    from .sources import _bands
+    taken = set(df.columns)
+    rows_col = _free(f"rows_per_{key}", taken)
+    count_spec = {"name": rows_col, "op": "by_key", "agg": "count", "columns": [key]}
+    base = {"key": key, "key_status": "proposed", "orders": int(n_orders), "multi_row_order_share": round(multi, 4),
+            "rows_per_key_column": rows_col, "blank_when": "the key is blank",
+            "rebuild": {"shape": "per_key", "key": key}}
+    out = []
+    if best is not None:
+        corr, a, once, per_order = best
+        amt_col = _free(f"{a}_by_{key}", taken)
+        ratio = _free(f"{amt_col}_per_row", taken)
+        band = _free(f"{ratio}_band", taken)
+        r = (per_order / rows)[per_order.notna()]
+        found_r = _band_edges(r) if r.nunique() >= 3 else None
+        if found_r is not None:
+            qs, edges, labels, per = found_r
+            rows_per = rows[r.index].groupby(_bands(r, edges, labels)).sum()
+            reading = "once" if once else "sum"
+            why = ({"zh": f"每个多行的「{key}」里「{a}」都相同（整单金额重复写在每一行），只取一次",
+                    "en": f"{a} is the same on every row of every multi-row {key} (the whole-order amount repeated): taken once"} if once else
+                   {"zh": f"同一个「{key}」的各行「{a}」不全相同（每行各自的金额），按行加总",
+                    "en": f"{a} differs between rows of the same {key} (an amount per row): added up"})
+            qtext = _quantile_text(qs)
+            p = {**base, "kind": "per_key_ratio", "dimension": band, "ratio_column": ratio, "numerator": amt_col,
+                 "denominator": rows_col, "amount_column": a, "amount_reading": reading, "amount_reading_why": why,
+                 "source_columns": [key, a], "score": corr, "quantiles": qs, "edges": edges, "labels": labels,
+                 "orders_per_band": per, "rows_per_band": {lb: int(rows_per.get(lb, 0)) for lb in labels},
+                 "rows": int(rows[r.index].sum()),
+                 "edges_from": {"zh": f"全部 {len(r):,} 单（每单一个值，不按行）的「每单{a}÷每单行数」在 E0 时按分位点 {qtext} 算出，写成固定数字，之后不再重算",
+                                "en": f"the {qtext} quantiles of {a} per {key} / rows per {key} over all {len(r):,} orders (one value per "
+                                      "order, not per row), computed once at intake (E0) and written as fixed numbers"}}
+            p["specs"] = [count_spec, {"name": amt_col, "op": "by_key", "agg": "first" if once else "sum", "columns": [key, a]},
+                          {"name": ratio, "op": "div", "columns": [amt_col, rows_col]}, _bands_spec(p)]
+            out.append(p)
+    found_n = _band_edges(rows) or _small_int_edges(rows)
+    if found_n is not None:
+        qs, edges, labels, per = found_n
+        rows_per = rows.groupby(_bands(rows, edges, labels)).sum()
+        qtext = _quantile_text(qs)
+        p = {**base, "kind": "per_key_rows", "dimension": _free(f"{rows_col}_band", taken), "ratio_column": rows_col,
+             "numerator": rows_col, "denominator": None, "source_columns": [key],
+             "score": (best[0] if best is not None else 0.0) - 1e-9, "quantiles": qs, "edges": edges, "labels": labels,
+             "orders_per_band": per, "rows_per_band": {lb: int(rows_per.get(lb, 0)) for lb in labels}, "rows": int(rows.sum()),
+             "edges_from": {"zh": f"全部 {len(rows):,} 单（每单一个值）的「每单行数」在 E0 时按{'分位点 ' + qtext if isinstance(qs, list) else '不同取值'}分档，写成固定数字",
+                            "en": f"rows per {key} over all {len(rows):,} orders (one value per order), banded at intake (E0) by "
+                                  f"{'the ' + qtext + ' quantiles' if isinstance(qs, list) else 'its distinct values'}, written as fixed numbers"}}
+        p["specs"] = [count_spec, _bands_spec(p)]
+        out.append(p)
+    return out
+
+
+def _detail_table(t, df, others):
+    """Shape B: the main table has one row per order (a key with no blank and no repeat), and another table's column
+    repeats that key (its detail: people of a booking, lines of an order). Found by shape first: the detail column has
+    more distinct values than a dimension can have, a share of them on two rows or more, nearly all its rows find their
+    order, at least half the orders have rows there, and it does not pair one to one with another id column of the
+    detail table (then it is that entity's key, not an order's). Of several, the best coverage, then the most orders with
+    rows; field-name clues then prefer a general order word over a general customer word on the main key (English and
+    Chinese). Returns {key, detail_table, detail_key, ...} or None."""
+    if not others:
+        return None
+    date_cols = set(t.get("date_columns") or []) | {c for cd in t.get("composite_dates") or [] for c in cd["columns"]}
+    keys = [c for c in df.columns if c not in date_cols and _id_like(df[c]) and df[c].notna().all() and df[c].is_unique
+            and len(df) > draft.MAX_DIM_VALUES]
+    best = None
+    for name, (dt_, d) in others.items():
+        d_dates = set(dt_.get("date_columns") or []) if dt_ else set()
+        for dk in d.columns:
+            s = d[dk]
+            if dk in d_dates or not _id_like(s):
+                continue
+            sizes = s.dropna().value_counts()
+            n = len(sizes)
+            if n <= draft.MAX_DIM_VALUES or n == int(s.notna().sum()) or float((sizes >= 2).mean()) < ORDER_KEY_MIN_MULTI_SHARE:
+                continue
+            for mk in keys:
+                cov = _found_among(s, df[mk])
+                if cov < DETAIL_KEY_MIN_COVERAGE:
+                    continue
+                with_rows = _found_among(df[mk], s)
+                if with_rows < DETAIL_MIN_ORDERS_WITH_ROWS:
+                    continue
+                if _paired_one_to_one(d, dk, d_dates) is not None:
+                    continue
+                order_name, customer_name = _field_name_clues(mk)
+                # higher is better: coverage, orders with rows; prefer order-named; demote customer-named
+                rank = (cov, with_rows, order_name, not customer_name)
+                if best is None or rank > best[0]:
+                    best = (rank, {"key": mk, "detail_table": name, "detail_key": dk, "detail_rows": int(len(d)),
+                                   "detail_key_coverage": round(cov, 4), "orders_with_detail_rows": round(with_rows, 4),
+                                   "multi_row_order_share": round(float((sizes >= 2).mean()), 4)})
+    return best[1] if best else None
+
+
+def _detail_join(df, key, detail, dk):
+    """Coverage of the detail key among the main key, and share of main keys with detail rows; or None when either
+    falls short."""
+    if key not in df.columns or dk not in detail.columns:
+        return None
+    if df[key].isna().any() or not df[key].is_unique:
+        return None
+    cov = _found_among(detail[dk], df[key])
+    with_rows = _found_among(df[key], detail[dk])
+    if cov < DETAIL_KEY_MIN_COVERAGE or with_rows < DETAIL_MIN_ORDERS_WITH_ROWS:
+        return None
+    sizes = detail[dk].dropna().value_counts()
+    return {"key": key, "detail_key": dk, "detail_rows": int(len(detail)),
+            "detail_key_coverage": round(cov, 4), "orders_with_detail_rows": round(with_rows, 4),
+            "multi_row_order_share": round(float((sizes >= 2).mean()), 4) if len(sizes) else 0.0}
+
+
+def _detail_proposals(t, df, others, amount=None, key=None, detail_key=None):
+    """Shape B proposals: rows per order counted in the detail table and attached to the order (always proposed when it
+    bands: Chef, a count of people or items per order can be a cause), and the order's amount ÷ those rows (an order
+    with no detail rows gets no value). The amount is the main table's own amount column (`amount` when given). With
+    `key` (and optional `detail_key`) given — the order id the person confirmed — that main column is used instead of
+    detecting one; the from_detail specs read that column."""
+    if key is None:
+        found = _detail_table(t, df, others)
+        if found is None:
+            return []
+    else:
+        if not others or key not in df.columns:
+            return []
+        found = None
+        for name, (_dt, detail) in others.items():
+            dks = [detail_key] if detail_key is not None else list(detail.columns)
+            for dk in dks:
+                if dk is None or dk not in detail.columns:
+                    continue
+                joined = _detail_join(df, key, detail, dk)
+                if joined is None:
+                    continue
+                cand = {**joined, "detail_table": name}
+                if found is None or (cand["detail_key_coverage"], cand["orders_with_detail_rows"]) > (
+                        found["detail_key_coverage"], found["orders_with_detail_rows"]):
+                    found = cand
+        if found is None:
+            return []
+    from .sources import _bands, _from_detail
+    key, dname, dk = found["key"], found["detail_table"], found["detail_key"]
+    detail = others[dname][1]
+    taken = set(df.columns)
+    rows_col = _free(f"rows_in_{dname}_per_{key}", taken)
+    count_spec = {"name": rows_col, "op": "from_detail", "agg": "count", "columns": [key], "source": dname, "detail_key": dk}
+    rows = _from_detail(df, count_spec, lambda _n: detail)
+    base = {**found, "key_status": "proposed", "orders": int(len(df)), "rows_per_key_column": rows_col,
+            "blank_when": "the key is blank",
+            "rebuild": {"shape": "detail", "key": key, "detail_table": dname, "detail_key": dk}}
+    skip = set(t.get("id_columns") or []) | set(t.get("row_keys") or []) | {key}
+    amts = [c for c in t["number_columns"] if c in df.columns and c not in skip and _amount_like(df, c)]
+    if amount is not None:
+        amts = [amount] if amount in df.columns and amount != key and _amount_like(df, amount) else []
+    best = None
+    for a in amts:
+        pair = pd.DataFrame({"a": df[a].astype(float), "n": rows})[rows > 0].dropna()
+        if len(pair) < 3 or pair["a"].std() == 0 or pair["n"].std() == 0:
+            continue
+        corr = float(pair["a"].corr(pair["n"]))
+        if amount is not None and np.isfinite(corr):
+            best = (corr, a)
+        elif best is None or _amount_guess_rank(df[a]) > _amount_guess_rank(df[best[1]]):
+            best = (corr if np.isfinite(corr) else 0.0, a)
+    out = []
+    if best is not None:
+        corr, a = best
+        ratio = _free(f"{a}_per_{rows_col}", taken)
+        ok = rows > 0
+        r = (df[a].astype(float) / rows.where(ok))[ok & df[a].notna()]
+        found_r = _band_edges(r) if r.nunique() >= 3 else None
+        if found_r is not None:
+            qs, edges, labels, per = found_r
+            qtext = _quantile_text(qs)
+            p = {**base, "kind": "detail_ratio", "dimension": _free(f"{ratio}_band", taken), "ratio_column": ratio,
+                 "numerator": a, "denominator": rows_col, "amount_column": a, "source_columns": [key, a], "score": corr,
+                 "quantiles": qs, "edges": edges, "labels": labels, "orders_per_band": per, "rows_per_band": per,
+                 "rows": int(len(r)),
+                 "edges_from": {"zh": f"全部 {len(r):,} 单（主表一行一单）的「{a}÷{dname} 里的行数」在 E0 时按分位点 {qtext} 算出，写成固定数字，之后不再重算",
+                                "en": f"the {qtext} quantiles of {a} / rows in {dname} over all {len(r):,} orders (one row per order in "
+                                      "the main table), computed once at intake (E0) and written as fixed numbers"}}
+            p["specs"] = [count_spec, {"name": ratio, "op": "div", "columns": [a, rows_col]}, _bands_spec(p)]
+            out.append(p)
+    found_n = _band_edges(rows) or _small_int_edges(rows)
+    if found_n is not None:
+        qs, edges, labels, per = found_n
+        qtext = _quantile_text(qs)
+        p = {**base, "kind": "detail_rows", "dimension": _free(f"{rows_col}_band", taken), "ratio_column": rows_col,
+             "numerator": rows_col, "denominator": None, "source_columns": [key],
+             "score": (best[0] if best is not None else 0.0) - 1e-9, "quantiles": qs, "edges": edges, "labels": labels,
+             "orders_per_band": per, "rows_per_band": per, "rows": int(len(rows)),
+             "edges_from": {"zh": f"全部 {len(rows):,} 单（每单一个值）的「{dname} 里的行数」在 E0 时按{'分位点 ' + qtext if isinstance(qs, list) else '不同取值'}分档，写成固定数字",
+                            "en": f"rows in {dname} per {key} over all {len(rows):,} orders (one value per order), banded at intake "
+                                  f"(E0) by {'the ' + qtext + ' quantiles' if isinstance(qs, list) else 'its distinct values'}, written as fixed numbers"}}
+        p["specs"] = [count_spec, _bands_spec(p)]
+        out.append(p)
+    return out
+
+
+def _bands_spec(p):
+    about = {k: p[k] for k in ("kind", "numerator", "denominator", "key", "rows_per_key_column", "amount_column",
+                                "amount_reading", "amount_reading_why", "detail_table", "detail_key", "blank_when",
+                                "quantiles", "edges_from", "derived_from_metric", "reads_as") if k in p}
+    about.update(rows_at_intake=p["rows"], rows_per_band_at_intake=p["rows_per_band"])
+    if "orders_per_band" in p:
+        about.update(orders_at_intake=p.get("orders"), orders_per_band_at_intake=p["orders_per_band"])
+    return {"name": p["dimension"], "op": "bands", "columns": [p["ratio_column"]], "edges": list(p["edges"]),
+            "labels": list(p["labels"]), "about": about}
+
+
+# At most this many derived dimensions are proposed (主管: 1 to 2).
+DERIVED_DIM_MAX = 2
+# Rows per order counted from the detail: always among the proposals when it bands (Chef: it can be a cause).
+ROWS_KINDS = ("per_key_rows", "detail_rows")
+RATIO_KINDS = ("same_row_ratio", "per_key_ratio", "detail_ratio")
+
+
+def _derived_dimension_proposals(t, df, others=None, confirmed_order_id=None):
+    """Every shape that applies, ranked by how strongly its two numbers rise together (the order's amount and its rows,
+    or the two same-row columns); at equal strength the per-unit value comes before the plain count. At most two.
+    A detail table that joins the main table by its key (shape B) is preferred: when it gives proposals, only those.
+    When the detail gives rows per order, that count is always one of the two.
+    `confirmed_order_id`: when the person already answered which column is the order id (and that column is still on
+    the main table), key-based shapes use only that column — do not auto-pick another column (e.g. customer) as the
+    order key after a rebuild/re-read."""
+    oid = confirmed_order_id if confirmed_order_id and confirmed_order_id in df.columns else None
+    if oid is not None:
+        cands = _detail_proposals(t, df, others, key=oid)
+        if not cands:
+            cands = [p for p in [_same_row_proposal(t, df), *_per_key_proposals(t, df, others, key=oid)] if p is not None]
+    else:
+        cands = _detail_proposals(t, df, others)
+        if not cands:
+            cands = [p for p in [_same_row_proposal(t, df), *_per_key_proposals(t, df, others)] if p is not None]
+    cands.sort(key=lambda p: -p["score"])
+    top = cands[:DERIVED_DIM_MAX]
+    rows = [p for p in cands if p["kind"] in ROWS_KINDS]
+    if rows and not any(p["kind"] in ROWS_KINDS for p in top):
+        top = [*top[:DERIVED_DIM_MAX - 1], rows[0]]
+    return top
+
+
+def _derived_dimension_proposal(t, df, others=None, confirmed_order_id=None):
+    ps = _derived_dimension_proposals(t, df, others, confirmed_order_id=confirmed_order_id)
+    return ps[0] if ps else None
+
+
+def _rebuild_with_amount(p, t, df, amount, detail):
+    """The same proposal (same shape, same key or quantity) with another amount column. None when it does not band."""
+    how = p.get("rebuild") or {}
+    if how.get("shape") == "same_row":
+        q = how["quantity"]
+        pair = df[[amount, q]].dropna().astype(float)
+        corr = float(pair[amount].corr(pair[q])) if len(pair) >= 3 and pair[amount].std() > 0 and pair[q].std() > 0 else 0.0
+        return _same_row_build(df, amount, q, corr if np.isfinite(corr) else 0.0)
+    if how.get("shape") == "per_key":
+        ps = _per_key_proposals(t, df, None, amount=amount, key=how.get("key"))
+        ps = [x for x in ps if x["kind"] == p["kind"] and x["key"] == how["key"]]
+        return ps[0] if ps else None
+    if how.get("shape") == "detail" and detail is not None:
+        ps = _detail_proposals(t, df, {how["detail_table"]: (None, detail)}, amount=amount,
+                               key=how.get("key"), detail_key=how.get("detail_key"))
+        ps = [x for x in ps if x["kind"] == p["kind"] and x["key"] == how["key"]]
+        return ps[0] if ps else None
+    return None
+
+
+def _rebuild_with_key(p, t, df, key, detail):
+    """The same proposal kind with the order key the person confirmed. None when it does not band on that key.
+    Specs (by_key / from_detail columns) use the confirmed key, not only the key field on the proposal.
+    For a detail-shaped proposal, `detail` must be the detail table's frame; None means that table is not in this
+    run's inputs (caller must say so — do not pretend the dimension can still be computed)."""
+    how = p.get("rebuild") or {}
+    amount = p.get("amount_column")
+    if how.get("shape") == "per_key":
+        ps = _per_key_proposals(t, df, None, amount=amount, key=key)
+        ps = [x for x in ps if x["kind"] == p["kind"]]
+        return ps[0] if ps else None
+    if how.get("shape") == "detail":
+        if detail is None or key not in df.columns:
+            return None
+        # Shape B: only when the confirmed id still joins the same detail table the way the draft key did.
+        dname, dk = how.get("detail_table"), how.get("detail_key")
+        if dname is None or dk is None or dk not in detail.columns:
+            return None
+        if _detail_join(df, key, detail, dk) is None:
+            return None
+        ps = _detail_proposals(t, df, {dname: (None, detail)}, amount=amount, key=key, detail_key=dk)
+        ps = [x for x in ps if x["kind"] == p["kind"] and x.get("detail_key") == dk and x.get("key") == key]
+        return ps[0] if ps else None
+    return None
+
+
+def _missing_detail_why(p) -> str | None:
+    """Plain-words reason when a detail-shaped proposal cannot be rebuilt because the detail table is not in inputs."""
+    how = p.get("rebuild") or {}
+    if how.get("shape") != "detail":
+        return None
+    dname = how.get("detail_table")
+    if not dname:
+        return "the detail table is missing from this run's inputs; cannot rebuild the derived dimension"
+    return (f"detail table '{dname}' is missing from this run's inputs; "
+            f"cannot rebuild the derived dimension")
+
+
+def _explain(p, lang):
+    zh = lang == "zh"
+    rn = lambda c: _rn(c, lang)  # noqa: E731
+    sep = "；" if zh else "; "
+    bands = sep.join((f"{lb}（{p['rows_per_band'][lb]:,} 行" + (f"，{p['orders_per_band'][lb]:,} 单" if "orders_per_band" in p else "") + "）") if zh else
+                     (f"{lb} ({p['rows_per_band'][lb]:,} rows" + (f", {p['orders_per_band'][lb]:,} orders" if "orders_per_band" in p else "") + ")")
+                     for lb in p["labels"])
+    k = len(p["labels"])
+    if p["kind"] == "same_row_ratio":
+        what = (f"「{rn(p['numerator'])}」÷「{rn(p['denominator'])}」（分子「{p['numerator']}」，分母「{p['denominator']}」，分母为空或不大于 0 时留空）" if zh else
+                f"\"{rn(p['numerator'])}\" / \"{rn(p['denominator'])}\" (numerator {p['numerator']}, denominator {p['denominator']}, "
+                "blank where the denominator is blank, zero or below)")
+    elif p["kind"] == "per_key_ratio":
+        what = (f"按「{p['key']}」（一单多行）每单的「{p['amount_column']}」÷每单行数（{p['amount_reading_why']['zh']}），每单一个值，同一单的每一行同一档" if zh else
+                f"per \"{p['key']}\" (one order, many rows): the order's {p['amount_column']} / the order's rows "
+                f"({p['amount_reading_why']['en']}), one value per order, every row of an order in the same band")
+    elif p["kind"] == "detail_ratio":
+        what = (f"主表每单的「{p['amount_column']}」÷明细表「{p['detail_table']}」里该单的行数（按「{p['detail_key']}」对上主表的「{p['key']}」，没有明细行的单留空）" if zh else
+                f"the order's {p['amount_column']} in the main table / the order's rows in the detail table \"{p['detail_table']}\" "
+                f"({p['detail_key']} matched to the main table's {p['key']}; blank for an order with no detail rows)")
+    elif p["kind"] == "detail_rows":
+        what = (f"明细表「{p['detail_table']}」里每单的行数（按「{p['detail_key']}」对上主表的「{p['key']}」，挂回主表每单一行）" if zh else
+                f"the rows of each order in the detail table \"{p['detail_table']}\" ({p['detail_key']} matched to the main table's "
+                f"{p['key']}, attached back to the order's row)")
+    else:
+        what = (f"按「{p['key']}」（一单多行）每单的行数，每单一个值，同一单的每一行同一档" if zh else
+                f"per \"{p['key']}\" (one order, many rows): the rows of each order, one value per order, every row of an order in the same band")
+    return (f"{what}，分成 {k} 档，边界来自{p['edges_from']['zh']}：{bands}" if zh else
+            f"{what}, in {k} bands whose edges are {p['edges_from']['en']}: {bands}")
+
+
+def _prior_confirmed_order_id(ws) -> str | None:
+    """Order id the person already confirmed on this workspace (intake.json), if any.
+
+    Used on a re-read so derived-dimension proposals keep that column as the order key and do not auto-pick
+    another column (for example a customer id) as if it were the order. Missing, "none", or "" means not
+    confirmed yet.
+    """
+    path = Path(ws) / "intake.json"
+    if not path.is_file():
+        return None
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError, TypeError):
+        return None
+    answers = data.get("answers") if isinstance(data, dict) else None
+    if not isinstance(answers, dict):
+        return None
+    oid = answers.get("order_id")
+    if oid in (None, "none", "") or not isinstance(oid, str):
+        return None
+    return oid
+
+
+# Explicit refusal for derived_dimensions: option value "none", and the option labels a person may type.
+_DERIVED_DIMENSIONS_NONE = frozenset({"none", "不用", "Do not use"})
+
+
+def _is_explicit_derived_dimensions_none(answers: dict) -> bool:
+    """True only when the person explicitly answered 「不用」 / "Do not use" / "none" for derived_dimensions.
+
+    Literal 「不用」, list 「不用」, "Do not use", list "Do not use", "none", and list "none" all refuse.
+    Missing key, None, or "" (intake page treats "" as unanswered) are not an explicit refusal.
+    """
+    if not isinstance(answers, dict) or "derived_dimensions" not in answers:
+        return False
+    raw = answers.get("derived_dimensions")
+    if raw is None or raw == "":
+        return False
+    chosen = raw if isinstance(raw, list) else [raw]
+    picks = [c for c in chosen if not (isinstance(c, str) and c.startswith("amount:"))]
+    return bool(picks) and all(p in _DERIVED_DIMENSIONS_NONE for p in picks)
+
+
+def _order_id_answer_kind(answers: dict) -> tuple[str, str | None]:
+    """This confirm's order_id answer: ('none', None) | ('unanswered', None) | ('column', name).
+
+    Explicit "none" is not the same as unanswered (missing key / None / ""). Do not merge those.
+    """
+    if not isinstance(answers, dict) or "order_id" not in answers:
+        return "unanswered", None
+    raw = answers.get("order_id")
+    if raw is None or raw == "":
+        return "unanswered", None
+    if raw == "none":
+        return "none", None
+    if isinstance(raw, str):
+        return "column", raw
+    return "unanswered", None
+
+
+def _detail_tables_absent_from_draft(ws, detail_names: list[str]) -> bool:
+    """True when at least one needed detail table is not among this draft's tables (re-read omitted it)."""
+    path = Path(ws) / "draft.json"
+    if not path.is_file() or not detail_names:
+        return False
+    try:
+        draft = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError, TypeError):
+        return False
+    present = set((draft.get("tables") or {}) if isinstance(draft, dict) else {})
+    return any(dn not in present for dn in detail_names)
+
+
+def _prior_adopted_detail_to_keep(ws, answers: dict):
+    """Prior adopted detail-derived dimensions to keep on this confirm.
+
+    Same workspace re-read may omit the detail table from this run's inputs. If the person already adopted
+    detail-derived dimensions, did not explicitly answer 「不用」, and that detail table's file is still in
+    the workspace (prior project.yaml path), keep those adopted records and their derive_columns / detail
+    sources. Explicit 「不用」 / "Do not use" / "none" returns empty. Missing / None / "" answers are not
+    treated as 「不用」. Answering with one (or some) prior adopted dimension name(s) keeps only those
+    chosen — unselected prior adopted dims are not added back. "adopt" (or amount-only) keeps all.
+
+    Order id on this confirm is separate from derived_dimensions:
+    - Explicit order_id "none": do not keep (order id is not confirmed this time).
+    - Unanswered order_id (missing / None / ""): not the same as "none". Keep only when, before this
+      confirm, the workspace still records the previously confirmed column as order_id, and this draft
+      omitted the detail table (re-read). Same-draft re-confirm must not carry a prior order_id over to
+      adopt via keep. If the workspace order_id is already "none" or never confirmed, do not keep.
+    - order_id answered as a column: keep only prior adopted dims whose key is that column — do not keep
+      old-key dims marked confirmed when the person answered a different column.
+    """
+    if _is_explicit_derived_dimensions_none(answers):
+        return [], [], {}
+    oid_kind, oid_col = _order_id_answer_kind(answers)
+    if oid_kind == "none":
+        # Explicit: this confirm says there is no confirmed order id — do not keep prior detail dims.
+        return [], [], {}
+    intake_path = Path(ws) / "intake.json"
+    project_path = Path(ws) / "project.yaml"
+    if not intake_path.is_file() or not project_path.is_file():
+        return [], [], {}
+    try:
+        data = json.loads(intake_path.read_text(encoding="utf-8"))
+        prior_proj = yaml.safe_load(project_path.read_text(encoding="utf-8")) or {}
+    except (OSError, json.JSONDecodeError, TypeError, yaml.YAMLError):
+        return [], [], {}
+    confirmed = (data.get("confirmed") if isinstance(data, dict) else None) or {}
+    prior_recs = [
+        x for x in (confirmed.get("derived_dimensions") or [])
+        if isinstance(x, dict) and x.get("adopted") and x.get("kind") in ("detail_rows", "detail_ratio")
+    ]
+    if not prior_recs:
+        return [], [], {}
+    prior_oid = _prior_confirmed_order_id(ws)
+    if oid_kind == "unanswered":
+        # Unanswered is not "none". Only keep after re-read (detail absent from this draft) when the
+        # workspace still records the previously confirmed column; never carry that over on same-draft.
+        if not prior_oid:
+            return [], [], {}
+        detail_names_probe = []
+        for x in prior_recs:
+            dn = x.get("detail_table")
+            if dn and dn not in detail_names_probe:
+                detail_names_probe.append(dn)
+        if not _detail_tables_absent_from_draft(ws, detail_names_probe):
+            return [], [], {}
+        prior_recs = [x for x in prior_recs if x.get("key") == prior_oid]
+        if not prior_recs:
+            return [], [], {}
+    elif oid_kind == "column":
+        # Use this confirm's column; do not keep dims keyed by a different column as confirmed.
+        prior_recs = [x for x in prior_recs if x.get("key") == oid_col]
+        if not prior_recs:
+            return [], [], {}
+    # Explicit named selection (not adopt, not unanswered): keep only the chosen prior adopted dims.
+    raw = answers.get("derived_dimensions") if isinstance(answers, dict) else None
+    unanswered = raw is None or raw == ""
+    if not unanswered:
+        chosen = raw if isinstance(raw, list) else [raw]
+        picks = [c for c in chosen if not (isinstance(c, str) and c.startswith("amount:"))]
+        named = [str(c)[7:] for c in chosen if isinstance(c, str) and c.startswith("amount:")]
+        adopt_all = "adopt" in picks or (named and not picks)
+        if not adopt_all:
+            prior_recs = [x for x in prior_recs if x.get("dimension") in picks]
+            if not prior_recs:
+                return [], [], {}
+    detail_names = []
+    for x in prior_recs:
+        dn = x.get("detail_table")
+        if dn and dn not in detail_names:
+            detail_names.append(dn)
+    if not detail_names:
+        return [], [], {}
+    prior_sources = prior_proj.get("sources") if isinstance(prior_proj, dict) else None
+    if not isinstance(prior_sources, dict):
+        return [], [], {}
+    detail_srcs = {}
+    for dn in detail_names:
+        src = prior_sources.get(dn)
+        if not isinstance(src, dict):
+            return [], [], {}
+        path = src.get("path")
+        if not path or not _abs(path, ws).is_file():
+            # Detail table no longer in the workspace — do not keep.
+            return [], [], {}
+        detail_srcs[dn] = {k: v for k, v in src.items() if k in ("type", "path")}
+        if "type" not in detail_srcs[dn]:
+            detail_srcs[dn]["type"] = "csv"
+    needed = set()
+    for x in prior_recs:
+        if x.get("dimension"):
+            needed.add(x["dimension"])
+        if x.get("rows_per_key_column"):
+            needed.add(x["rows_per_key_column"])
+        if x.get("ratio_column"):
+            needed.add(x["ratio_column"])
+    specs = []
+    seen = set()
+    for src in prior_sources.values():
+        if not isinstance(src, dict):
+            continue
+        for sp in (src.get("derive_columns") or []):
+            if not isinstance(sp, dict) or not sp.get("name"):
+                continue
+            name = sp["name"]
+            if name in seen:
+                continue
+            keep = name in needed or (
+                sp.get("op") == "from_detail" and sp.get("source") in detail_names
+            )
+            if not keep:
+                continue
+            specs.append(sp)
+            seen.add(name)
+            needed.add(name)
+    if not specs or not any(sp.get("op") == "from_detail" for sp in specs):
+        return [], [], {}
+    # Fresh adopted copies for this confirm's intake record (still adopted; not an explicit 「不用」).
+    keep_recs = []
+    for x in prior_recs:
+        keep_recs.append({
+            **x,
+            "adopted": True,
+            "answer": "adopt" if unanswered else raw,
+            "via": "prior_adopted_kept" if unanswered else "answer",
+        })
+    return keep_recs, specs, detail_srcs
+
+
+def _prior_missing_detail_tables(ws, present_names) -> list[str]:
+    """On a re-read, detail tables that earlier drafts needed and that are not in this run's inputs.
+
+    Reads the workspace's existing draft.json (written by a previous init). Sources, in order of first appearance:
+    (1) detail tables already recorded as missing on that draft (root or derived_dimensions question) — carried forward
+    so a second re-read without the detail table still says so after the first re-read replaced detail proposals;
+    (2) detail tables named by that draft's detail-derived proposals. Empty when there is no prior draft, or when every
+    previously named detail table is still among the tables being read now.
+    """
+    path = Path(ws) / "draft.json"
+    if not path.is_file():
+        return []
+    try:
+        prev = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError, TypeError):
+        return []
+    present = set(present_names)
+    out = []
+
+    def add(dname):
+        if dname and dname not in present and dname not in out:
+            out.append(dname)
+
+    # Carry forward a prior missing-detail note: the first re-read without the detail table drops detail proposals,
+    # so later re-reads must not rely on proposals alone.
+    for dname in (prev.get("missing_detail") or []):
+        add(dname)
+    q = next((x for x in (prev.get("questions") or []) if x.get("id") == "derived_dimensions"), None)
+    if q:
+        for dname in (q.get("missing_detail") or []):
+            add(dname)
+        props = list(q.get("proposals") or [])
+        if not props and q.get("proposal"):
+            props = [q["proposal"]]
+        for p in props:
+            dname = p.get("detail_table") or (p.get("rebuild") or {}).get("detail_table")
+            kind = p.get("kind")
+            shape = (p.get("rebuild") or {}).get("shape")
+            if kind in ("detail_rows", "detail_ratio") or shape == "detail":
+                add(dname)
+    return out
+
+
+def _missing_detail_reread_note(names, lang) -> str:
+    """Plain words: the missing piece is the detail table; earlier detail-derived dimensions are not available."""
+    zh = lang == "zh"
+    if not names:
+        return ""
+    if zh:
+        joined = "、".join(f"「{n}」" for n in names)
+        return (f"先前提出的明细派生维度要用明细表{joined}，但这张表不在这次输入里；"
+                f"那些明细派生维度现在不可用（缺的是明细表）。")
+    joined = ", ".join(f"'{n}'" for n in names)
+    verb = "is" if len(names) == 1 else "are"
+    return (f"Earlier detail-derived dimensions need detail table(s) {joined}, which {verb} missing from this "
+            f"run's inputs; those detail-derived dimensions are not available (the missing piece is the detail table).")
+
+
+def _derived_dimension_question(t, df, lang, others=None, missing_detail_tables=None, confirmed_order_id=None):
+    """The proposals as one question with a suggested answer: adopt (all of them). An unanswered question is taken as its
+    suggestion (see _derived_dimension_specs), so a run nobody watches still gets the dimensions; "none" leaves them out,
+    and a list of dimension names keeps only those. "amount:<column>" bands by that amount column instead of the main
+    measure's.
+    `missing_detail_tables`: on a re-read, detail tables named by an earlier draft's detail-derived proposals that are not
+    in this run's inputs. Named in plain words; those earlier detail dims are not listed as available. Per-key
+    (e.g. customer) proposals may still appear — they do not replace the missing-detail notice.
+    `confirmed_order_id`: prior confirmed order id on this workspace; when set, proposals use that column as the order
+    key and do not treat another column (e.g. customer) as the order."""
+    ps = _derived_dimension_proposals(t, df, others, confirmed_order_id=confirmed_order_id)
+    missing = [n for n in (missing_detail_tables or []) if n]
+    if not ps and not missing:
+        return None
+    zh = lang == "zh"
+    miss_note = _missing_detail_reread_note(missing, lang)
+    miss_prefix_zh = (f"{miss_note}\n" if miss_note else "")
+    miss_prefix_en = (f"{miss_note}\n" if miss_note else "")
+    if not ps:
+        # Re-read lost the detail table and nothing else bands: still say what is missing; do not invent detail dims.
+        return _q("derived_dimensions",
+                  f"{miss_prefix_zh}这次输入里算不出可用的派生分档维度。用这些分档当维度切数吗？不回答按建议采用。",
+                  f"{miss_prefix_en}No usable derived band dimensions can be computed from this run's inputs. "
+                  f"Cut the numbers by these bands? Unanswered means the suggestion is taken.",
+                  [{"value": "none", "label": "不用" if zh else "Do not use"},
+                   {"value": "adopt", "label": "采用这些分档维度" if zh else "Use these bands as dimensions"}],
+                  lang, suggested="none", proposals=[],
+                  note=miss_note, missing_detail=list(missing))
+    items = ("\n".join(f"{i}. {_explain(p, lang)}" for i, p in enumerate(ps, 1)))
+    amt = any(p["kind"] in RATIO_KINDS for p in ps)
+    note_zh = "\n金额默认用主指标所在的那一列（确认时按主指标换算一次）；要用别的金额列，回答 amount:<列名>。" if amt else ""
+    note_en = ("\nThe amount is by default the column of the main measure (re-banded once at confirm if that is another "
+               "column); to band by another amount column, answer amount:<column>.") if amt else ""
+    extra = {}
+    if missing:
+        extra["note"] = miss_note
+        extra["missing_detail"] = list(missing)
+    return _q("derived_dimensions",
+              f"{miss_prefix_zh}可以从数据里算出新的切分维度：\n{items}{note_zh}\n用这些分档当维度切数吗？不回答按建议采用。",
+              f"{miss_prefix_en}New dimensions can be computed from the data:\n{items}{note_en}\nCut the numbers by these bands? Unanswered means the suggestion is taken.",
+              [{"value": "adopt", "label": "采用这些分档维度" if zh else "Use these bands as dimensions"},
+               {"value": "none", "label": "不用" if zh else "Do not use"},
+               *[{"value": p["dimension"], "label": (f"只用 {p['dimension']}" if zh else f"Only {p['dimension']}")} for p in ps]],
+              lang, suggested="adopt", proposal=ps[0], proposals=ps, **extra)
+
+
+def _main_measure_column(answers, main_df):
+    """The main table's column the main measure adds up, read from the answers: north_star when it names a column of the
+    main table (bare or "<main>__<column>"), else the first column answered as an amount, else the first column chosen to
+    analyse. None when none says."""
+    ns = answers.get("north_star")
+    if isinstance(ns, str):
+        c = ns.split("__", 1)[1] if "__" in ns and ns.split("__", 1)[1] in main_df.columns else ns
+        if c in main_df.columns:
+            return c
+    roles = {**(answers.get("measure_roles") if isinstance(answers.get("measure_roles"), dict) else {}),
+             **{k[5:]: v for k, v in answers.items() if k.startswith("role:") and "." not in k}}
+    found = next((c for c, r in roles.items() if r == "amount" and c in main_df.columns), None)
+    if found is None:
+        # as confirm does for the north star when no column is an amount: the first number chosen to analyse
+        mc = answers.get("measure_columns")
+        found = next((c for c in (mc if isinstance(mc, list) else []) if c in main_df.columns), None)
+    return found
+
+
+def _derived_dimension_specs(d, answers, main_df, joined, price_col, main_col=None, detail=None):
+    """(derive_columns specs, records for intake.json) from the derived_dimensions question. No answer = its suggestion.
+    Missing key, None, or "" (intake.html treats "" as unanswered) takes the suggestion — not an explicit "none".
+    A proposal that divides an amount bands the main measure's column (`main_col`), or the column named in the answer
+    ("amount:<column>"): proposed on another amount column, it is computed again on that one; when the main measure's
+    column is not an amount, the per-unit proposal is left out. When the person answered which column is the order id,
+    key-based proposals use that column (rebuilt when it differs from the draft key) and mark the key confirmed.
+    A key-based proposal is not adopted while the order id is unconfirmed: the draft key stays a proposal only.
+    `detail`: a detail table's name -> its table."""
+    q = next((x for x in d.get("questions", []) if x.get("id") == "derived_dimensions"), None)
+    if not q or not (q.get("proposals") or q.get("proposal")):
+        return [], []
+    ps = q.get("proposals") or [q["proposal"]]
+    raw = answers.get("derived_dimensions")
+    # Same unanswered forms as netpage.write_intake: missing / None / "" — not an explicit refusal.
+    unanswered = raw is None or raw == ""
+    via = "suggested_default" if unanswered else "answer"
+    ans = q.get("suggested") if unanswered else raw
+    chosen = ans if isinstance(ans, list) else [ans]
+    named = [str(c)[7:] for c in chosen if isinstance(c, str) and c.startswith("amount:")]
+    picks = [c for c in chosen if not (isinstance(c, str) and c.startswith("amount:"))]
+    adopt_all = "adopt" in picks or (named and not picks)
+    target, why_target = (named[0], "named in the answer") if named else (main_col, "the main measure's column")
+    id_col = answers.get("order_id") if answers.get("order_id") not in (None, "none") else None
+    t = d.get("tables", {}).get(d.get("main")) or {"number_columns": list(main_df.columns)}
+    specs, records, names = [], [], set(joined.columns)
+    for p in ps:
+        rec = {**{k: v for k, v in p.items() if k not in ("specs", "rebuild")}, "answer": ans, "via": via}
+        if not (adopt_all or p["dimension"] in picks):
+            records.append({**rec, "adopted": False, "why": "answered none" if "none" in picks else "not chosen"})
+            continue
+        if p.get("key") and not id_col:
+            records.append({**rec, "adopted": False,
+                            "why": "order id is not confirmed; the draft order key stays a proposal"})
+            continue
+        if p.get("key") and id_col and id_col != p.get("key"):
+            dname = (p.get("rebuild") or {}).get("detail_table")
+            dt_ = (detail or {}).get(dname) if dname else None
+            if (p.get("rebuild") or {}).get("shape") == "detail" and dname and dt_ is None:
+                records.append({**rec, "adopted": False, "why": _missing_detail_why(p)})
+                continue
+            new_p = _rebuild_with_key(p, t, main_df, id_col, dt_)
+            if new_p is None:
+                miss = _missing_detail_why(p) if (p.get("rebuild") or {}).get("shape") == "detail" and dt_ is None else None
+                records.append({**rec, "adopted": False,
+                                "why": miss or (
+                                    f"its order key '{p.get('key')}' is not the confirmed order id '{id_col}', "
+                                    f"and '{id_col}' cannot be banded this way")})
+                continue
+            p = {**new_p, "key_from_answer": {"from": rec.get("key"), "to": id_col}}
+            rec = {**{k: v for k, v in p.items() if k not in ("specs", "rebuild")}, "answer": ans, "via": via}
+        if p.get("key") and id_col:
+            p = {**p, "key_status": "confirmed"}
+            rec = {**rec, "key": p["key"], "key_status": "confirmed"}
+        if p["kind"] in RATIO_KINDS and target and target != p.get("amount_column"):
+            dname = (p.get("rebuild") or {}).get("detail_table")
+            dt_ = (detail or {}).get(dname) if dname else None
+            if (p.get("rebuild") or {}).get("shape") == "detail" and dname and dt_ is None:
+                records.append({**rec, "adopted": False, "why": _missing_detail_why(p)})
+                continue
+            new_p = _rebuild_with_amount(p, t, main_df, target, dt_) \
+                if target in main_df.columns and _amount_like(main_df, target) else None
+            if new_p is None:
+                miss = _missing_detail_why(p) if (p.get("rebuild") or {}).get("shape") == "detail" and dt_ is None else None
+                records.append({**rec, "adopted": False,
+                                "why": miss or (
+                                    f"its amount column '{p.get('amount_column')}' is not {why_target} '{target}', "
+                                    f"and '{target}' cannot be banded this way")})
+                continue
+            moved = {"from": p.get("amount_column"), "to": target, "why": why_target}
+            p = {**new_p, "amount_rebound": moved}
+            if id_col and p.get("key"):
+                p = {**p, "key_status": "confirmed"}
+            rec = {**{k: v for k, v in p.items() if k not in ("specs", "rebuild")}, "answer": ans, "via": via}
+        if price_col and price_col in p.get("source_columns", []):
+            records.append({**rec, "adopted": False, "why": f"'{price_col}' was named a unit price"})
+            continue
+        # what kind of cut this is (Chef): a per-unit value of the measure's own column explains structure only; rows per
+        # order is not derived from the measure and can be a cause
+        from_metric = (p.get("amount_column") == main_col) if p["kind"] in RATIO_KINDS and main_col else \
+            (False if p["kind"] in ROWS_KINDS else None)
+        reads = "structural_note" if from_metric else ("can_be_a_cause" if p["kind"] in ROWS_KINDS else "not_known")
+        p = {**p, "derived_from_metric": from_metric, "reads_as": reads}
+        p["specs"] = [*p["specs"][:-1], _bands_spec(p)]
+        rec = {**rec, "derived_from_metric": from_metric, "reads_as": reads}
+        if p.get("key_status"):
+            rec = {**rec, "key_status": p["key_status"]}
+        new = [sp for sp in p["specs"] if sp["name"] not in {x["name"] for x in specs}]
+        if any(c not in main_df.columns for c in p.get("source_columns", [])) or any(sp["name"] in names for sp in new):
+            records.append({**rec, "adopted": False, "why": "the columns no longer fit the main table"})
+            continue
+        specs += new
+        names |= {sp["name"] for sp in new}
+        records.append({**rec, "adopted": True})
+    return specs, records
+
+
+def _name_derived_dimensions(records, names, answers):
+    """Labels for the derived columns and their bands ("A ÷ Q", "Rows per K", "A per K per row", each with "(bands)").
+    A name the person gave ("name:<column>") stays."""
+    def put(col, zh, en):
+        given = answers.get(f"name:{col}")
+        names[col] = draft._as_name(given) if given else {"zh": zh, "en": en}
+
+    for x in records:
+        if not x.get("adopted"):
+            continue
+        if x["kind"] == "same_row_ratio":
+            a = names.get(x["numerator"]) or draft.readable(x["numerator"])
+            b = names.get(x["denominator"]) or draft.readable(x["denominator"])
+            put(x["ratio_column"], f"{a['zh']}÷{b['zh']}", f"{a['en']} per {b['en']}")
+        elif x["kind"] in ("detail_rows", "detail_ratio"):
+            k = names.get(x["key"]) or draft.readable(x["key"])
+            put(x["rows_per_key_column"], f"每个{k['zh']}在{x['detail_table']}里的行数", f"Rows in {x['detail_table']} per {k['en']}")
+            if x["kind"] == "detail_ratio":
+                a = names.get(x["amount_column"]) or draft.readable(x["amount_column"])
+                rws = names[x["rows_per_key_column"]]
+                put(x["ratio_column"], f"{a['zh']}÷{rws['zh']}", f"{a['en']} per {rws['en'].lower()}")
+        else:
+            k = names.get(x["key"]) or draft.readable(x["key"])
+            put(x["rows_per_key_column"], f"每个{k['zh']}的行数", f"Rows per {k['en']}")
+            if x["kind"] == "per_key_ratio":
+                a = names.get(x["amount_column"]) or draft.readable(x["amount_column"])
+                put(x["numerator"], f"每个{k['zh']}的{a['zh']}", f"{a['en']} per {k['en']}")
+                put(x["ratio_column"], f"每个{k['zh']}的{a['zh']}÷行数", f"{a['en']} per {k['en']} per row")
+        r = names[x["ratio_column"]]
+        put(x["dimension"], f"{r['zh']}（分档）", f"{r['en']} (bands)")
+
+
 def init(paths, workspace, lang="zh", main=None) -> dict:
     """Read every table, propose what each one is and how they connect, and write draft.json with the questions."""
     d = _derive(paths, workspace, lang, main)
@@ -662,9 +1874,25 @@ def _derive(paths, workspace, lang="zh", main=None) -> dict:
         if q["id"].startswith("role:"):
             q["table"] = main
     main_qs = _derived_questions(main_qs, tables[main], frames[main], lang)
+    # Re-read of a self-built main: if an earlier draft named detail-derived dims whose detail table is not in this
+    # run's inputs, say so in plain words — do not silently switch to other dims as if nothing was missing.
+    # If the person already confirmed the order id on this workspace, keep that column as the order key — do not
+    # auto-pick a customer column as the order after rebuild/re-read.
+    missing_detail = _prior_missing_detail_tables(ws, tables.keys())
+    prior_oid = _prior_confirmed_order_id(ws)
+    dq = _derived_dimension_question(tables[main], frames[main], lang,
+                                     {n: (tables[n], frames[n]) for n in tables if n != main},
+                                     missing_detail_tables=missing_detail,
+                                     confirmed_order_id=prior_oid)
+    if dq is not None:
+        main_qs.append(dq)
     qs += main_qs
-    return {"kind": "tables", "language": lang, "main": main, "tables": tables, "links": links, "joins": joins, "grain": grain,
-            "belongs_to": fds, "quiet_weekdays": quiet, "joined_profile": prof, "questions": qs}
+    out = {"kind": "tables", "language": lang, "main": main, "tables": tables, "links": links, "joins": joins, "grain": grain,
+           "belongs_to": fds, "quiet_weekdays": quiet, "joined_profile": prof, "questions": qs}
+    if missing_detail:
+        out["missing_detail"] = list(missing_detail)
+        out["notes"] = _missing_detail_reread_note(missing_detail, lang)
+    return out
 
 
 # ---------------------------------------------------------------- confirm
@@ -728,8 +1956,37 @@ def confirm(workspace, answers: dict, today: dt.date | None = None) -> dict:
         raise _ask_times(ws, d, need.price, joined, lang) from need
     if derived:
         joined = apply_derived_columns(joined, derived)
+    dd_detail = {}
+    dd_q = next((q for q in d.get("questions", []) if q.get("id") == "derived_dimensions"), None) or {}
+    for p in dd_q.get("proposals") or []:
+        dn = (p.get("rebuild") or {}).get("detail_table")
+        if dn and dn in tables and dn not in dd_detail:
+            dd_detail[dn] = frames[dn] if dn in frames else draft.load_table(_abs(tables[dn]["path"], ws))[0]
+    dd_specs, dd_records = _derived_dimension_specs(d, answers, frames[main], joined, price_col,
+                                                    _main_measure_column(answers, frames[main]), dd_detail)
+    # Same workspace: re-read may omit the detail table from this run's inputs. If prior confirm already adopted
+    # detail-derived dimensions, this confirm did not explicitly answer 「不用」 / "Do not use" / "none", and that
+    # detail table's file is still in the workspace, keep prior adopted (and their bands). Unanswered / None / ""
+    # is not 「不用」. Answering with one prior dim name keeps only that one — unselected are not added back.
+    # Order id "none" vs unanswered stay apart: explicit "none" does not keep; unanswered may keep only when the
+    # workspace still records the previously confirmed column and this draft omitted the detail table.
+    keep_recs, keep_specs, keep_detail_srcs = _prior_adopted_detail_to_keep(ws, answers)
+    already_dims = {x.get("dimension") for x in dd_records if x.get("adopted")}
+    keep_recs = [x for x in keep_recs if x.get("dimension") not in already_dims]
+    already_names = {sp.get("name") for sp in dd_specs}
+    keep_specs = [sp for sp in keep_specs if sp.get("name") not in already_names]
+    if keep_specs:
+        for dn, spec in keep_detail_srcs.items():
+            if dn not in dd_detail:
+                dd_detail[dn] = draft.load_table(_abs(spec["path"], ws))[0]
+        dd_specs = [*dd_specs, *keep_specs]
+        dd_records = [*dd_records, *keep_recs]
+    if dd_specs:
+        joined = apply_derived_columns(joined, dd_specs, lookup=lambda n: dd_detail[n])
     wanted = list(answers.get("dimensions") or [])
     dims = [x for x in wanted if x in joined.columns]
+    # an adopted derived dimension is cut like any chosen one (registered as a dimension, never as a number to add up)
+    dims += [x["dimension"] for x in dd_records if x.get("adopted") and x["dimension"] not in dims]
     problems = [(f"「{x}」不能用来切分：从主表「{main}」出发，没有一条确认过的链接能走到这一列。" if lang == "zh" else
                  f"\"{x}\" cannot be used to cut the numbers: no confirmed link leads from the main table \"{main}\" to a column of that name.")
                 for x in wanted if x not in joined.columns]
@@ -744,8 +2001,8 @@ def confirm(workspace, answers: dict, today: dt.date | None = None) -> dict:
     main_src = _spec(mt, ws)
     if derive:
         main_src["derive_dates"] = derive
-    if derived:
-        main_src["derive_columns"] = derived
+    if derived or dd_specs:
+        main_src["derive_columns"] = [*derived, *dd_specs]
     # nothing is removed at import: a sum counts every row either way, and the metrics that depend on the answer read it
     copies = answers.get("exact_copies") or {"keep": "every_row", "drop": "once"}.get(answers.get("duplicate_rows"))
     if copies is not None and copies not in EXACT_COPIES:
@@ -763,15 +2020,32 @@ def confirm(workspace, answers: dict, today: dt.date | None = None) -> dict:
         main_src["exclude_rows"] = {rc: list(rv)}
         joined = joined[~joined[rc].astype(str).isin([str(v) for v in rv])]
     if joins:
+        # Rebuild the main as a join of the row source + lookups. Keep derive_columns (including from_detail) on that
+        # rebuilt main so detail-based dimensions are not quietly left only on the side base and dropped from main.
+        derive_cols = main_src.pop("derive_columns", None)
         sources[f"{main}_rows"] = main_src
         for j in joins:
             sources[j["source"]] = {**_spec(tables[j["source"]], ws), "key": j["on"][next(iter(j["on"]))]}
         sources[main] = {"type": "join", "base": f"{main}_rows", "joins": joins}
+        if derive_cols:
+            sources[main]["derive_columns"] = derive_cols
     else:
         sources[main] = main_src
     sources[main]["date_columns"] = [date_col]
     if id_col and joined[id_col].notna().all() and joined[id_col].is_unique:
         sources[main]["key"] = id_col
+    # a detail table an adopted derived dimension counts rows in (op from_detail) is read as a source of its own
+    for dn in sorted({sp["source"] for sp in dd_specs if sp.get("op") == "from_detail"}):
+        if dn in tables:
+            sources.setdefault(dn, _spec(tables[dn], ws))
+        elif dn in keep_detail_srcs:
+            # Prior detail table still in the workspace (path from earlier confirm), though not in this run's inputs.
+            sources.setdefault(dn, keep_detail_srcs[dn])
+        else:
+            raise ValueError(
+                f"detail table '{dn}' is missing from this run's inputs; "
+                f"cannot compute from_detail derived dimensions that read it"
+            )
 
     roles = _main_roles(ws, d, answers, main, joined, price_col, per_unit, {x["name"] for x in derived}, lang)
     main_grain = mt.get("grain", "per_event")
@@ -934,6 +2208,7 @@ def confirm(workspace, answers: dict, today: dt.date | None = None) -> dict:
     every_column = list(dict.fromkeys([c for f in frames.values() for c in f.columns] + list(joined.columns)))
     names = draft.name_map([{"column": c, "name": draft.readable(c)} for c in every_column], answers)
     _name_derived(derived, names, answers)
+    _name_derived_dimensions(dd_records, names, answers)
     has_visits_role = any(sp.get("role") == "visits" for sp in specs)
     has_records_role = any(sp.get("role") == "records" for sp in specs)
     records_as_visits = not has_visits_role and has_records_role
@@ -1059,6 +2334,16 @@ def confirm(workspace, answers: dict, today: dt.date | None = None) -> dict:
               "links_confirmed": [f"{lk['left_table']}.{lk['left_column']}>{lk['right_table']}.{lk['right_column']}" for lk in links],
               "joins": joins, "events_imported": len(good), "events_skipped": skipped,
               "questions": len(asked), "answered": sum(1 for x in asked if x in answers)}
+    if dd_records:
+        for x in dd_records:
+            if x.get("adopted") and x["dimension"] in joined.columns:
+                counts = joined[x["dimension"]].value_counts()
+                x["rows_per_band_kept"] = {lb: int(counts.get(lb, 0)) for lb in x["labels"]}
+                if x.get("key") in joined.columns:
+                    orders = joined.groupby(x["dimension"])[x["key"]].nunique()
+                    x["orders_per_band_kept"] = {lb: int(orders.get(lb, 0)) for lb in x["labels"]}
+                x["label"] = names.get(x["dimension"])
+        record["derived_dimensions"] = dd_records
     (ws / "intake.json").write_text(json.dumps({"draft": "draft.json", "answers": answers, "confirmed": record},
                                                ensure_ascii=False, indent=1, default=str), encoding="utf-8")
     from . import explore
