@@ -1285,6 +1285,36 @@ def _is_explicit_derived_dimensions_none(answers: dict) -> bool:
     return bool(picks) and all(p in _DERIVED_DIMENSIONS_NONE for p in picks)
 
 
+def _order_id_answer_kind(answers: dict) -> tuple[str, str | None]:
+    """This confirm's order_id answer: ('none', None) | ('unanswered', None) | ('column', name).
+
+    Explicit "none" is not the same as unanswered (missing key / None / ""). Do not merge those.
+    """
+    if not isinstance(answers, dict) or "order_id" not in answers:
+        return "unanswered", None
+    raw = answers.get("order_id")
+    if raw is None or raw == "":
+        return "unanswered", None
+    if raw == "none":
+        return "none", None
+    if isinstance(raw, str):
+        return "column", raw
+    return "unanswered", None
+
+
+def _detail_tables_absent_from_draft(ws, detail_names: list[str]) -> bool:
+    """True when at least one needed detail table is not among this draft's tables (re-read omitted it)."""
+    path = Path(ws) / "draft.json"
+    if not path.is_file() or not detail_names:
+        return False
+    try:
+        draft = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError, TypeError):
+        return False
+    present = set((draft.get("tables") or {}) if isinstance(draft, dict) else {})
+    return any(dn not in present for dn in detail_names)
+
+
 def _prior_adopted_detail_to_keep(ws, answers: dict):
     """Prior adopted detail-derived dimensions to keep on this confirm.
 
@@ -1294,8 +1324,21 @@ def _prior_adopted_detail_to_keep(ws, answers: dict):
     sources. Explicit 「不用」 / "Do not use" / "none" returns empty. Missing / None / "" answers are not
     treated as 「不用」. Answering with one (or some) prior adopted dimension name(s) keeps only those
     chosen — unselected prior adopted dims are not added back. "adopt" (or amount-only) keeps all.
+
+    Order id on this confirm is separate from derived_dimensions:
+    - Explicit order_id "none": do not keep (order id is not confirmed this time).
+    - Unanswered order_id (missing / None / ""): not the same as "none". Keep only when, before this
+      confirm, the workspace still records the previously confirmed column as order_id, and this draft
+      omitted the detail table (re-read). Same-draft re-confirm must not carry a prior order_id over to
+      adopt via keep. If the workspace order_id is already "none" or never confirmed, do not keep.
+    - order_id answered as a column: keep only prior adopted dims whose key is that column — do not keep
+      old-key dims marked confirmed when the person answered a different column.
     """
     if _is_explicit_derived_dimensions_none(answers):
+        return [], [], {}
+    oid_kind, oid_col = _order_id_answer_kind(answers)
+    if oid_kind == "none":
+        # Explicit: this confirm says there is no confirmed order id — do not keep prior detail dims.
         return [], [], {}
     intake_path = Path(ws) / "intake.json"
     project_path = Path(ws) / "project.yaml"
@@ -1313,6 +1356,27 @@ def _prior_adopted_detail_to_keep(ws, answers: dict):
     ]
     if not prior_recs:
         return [], [], {}
+    prior_oid = _prior_confirmed_order_id(ws)
+    if oid_kind == "unanswered":
+        # Unanswered is not "none". Only keep after re-read (detail absent from this draft) when the
+        # workspace still records the previously confirmed column; never carry that over on same-draft.
+        if not prior_oid:
+            return [], [], {}
+        detail_names_probe = []
+        for x in prior_recs:
+            dn = x.get("detail_table")
+            if dn and dn not in detail_names_probe:
+                detail_names_probe.append(dn)
+        if not _detail_tables_absent_from_draft(ws, detail_names_probe):
+            return [], [], {}
+        prior_recs = [x for x in prior_recs if x.get("key") == prior_oid]
+        if not prior_recs:
+            return [], [], {}
+    elif oid_kind == "column":
+        # Use this confirm's column; do not keep dims keyed by a different column as confirmed.
+        prior_recs = [x for x in prior_recs if x.get("key") == oid_col]
+        if not prior_recs:
+            return [], [], {}
     # Explicit named selection (not adopt, not unanswered): keep only the chosen prior adopted dims.
     raw = answers.get("derived_dimensions") if isinstance(answers, dict) else None
     unanswered = raw is None or raw == ""
@@ -1904,6 +1968,8 @@ def confirm(workspace, answers: dict, today: dt.date | None = None) -> dict:
     # detail-derived dimensions, this confirm did not explicitly answer 「不用」 / "Do not use" / "none", and that
     # detail table's file is still in the workspace, keep prior adopted (and their bands). Unanswered / None / ""
     # is not 「不用」. Answering with one prior dim name keeps only that one — unselected are not added back.
+    # Order id "none" vs unanswered stay apart: explicit "none" does not keep; unanswered may keep only when the
+    # workspace still records the previously confirmed column and this draft omitted the detail table.
     keep_recs, keep_specs, keep_detail_srcs = _prior_adopted_detail_to_keep(ws, answers)
     already_dims = {x.get("dimension") for x in dd_records if x.get("adopted")}
     keep_recs = [x for x in keep_recs if x.get("dimension") not in already_dims]
