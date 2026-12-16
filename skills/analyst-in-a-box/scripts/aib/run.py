@@ -17,7 +17,9 @@ from . import judge, narrative, qualify, quality, search, windows
 from .defaults import param
 from .explain import World, dominant_term, external_checks, fit
 from .ops import additive, divisive, growth_accounting, multiplicative, pvm, second_order
-from .route import based_on_inferred, explored_tail, has_families, reach_of, route_drill, route_preference
+from .route import (
+    based_on_inferred, combination_dimensions, explored_tail, has_families, reach_of, route_drill, route_preference,
+)
 from .validate import all_problems, data_problems
 from .workspace import Workspace, label, shift_window, window
 
@@ -600,6 +602,157 @@ def explored_workspace(ws) -> bool:
     return workspace_explored(ws)
 
 
+def _single_pass_key(ws, result, dimension):
+    """The one value that passes the three lines, or None.
+
+    A general-change cut is not concentrated. More than one passing value is not
+    concentrated either: the largest one is not promoted.
+    """
+    from . import explanation_cells
+
+    judged = explanation_cells.judge_cut(result, ws, dimension=dimension)
+    if judged.get("kind") == "general_change":
+        return None
+    findings = judged.get("findings") or []
+    if len(findings) != 1:
+        return None
+    return findings[0]["cell"].get("key")
+
+
+def _contribution_of(ws, result, key):
+    from .explanation_cells import cell_numbers
+
+    seg = next((x for x in result.get("segments") or [] if x.get("key") == key), None)
+    if seg is None:
+        return None
+    return cell_numbers(seg, result).get("contribution")
+
+
+def _combination_blocks(ws, result, dimension) -> list[tuple]:
+    """Main (the drill's first place), same-direction three-line cells, and offsets.
+
+    Offsets use the rule already written for the narrative: opposite the total,
+    absolute value above 5% of the total change, the first three by absolute value.
+    The main place is not also listed as a secondary or an offset.
+    """
+    from . import explanation_cells
+
+    op = result.get("operator")
+    if op == "additive":
+        value_field, total = "delta", result.get("total_delta")
+    elif op == "divisive":
+        value_field, total = "total", result.get("rate_delta")
+    else:
+        return []
+    main = result.get("top1_key")
+    blocks = [(main, "main")] if main is not None else []
+    sign = 1 if (total or 0) >= 0 else -1
+    judged = explanation_cells.judge_cut(result, ws, dimension=dimension)
+    for finding in judged.get("findings") or []:
+        cell = finding.get("cell") or {}
+        key = cell.get("key")
+        if key is None or key == main:
+            continue
+        if (cell.get("value") or 0) * sign > 0:
+            blocks.append((key, "secondary"))
+    ranked = sorted(result.get("segments") or [], key=lambda x: abs(x.get(value_field) or 0.0), reverse=True)
+    kept = 0
+    for seg in ranked:
+        if kept >= 3:
+            break
+        value = seg.get(value_field) or 0.0
+        if value * sign < 0 and abs(value) > 0.05 * abs(total or 1):
+            kept += 1
+            if seg.get("key") != main:
+                blocks.append((seg.get("key"), "offset"))
+    return blocks
+
+
+def _record_one_combination(ws, s, dim_a, key, other, origin, scope, marginal):
+    """Append one combination cut when both sides concentrate and the cross cell passes."""
+    from . import explanation_cells
+
+    try:
+        _seg, forward = search.decompose(ws, s["metric"], other, s["base"], s["current"], {**scope, dim_a: key})
+    except ValueError:
+        return
+    other_key = _single_pass_key(ws, forward, other)
+    if other_key is None:
+        return
+    try:
+        _seg, reverse = search.decompose(ws, s["metric"], dim_a, s["base"], s["current"], {**scope, other: other_key})
+    except ValueError:
+        return
+    if _single_pass_key(ws, reverse, dim_a) != key:
+        return
+    try:
+        joint_seg = ws.segments(s["metric"], [dim_a, other], s["base"], s["current"], scope)
+        joint = search.op_for(ws, s["metric"]).decompose(joint_seg)
+    except ValueError:
+        return
+    cell = next((x for x in joint.get("segments") or [] if x.get("key") == f"{key} / {other_key}"), None)
+    if cell is None:
+        return
+    verdict = explanation_cells.passes_as_finding(explanation_cells.cell_numbers(cell, joint), ws)
+    if not verdict["pass"]:
+        return
+    try:
+        _seg, marginal_other = search.decompose(ws, s["metric"], other, s["base"], s["current"], scope)
+    except ValueError:
+        return
+    landing = {
+        "dimensions": [dim_a, other],
+        "values": [key, other_key],
+        "from": origin,
+    }
+    shares = {
+        "cross": explanation_cells.cell_numbers(cell, joint).get("contribution"),
+        "sides": [
+            {"dimension": dim_a, "value": key, "share": _contribution_of(ws, marginal, key)},
+            {"dimension": other, "value": other_key, "share": _contribution_of(ws, marginal_other, other_key)},
+        ],
+    }
+    # The drill may already have cut this dimension inside the block. Keep that cut's
+    # role and do not append a second one; the landing and shares still go on it.
+    block_filters = {**scope, dim_a: key}
+    held = next((c for c in s["cuts"]
+                 if c.get("dimension") == other and dict(c.get("filters") or {}) == block_filters
+                 and c.get("result")), None)
+    if held is not None:
+        held["landing"] = landing
+        held["shares"] = shares
+        return
+    cut = _cut(ws, s, other, block_filters, [(dim_a, key)], "combination", rule="combination")
+    if cut is None:
+        return
+    cut["landing"] = landing
+    cut["shares"] = shares
+
+
+def _record_combinations(ws, s) -> None:
+    """One cut of every other dimension inside the main, each secondary, and each offset.
+
+    Routed and unrouted drills both use this. Slots and the main-cause endpoint stay
+    as the existing drill left them. A qualifying pair is appended on `cuts` with
+    role ``combination``, not as another layer.
+    """
+    if s.get("vertical_mode") != "drill":
+        return
+    scope = dict(s.get("filters") or {})
+    limited = set(scope) | set(s.get("question_scope") or {})
+    first = next((c for c in s["cuts"]
+                  if c.get("role") in ("layer", None) and c.get("dimension") not in limited
+                  and (c.get("result") or {}).get("operator") in ("additive", "divisive")), None)
+    if first is None:
+        return
+    marginal = first["result"]
+    dim_a = first["dimension"]
+    others = combination_dimensions(ws, s["metric"], dim_a, limited)
+    for key, origin in _combination_blocks(ws, marginal, dim_a):
+        for other in others:
+            _record_one_combination(ws, s, dim_a, key, other, origin, scope, marginal)
+
+
 def step_vertical(ws, s):
     """Modes: drill (default) scores the candidates at every layer, except that a stated first dimension is
     cut first, and so is the first of a proposed order when the whole number is quiet; each cuts every dimension from the top and then merges slots that are one cause; fixed cuts the
@@ -625,6 +778,7 @@ def step_vertical(ws, s):
             s["slots"][-1]["leaf"] = True
         if len(path) >= 2:
             _cross_check(ws, s, path)
+        _record_combinations(ws, s)
         return _finish_cuts(ws, s, "explain")
     filters, path = dict(s["filters"]), []
     for layer in range(depth):
@@ -663,6 +817,8 @@ def step_vertical(ws, s):
         s["slots"][-1]["leaf"] = True
     if len(path) >= 2:
         _cross_check(ws, s, path)
+    if mode == "drill":
+        _record_combinations(ws, s)
     return _finish_cuts(ws, s, "explain")
 
 

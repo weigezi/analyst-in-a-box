@@ -85,6 +85,24 @@ def is_drillable(ws, dim: str, layer: int) -> bool:
     return True
 
 
+def combination_dimensions(ws, metric: str, block_dim: str, scope_filters: dict) -> list[str]:
+    """Dimensions that can still be cut once inside one block.
+
+    Removed: the dimension that already limits the block, dimensions used up by the
+    question scope, families whose use is filter_only, and families that may only be
+    the first cut. Every remaining dimension is returned. Route order, name order,
+    and explanatory power do not drop any of them.
+    """
+    used = set(scope_filters or {})
+    used.add(block_dim)
+    out = []
+    for dim in sorted(ws.metric_dimensions(metric)):
+        if dim in used or not is_drillable(ws, dim, 1):
+            continue
+        out.append(dim)
+    return out
+
+
 def family_order_and_source(ws) -> tuple[list[str], str]:
     """Confirmed order, else the selected industry pack, else the default pack order."""
     model = ws.model
