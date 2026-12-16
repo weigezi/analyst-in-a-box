@@ -906,6 +906,7 @@ def _three_lines(ws, s, lang, nums: Nums) -> dict:
         where.append(_inline(report._stop_line(ws, s["cuts"][0], lang)))
     else:
         where.append(_e(t["no_breakdown_why"]))
+    mark_unconfirmed = report.no_business_hypothesis(ws)
     for combo in n.get("combinations") or []:
         landing, shares = combo.get("landing") or {}, combo.get("shares") or {}
         if not landing or not shares:
@@ -915,7 +916,8 @@ def _three_lines(ws, s, lang, nums: Nums) -> dict:
         origin = report.combination_origin_label(t, landing.get("from") or "")
         line = t["combination_landing"].format(
             seg=seg, cross=pct(shares.get("cross")), sides=sides, origin=origin)
-        line = f"{line}{t['combination_reason_unconfirmed']}"
+        if mark_unconfirmed:
+            line = f"{line}{t['combination_reason_unconfirmed']}"
         where.append(_inline(line))
 
     nature = []

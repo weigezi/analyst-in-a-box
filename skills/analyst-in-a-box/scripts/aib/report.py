@@ -631,13 +631,24 @@ def combination_sides_text(ws, world, shares, lang) -> str:
     return p["comma"].join(items)
 
 
-def combination_conclusion_lines(ws, s, lang, *, unconfirmed_reason: bool = True) -> list[str]:
-    """Markdown lines for combination landings already recorded on the run. Numbers unchanged."""
+def no_business_hypothesis(ws) -> bool:
+    """Same empty-world check as the combination conclusion tests: no mechanisms and no events."""
+    world = getattr(ws, "world", None) or {}
+    return not world.get("mechanisms") and not world.get("events")
+
+
+def combination_conclusion_lines(ws, s, lang) -> list[str]:
+    """Markdown lines for combination landings already recorded on the run. Numbers unchanged.
+
+    The unconfirmed-reason tag is added only when the workspace has no business hypothesis
+    (empty mechanisms and empty events).
+    """
     n = s.get("narrative") or {}
     combos = n.get("combinations") or []
     if not combos:
         return []
     t, world = T[lang], World(ws)
+    mark_unconfirmed = no_business_hypothesis(ws)
     lines = []
     for combo in combos:
         landing, shares = combo.get("landing") or {}, combo.get("shares") or {}
@@ -648,7 +659,7 @@ def combination_conclusion_lines(ws, s, lang, *, unconfirmed_reason: bool = True
         origin = combination_origin_label(t, landing.get("from") or "")
         line = t["combination_landing"].format(
             seg=seg, cross=pct(shares.get("cross")), sides=sides, origin=origin)
-        if unconfirmed_reason:
+        if mark_unconfirmed:
             line = f"{line}{t['combination_reason_unconfirmed']}"
         lines.append(line)
     return lines
