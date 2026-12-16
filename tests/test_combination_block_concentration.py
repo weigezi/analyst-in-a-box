@@ -10,6 +10,7 @@ Synthetic neutral amounts. No column is tied to a scored question.
 
 from __future__ import annotations
 
+import re
 import sys
 from pathlib import Path
 
@@ -27,20 +28,27 @@ from aib.workspace import Workspace, window
 
 def _records(rec) -> list[dict]:
     found = []
+
+    def add(landing, shares, host_filters, record_filters=None):
+        if not isinstance(landing, dict):
+            return
+        filters = record_filters if isinstance(record_filters, dict) else host_filters
+        found.append({
+            "landing": landing,
+            "shares": shares or {},
+            "filters": dict(filters or {}),
+        })
+
     for cut in rec["cuts"]:
+        host = dict(cut.get("filters") or {})
         if cut.get("role") == "combination" and isinstance(cut.get("landing"), dict):
-            found.append({
-                "landing": cut["landing"],
-                "shares": cut.get("shares") or {},
-                "filters": dict(cut.get("filters") or {}),
-            })
+            add(cut["landing"], cut.get("shares") or {}, host)
         nested = cut.get("combination")
         if isinstance(nested, dict) and isinstance(nested.get("landing"), dict):
-            found.append({
-                "landing": nested["landing"],
-                "shares": nested.get("shares") or {},
-                "filters": dict(cut.get("filters") or {}),
-            })
+            add(nested["landing"], nested.get("shares") or {}, host, nested.get("filters"))
+        for extra in cut.get("combinations") or []:
+            if isinstance(extra, dict) and isinstance(extra.get("landing"), dict):
+                add(extra["landing"], extra.get("shares") or {}, host, extra.get("filters"))
     return found
 
 
@@ -100,7 +108,32 @@ def _numbers(root, block_dim, block_key, other, other_key, parent):
 
 
 def _assert_signed(row, info):
-    assert row["shares"]["cross"] == pytest.approx(info["signed"])
+    """The signed share of the total change is recorded beside the locked cross share."""
+    assert "of_total" in row["shares"]
+    assert row["shares"]["of_total"] == pytest.approx(info["signed"])
+
+
+def _conclusion_texts(root, rec) -> list[str]:
+    from aib import report
+    from aib.reportpage import Nums, _three_lines
+
+    ws = Workspace(root)
+    texts = []
+    for lang, heading in (("zh", "结论"), ("en", "Conclusion")):
+        texts.append(c4.section(report.render(ws, rec, lang=lang), heading))
+        where = _three_lines(ws, rec, lang, Nums(lang=lang, state=rec))["where"]
+        plain = "\n".join(re.sub(r"<[^>]+>", "", x).replace("\x00", "") for x in where)
+        texts.append(plain)
+    return texts
+
+
+def _share_change_cells():
+    return [
+        {"group": "g1", "channel": "ca", "amount_base": 40, "amount_cur": 200},
+        {"group": "g1", "channel": "cb", "amount_base": 200, "amount_cur": 130},
+        {"group": "g2", "channel": "ca", "amount_base": 80, "amount_cur": 90},
+        {"group": "g9", "channel": "cz", "amount_base": 5000, "amount_cur": 5030},
+    ]
 
 
 def test_two_values_excess_near_one_still_records_combination(tmp_path):
@@ -191,12 +224,7 @@ def test_records_when_joint_share_change_is_below_line(tmp_path):
     against the whole stays under the share-change line. Inside its own block
     it is the only concentrated value.
     """
-    cells = [
-        {"group": "g1", "channel": "ca", "amount_base": 40, "amount_cur": 200},
-        {"group": "g1", "channel": "cb", "amount_base": 200, "amount_cur": 130},
-        {"group": "g2", "channel": "ca", "amount_base": 80, "amount_cur": 90},
-        {"group": "g9", "channel": "cz", "amount_base": 5000, "amount_cur": 5030},
-    ]
+    cells = _share_change_cells()
     root = c4.write_ws(tmp_path / "ws", c4.pair(cells), tables=c4.DRILL)
     rec = c4.run_at(root, max_depth=1, dimensions=["group", "channel"])
     info = _numbers(root, "group", "g1", "channel", "ca", {})
@@ -316,4 +344,27 @@ def test_already_recorded_combination_keeps_signed_share_of_total_change(tmp_pat
     assert matches
     info = _numbers(root, "group", "g1", "channel", "ca", {})
     assert info["signed"] != pytest.approx(info["joint_abs"])
+    # The cut this pair already had keeps the absolute share of every cross cell.
+    assert matches[0]["shares"]["cross"] == pytest.approx(info["joint_abs"])
     _assert_signed(matches[0], info)
+    from aib.report import pct
+    for text in _conclusion_texts(root, rec):
+        assert pct(info["joint_abs"]) in text
+        assert pct(info["signed"]) in text
+
+
+def test_share_of_total_over_one_is_not_a_percent(tmp_path):
+    """A signed share past one is written, and not as a percentage over 100."""
+    cells = _share_change_cells()
+    root = c4.write_ws(tmp_path / "ws", c4.pair(cells), tables=c4.DRILL)
+    rec = c4.run_at(root, max_depth=1, dimensions=["group", "channel"])
+    info = _numbers(root, "group", "g1", "channel", "ca", {})
+    assert abs(info["signed"]) > 1
+    shown = f"{info['signed']:+.3f}"
+    for text in _conclusion_texts(root, rec):
+        lines = [line for line in text.splitlines() if "组合落点" in line or "Combination landing" in line]
+        assert lines
+        for line in lines:
+            percents = [float(v) for v in re.findall(r"(\d+(?:\.\d+)?)%", line)]
+            assert all(v <= 100.0 for v in percents), (percents, line)
+            assert shown in line

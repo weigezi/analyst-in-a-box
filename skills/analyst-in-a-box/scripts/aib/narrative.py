@@ -337,16 +337,31 @@ def build(ws, s) -> dict:
 
 
 def _recorded_combinations(s) -> list[dict]:
-    """Copy landing and shares from combination cuts or nested combination records."""
+    """Copy landing and shares already stored on cuts. Do not judge them again.
+
+    The same cell written with the dimensions swapped is one record.
+    """
     found = []
+    seen = set()
+
+    def add(landing, shares):
+        if not isinstance(landing, dict) or not isinstance(shares, dict):
+            return
+        key = frozenset(zip(landing.get("dimensions") or [], landing.get("values") or []))
+        if not key or key in seen:
+            return
+        seen.add(key)
+        found.append({"landing": landing, "shares": shares})
+
     for cut in s.get("cuts") or []:
-        if cut.get("role") == "combination" and isinstance(cut.get("landing"), dict) and isinstance(cut.get("shares"), dict):
-            found.append({"landing": cut["landing"], "shares": cut["shares"]})
-            continue
+        if cut.get("role") == "combination":
+            add(cut.get("landing"), cut.get("shares"))
         nested = cut.get("combination")
-        if (isinstance(nested, dict) and nested.get("role") == "combination"
-                and isinstance(nested.get("landing"), dict) and isinstance(nested.get("shares"), dict)):
-            found.append({"landing": nested["landing"], "shares": nested["shares"]})
+        if isinstance(nested, dict):
+            add(nested.get("landing"), nested.get("shares"))
+        for extra in cut.get("combinations") or []:
+            if isinstance(extra, dict):
+                add(extra.get("landing"), extra.get("shares"))
     return found
 
 
