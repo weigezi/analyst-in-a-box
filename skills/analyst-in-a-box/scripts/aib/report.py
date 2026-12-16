@@ -179,6 +179,11 @@ T = {
         "general_change_dist": "分布：{items}。",
         "general_change_residual": "余差（未单独列出的 {n} 组）：{v}（占变动幅度 {p}）。",
         "offsets": "反向抵消：{items}，抵掉了一部分。",
+        "combination_landing": "组合落点 **{seg}**：交叉份额 {cross}（两边 {sides}）。来自{origin}。",
+        "combination_from_main": "主因",
+        "combination_from_secondary": "同方向次要原因",
+        "combination_from_offset": "反向抵消项",
+        "combination_reason_unconfirmed": "业务原因还没证实。",
         "ruled_out": "排除：{items}。",
         "ro_market": "大盘（按这家店相对大盘的常态差距估计，跟着大盘本该 {v}，方向相反或量小）",
         "ro_record": "「{what}」（两期都成立，解释不了这次的变化）",
@@ -419,6 +424,11 @@ T = {
         "general_change_dist": "Distribution: {items}.",
         "general_change_residual": "Residual ({n} groups not listed separately): {v} ({p} of movement).",
         "offsets": "Offsetting: {items}, which offset part of it.",
+        "combination_landing": "Combination landing **{seg}**: cross share {cross} (sides {sides}). From {origin}.",
+        "combination_from_main": "the main cause",
+        "combination_from_secondary": "a same-direction secondary cause",
+        "combination_from_offset": "an offsetting cause",
+        "combination_reason_unconfirmed": " Business reason not yet confirmed.",
         "ruled_out": "Ruled out: {items}.",
         "ro_market": "the market (estimated from this business's usual gap to it, following it would have meant {v}: the other way, or small)",
         "ro_record": "\"{what}\" (true in both periods; it cannot explain this change)",
@@ -594,6 +604,54 @@ def seg_label(ws, world, dim, key, lang):
 def slot_label(ws, world, slot, lang):
     parts = [*slot["path"], [slot["dimension"], slot["value"]]]
     return " → ".join(f"{label(ws.dimensions[d].get('label', d), lang)}={seg_label(ws, world, d, v, lang)}" for d, v in parts)
+
+
+def combination_seg(ws, world, landing, lang):
+    """Label for a recorded combination cell: dim=value × dim=value."""
+    dims = landing.get("dimensions") or []
+    vals = landing.get("values") or []
+    parts = []
+    for dim, val in zip(dims, vals):
+        dlab = label(ws.dimensions.get(dim, {}).get("label", dim), lang)
+        parts.append(f"{dlab}={seg_label(ws, world, dim, val, lang)}")
+    return " × ".join(parts)
+
+
+def combination_origin_label(t, origin: str) -> str:
+    return t.get(f"combination_from_{origin}", origin or "")
+
+
+def combination_sides_text(ws, world, shares, lang) -> str:
+    p = PUNCT[lang]
+    items = []
+    for side in (shares or {}).get("sides") or []:
+        dim, val = side.get("dimension"), side.get("value")
+        dlab = label(ws.dimensions.get(dim, {}).get("label", dim), lang)
+        items.append(f"{dlab}={seg_label(ws, world, dim, val, lang)} {pct(side.get('share'))}")
+    return p["comma"].join(items)
+
+
+def combination_conclusion_lines(ws, s, lang, *, unconfirmed_reason: bool = True) -> list[str]:
+    """Markdown lines for combination landings already recorded on the run. Numbers unchanged."""
+    n = s.get("narrative") or {}
+    combos = n.get("combinations") or []
+    if not combos:
+        return []
+    t, world = T[lang], World(ws)
+    lines = []
+    for combo in combos:
+        landing, shares = combo.get("landing") or {}, combo.get("shares") or {}
+        if not landing or not shares:
+            continue
+        seg = combination_seg(ws, world, landing, lang)
+        sides = combination_sides_text(ws, world, shares, lang)
+        origin = combination_origin_label(t, landing.get("from") or "")
+        line = t["combination_landing"].format(
+            seg=seg, cross=pct(shares.get("cross")), sides=sides, origin=origin)
+        if unconfirmed_reason:
+            line = f"{line}{t['combination_reason_unconfirmed']}"
+        lines.append(line)
+    return lines
 
 
 def bar_svg(rows, title="", value_text=None):
@@ -1530,6 +1588,9 @@ def render(ws, s, lang="zh", out_dir: Path | None = None) -> str:
                              f"> \"{entry_text(find_entry(ws, c['id']), lang).rstrip('。.')}\": {_fit_line(c, ws, lang)}")
         if cut.get("based_on_inferred"):
             L.append(t["definitions_unconfirmed"])
+    if not blocked:
+        for line in combination_conclusion_lines(ws, s, lang):
+            L.append(line)
     ro = [] if blocked else _ruled_out(ws, s, n, lang, unit)
     if ro:
         L += ["", t["ruled_out"].format(items=p["semi"].join(ro))]

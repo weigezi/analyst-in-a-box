@@ -238,7 +238,8 @@ def build(ws, s) -> dict:
     out = {"main": None, "secondary": None, "offsets": [], "ruled_out": [], "rest": None, "onset": None,
            "recent_weeks": [], "estimate_notes": [], "rebound": None,
            "general_change": False, "explanation": None, "distribution": None, "residual": None,
-           "decomposition_sentence": None, "residual_concentrated_note": False}
+           "decomposition_sentence": None, "residual_concentrated_note": False,
+           "combinations": []}
     q = s["qualify"]
     out["rebound"] = _rebound(s)
     if q.get("own_part_usual") is not None:
@@ -330,7 +331,23 @@ def build(ws, s) -> dict:
     if first and first["decision"]["then"].get("action") == "stop":
         out["ruled_out"].append({"kind": "cut_spread", "dimension": first["dimension"], "filters": first["filters"],
                                  "why": first["decision"]["then"].get("reason")})
+    # Read combination landings already recorded on cuts; do not re-judge concentration.
+    out["combinations"] = _recorded_combinations(s)
     return out
+
+
+def _recorded_combinations(s) -> list[dict]:
+    """Copy landing and shares from combination cuts or nested combination records."""
+    found = []
+    for cut in s.get("cuts") or []:
+        if cut.get("role") == "combination" and isinstance(cut.get("landing"), dict) and isinstance(cut.get("shares"), dict):
+            found.append({"landing": cut["landing"], "shares": cut["shares"]})
+            continue
+        nested = cut.get("combination")
+        if (isinstance(nested, dict) and nested.get("role") == "combination"
+                and isinstance(nested.get("landing"), dict) and isinstance(nested.get("shares"), dict)):
+            found.append({"landing": nested["landing"], "shares": nested["shares"]})
+    return found
 
 
 def _dims_for_waterfall(ws, s) -> list[str]:
