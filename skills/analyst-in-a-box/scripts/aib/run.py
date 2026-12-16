@@ -18,7 +18,8 @@ from .defaults import param
 from .explain import World, dominant_term, external_checks, fit
 from .ops import additive, divisive, growth_accounting, multiplicative, pvm, second_order
 from .route import (
-    based_on_inferred, combination_dimensions, explored_tail, has_families, reach_of, route_drill, route_preference,
+    based_on_inferred, combination_dimensions, explored_tail, has_families, is_drillable, reach_of, route_drill,
+    route_preference,
 )
 from .validate import all_problems, data_problems
 from .workspace import Workspace, label, shift_window, window
@@ -602,21 +603,40 @@ def explored_workspace(ws) -> bool:
     return workspace_explored(ws)
 
 
-def _single_pass_key(ws, result, dimension):
-    """The one value that passes the three lines, or None.
+def _two_line_key(ws, result):
+    """The one value whose contribution and share change clear the existing lines.
 
-    A general-change cut is not concentrated. More than one passing value is not
-    concentrated either: the largest one is not promoted.
+    Counted inside this result only. More than one such value is not concentrated:
+    the largest is not promoted. Excess multiple and the base-mix rule stay on the
+    single-dimension explanation cell; they do not veto a block.
     """
-    from . import explanation_cells
+    from .explanation_cells import cell_numbers
 
-    judged = explanation_cells.judge_cut(result, ws, dimension=dimension)
-    if judged.get("kind") == "general_change":
-        return None
-    findings = judged.get("findings") or []
-    if len(findings) != 1:
-        return None
-    return findings[0]["cell"].get("key")
+    min_c = float(param(ws, "finding_min_contribution"))
+    min_s = float(param(ws, "finding_min_share_change"))
+    hits = []
+    for seg in result.get("segments") or []:
+        nums = cell_numbers(seg, result)
+        contribution, change = nums.get("contribution"), nums.get("share_change")
+        if contribution is None or change is None:
+            continue
+        if contribution >= min_c and abs(change) >= min_s:
+            hits.append(seg.get("key"))
+    if len(hits) == 1:
+        return hits[0]
+    return None
+
+
+def _movement(seg, result):
+    if result.get("operator") == "divisive":
+        return seg.get("total") or 0.0
+    return seg.get("delta") or 0.0
+
+
+def _total_movement(result):
+    if result.get("operator") == "divisive":
+        return result.get("rate_delta")
+    return result.get("total_delta")
 
 
 def _contribution_of(ws, result, key):
@@ -668,33 +688,35 @@ def _combination_blocks(ws, result, dimension) -> list[tuple]:
     return blocks
 
 
-def _record_one_combination(ws, s, dim_a, key, other, origin, scope, marginal):
-    """Append one combination cut when both sides concentrate and the cross cell passes."""
-    from . import explanation_cells
+def _record_one_combination(ws, s, dim_a, key, other, origin, parent, block_result, question_total):
+    """Record one cell when this block's change sits on one value of ``other``.
 
+    Main and same-direction secondary still have to point back at this block,
+    judged the same way. An offset does not. The cross share is this cell's
+    signed share of the question's total change.
+    """
+    from .ops.common import share as signed_share
+
+    scope = dict(parent)
     try:
         _seg, forward = search.decompose(ws, s["metric"], other, s["base"], s["current"], {**scope, dim_a: key})
     except ValueError:
         return
-    other_key = _single_pass_key(ws, forward, other)
+    other_key = _two_line_key(ws, forward)
     if other_key is None:
         return
-    try:
-        _seg, reverse = search.decompose(ws, s["metric"], dim_a, s["base"], s["current"], {**scope, other: other_key})
-    except ValueError:
-        return
-    if _single_pass_key(ws, reverse, dim_a) != key:
-        return
-    try:
-        joint_seg = ws.segments(s["metric"], [dim_a, other], s["base"], s["current"], scope)
-        joint = search.op_for(ws, s["metric"]).decompose(joint_seg)
-    except ValueError:
-        return
-    cell = next((x for x in joint.get("segments") or [] if x.get("key") == f"{key} / {other_key}"), None)
+    if origin != "offset":
+        try:
+            _seg, reverse = search.decompose(ws, s["metric"], dim_a, s["base"], s["current"], {**scope, other: other_key})
+        except ValueError:
+            return
+        if _two_line_key(ws, reverse) != key:
+            return
+    cell = next((x for x in forward.get("segments") or [] if x.get("key") == other_key), None)
     if cell is None:
         return
-    verdict = explanation_cells.passes_as_finding(explanation_cells.cell_numbers(cell, joint), ws)
-    if not verdict["pass"]:
+    cross = signed_share(_movement(cell, forward), question_total)
+    if cross is None:
         return
     try:
         _seg, marginal_other = search.decompose(ws, s["metric"], other, s["base"], s["current"], scope)
@@ -706,9 +728,9 @@ def _record_one_combination(ws, s, dim_a, key, other, origin, scope, marginal):
         "from": origin,
     }
     shares = {
-        "cross": explanation_cells.cell_numbers(cell, joint).get("contribution"),
+        "cross": cross,
         "sides": [
-            {"dimension": dim_a, "value": key, "share": _contribution_of(ws, marginal, key)},
+            {"dimension": dim_a, "value": key, "share": _contribution_of(ws, block_result, key)},
             {"dimension": other, "value": other_key, "share": _contribution_of(ws, marginal_other, other_key)},
         ],
     }
@@ -720,7 +742,8 @@ def _record_one_combination(ws, s, dim_a, key, other, origin, scope, marginal):
                  if c.get("dimension") == other and dict(c.get("filters") or {}) == block_filters
                  and c.get("role") != "combination" and c.get("result")), None)
     if held is not None:
-        held["combination"] = {"role": "combination", "landing": landing, "shares": shares}
+        if not held.get("combination"):
+            held["combination"] = {"role": "combination", "landing": landing, "shares": shares}
         return
     cut = _cut(ws, s, other, block_filters, [(dim_a, key)], "combination", rule="combination")
     if cut is None:
@@ -729,29 +752,77 @@ def _record_one_combination(ws, s, dim_a, key, other, origin, scope, marginal):
     cut["shares"] = shares
 
 
-def _record_combinations(ws, s) -> None:
-    """One cut of every other dimension inside the main, each secondary, and each offset.
+def _combination_sources(ws, s, question, limited):
+    """Blocks from every dimension that can still be cut, plus blocks already cut deeper.
 
-    Routed and unrouted drills both use this. Slots and the main-cause endpoint stay
-    as the existing drill left them. A pair whose dimension was already cut inside
-    the block is stored on that cut. Any other pair is appended with role
-    ``combination``.
+    The first cut's dimension is not the only place a main, secondary, or offset can sit.
+    A layer the drill already opened is included with that layer's own filters.
+    """
+    metric = s["metric"]
+    sources = []
+    question_total = None
+    opened = []
+    for dim in sorted(ws.metric_dimensions(metric)):
+        if dim in limited or not is_drillable(ws, dim, 1):
+            continue
+        try:
+            _seg, result = search.decompose(ws, metric, dim, s["base"], s["current"], question)
+        except ValueError:
+            continue
+        if result.get("operator") not in ("additive", "divisive"):
+            continue
+        if question_total is None:
+            question_total = _total_movement(result)
+        sources.append((dim, dict(question), result))
+        opened.append(dim)
+    for cut in list(s["cuts"]):
+        if cut.get("role") not in ("layer", None):
+            continue
+        parent = dict(cut.get("filters") or {})
+        result = cut.get("result") or {}
+        dim = cut.get("dimension")
+        if not isinstance(dim, str) or dim in limited:
+            continue
+        if result.get("operator") not in ("additive", "divisive"):
+            continue
+        # The question-scope scan already opened this dimension. A deeper layer
+        # still has its own blocks. A first cut that cannot be drilled again is
+        # not in that scan, so its own result is the block list.
+        if parent == question and dim in opened:
+            continue
+        if question_total is None:
+            question_total = _total_movement(result)
+        sources.append((dim, parent, result))
+    return sources, question_total
+
+
+def _record_combinations(ws, s) -> None:
+    """Inside each main, same-direction secondary, and offset, cut every other dimension once.
+
+    Routed and unrouted drills both use this. Slots and the cuts already made stay
+    in place: a pair whose dimension was already cut inside the block is stored on
+    that cut, and any other pair is appended with role ``combination``.
     """
     if s.get("vertical_mode") != "drill":
         return
-    scope = dict(s.get("filters") or {})
-    limited = set(scope) | set(s.get("question_scope") or {})
-    first = next((c for c in s["cuts"]
-                  if c.get("role") in ("layer", None) and c.get("dimension") not in limited
-                  and (c.get("result") or {}).get("operator") in ("additive", "divisive")), None)
-    if first is None:
+    question = dict(s.get("filters") or {})
+    limited = set(question) | set(s.get("question_scope") or {})
+    sources, question_total = _combination_sources(ws, s, question, limited)
+    if question_total is None:
         return
-    marginal = first["result"]
-    dim_a = first["dimension"]
-    others = combination_dimensions(ws, s["metric"], dim_a, limited)
-    for key, origin in _combination_blocks(ws, marginal, dim_a):
-        for other in others:
-            _record_one_combination(ws, s, dim_a, key, other, origin, scope, marginal)
+    seen = set()
+    for dim_a, parent, result in sources:
+        others = combination_dimensions(ws, s["metric"], dim_a, set(parent) | limited)
+        for key, origin in _combination_blocks(ws, result, dim_a):
+            if key is None:
+                continue
+            for other in others:
+                token = (tuple(sorted(parent.items())), dim_a, key, origin, other)
+                if token in seen:
+                    continue
+                seen.add(token)
+                _record_one_combination(
+                    ws, s, dim_a, key, other, origin, parent, result, question_total)
 
 
 def step_vertical(ws, s):
