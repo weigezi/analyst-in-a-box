@@ -712,9 +712,17 @@ def _record_one_combination(ws, s, dim_a, key, other, origin, scope, marginal):
             {"dimension": other, "value": other_key, "share": _contribution_of(ws, marginal_other, other_key)},
         ],
     }
-    # Always a separate cut. An existing layer of this dimension keeps its role and
-    # does not receive the landing or the shares.
-    cut = _cut(ws, s, other, {**scope, dim_a: key}, [(dim_a, key)], "combination", rule="combination")
+    # A cut of this dimension already inside the block keeps its role and its place
+    # in the list. The landing lives in a combination record on that cut, not as the
+    # cut's own landing. Otherwise append one combination cut.
+    block_filters = {**scope, dim_a: key}
+    held = next((c for c in s["cuts"]
+                 if c.get("dimension") == other and dict(c.get("filters") or {}) == block_filters
+                 and c.get("role") != "combination" and c.get("result")), None)
+    if held is not None:
+        held["combination"] = {"role": "combination", "landing": landing, "shares": shares}
+        return
+    cut = _cut(ws, s, other, block_filters, [(dim_a, key)], "combination", rule="combination")
     if cut is None:
         return
     cut["landing"] = landing
@@ -725,8 +733,9 @@ def _record_combinations(ws, s) -> None:
     """One cut of every other dimension inside the main, each secondary, and each offset.
 
     Routed and unrouted drills both use this. Slots and the main-cause endpoint stay
-    as the existing drill left them. A qualifying pair is appended on `cuts` with
-    role ``combination``, not as another layer.
+    as the existing drill left them. A pair whose dimension was already cut inside
+    the block is stored on that cut. Any other pair is appended with role
+    ``combination``.
     """
     if s.get("vertical_mode") != "drill":
         return

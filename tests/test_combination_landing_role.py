@@ -1,7 +1,8 @@
 """At the default depth the drill already cuts the next dimension inside the block.
 
-The combination landing still has to be its own cut. The layer cut that is already
-there keeps its role and does not receive the landing or the shares.
+That cut keeps its role. The landing and the shares sit in a combination record
+inside it, and the cut list does not gain a row. The layer itself does not carry
+the landing.
 
 Synthetic neutral amounts.
 """
@@ -48,13 +49,16 @@ def test_default_depth_combination_stays_off_the_existing_layer(tmp_path, routed
         assert [(s["id"], s["leaf"]) for s in rec["slots"]] == [("late=m", False), ("late=m/alpha=a", True)]
         pair = ("late", "m", "alpha", "a")
     dim_a, key, other, other_key = pair
-    layers = [c for c in rec["cuts"] if c.get("role") == "layer"]
-    held = next(c for c in layers if c.get("dimension") == other and c.get("filters") == {dim_a: key})
+    assert [c.get("role") for c in rec["cuts"]] == ["layer", "layer", "cross_check"]
+    held = next(c for c in rec["cuts"] if c.get("role") == "layer" and c.get("dimension") == other
+                and c.get("filters") == {dim_a: key})
     assert held["role"] == "layer"
     assert "landing" not in held and "shares" not in held
-    combos = [c for c in rec["cuts"] if c.get("role") == "combination"]
-    assert [(c["landing"]["from"], tuple(c["landing"]["dimensions"]), tuple(c["landing"]["values"]))
-            for c in combos] == [("main", (dim_a, other), (key, other_key))]
-    assert combos[0].get("shares")
-    assert all("landing" not in c and "shares" not in c
-               for c in rec["cuts"] if c.get("role") != "combination")
+    record = held.get("combination")
+    assert isinstance(record, dict) and record.get("role") == "combination"
+    assert record["landing"] == {
+        "dimensions": [dim_a, other],
+        "values": [key, other_key],
+        "from": "main",
+    }
+    assert record.get("shares")
