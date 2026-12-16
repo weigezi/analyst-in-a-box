@@ -712,17 +712,9 @@ def _record_one_combination(ws, s, dim_a, key, other, origin, scope, marginal):
             {"dimension": other, "value": other_key, "share": _contribution_of(ws, marginal_other, other_key)},
         ],
     }
-    # The drill may already have cut this dimension inside the block. Keep that cut's
-    # role and do not append a second one; the landing and shares still go on it.
-    block_filters = {**scope, dim_a: key}
-    held = next((c for c in s["cuts"]
-                 if c.get("dimension") == other and dict(c.get("filters") or {}) == block_filters
-                 and c.get("result")), None)
-    if held is not None:
-        held["landing"] = landing
-        held["shares"] = shares
-        return
-    cut = _cut(ws, s, other, block_filters, [(dim_a, key)], "combination", rule="combination")
+    # Always a separate cut. An existing layer of this dimension keeps its role and
+    # does not receive the landing or the shares.
+    cut = _cut(ws, s, other, {**scope, dim_a: key}, [(dim_a, key)], "combination", rule="combination")
     if cut is None:
         return
     cut["landing"] = landing
