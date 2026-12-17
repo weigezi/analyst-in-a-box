@@ -21,7 +21,7 @@ import c4support as c4  # noqa: E402
 
 from aib import search
 from aib.defaults import param
-from aib.explanation_cells import cell_numbers, passes_as_finding
+from aib.explanation_cells import cell_numbers, judge_cut, passes_as_finding
 from aib.ops.additive import decompose
 from aib.workspace import Workspace, window
 
@@ -127,6 +127,30 @@ def _conclusion_texts(root, rec) -> list[str]:
     return texts
 
 
+def _total_change_clause(text: str, signed: float) -> str:
+    """How a signed share of the total change has to be written.
+
+    The percent itself is unsigned and at most 100%. Past 100% the magnitude
+    is a ratio, with no percent sign. Direction is a word, not a sign on the
+    percent. The phrases are the ordinary ones a share check looks for.
+    """
+    if abs(signed) > 1:
+        magnitude_zh = f"{abs(signed):.3f} 倍"
+        magnitude_en = f"{abs(signed):.3f} times"
+    else:
+        magnitude_zh = magnitude_en = f"{abs(signed):.1%}"
+    if "组合落点" in text:
+        direction = "同向" if signed >= 0 else "反向抵消"
+        return f"占总变化 {magnitude_zh}，方向为{direction}"
+    direction = "same direction" if signed >= 0 else "offsetting the other way"
+    return f"share of the total change {magnitude_en}, {direction}"
+
+
+_SIGNED_SHARE_PERCENT = re.compile(
+    r"(?:占[^\d−+\-]{0,8}|share of [a-z ]{0,20})\s*[−+\-]\d+(?:\.\d+)?%"
+)
+
+
 def _share_change_cells():
     return [
         {"group": "g1", "channel": "ca", "amount_base": 40, "amount_cur": 200},
@@ -219,10 +243,10 @@ def test_records_when_joint_absolute_share_is_below_contribution_line(tmp_path):
     _assert_signed(matches[0], info)
 
 
-def test_records_when_joint_share_change_is_below_line(tmp_path):
-    """The cell clears contribution among all cross cells, and its share change
-    against the whole stays under the share-change line. Inside its own block
-    it is the only concentrated value.
+def test_general_change_top_is_not_recorded_when_joint_share_change_is_small(tmp_path):
+    """The cross cell's share change against the whole is under the line, and
+    inside the largest group one channel clears both lines. That group cut is a
+    general change, so its largest value is not a block.
     """
     cells = _share_change_cells()
     root = c4.write_ws(tmp_path / "ws", c4.pair(cells), tables=c4.DRILL)
@@ -234,10 +258,11 @@ def test_records_when_joint_share_change_is_below_line(tmp_path):
     assert abs(info["joint_sc"]) < min_s
     assert _two_line_keys(info["ws"], info["forward"]) == ["ca"]
     ws, base, cur = _ws(root)
+    marginal = _cut(ws, base, cur, "group", {})
+    assert judge_cut(marginal, ws, dimension="group")["kind"] == "general_change"
+    assert marginal["top1_key"] == "g1"
     assert _two_line_keys(ws, _cut(ws, base, cur, "group", {"channel": "ca"})) == ["g1"]
-    matches = _find(rec, "main", "group", "g1", "channel", "ca")
-    assert matches
-    _assert_signed(matches[0], info)
+    assert _find(rec, "main", "group", "g1", "channel", "ca") == []
 
 
 def test_finds_block_when_first_cut_stops_on_another_dimension(tmp_path):
@@ -268,7 +293,7 @@ def test_secondary_block_on_the_next_layer_records_combination(tmp_path):
     the first block. The combination is that cell, not a top-level pair.
     """
     cells = [
-        {"group": "g1", "channel": "cm", "bucket": "b0", "amount_base": 20, "amount_cur": 220},
+        {"group": "g1", "channel": "cm", "bucket": "b0", "amount_base": 16, "amount_cur": 220},
         {"group": "g1", "channel": "cm", "bucket": "b1", "amount_base": 20, "amount_cur": 30},
         {"group": "g1", "channel": "cs", "bucket": "b0", "amount_base": 8, "amount_cur": 12},
         {"group": "g1", "channel": "cs", "bucket": "b1", "amount_base": 8, "amount_cur": 140},
@@ -350,21 +375,213 @@ def test_already_recorded_combination_keeps_signed_share_of_total_change(tmp_pat
     from aib.report import pct
     for text in _conclusion_texts(root, rec):
         assert pct(info["joint_abs"]) in text
-        assert pct(info["signed"]) in text
+        clause = _total_change_clause(text, info["signed"])
+        assert clause in text, (clause, text)
+        assert "相对总变化" not in text
+        assert _SIGNED_SHARE_PERCENT.search(text) is None
 
 
 def test_share_of_total_over_one_is_not_a_percent(tmp_path):
-    """A signed share past one is written, and not as a percentage over 100."""
-    cells = _share_change_cells()
+    """A share past one is a ratio, not a percentage over 100, and has no sign."""
+    cells = [
+        {"group": "g1", "channel": "ca", "amount_base": 20, "amount_cur": 220},
+        {"group": "g1", "channel": "cb", "amount_base": 40, "amount_cur": 20},
+        {"group": "g2", "channel": "ca", "amount_base": 30, "amount_cur": 36},
+        {"group": "g2", "channel": "cb", "amount_base": 180, "amount_cur": 40},
+    ]
     root = c4.write_ws(tmp_path / "ws", c4.pair(cells), tables=c4.DRILL)
     rec = c4.run_at(root, max_depth=1, dimensions=["group", "channel"])
     info = _numbers(root, "group", "g1", "channel", "ca", {})
     assert abs(info["signed"]) > 1
-    shown = f"{info['signed']:+.3f}"
     for text in _conclusion_texts(root, rec):
         lines = [line for line in text.splitlines() if "组合落点" in line or "Combination landing" in line]
         assert lines
+        clause = _total_change_clause(text, info["signed"])
+        assert clause in text, (clause, text)
+        assert "相对总变化" not in text
         for line in lines:
             percents = [float(v) for v in re.findall(r"(\d+(?:\.\d+)?)%", line)]
             assert all(v <= 100.0 for v in percents), (percents, line)
-            assert shown in line
+            assert _SIGNED_SHARE_PERCENT.search(line) is None
+
+
+def test_records_when_other_dimension_cancels_and_block_is_concentrated(tmp_path):
+    """The other dimension offsets itself, so it does not point back at this block.
+
+    Inside the block one value still clears both lines. That cell is recorded.
+    """
+    cells = [
+        {"region": "r1", "channel": "ca", "amount_base": 10, "amount_cur": 200},
+        {"region": "r1", "channel": "cb", "amount_base": 100, "amount_cur": 110},
+        {"region": "r1", "channel": "cc", "amount_base": 100, "amount_cur": 105},
+        {"region": "r2", "channel": "ca", "amount_base": 10, "amount_cur": 180},
+        {"region": "r2", "channel": "cb", "amount_base": 400, "amount_cur": 40},
+        {"region": "r2", "channel": "cc", "amount_base": 50, "amount_cur": 55},
+        {"region": "r3", "channel": "ca", "amount_base": 40, "amount_cur": 42},
+        {"region": "r3", "channel": "cb", "amount_base": 40, "amount_cur": 38},
+        {"region": "r3", "channel": "cc", "amount_base": 40, "amount_cur": 41},
+    ]
+    root = c4.write_ws(tmp_path / "ws", c4.pair(cells), tables=c4.DRILL)
+    rec = c4.run_at(root, max_depth=1, dimensions=["region", "channel"])
+    ws, base, cur = _ws(root)
+    marginal = _cut(ws, base, cur, "region", {})
+    judged = judge_cut(marginal, ws, dimension="region")
+    assert judged["kind"] == "findings"
+    assert judged["main"]["cell"]["key"] == "r1"
+    inside = _cut(ws, base, cur, "channel", {"region": "r1"})
+    assert _two_line_keys(ws, inside) == ["ca"]
+    lookback = _cut(ws, base, cur, "region", {"channel": "ca"})
+    pointed = _two_line_keys(ws, lookback)
+    assert "r1" in pointed and len(pointed) != 1
+    matches = _find(rec, "main", "region", "r1", "channel", "ca")
+    assert matches
+    info = _numbers(root, "region", "r1", "channel", "ca", {})
+    _assert_signed(matches[0], info)
+
+
+def test_proportional_shrink_inside_block_is_not_a_combination(tmp_path):
+    """A confirmed block shrinks in proportion across its values.
+
+    One value carries most of the block's change, and its share of the block
+    does not move by 5 percentage points. That is not a combination.
+    """
+    cells = [
+        {"region": "r1", "tier": "t1", "amount_base": 40, "amount_cur": 200},
+        {"region": "r1", "tier": "t2", "amount_base": 10, "amount_cur": 50},
+        {"region": "r2", "tier": "t1", "amount_base": 400, "amount_cur": 420},
+        {"region": "r2", "tier": "t2", "amount_base": 100, "amount_cur": 110},
+        {"region": "r3", "tier": "t1", "amount_base": 300, "amount_cur": 310},
+        {"region": "r3", "tier": "t2", "amount_base": 80, "amount_cur": 88},
+    ]
+    root = c4.write_ws(tmp_path / "ws", c4.pair(cells), tables=c4.DRILL)
+    rec = c4.run_at(root, max_depth=1, dimensions=["region", "tier"])
+    ws, base, cur = _ws(root)
+    marginal = _cut(ws, base, cur, "region", {})
+    assert judge_cut(marginal, ws, dimension="region")["main"]["cell"]["key"] == "r1"
+    inside = _cut(ws, base, cur, "tier", {"region": "r1"})
+    t1 = cell_numbers(next(x for x in inside["segments"] if x["key"] == "t1"), inside)
+    minimum = float(param(ws, "finding_min_contribution"))
+    share_line = float(param(ws, "finding_min_share_change"))
+    assert t1["contribution"] >= minimum
+    assert abs(t1["share_change"]) < share_line
+    assert _two_line_keys(ws, inside) == []
+    blocked = [
+        row for row in _records(rec)
+        if row["landing"].get("dimensions", [None])[0] == "region"
+        and row["landing"].get("values", [None])[0] == "r1"
+    ]
+    assert blocked == []
+
+
+def test_two_or_more_values_clearing_both_lines_is_not_a_combination(tmp_path):
+    """Two values in one dimension each clear both lines. Neither is the combination."""
+    cells = [
+        {"region": "r1", "cohort": "k1", "amount_base": 10, "amount_cur": 110},
+        {"region": "r1", "cohort": "k2", "amount_base": 80, "amount_cur": 160},
+        {"region": "r2", "cohort": "k1", "amount_base": 30, "amount_cur": 40},
+        {"region": "r2", "cohort": "k2", "amount_base": 30, "amount_cur": 36},
+    ]
+    root = c4.write_ws(tmp_path / "ws", c4.pair(cells), tables=c4.DRILL)
+    rec = c4.run_at(root, max_depth=1, dimensions=["region", "cohort"])
+    ws, base, cur = _ws(root)
+    inside = _cut(ws, base, cur, "cohort", {"region": "r1"})
+    assert set(_two_line_keys(ws, inside)) == {"k1", "k2"}
+    blocked = [
+        row for row in _records(rec)
+        if row["landing"].get("dimensions", [None])[0] == "region"
+        and row["landing"].get("values", [None])[0] == "r1"
+    ]
+    assert blocked == []
+
+
+def test_keeps_only_the_strongest_dimension_inside_one_block(tmp_path):
+    """Two other dimensions each concentrate. Only the larger share of the block is kept."""
+    cells = [
+        {"region": "r1", "channel": "ca", "tier": "t1", "amount_base": 100, "amount_cur": 220},
+        {"region": "r1", "channel": "ca", "tier": "t2", "amount_base": 20, "amount_cur": 30},
+        {"region": "r1", "channel": "cb", "tier": "t1", "amount_base": 40, "amount_cur": 65},
+        {"region": "r1", "channel": "cb", "tier": "t2", "amount_base": 20, "amount_cur": 28},
+        {"region": "r2", "channel": "ca", "tier": "t1", "amount_base": 40, "amount_cur": 48},
+        {"region": "r2", "channel": "cb", "tier": "t2", "amount_base": 40, "amount_cur": 44},
+        {"region": "r3", "channel": "ca", "tier": "t2", "amount_base": 35, "amount_cur": 40},
+        {"region": "r3", "channel": "cb", "tier": "t1", "amount_base": 35, "amount_cur": 38},
+    ]
+    root = c4.write_ws(tmp_path / "ws", c4.pair(cells), tables=c4.DRILL)
+    rec = c4.run_at(root, max_depth=1, dimensions=["region", "channel", "tier"])
+    ws, base, cur = _ws(root)
+    assert judge_cut(_cut(ws, base, cur, "region", {}), ws, dimension="region")["main"]["cell"]["key"] == "r1"
+    by_channel = _cut(ws, base, cur, "channel", {"region": "r1"})
+    by_tier = _cut(ws, base, cur, "tier", {"region": "r1"})
+    assert _two_line_keys(ws, by_channel) == ["ca"]
+    assert _two_line_keys(ws, by_tier) == ["t1"]
+    channel_share = cell_numbers(next(x for x in by_channel["segments"] if x["key"] == "ca"), by_channel)["contribution"]
+    tier_share = cell_numbers(next(x for x in by_tier["segments"] if x["key"] == "t1"), by_tier)["contribution"]
+    assert tier_share > channel_share
+    assert passes_as_finding(cell_numbers(next(x for x in by_channel["segments"] if x["key"] == "ca"), by_channel), ws)["pass"] is False
+    assert passes_as_finding(cell_numbers(next(x for x in by_tier["segments"] if x["key"] == "t1"), by_tier), ws)["pass"] is False
+    assert _find(rec, "main", "region", "r1", "tier", "t1")
+    assert _find(rec, "main", "region", "r1", "channel", "ca") == []
+
+
+def test_zero_current_block_is_not_a_combination(tmp_path):
+    """The block's current total is 0, so its current share is undefined.
+
+    A large contribution inside that block is not rewritten as a combination.
+    """
+    cells = [
+        {"region": "r1", "channel": "ca", "amount_base": 80, "amount_cur": 0},
+        {"region": "r1", "channel": "cb", "amount_base": 20, "amount_cur": 0},
+        {"region": "r2", "channel": "ca", "amount_base": 30, "amount_cur": 90},
+        {"region": "r2", "channel": "cb", "amount_base": 40, "amount_cur": 50},
+        {"region": "r3", "channel": "ca", "amount_base": 40, "amount_cur": 42},
+        {"region": "r3", "channel": "cb", "amount_base": 50, "amount_cur": 48},
+    ]
+    root = c4.write_ws(tmp_path / "ws", c4.pair(cells), tables=c4.DRILL)
+    rec = c4.run_at(root, max_depth=1, dimensions=["region", "channel"])
+    ws, base, cur = _ws(root)
+    marginal = _cut(ws, base, cur, "region", {})
+    assert judge_cut(marginal, ws, dimension="region")["main"]["cell"]["key"] == "r1"
+    block = next(x for x in marginal["segments"] if x["key"] == "r1")
+    assert block["cur"] == 0
+    inside = _cut(ws, base, cur, "channel", {"region": "r1"})
+    assert inside["total_cur"] == 0
+    ca = cell_numbers(next(x for x in inside["segments"] if x["key"] == "ca"), inside)
+    assert ca["contribution"] >= float(param(ws, "finding_min_contribution"))
+    assert ca["share_change"] is None
+    assert _two_line_keys(ws, inside) == []
+    blocked = [
+        row for row in _records(rec)
+        if row["landing"].get("dimensions", [None])[0] == "region"
+        and row["landing"].get("values", [None])[0] == "r1"
+    ]
+    assert blocked == []
+
+
+def test_uniform_dimension_does_not_use_top1_as_a_block(tmp_path):
+    """A dimension with no finding does not lend its largest value as a main block.
+
+    Inside that value one channel clears both lines, and from that channel the
+    dimension points back. It is still not a combination.
+    """
+    cells = [
+        {"segment": "s1", "channel": "ca", "amount_base": 80, "amount_cur": 190},
+        {"segment": "s1", "channel": "cb", "amount_base": 20, "amount_cur": 30},
+        {"segment": "s2", "channel": "ca", "amount_base": 40, "amount_cur": 45},
+        {"segment": "s2", "channel": "cb", "amount_base": 40, "amount_cur": 145},
+        {"segment": "s3", "channel": "ca", "amount_base": 40, "amount_cur": 42},
+        {"segment": "s3", "channel": "cb", "amount_base": 50, "amount_cur": 158},
+        {"segment": "s4", "channel": "ca", "amount_base": 30, "amount_cur": 33},
+        {"segment": "s4", "channel": "cb", "amount_base": 40, "amount_cur": 147},
+    ]
+    root = c4.write_ws(tmp_path / "ws", c4.pair(cells), tables=c4.DRILL)
+    rec = c4.run_at(root, max_depth=1, dimensions=["segment", "channel"])
+    ws, base, cur = _ws(root)
+    marginal = _cut(ws, base, cur, "segment", {})
+    judged = judge_cut(marginal, ws, dimension="segment")
+    assert judged["kind"] == "general_change"
+    assert judged["main"] is None
+    assert marginal["top1_key"] == "s1"
+    inside = _cut(ws, base, cur, "channel", {"segment": "s1"})
+    assert _two_line_keys(ws, inside) == ["ca"]
+    assert _two_line_keys(ws, _cut(ws, base, cur, "segment", {"channel": "ca"})) == ["s1"]
+    assert _find(rec, "main", "segment", "s1", "channel", "ca") == []

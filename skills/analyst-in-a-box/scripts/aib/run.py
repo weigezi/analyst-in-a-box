@@ -648,6 +648,65 @@ def _contribution_of(ws, result, key):
     return cell_numbers(seg, result).get("contribution")
 
 
+def _confirmed_blocks(ws, result, dimension) -> list[tuple]:
+    """Main, same-direction secondary, and offset blocks a single dimension already found.
+
+    The largest value is not a block unless the single-dimension judgment names it
+    as the main finding. A general change has no main and no secondary. Offsets
+    keep the rule already used for the narrative.
+    """
+    from . import explanation_cells
+
+    op = result.get("operator")
+    if op == "additive":
+        value_field, total = "delta", result.get("total_delta")
+    elif op == "divisive":
+        value_field, total = "total", result.get("rate_delta")
+    else:
+        return []
+    sign = 1 if (total or 0) >= 0 else -1
+    judged = explanation_cells.judge_cut(result, ws, dimension=dimension)
+    blocks = []
+    seen = set()
+    if judged.get("kind") == "findings":
+        main_key = ((judged.get("main") or {}).get("cell") or {}).get("key")
+        if main_key is not None:
+            blocks.append((main_key, "main"))
+            seen.add(main_key)
+        for finding in judged.get("findings") or []:
+            cell = finding.get("cell") or {}
+            key = cell.get("key")
+            if key is None or key in seen:
+                continue
+            if (cell.get("value") or 0) * sign > 0:
+                blocks.append((key, "secondary"))
+                seen.add(key)
+    ranked = sorted(result.get("segments") or [], key=lambda x: abs(x.get(value_field) or 0.0), reverse=True)
+    kept = 0
+    for seg in ranked:
+        if kept >= 3:
+            break
+        value = seg.get(value_field) or 0.0
+        if value * sign < 0 and abs(value) > 0.05 * abs(total or 1):
+            kept += 1
+            key = seg.get("key")
+            if key not in seen:
+                blocks.append((key, "offset"))
+                seen.add(key)
+    return blocks
+
+
+def _block_share_undefined(result, key) -> bool:
+    """True when this block's current total is 0, so a current share cannot be formed."""
+    seg = next((x for x in result.get("segments") or [] if x.get("key") == key), None)
+    if seg is None:
+        return True
+    if result.get("operator") == "divisive":
+        return (result.get("total_cur") or 0) == 0
+    cur = seg.get("cur")
+    return cur is not None and float(cur) == 0.0
+
+
 def _combination_blocks(ws, result, dimension) -> list[tuple]:
     """Main (the drill's first place), same-direction three-line cells, and offsets.
 
@@ -826,12 +885,12 @@ def _park_combination(s, record, seen, other, block_filters, source_cut):
     seen.add(key)
 
 
-def _record_block_combination(ws, s, dim_a, key, other, origin, parent, block_result, question_total, seen, source_cut):
-    """One cell inside a block, stored on an existing cut.
+def _block_candidate(ws, s, dim_a, key, other, origin, parent, block_result, question_total):
+    """One concentrated value inside a block, or None.
 
-    Concentration is the block's own contribution and share change. Main and
-    same-direction secondary still have to point back at this block. An offset
-    does not. The same cell written the other way round is not stored again.
+    Concentration is this block's own contribution and share change. The other
+    dimension does not have to point back: across the whole question its values
+    can offset each other. The caller keeps at most one dimension per block.
     """
     from .explanation_cells import cell_numbers
     from .ops.common import share as signed_share
@@ -840,24 +899,23 @@ def _record_block_combination(ws, s, dim_a, key, other, origin, parent, block_re
     try:
         _seg, forward = search.decompose(ws, s["metric"], other, s["base"], s["current"], {**scope, dim_a: key})
     except ValueError:
-        return
+        return None
+    if (forward.get("total_cur") or 0) == 0:
+        return None
     other_key = _two_line_key(ws, forward)
     if other_key is None:
-        return
-    if origin != "offset":
-        try:
-            _seg, reverse = search.decompose(ws, s["metric"], dim_a, s["base"], s["current"], {**scope, other: other_key})
-        except ValueError:
-            return
-        if _two_line_key(ws, reverse) != key:
-            return
+        return None
     cell = next((x for x in forward.get("segments") or [] if x.get("key") == other_key), None)
     if cell is None:
-        return
+        return None
+    inside = cell_numbers(cell, forward)
+    contribution = inside.get("contribution")
+    if contribution is None:
+        return None
     of_total = signed_share(_movement(cell, forward), question_total)
     if of_total is None:
-        return
-    cross = cell_numbers(cell, forward).get("contribution")
+        return None
+    cross = contribution
     try:
         joint_seg = ws.segments(s["metric"], [dim_a, other], s["base"], s["current"], scope)
         joint = search.op_for(ws, s["metric"]).decompose(joint_seg)
@@ -869,7 +927,7 @@ def _record_block_combination(ws, s, dim_a, key, other, origin, parent, block_re
     try:
         _seg, marginal_other = search.decompose(ws, s["metric"], other, s["base"], s["current"], scope)
     except ValueError:
-        return
+        return None
     block_filters = {**scope, dim_a: key}
     record = {
         "role": "combination",
@@ -884,7 +942,7 @@ def _record_block_combination(ws, s, dim_a, key, other, origin, parent, block_re
         },
         "filters": block_filters,
     }
-    _park_combination(s, record, seen, other, block_filters, source_cut)
+    return {"other": other, "contribution": contribution, "record": record, "block_filters": block_filters}
 
 
 def _combination_sources(ws, s, question, limited):
@@ -951,21 +1009,43 @@ def _record_block_combinations(ws, s) -> None:
         return
     seen = _known_cells(s)
     opened = set()
-    for dim_a, parent, result in sources:
+
+    def on_a_cut(dim_a, parent) -> bool:
+        return any(c.get("dimension") == dim_a and dict(c.get("filters") or {}) == parent
+                   and c.get("role") != "combination" for c in s["cuts"])
+
+    on_cut = [(dim_a, parent, result) for dim_a, parent, result in sources if on_a_cut(dim_a, parent)]
+    # A cut that already found a main, secondary, or offset is where blocks come from.
+    # When every cut is a general change, other dimensions are still judged, so an
+    # unrelated first cut does not hide a block. Their top value is still not a block
+    # unless that dimension's own judgment names it.
+    confirmed_on_cut = any(_confirmed_blocks(ws, result, dim_a) for dim_a, _parent, result in on_cut)
+    chosen = on_cut if confirmed_on_cut else sources
+    for dim_a, parent, result in chosen:
         source_cut = next((c for c in s["cuts"]
                            if c.get("dimension") == dim_a and dict(c.get("filters") or {}) == parent
                            and c.get("role") != "combination"), None)
         others = combination_dimensions(ws, s["metric"], dim_a, set(parent) | limited)
-        for key, origin in _combination_blocks(ws, result, dim_a):
-            if key is None:
+        for key, origin in _confirmed_blocks(ws, result, dim_a):
+            if key is None or _block_share_undefined(result, key):
                 continue
+            candidates = []
             for other in others:
                 token = (tuple(sorted(parent.items())), dim_a, key, origin, other)
                 if token in opened:
                     continue
                 opened.add(token)
-                _record_block_combination(
-                    ws, s, dim_a, key, other, origin, parent, result, question_total, seen, source_cut)
+                cand = _block_candidate(
+                    ws, s, dim_a, key, other, origin, parent, result, question_total)
+                if cand is not None:
+                    candidates.append(cand)
+            if not candidates:
+                continue
+            # One block keeps the dimension whose concentrated value carries the
+            # most of that block's movement. An exact tie follows dimension name.
+            best = min(candidates, key=lambda c: (-c["contribution"], c["other"]))
+            _park_combination(
+                s, best["record"], seen, best["other"], best["block_filters"], source_cut)
 
 
 def _record_combinations(ws, s) -> None:

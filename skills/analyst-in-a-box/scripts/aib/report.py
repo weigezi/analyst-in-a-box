@@ -179,7 +179,7 @@ T = {
         "general_change_dist": "分布：{items}。",
         "general_change_residual": "余差（未单独列出的 {n} 组）：{v}（占变动幅度 {p}）。",
         "offsets": "反向抵消：{items}，抵掉了一部分。",
-        "combination_landing": "组合落点 **{seg}**：交叉份额 {cross}，相对总变化 {of_total}（两边 {sides}）。来自{origin}。",
+        "combination_landing": "组合落点 **{seg}**：交叉份额 {cross}，占总变化 {of_total}，方向为{direction}（两边 {sides}）。来自{origin}。",
         "combination_from_main": "主因",
         "combination_from_secondary": "同方向次要原因",
         "combination_from_offset": "反向抵消项",
@@ -424,7 +424,7 @@ T = {
         "general_change_dist": "Distribution: {items}.",
         "general_change_residual": "Residual ({n} groups not listed separately): {v} ({p} of movement).",
         "offsets": "Offsetting: {items}, which offset part of it.",
-        "combination_landing": "Combination landing **{seg}**: cross share {cross}, of the total change {of_total} (sides {sides}). From {origin}.",
+        "combination_landing": "Combination landing **{seg}**: cross share {cross}, share of the total change {of_total}, {direction} (sides {sides}). From {origin}.",
         "combination_from_main": "the main cause",
         "combination_from_secondary": "a same-direction secondary cause",
         "combination_from_offset": "an offsetting cause",
@@ -544,17 +544,29 @@ def pct(v, signed=True):
     return "—" if v is None else _m(f"{v:+.1%}" if signed else f"{v:.1%}")
 
 
-def share_of_total_text(v):
-    """Signed share of the total change.
+def share_of_total_text(v, lang="zh"):
+    """Unsigned magnitude of a share of the total change.
 
-    At or under 100% this is a percent, so an existing conclusion can still find
-    that percent. Past 100% it is a signed ratio, with no percent sign.
+    At or under 100% this is an unsigned percent. Past 100% it is a ratio, with
+    no percent sign. The sign is not part of the figure; say it with
+    ``share_of_total_direction``.
     """
     if v is None:
         return "—"
-    if abs(v) > 1:
-        return _m(f"{v:+.3f}")
-    return pct(v)
+    magnitude = abs(v)
+    if magnitude > 1:
+        shown = f"{magnitude:.3f}"
+        return f"{shown} 倍" if lang == "zh" else f"{shown} times"
+    return pct(magnitude, signed=False)
+
+
+def share_of_total_direction(v, lang="zh"):
+    """Which way this cell moved relative to the total change, in words."""
+    if v is None:
+        return "—"
+    if lang == "zh":
+        return "同向" if v >= 0 else "反向抵消"
+    return "same direction" if v >= 0 else "offsetting the other way"
 
 
 def pp(v):
@@ -670,9 +682,12 @@ def combination_conclusion_lines(ws, s, lang) -> list[str]:
         seg = combination_seg(ws, world, landing, lang)
         sides = combination_sides_text(ws, world, shares, lang)
         origin = combination_origin_label(t, landing.get("from") or "")
+        of_total = shares.get("of_total")
         line = t["combination_landing"].format(
             seg=seg, cross=pct(shares.get("cross")),
-            of_total=share_of_total_text(shares.get("of_total")), sides=sides, origin=origin)
+            of_total=share_of_total_text(of_total, lang),
+            direction=share_of_total_direction(of_total, lang),
+            sides=sides, origin=origin)
         if mark_unconfirmed:
             line = f"{line}{t['combination_reason_unconfirmed']}"
         lines.append(line)

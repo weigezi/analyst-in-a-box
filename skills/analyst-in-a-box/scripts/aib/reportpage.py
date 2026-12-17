@@ -914,9 +914,12 @@ def _three_lines(ws, s, lang, nums: Nums) -> dict:
         seg = report.combination_seg(ws, world, landing, lang)
         sides = report.combination_sides_text(ws, world, shares, lang)
         origin = report.combination_origin_label(t, landing.get("from") or "")
+        of_total = shares.get("of_total")
         line = t["combination_landing"].format(
             seg=seg, cross=pct(shares.get("cross")),
-            of_total=report.share_of_total_text(shares.get("of_total")), sides=sides, origin=origin)
+            of_total=report.share_of_total_text(of_total, lang),
+            direction=report.share_of_total_direction(of_total, lang),
+            sides=sides, origin=origin)
         if mark_unconfirmed:
             line = f"{line}{t['combination_reason_unconfirmed']}"
         where.append(_inline(line))
