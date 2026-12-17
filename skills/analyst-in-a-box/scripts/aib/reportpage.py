@@ -849,7 +849,7 @@ def _three_lines(ws, s, lang, nums: Nums) -> dict:
         where.append(_e(sent_text))
         if n.get("residual_concentrated_note"):
             where.append(_e(t["residual_concentrated_note"]))
-    if n.get("general_change"):
+    if n.get("general_change") and not report.conclusion_names_a_cause(ws, s):
         where.append(_e(t["general_change"]))
         dist = n.get("distribution") or []
         dim = (n.get("explanation") or {}).get("dimension") or ((s.get("cuts") or [{}])[0].get("dimension"))
@@ -907,6 +907,8 @@ def _three_lines(ws, s, lang, nums: Nums) -> dict:
     else:
         where.append(_e(t["no_breakdown_why"]))
     mark_unconfirmed = report.no_business_hypothesis(ws)
+    for line in report.structural_group_lines(ws, s, lang, unit):
+        where.append(_e(line))
     for combo in report.shown_combinations(ws, s):
         landing, shares = combo.get("landing") or {}, combo.get("shares") or {}
         if not landing or not shares:

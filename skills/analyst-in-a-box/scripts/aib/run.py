@@ -648,23 +648,6 @@ def _contribution_of(ws, result, key):
     return cell_numbers(seg, result).get("contribution")
 
 
-# Exits or entrants this large are taken out before the ongoing values are judged.
-# Below this, a thin tail stays in the same denominator. Not a calibrated default.
-_STRUCTURE_GROUP_MIN_SHARE = 0.15
-
-
-def _segment_exit(seg) -> bool:
-    return float(seg.get("base") or 0.0) > 0.0 and float(seg.get("cur") or 0.0) == 0.0
-
-
-def _segment_entrant(seg) -> bool:
-    return float(seg.get("base") or 0.0) == 0.0 and float(seg.get("cur") or 0.0) > 0.0
-
-
-def _segment_ongoing(seg) -> bool:
-    return float(seg.get("base") or 0.0) > 0.0 and float(seg.get("cur") or 0.0) > 0.0
-
-
 def _append_findings(judged, sign, blocks, seen) -> None:
     """Main, then same-direction secondaries. ``sign`` is the whole cut's direction."""
     if judged.get("kind") != "findings":
@@ -686,45 +669,11 @@ def _append_findings(judged, sign, blocks, seen) -> None:
 def _ongoing_findings(ws, result, dimension):
     """Re-judge ongoing values when exits or entrants dominate the denominator.
 
-    Only for an additive cut the full judgment did not already call findings.
-    The temporary result drops the full-cut shares, so the three lines are read
-    on the ongoing values alone. Returns that judgment, or None.
+    Same rule the narrative uses. ``judge_cut`` on the full cut is unchanged.
     """
-    from . import explanation_cells
+    from .explanation_cells import ongoing_findings
 
-    segments = list(result.get("segments") or [])
-    total_abs = math.fsum(abs(s.get("delta") or 0.0) for s in segments)
-    if total_abs <= 0:
-        return None
-
-    def share_of(pred) -> float:
-        return math.fsum(abs(s.get("delta") or 0.0) for s in segments if pred(s)) / total_abs
-
-    if (share_of(_segment_exit) < _STRUCTURE_GROUP_MIN_SHARE
-            and share_of(_segment_entrant) < _STRUCTURE_GROUP_MIN_SHARE):
-        return None
-    ongoing = [s for s in segments if _segment_ongoing(s)]
-    if len(ongoing) < 2:
-        return None
-    total_base = math.fsum(float(s.get("base") or 0.0) for s in ongoing)
-    total_cur = math.fsum(float(s.get("cur") or 0.0) for s in ongoing)
-    moved = math.fsum(abs(float(s.get("delta") or 0.0)) for s in ongoing)
-    if total_base <= 0 or total_cur <= 0 or moved <= 0:
-        return None
-    cleaned = [
-        {k: v for k, v in s.items() if k not in ("abs_share", "weight_base", "weight_cur")}
-        for s in ongoing
-    ]
-    judged = explanation_cells.judge_cut({
-        "operator": "additive",
-        "total_base": total_base,
-        "total_cur": total_cur,
-        "total_delta": total_cur - total_base,
-        "segments": cleaned,
-    }, ws, dimension=dimension)
-    if judged.get("kind") != "findings":
-        return None
-    return judged
+    return ongoing_findings(ws, result, dimension)
 
 
 def _confirmed_blocks(ws, result, dimension) -> list[tuple]:

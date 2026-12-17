@@ -178,6 +178,8 @@ T = {
         "general_change": "这是普遍变化：没有解释格同时过贡献度、超额倍数和占比变化三条线。下面给出分布和余差，不硬造主因。",
         "general_change_dist": "分布：{items}。",
         "general_change_residual": "余差（未单独列出的 {n} 组）：{v}（占变动幅度 {p}）。",
+        "structure_exit": "另有 {n} 项本期归零（{items}），合计 {delta}，占本刀变动 {pct}。",
+        "structure_entrant": "另有 {n} 项本期新进（{items}），合计 {delta}，占本刀变动 {pct}。",
         "offsets": "反向抵消：{items}，抵掉了一部分。",
         "combination_landing": "组合落点 **{seg}**：占全部交叉格变动 {cross}，占总变化 {of_total}，方向为{direction}（两边 {sides}）。来自{origin}。",
         "combination_from_main": "主因",
@@ -423,6 +425,8 @@ T = {
         "general_change": "This is a general change: no explanation cell clears contribution, excess multiple, and share change together. Distribution and residual are shown; no main cause is invented.",
         "general_change_dist": "Distribution: {items}.",
         "general_change_residual": "Residual ({n} groups not listed separately): {v} ({p} of movement).",
+        "structure_exit": "Also, {n} items went to zero this period ({items}), together {delta}, share of this cut movement {pct}.",
+        "structure_entrant": "Also, {n} items entered this period ({items}), together {delta}, share of this cut movement {pct}.",
         "offsets": "Offsetting: {items}, which offset part of it.",
         "combination_landing": "Combination landing **{seg}**: share of all cross movement {cross}, share of the total change {of_total}, {direction} (sides {sides}). From {origin}.",
         "combination_from_main": "the main cause",
@@ -1264,6 +1268,73 @@ def _cut_verdict(ws, world, s, cut, lang):
     return out + ["", t["dominance"].format(t=led)]
 
 
+def _combo_blobs(cut) -> list:
+    blobs = []
+    if isinstance(cut.get("landing"), dict):
+        blobs.append(cut)
+    nested = cut.get("combination")
+    if isinstance(nested, dict):
+        blobs.append(nested)
+    blobs.extend(x for x in (cut.get("combinations") or []) if isinstance(x, dict))
+    return blobs
+
+
+def _spread_cut_is_named(s, dimension, filters) -> bool:
+    """A spread ruling stays off the page once this cut has a named cause.
+
+    A stored main or same-direction secondary landing counts. So does a main
+    the narrative adopted after splitting exits or entrants off this same cut.
+    """
+    filters = dict(filters or {})
+    for cut in s.get("cuts") or []:
+        if cut.get("dimension") != dimension or dict(cut.get("filters") or {}) != filters:
+            continue
+        for blob in _combo_blobs(cut):
+            if (blob.get("landing") or {}).get("from") in ("main", "secondary"):
+                return True
+    n = s.get("narrative") or {}
+    if n.get("main") and not n.get("general_change"):
+        for group in n.get("structural_groups") or []:
+            if group.get("dimension") == dimension and dict(group.get("filters") or {}) == filters:
+                return True
+    return False
+
+
+def conclusion_names_a_cause(ws, s) -> bool:
+    """True when the conclusion already names a main or a same-direction secondary."""
+    n = s.get("narrative") or {}
+    if n.get("main") and not n.get("general_change"):
+        return True
+    for combo in shown_combinations(ws, s):
+        if (combo.get("landing") or {}).get("from") in ("main", "secondary"):
+            return True
+    return False
+
+
+def structural_group_lines(ws, s, lang, unit) -> list[str]:
+    """One plain line per exit or entrant group the narrative recorded."""
+    t, p, world = T[lang], PUNCT[lang], World(ws)
+    lines = []
+    for group in (s.get("narrative") or {}).get("structural_groups") or []:
+        if not isinstance(group, dict):
+            continue
+        kind = {"exit": "structure_exit", "entrant": "structure_entrant"}.get(group.get("kind"))
+        if kind is None:
+            continue
+        keys = [k for k in (group.get("keys") or []) if k is not None]
+        shown = keys[:5]
+        names = [seg_label(ws, world, group.get("dimension"), k, lang) for k in shown]
+        items = p["comma"].join(names)
+        count = group.get("count") or len(keys)
+        if count > len(shown) and items:
+            items += "等" if lang == "zh" else ", etc."
+        lines.append(t[kind].format(
+            n=count, items=items,
+            delta=fmt(group.get("delta"), unit, True),
+            pct=pct(group.get("share"), False)))
+    return lines
+
+
 def _ruled_out(ws, s, n, lang, unit):
     t, world = T[lang], World(ws)
     out = []
@@ -1276,6 +1347,8 @@ def _ruled_out(ws, s, n, lang, unit):
         elif r["kind"] == "outside_event_not_proven":
             out.append(t["ro_event"].format(what=entry_text(find_entry(ws, r["id"]), lang).rstrip("。.")))
         elif r["kind"] == "cut_spread":
+            if _spread_cut_is_named(s, r.get("dimension"), r.get("filters")):
+                continue
             dim = label(ws.dimensions[r["dimension"]].get("label", r["dimension"]), lang)
             cut = next((c for c in s["cuts"] if c["dimension"] == r["dimension"] and c["filters"] == r["filters"]), None)
             if r["why"] == "whole_number_within_usual_range":
@@ -1656,7 +1729,7 @@ def render(ws, s, lang="zh", out_dir: Path | None = None) -> str:
         L += ["", sent_text]
         if n.get("residual_concentrated_note"):
             L.append(t["residual_concentrated_note"])
-    if not blocked and n.get("general_change"):
+    if not blocked and n.get("general_change") and not conclusion_names_a_cause(ws, s):
         L += ["", t["general_change"]]
         dist = n.get("distribution") or []
         if dist:
@@ -1745,6 +1818,7 @@ def render(ws, s, lang="zh", out_dir: Path | None = None) -> str:
         if cut.get("based_on_inferred"):
             L.append(t["definitions_unconfirmed"])
     if not blocked:
+        L.extend(structural_group_lines(ws, s, lang, unit))
         for line in combination_conclusion_lines(ws, s, lang):
             L.append(line)
     ro = [] if blocked else _ruled_out(ws, s, n, lang, unit)

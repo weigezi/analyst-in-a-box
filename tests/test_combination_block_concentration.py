@@ -941,3 +941,165 @@ def test_conclusion_names_each_share_denominator(tmp_path):
             if match.group(1) or float(match.group(2)) > 100:
                 bad.append(match.group(0))
         assert bad == []
+
+
+def _conclusion_surfaces(root, rec) -> list[str]:
+    """Markdown conclusion and the HTML conclusion lines, in both languages."""
+    from aib import report
+    from aib.reportpage import Nums, _three_lines
+
+    ws = Workspace(root)
+    texts = []
+    for lang, heading in (("zh", "结论"), ("en", "Conclusion")):
+        texts.append(c4.section(report.render(ws, rec, lang=lang), heading))
+        lines = _three_lines(ws, rec, lang, Nums(lang=lang, state=rec))
+        plain = "\n".join(
+            re.sub(r"<[^>]+>", "", x).replace("\x00", "")
+            for x in lines["where"] + lines["clues"])
+        texts.append(plain)
+    return texts
+
+
+def _group_move(result, pred) -> tuple[float, float, list[str]]:
+    """Signed sum, unsigned share of this cut's absolute movement, names by |delta|."""
+    segs = list(result.get("segments") or [])
+    total = sum(abs(s.get("delta") or 0.0) for s in segs)
+    chosen = [s for s in segs if pred(s)]
+    delta = sum(s.get("delta") or 0.0 for s in chosen)
+    share = sum(abs(s.get("delta") or 0.0) for s in chosen) / total
+    names = [s["key"] for s in sorted(chosen, key=lambda s: (-abs(s.get("delta") or 0.0), str(s.get("key"))))]
+    return delta, share, names
+
+
+def _assert_no_general_change_fight(text: str) -> None:
+    assert "这是普遍变化" not in text
+    assert "不硬造主因" not in text
+    assert "general change" not in text.lower()
+    assert "region这一刀" not in text
+    assert "the cut by region" not in text
+
+
+def test_exit_mass_conclusion_names_the_zero_group_and_drops_general_change(tmp_path):
+    """A zero group large enough to strip is named, and the conclusion does not call the cut general.
+
+    The full cut is still a general change. The ongoing values have one finding,
+    and that finding is the combination's main. The conclusion must not say this
+    is a general change or rule the cut out as spread, and it must say how many
+    values went to zero, which ones, their combined change, and their share of
+    this cut.
+    """
+    from aib.report import fmt, pct
+
+    cells = [
+        {"region": "focus", "channel": "ca", "amount_base": 38, "amount_cur": 98},
+        {"region": "focus", "channel": "cb", "amount_base": 32, "amount_cur": 52},
+        {"region": "peer", "channel": "cb", "amount_base": 200, "amount_cur": 260},
+        {"region": "peer2", "channel": "cb", "amount_base": 200, "amount_cur": 270},
+        {"region": "gone1", "channel": "cb", "amount_base": 30, "amount_cur": 0},
+        {"region": "gone2", "channel": "cb", "amount_base": 20, "amount_cur": 0},
+    ]
+    root = c4.write_ws(tmp_path / "ws", c4.pair(cells), tables=c4.DRILL)
+    rec = c4.run_at(root, max_depth=1, dimensions=["region", "channel"])
+    ws, base, cur = _ws(root)
+    marginal = _cut(ws, base, cur, "region", {})
+    assert judge_cut(marginal, ws, dimension="region")["kind"] == "general_change"
+    delta, share, names = _group_move(
+        marginal, lambda s: (s.get("base") or 0) > 0 and (s.get("cur") or 0) == 0)
+    assert share >= 0.15
+    assert names == ["gone1", "gone2"]
+    assert _find(rec, "main", "region", "focus", "channel", "ca")
+    groups = [g for g in (rec.get("narrative") or {}).get("structural_groups") or [] if g.get("kind") == "exit"]
+    assert len(groups) == 1
+    assert groups[0]["count"] == 2
+    assert groups[0]["keys"] == names
+    assert groups[0]["delta"] == pytest.approx(delta)
+    assert groups[0]["share"] == pytest.approx(share)
+    assert groups[0]["dimension"] == "region"
+    unit = ws.metrics["amount"].get("unit")
+    zh = f"另有 2 项本期归零（gone1，gone2），合计 {fmt(delta, unit, True)}，占本刀变动 {pct(share, False)}。"
+    en = (f"Also, 2 items went to zero this period (gone1, gone2), together {fmt(delta, unit, True)}, "
+          f"share of this cut movement {pct(share, False)}.")
+    for text in _conclusion_surfaces(root, rec):
+        _assert_no_general_change_fight(text)
+        if "组合落点" in text or "另有" in text:
+            assert zh in text
+            assert "来自主因" in text
+        if "Combination landing" in text or "went to zero" in text:
+            assert en in text
+            assert "the main cause" in text
+        bad = [m.group(0) for m in _SHARE_PERCENT.finditer(text) if m.group(1) or float(m.group(2)) > 100]
+        assert bad == []
+
+
+def test_entrant_mass_conclusion_names_the_new_group_and_drops_general_change(tmp_path):
+    """A new group large enough to strip is named, and the conclusion does not call the cut general."""
+    from aib.report import fmt, pct
+
+    cells = [
+        {"region": "focus", "channel": "ca", "amount_base": 38, "amount_cur": 98},
+        {"region": "focus", "channel": "cb", "amount_base": 32, "amount_cur": 52},
+        {"region": "peer", "channel": "cb", "amount_base": 200, "amount_cur": 260},
+        {"region": "peer2", "channel": "cb", "amount_base": 200, "amount_cur": 270},
+        {"region": "new1", "channel": "cb", "amount_base": 0, "amount_cur": 30},
+        {"region": "new2", "channel": "cb", "amount_base": 0, "amount_cur": 20},
+    ]
+    root = c4.write_ws(tmp_path / "ws", c4.pair(cells), tables=c4.DRILL)
+    rec = c4.run_at(root, max_depth=1, dimensions=["region", "channel"])
+    ws, base, cur = _ws(root)
+    marginal = _cut(ws, base, cur, "region", {})
+    assert judge_cut(marginal, ws, dimension="region")["kind"] == "general_change"
+    delta, share, names = _group_move(
+        marginal, lambda s: (s.get("base") or 0) == 0 and (s.get("cur") or 0) > 0)
+    assert share >= 0.15
+    assert names == ["new1", "new2"]
+    assert _find(rec, "main", "region", "focus", "channel", "ca")
+    groups = [g for g in (rec.get("narrative") or {}).get("structural_groups") or [] if g.get("kind") == "entrant"]
+    assert len(groups) == 1
+    assert groups[0]["count"] == 2
+    assert groups[0]["keys"] == names
+    assert groups[0]["delta"] == pytest.approx(delta)
+    assert groups[0]["share"] == pytest.approx(share)
+    unit = ws.metrics["amount"].get("unit")
+    zh = f"另有 2 项本期新进（new1，new2），合计 {fmt(delta, unit, True)}，占本刀变动 {pct(share, False)}。"
+    en = (f"Also, 2 items entered this period (new1, new2), together {fmt(delta, unit, True)}, "
+          f"share of this cut movement {pct(share, False)}.")
+    for text in _conclusion_surfaces(root, rec):
+        _assert_no_general_change_fight(text)
+        if "组合落点" in text or "另有" in text:
+            assert zh in text
+            assert "来自主因" in text
+        if "Combination landing" in text or "entered this period" in text:
+            assert en in text
+            assert "the main cause" in text
+
+
+def test_small_exit_tail_stays_general_change_without_a_structure_line(tmp_path):
+    """Values that go to zero and together stay under 15% do not get a structure line.
+
+    The cut stays a general change.
+    """
+    cells = [
+        {"region": "focus", "channel": "ca", "amount_base": 38, "amount_cur": 98},
+        {"region": "focus", "channel": "cb", "amount_base": 32, "amount_cur": 52},
+        {"region": "peer", "channel": "cb", "amount_base": 200, "amount_cur": 260},
+        {"region": "peer2", "channel": "cb", "amount_base": 200, "amount_cur": 270},
+        {"region": "gone1", "channel": "cb", "amount_base": 16, "amount_cur": 0},
+        {"region": "gone2", "channel": "cb", "amount_base": 12, "amount_cur": 0},
+    ]
+    root = c4.write_ws(tmp_path / "ws", c4.pair(cells), tables=c4.DRILL)
+    rec = c4.run_at(root, max_depth=1, dimensions=["region", "channel"])
+    ws, base, cur = _ws(root)
+    marginal = _cut(ws, base, cur, "region", {})
+    assert judge_cut(marginal, ws, dimension="region")["kind"] == "general_change"
+    assert _abs_share_of(marginal, lambda s: (s.get("base") or 0) > 0 and (s.get("cur") or 0) == 0) < 0.15
+    assert (rec.get("narrative") or {}).get("general_change") is True
+    assert ((rec.get("narrative") or {}).get("structural_groups") or []) == []
+    saw_zh = saw_en = False
+    for text in _conclusion_surfaces(root, rec):
+        assert "本期归零" not in text
+        assert "went to zero this period" not in text
+        if "这是普遍变化" in text:
+            saw_zh = True
+        if "general change" in text.lower():
+            saw_en = True
+    assert saw_zh and saw_en
