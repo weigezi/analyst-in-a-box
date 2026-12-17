@@ -179,7 +179,7 @@ T = {
         "general_change_dist": "分布：{items}。",
         "general_change_residual": "余差（未单独列出的 {n} 组）：{v}（占变动幅度 {p}）。",
         "offsets": "反向抵消：{items}，抵掉了一部分。",
-        "combination_landing": "组合落点 **{seg}**：交叉份额 {cross}，占总变化 {of_total}，方向为{direction}（两边 {sides}）。来自{origin}。",
+        "combination_landing": "组合落点 **{seg}**：占全部交叉格变动 {cross}，占总变化 {of_total}，方向为{direction}（两边 {sides}）。来自{origin}。",
         "combination_from_main": "主因",
         "combination_from_secondary": "同方向次要原因",
         "combination_from_offset": "反向抵消项",
@@ -424,7 +424,7 @@ T = {
         "general_change_dist": "Distribution: {items}.",
         "general_change_residual": "Residual ({n} groups not listed separately): {v} ({p} of movement).",
         "offsets": "Offsetting: {items}, which offset part of it.",
-        "combination_landing": "Combination landing **{seg}**: cross share {cross}, share of the total change {of_total}, {direction} (sides {sides}). From {origin}.",
+        "combination_landing": "Combination landing **{seg}**: share of all cross movement {cross}, share of the total change {of_total}, {direction} (sides {sides}). From {origin}.",
         "combination_from_main": "the main cause",
         "combination_from_secondary": "a same-direction secondary cause",
         "combination_from_offset": "an offsetting cause",
@@ -662,14 +662,130 @@ def no_business_hypothesis(ws) -> bool:
     return not world.get("mechanisms") and not world.get("events")
 
 
+# Two landings that hit nearly the same rows are one landing. Not a calibrated default.
+_ROW_OVERLAP = 0.9
+_CONCLUSION_LANDINGS = 3
+
+
+def _combination_row_ids(ws, s, combo) -> frozenset:
+    """Rows in the base window and the current window that this landing hits."""
+    import pandas as pd
+
+    metric = s.get("metric")
+    base, cur = s.get("base"), s.get("current")
+    if not metric or not base or not cur:
+        return frozenset()
+    try:
+        measure = ws.metric_measures(metric)[0]
+        spec = ws.measures[measure]
+        frame = ws.sources.frame(spec["source"])
+    except (KeyError, IndexError, ValueError):
+        return frozenset()
+    date_col = spec.get("date")
+    if not date_col or date_col not in frame.columns:
+        return frozenset()
+    stamp = pd.to_datetime(frame[date_col])
+    b0, b1 = pd.Timestamp(base[0]), pd.Timestamp(base[1])
+    c0, c1 = pd.Timestamp(cur[0]), pd.Timestamp(cur[1])
+    mask = ((stamp >= b0) & (stamp <= b1)) | ((stamp >= c0) & (stamp <= c1))
+    part = frame.loc[mask]
+    landing = combo.get("landing") or {}
+    constraints = dict(combo.get("filters") or {})
+    for dim, val in zip(landing.get("dimensions") or [], landing.get("values") or []):
+        constraints[dim] = val
+    for dim, val in constraints.items():
+        try:
+            col = ws.column(measure, dim)
+        except (KeyError, ValueError):
+            return frozenset()
+        if col not in part.columns:
+            return frozenset()
+        part = part.loc[part[col].astype(str) == str(val)]
+    return frozenset(part.index.tolist())
+
+
+def _overlap_rank(combo) -> tuple:
+    """Prefer a larger move, then a higher block share, then a stable dimension name."""
+    landing = combo.get("landing") or {}
+    shares = combo.get("shares") or {}
+    impact = abs(shares.get("of_total") or 0.0)
+    concentration = 0.0
+    sides = shares.get("sides") or []
+    if sides and isinstance(sides[0].get("share"), (int, float)):
+        concentration = abs(sides[0]["share"])
+    dims = tuple(str(d) for d in (landing.get("dimensions") or []))
+    vals = tuple(str(v) for v in (landing.get("values") or []))
+    return (-impact, -concentration, dims, vals)
+
+
+def _dedupe_overlapping(ws, s, combos: list[dict]) -> list[dict]:
+    """Drop a landing whose rows contain a finer one, and collapse near-copies.
+
+    A strict subset is the finer cell and is kept. A Jaccard overlap of at least
+    ``_ROW_OVERLAP`` keeps one landing: larger impact, then higher block share,
+    then dimension name.
+    """
+    rows = [_combination_row_ids(ws, s, combo) for combo in combos]
+    drop = set()
+    for j, outer in enumerate(rows):
+        if not outer:
+            continue
+        for i, inner in enumerate(rows):
+            if i != j and inner and inner < outer:
+                drop.add(j)
+                break
+    kept = [i for i in range(len(combos)) if i not in drop]
+    parent = {i: i for i in kept}
+
+    def find(x: int) -> int:
+        while parent[x] != x:
+            parent[x] = parent[parent[x]]
+            x = parent[x]
+        return x
+
+    for n, i in enumerate(kept):
+        for j in kept[n + 1:]:
+            left, right = rows[i], rows[j]
+            if not left or not right:
+                continue
+            union = len(left | right)
+            if union and len(left & right) / union >= _ROW_OVERLAP:
+                parent[find(j)] = find(i)
+    clusters: dict[int, list[int]] = {}
+    for i in kept:
+        clusters.setdefault(find(i), []).append(i)
+    chosen = [min(members, key=lambda i: _overlap_rank(combos[i])) for members in clusters.values()]
+    chosen.sort()
+    return [combos[i] for i in chosen]
+
+
+def _cap_combinations(combos: list[dict]) -> list[dict]:
+    """At most three landings. Main, then secondary, then offset; larger move first."""
+    def rank(combo):
+        landing = combo.get("landing") or {}
+        role = {"main": 0, "secondary": 1, "offset": 2}.get(landing.get("from") or "", 3)
+        impact = abs((combo.get("shares") or {}).get("of_total") or 0.0)
+        dims = tuple(str(d) for d in (landing.get("dimensions") or []))
+        vals = tuple(str(v) for v in (landing.get("values") or []))
+        return (role, -impact, dims, vals)
+
+    return sorted(combos, key=rank)[:_CONCLUSION_LANDINGS]
+
+
+def shown_combinations(ws, s) -> list[dict]:
+    """Landings the conclusion shows: overlaps collapsed, then at most three."""
+    combos = [c for c in ((s.get("narrative") or {}).get("combinations") or []) if isinstance(c, dict)]
+    return _cap_combinations(_dedupe_overlapping(ws, s, combos))
+
+
 def combination_conclusion_lines(ws, s, lang) -> list[str]:
     """Markdown lines for combination landings already recorded on the run. Numbers unchanged.
 
-    The unconfirmed-reason tag is added only when the workspace has no business hypothesis
-    (empty mechanisms and empty events).
+    Overlapping landings collapse to the finer or the stronger cell. At most three
+    are written. The unconfirmed-reason tag is added only when the workspace has no
+    business hypothesis (empty mechanisms and empty events).
     """
-    n = s.get("narrative") or {}
-    combos = n.get("combinations") or []
+    combos = shown_combinations(ws, s)
     if not combos:
         return []
     t, world = T[lang], World(ws)
@@ -684,7 +800,7 @@ def combination_conclusion_lines(ws, s, lang) -> list[str]:
         origin = combination_origin_label(t, landing.get("from") or "")
         of_total = shares.get("of_total")
         line = t["combination_landing"].format(
-            seg=seg, cross=pct(shares.get("cross")),
+            seg=seg, cross=share_of_total_text(shares.get("cross"), lang),
             of_total=share_of_total_text(of_total, lang),
             direction=share_of_total_direction(of_total, lang),
             sides=sides, origin=origin)

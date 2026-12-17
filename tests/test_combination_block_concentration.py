@@ -374,7 +374,7 @@ def test_already_recorded_combination_keeps_signed_share_of_total_change(tmp_pat
     _assert_signed(matches[0], info)
     from aib.report import pct
     for text in _conclusion_texts(root, rec):
-        assert pct(info["joint_abs"]) in text
+        assert pct(abs(info["joint_abs"]), signed=False) in text
         clause = _total_change_clause(text, info["signed"])
         assert clause in text, (clause, text)
         assert "相对总变化" not in text
@@ -585,3 +585,359 @@ def test_uniform_dimension_does_not_use_top1_as_a_block(tmp_path):
     assert _two_line_keys(ws, inside) == ["ca"]
     assert _two_line_keys(ws, _cut(ws, base, cur, "segment", {"channel": "ca"})) == ["s1"]
     assert _find(rec, "main", "segment", "s1", "channel", "ca") == []
+
+
+def _abs_share_of(result, pred) -> float:
+    segs = result.get("segments") or []
+    total = sum(abs(s.get("delta") or 0.0) for s in segs)
+    if total <= 0:
+        return 0.0
+    return sum(abs(s.get("delta") or 0.0) for s in segs if pred(s)) / total
+
+
+def _ongoing_result(result) -> dict:
+    """The same additive cut with exits and entrants removed, shares recomputed."""
+    kept = []
+    for seg in result.get("segments") or []:
+        if (seg.get("base") or 0) > 0 and (seg.get("cur") or 0) > 0:
+            kept.append({k: v for k, v in seg.items() if k not in ("abs_share", "weight_base", "weight_cur")})
+    total_base = sum(s["base"] for s in kept)
+    total_cur = sum(s["cur"] for s in kept)
+    return {
+        "operator": "additive",
+        "total_base": total_base,
+        "total_cur": total_cur,
+        "total_delta": total_cur - total_base,
+        "segments": kept,
+    }
+
+
+def test_exit_mass_lets_the_ongoing_value_record_a_combination(tmp_path):
+    """Several values go to zero and together carry at least 15% of the movement.
+
+    Judged with those values still in the denominator, the cut is a general
+    change. The ongoing values, judged on their own, have one value past the
+    three lines. That value concentrates on one other dimension, so the
+    combination is recorded. The values that went to zero are not.
+    """
+    cells = [
+        {"region": "focus", "channel": "ca", "amount_base": 38, "amount_cur": 98},
+        {"region": "focus", "channel": "cb", "amount_base": 32, "amount_cur": 52},
+        {"region": "peer", "channel": "cb", "amount_base": 200, "amount_cur": 260},
+        {"region": "peer2", "channel": "cb", "amount_base": 200, "amount_cur": 270},
+        {"region": "gone1", "channel": "cb", "amount_base": 30, "amount_cur": 0},
+        {"region": "gone2", "channel": "cb", "amount_base": 20, "amount_cur": 0},
+    ]
+    root = c4.write_ws(tmp_path / "ws", c4.pair(cells), tables=c4.DRILL)
+    rec = c4.run_at(root, max_depth=1, dimensions=["region", "channel"])
+    ws, base, cur = _ws(root)
+    marginal = _cut(ws, base, cur, "region", {})
+    assert judge_cut(marginal, ws, dimension="region")["kind"] == "general_change"
+    exit_share = _abs_share_of(marginal, lambda s: (s.get("base") or 0) > 0 and (s.get("cur") or 0) == 0)
+    assert exit_share >= 0.15
+    ongoing = judge_cut(_ongoing_result(marginal), ws, dimension="region")
+    assert ongoing["kind"] == "findings"
+    assert [f["cell"]["key"] for f in ongoing["findings"]] == ["focus"]
+    inside = _cut(ws, base, cur, "channel", {"region": "focus"})
+    assert _two_line_keys(ws, inside) == ["ca"]
+    ca = cell_numbers(next(x for x in inside["segments"] if x["key"] == "ca"), inside)
+    assert passes_as_finding(ca, ws)["pass"] is False
+    matches = _find(rec, "main", "region", "focus", "channel", "ca")
+    assert matches
+    for row in _records(rec):
+        assert row["landing"].get("values", [None])[0] not in ("gone1", "gone2")
+
+
+def test_small_exit_tail_does_not_split_the_ongoing_values(tmp_path):
+    """A few values go to zero, and together they are under 15% of the movement.
+
+    The full cut is a general change. Judged alone, one ongoing value would
+    pass the three lines, but that tail is too small to split off. No
+    combination is recorded for it.
+    """
+    cells = [
+        {"region": "focus", "channel": "ca", "amount_base": 38, "amount_cur": 98},
+        {"region": "focus", "channel": "cb", "amount_base": 32, "amount_cur": 52},
+        {"region": "peer", "channel": "cb", "amount_base": 200, "amount_cur": 260},
+        {"region": "peer2", "channel": "cb", "amount_base": 200, "amount_cur": 270},
+        {"region": "gone1", "channel": "cb", "amount_base": 16, "amount_cur": 0},
+        {"region": "gone2", "channel": "cb", "amount_base": 12, "amount_cur": 0},
+    ]
+    root = c4.write_ws(tmp_path / "ws", c4.pair(cells), tables=c4.DRILL)
+    rec = c4.run_at(root, max_depth=1, dimensions=["region", "channel"])
+    ws, base, cur = _ws(root)
+    marginal = _cut(ws, base, cur, "region", {})
+    assert judge_cut(marginal, ws, dimension="region")["kind"] == "general_change"
+    exit_share = _abs_share_of(marginal, lambda s: (s.get("base") or 0) > 0 and (s.get("cur") or 0) == 0)
+    assert exit_share < 0.15
+    ongoing = judge_cut(_ongoing_result(marginal), ws, dimension="region")
+    assert ongoing["kind"] == "findings"
+    assert ongoing["main"]["cell"]["key"] == "focus"
+    inside = _cut(ws, base, cur, "channel", {"region": "focus"})
+    assert _two_line_keys(ws, inside) == ["ca"]
+    blocked = [
+        row for row in _records(rec)
+        if row["landing"].get("dimensions", [None])[0] == "region"
+        and row["landing"].get("values", [None])[0] == "focus"
+    ]
+    assert blocked == []
+
+
+def test_drilled_parent_block_is_not_crossed(tmp_path):
+    """A block that already has a child cut is not crossed again.
+
+    The child block is. A dimension in the same parent-child hierarchy is not
+    a combination dimension of the block.
+    """
+    cells = [
+        {"region": "r1", "city": "c1", "channel": "ca", "amount_base": 8, "amount_cur": 70},
+        {"region": "r1", "city": "c1", "channel": "cb", "amount_base": 11, "amount_cur": 60},
+        {"region": "r1", "city": "c1", "channel": "cc", "amount_base": 11, "amount_cur": 60},
+        {"region": "r1", "city": "c2", "channel": "ca", "amount_base": 24, "amount_cur": 40},
+        {"region": "r1", "city": "c2", "channel": "cb", "amount_base": 23, "amount_cur": 30},
+        {"region": "r1", "city": "c2", "channel": "cc", "amount_base": 23, "amount_cur": 20},
+    ]
+    for region, last_cur in (("r2", 35), ("r3", 30)):
+        parts = [34, 33, 33, 34, 33, 33]
+        curs = [35, 35, 35, 35, 35, last_cur]
+        cities = ["c1", "c1", "c1", "c2", "c2", "c2"]
+        channels = ["ca", "cb", "cc", "ca", "cb", "cc"]
+        for city, channel, base_amt, cur_amt in zip(cities, channels, parts, curs):
+            cells.append({
+                "region": region, "city": city, "channel": channel,
+                "amount_base": base_amt, "amount_cur": cur_amt,
+            })
+    families = {
+        "place": {"columns": ["region", "city"], "hierarchy": [["region", "city"]], "use": "drill"},
+        "path": {"columns": ["channel"], "use": "drill"},
+    }
+    root = c4.write_ws(tmp_path / "ws", c4.pair(cells), tables=c4.DRILL, families=families)
+    rec = c4.run_at(root, max_depth=2, dimensions=["region", "city", "channel"])
+    layers = [(c.get("dimension"), dict(c.get("filters") or {})) for c in rec["cuts"] if c.get("role") == "layer"]
+    assert layers[0] == ("region", {})
+    assert ("city", {"region": "r1"}) in layers
+    parent = [
+        row for row in _records(rec)
+        if row["landing"].get("dimensions", [None])[0] == "region"
+    ]
+    assert parent == []
+    matches = _find(rec, "main", "city", "c1", "channel", "ca")
+    assert matches
+    assert matches[0]["filters"].get("region") == "r1"
+    assert matches[0]["filters"].get("city") == "c1"
+
+
+def test_same_hierarchy_dimensions_are_not_combination_dimensions(tmp_path):
+    """A parent and its child are one drill, not a cross. An independent dimension still is."""
+    from aib.route import combination_dimensions
+
+    cells = [
+        {"region": "r1", "city": "c1", "channel": "ca", "origin": "o1", "amount_base": 10, "amount_cur": 20},
+        {"region": "r1", "city": "c2", "channel": "cb", "origin": "o2", "amount_base": 10, "amount_cur": 12},
+        {"region": "r2", "city": "c1", "channel": "ca", "origin": "o1", "amount_base": 10, "amount_cur": 11},
+        {"region": "r2", "city": "c2", "channel": "cb", "origin": "o2", "amount_base": 10, "amount_cur": 13},
+    ]
+    families = {
+        "place": {"columns": ["region", "city"], "hierarchy": [["region", "city"]], "use": "drill"},
+        "path": {"columns": ["channel", "origin"], "use": "drill"},
+    }
+    root = c4.write_ws(tmp_path / "ws", c4.pair(cells), tables=c4.DRILL, families=families)
+    ws = Workspace(root)
+    assert "city" not in combination_dimensions(ws, "amount", "region", {})
+    assert "region" not in combination_dimensions(ws, "amount", "city", {})
+    assert "channel" in combination_dimensions(ws, "amount", "region", {})
+    assert "origin" in combination_dimensions(ws, "amount", "region", {})
+    assert "city" in combination_dimensions(ws, "amount", "channel", {})
+    assert "origin" in combination_dimensions(ws, "amount", "channel", {})
+
+
+def test_offset_alone_does_not_hide_another_dimensions_combination(tmp_path):
+    """A general change whose only block is an offset does not hide another dimension.
+
+    The other dimension has a main block that concentrates, and that combination
+    is recorded.
+    """
+    cells = []
+
+    def add(segment, region, channel, base_amt, cur_amt):
+        cells.append({
+            "segment": segment, "region": region, "channel": channel,
+            "amount_base": base_amt, "amount_cur": cur_amt,
+        })
+
+    add("s1", "r1", "ca", 1, 35)
+    add("s1", "r1", "cb", 3, 5)
+    add("s2", "r1", "ca", 1, 35)
+    add("s2", "r1", "cb", 3, 5)
+    add("s3", "r1", "ca", 2, 90)
+    add("s3", "r1", "cb", 6, 10)
+    add("sd", "r1", "ca", 1, 10)
+    add("sd", "r1", "cb", 3, 10)
+    add("s1", "r2", "cb", 18, 40)
+    add("s2", "r2", "cb", 18, 38)
+    add("s3", "r2", "cb", 6, 3)
+    add("sd", "r2", "cb", 38, 9)
+    add("s1", "r3", "cb", 18, 40)
+    add("s2", "r3", "cb", 18, 37)
+    add("s3", "r3", "cb", 6, 2)
+    add("sd", "r3", "cb", 38, 6)
+    root = c4.write_ws(tmp_path / "ws", c4.pair(cells), tables=c4.DRILL)
+    rec = c4.run_at(root, max_depth=1, dimensions=["segment", "region", "channel"])
+    layers = [c["dimension"] for c in rec["cuts"] if c.get("role") == "layer"]
+    assert layers == ["segment"]
+    ws, base, cur = _ws(root)
+    marginal = _cut(ws, base, cur, "segment", {})
+    judged = judge_cut(marginal, ws, dimension="segment")
+    assert judged["kind"] == "general_change"
+    assert judged["main"] is None
+    region = _cut(ws, base, cur, "region", {})
+    assert judge_cut(region, ws, dimension="region")["main"]["cell"]["key"] == "r1"
+    inside = _cut(ws, base, cur, "channel", {"region": "r1"})
+    assert _two_line_keys(ws, inside) == ["ca"]
+    matches = _find(rec, "main", "region", "r1", "channel", "ca")
+    assert matches
+
+
+def _combo_lines(text: str) -> list[str]:
+    return [line for line in text.splitlines() if "组合落点" in line or "Combination landing" in line]
+
+
+def _row_ids(ws, **equals) -> set:
+    """Index of every base-period and current-period row matching these values."""
+    import pandas as pd
+
+    frame = ws.sources.frame("data")
+    date = pd.to_datetime(frame["order_date"])
+    base0, base1 = pd.Timestamp(c4.BASE[0]), pd.Timestamp(c4.BASE[1])
+    cur0, cur1 = pd.Timestamp(c4.CUR[0]), pd.Timestamp(c4.CUR[1])
+    period = ((date >= base0) & (date <= base1)) | ((date >= cur0) & (date <= cur1))
+    mask = period
+    for col, val in equals.items():
+        mask = mask & (frame[col].astype(str) == str(val))
+    return set(frame.index[mask])
+
+
+_SHARE_PERCENT = re.compile(
+    r"(?:占[^\d−+\-]{0,8}|share of [a-z ]{0,20})\s*([−+\-]?)(\d+(?:\.\d+)?)%"
+)
+
+
+def test_keeps_the_smaller_cell_when_one_row_set_contains_the_other(tmp_path):
+    """A coarser cell whose rows contain a finer cell is not a second landing.
+
+    The finer cell is the one kept.
+    """
+    cells = []
+    for noise in ("n1", "n2", "n3"):
+        cells.extend([
+            {"noise": noise, "region": "r1", "city": "c1", "channel": "ca", "amount_base": 8, "amount_cur": 80},
+            {"noise": noise, "region": "r1", "city": "c1", "channel": "cb", "amount_base": 6, "amount_cur": 8},
+            {"noise": noise, "region": "r1", "city": "c2", "channel": "ca", "amount_base": 4, "amount_cur": 6},
+            {"noise": noise, "region": "r1", "city": "c2", "channel": "cb", "amount_base": 10, "amount_cur": 12},
+            {"noise": noise, "region": "r2", "city": "c3", "channel": "ca", "amount_base": 20, "amount_cur": 22},
+            {"noise": noise, "region": "r2", "city": "c3", "channel": "cb", "amount_base": 20, "amount_cur": 21},
+        ])
+    root = c4.write_ws(tmp_path / "ws", c4.pair(cells), tables=c4.DRILL)
+    rec = c4.run_at(root, max_depth=1, dimensions=["noise", "region", "city", "channel"])
+    assert _find(rec, "main", "region", "r1", "channel", "ca")
+    assert _find(rec, "main", "city", "c1", "channel", "ca")
+    ws = Workspace(root)
+    fine = _row_ids(ws, city="c1", channel="ca")
+    coarse = _row_ids(ws, region="r1", channel="ca")
+    assert fine < coarse
+    for text in _conclusion_texts(root, rec):
+        lines = _combo_lines(text)
+        assert any("city=c1" in line and "channel=ca" in line for line in lines)
+        assert not any("region=r1" in line for line in lines)
+
+
+def test_keeps_one_landing_when_synonym_columns_hit_the_same_rows(tmp_path):
+    """Two columns that name the same rows are one landing.
+
+    Impact ties, so the landing whose dimension names sort first is kept.
+    """
+    cells = []
+    for noise in ("n1", "n2", "n3"):
+        cells.extend([
+            {"noise": noise, "region": "r1", "alias": "a1", "channel": "ca", "amount_base": 5, "amount_cur": 60},
+            {"noise": noise, "region": "r1", "alias": "a1", "channel": "cb", "amount_base": 20, "amount_cur": 22},
+            {"noise": noise, "region": "r2", "alias": "a2", "channel": "ca", "amount_base": 20, "amount_cur": 22},
+            {"noise": noise, "region": "r2", "alias": "a2", "channel": "cb", "amount_base": 20, "amount_cur": 21},
+        ])
+    root = c4.write_ws(tmp_path / "ws", c4.pair(cells), tables=c4.DRILL)
+    rec = c4.run_at(root, max_depth=1, dimensions=["noise", "region", "alias", "channel"])
+    assert _find(rec, "main", "region", "r1", "channel", "ca")
+    assert _find(rec, "main", "alias", "a1", "channel", "ca")
+    ws = Workspace(root)
+    left = _row_ids(ws, region="r1", channel="ca")
+    right = _row_ids(ws, alias="a1", channel="ca")
+    assert left == right
+    assert len(left | right) > 0
+    overlap = len(left & right) / len(left | right)
+    assert overlap >= 0.9
+    for text in _conclusion_texts(root, rec):
+        lines = _combo_lines(text)
+        assert any("alias=a1" in line and "channel=ca" in line for line in lines)
+        assert not any("region=r1" in line for line in lines)
+
+
+def test_conclusion_shows_at_most_three_landings_and_keeps_the_main(tmp_path):
+    """More than three landings are stored. The conclusion shows three, and the main stays."""
+    cells = [
+        {"group": "gm", "channel": "ca", "amount_base": 10, "amount_cur": 200},
+        {"group": "gm", "channel": "cb", "amount_base": 30, "amount_cur": 40},
+        {"group": "gs", "channel": "cc", "amount_base": 8, "amount_cur": 90},
+        {"group": "gs", "channel": "cd", "amount_base": 20, "amount_cur": 24},
+        {"group": "o1", "channel": "ce", "amount_base": 80, "amount_cur": 10},
+        {"group": "o1", "channel": "cf", "amount_base": 20, "amount_cur": 18},
+        {"group": "o2", "channel": "cg", "amount_base": 70, "amount_cur": 8},
+        {"group": "o2", "channel": "ch", "amount_base": 15, "amount_cur": 14},
+        {"group": "o3", "channel": "ck", "amount_base": 55, "amount_cur": 8},
+        {"group": "o3", "channel": "cl", "amount_base": 10, "amount_cur": 9},
+        {"group": "f1", "channel": "ci", "amount_base": 40, "amount_cur": 48},
+        {"group": "f2", "channel": "cj", "amount_base": 40, "amount_cur": 46},
+    ]
+    root = c4.write_ws(tmp_path / "ws", c4.pair(cells), tables=c4.DRILL)
+    rec = c4.run_at(root, max_depth=1, dimensions=["group", "channel"])
+    stored = _records(rec)
+    assert len(stored) >= 4
+    assert _find(rec, "main", "group", "gm", "channel", "ca")
+    assert _find(rec, "offset", "group", "o3", "channel", "ck")
+    for text in _conclusion_texts(root, rec):
+        lines = _combo_lines(text)
+        assert len(lines) == 3
+        assert any("group=gm" in line for line in lines)
+        assert not any("group=o3" in line for line in lines)
+
+
+def test_conclusion_names_each_share_denominator(tmp_path):
+    """The cross share and the share of the total change name their denominators.
+
+    The stored cross share stays. A share percent next to 占 or 'share of' has
+    no sign and is at most 100.
+    """
+    cells = [
+        {"group": "g1", "channel": "ca", "amount_base": 15, "amount_cur": 200},
+        {"group": "g1", "channel": "cb", "amount_base": 50, "amount_cur": 55},
+        {"group": "g2", "channel": "ca", "amount_base": 40, "amount_cur": 120},
+        {"group": "g2", "channel": "cb", "amount_base": 80, "amount_cur": 45},
+    ]
+    root = c4.write_ws(tmp_path / "ws", c4.pair(cells), tables=c4.DRILL)
+    rec = c4.run_at(root, max_depth=1, dimensions=["group", "channel"])
+    matches = _find(rec, "main", "group", "g1", "channel", "ca")
+    assert matches
+    assert matches[0]["shares"]["cross"] is not None
+    for text in _conclusion_texts(root, rec):
+        assert "交叉份额" not in text
+        assert "cross share" not in text
+        if "组合落点" in text:
+            assert "占全部交叉格变动" in text
+            assert "占总变化" in text
+        if "Combination landing" in text:
+            assert "share of all cross movement" in text
+            assert "share of the total change" in text
+        bad = []
+        for match in _SHARE_PERCENT.finditer(text):
+            if match.group(1) or float(match.group(2)) > 100:
+                bad.append(match.group(0))
+        assert bad == []

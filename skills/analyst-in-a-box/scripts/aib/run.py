@@ -648,12 +648,94 @@ def _contribution_of(ws, result, key):
     return cell_numbers(seg, result).get("contribution")
 
 
+# Exits or entrants this large are taken out before the ongoing values are judged.
+# Below this, a thin tail stays in the same denominator. Not a calibrated default.
+_STRUCTURE_GROUP_MIN_SHARE = 0.15
+
+
+def _segment_exit(seg) -> bool:
+    return float(seg.get("base") or 0.0) > 0.0 and float(seg.get("cur") or 0.0) == 0.0
+
+
+def _segment_entrant(seg) -> bool:
+    return float(seg.get("base") or 0.0) == 0.0 and float(seg.get("cur") or 0.0) > 0.0
+
+
+def _segment_ongoing(seg) -> bool:
+    return float(seg.get("base") or 0.0) > 0.0 and float(seg.get("cur") or 0.0) > 0.0
+
+
+def _append_findings(judged, sign, blocks, seen) -> None:
+    """Main, then same-direction secondaries. ``sign`` is the whole cut's direction."""
+    if judged.get("kind") != "findings":
+        return
+    main_key = ((judged.get("main") or {}).get("cell") or {}).get("key")
+    if main_key is not None and main_key not in seen:
+        blocks.append((main_key, "main"))
+        seen.add(main_key)
+    for finding in judged.get("findings") or []:
+        cell = finding.get("cell") or {}
+        key = cell.get("key")
+        if key is None or key in seen:
+            continue
+        if (cell.get("value") or 0) * sign > 0:
+            blocks.append((key, "secondary"))
+            seen.add(key)
+
+
+def _ongoing_findings(ws, result, dimension):
+    """Re-judge ongoing values when exits or entrants dominate the denominator.
+
+    Only for an additive cut the full judgment did not already call findings.
+    The temporary result drops the full-cut shares, so the three lines are read
+    on the ongoing values alone. Returns that judgment, or None.
+    """
+    from . import explanation_cells
+
+    segments = list(result.get("segments") or [])
+    total_abs = math.fsum(abs(s.get("delta") or 0.0) for s in segments)
+    if total_abs <= 0:
+        return None
+
+    def share_of(pred) -> float:
+        return math.fsum(abs(s.get("delta") or 0.0) for s in segments if pred(s)) / total_abs
+
+    if (share_of(_segment_exit) < _STRUCTURE_GROUP_MIN_SHARE
+            and share_of(_segment_entrant) < _STRUCTURE_GROUP_MIN_SHARE):
+        return None
+    ongoing = [s for s in segments if _segment_ongoing(s)]
+    if len(ongoing) < 2:
+        return None
+    total_base = math.fsum(float(s.get("base") or 0.0) for s in ongoing)
+    total_cur = math.fsum(float(s.get("cur") or 0.0) for s in ongoing)
+    moved = math.fsum(abs(float(s.get("delta") or 0.0)) for s in ongoing)
+    if total_base <= 0 or total_cur <= 0 or moved <= 0:
+        return None
+    cleaned = [
+        {k: v for k, v in s.items() if k not in ("abs_share", "weight_base", "weight_cur")}
+        for s in ongoing
+    ]
+    judged = explanation_cells.judge_cut({
+        "operator": "additive",
+        "total_base": total_base,
+        "total_cur": total_cur,
+        "total_delta": total_cur - total_base,
+        "segments": cleaned,
+    }, ws, dimension=dimension)
+    if judged.get("kind") != "findings":
+        return None
+    return judged
+
+
 def _confirmed_blocks(ws, result, dimension) -> list[tuple]:
     """Main, same-direction secondary, and offset blocks a single dimension already found.
 
     The largest value is not a block unless the single-dimension judgment names it
-    as the main finding. A general change has no main and no secondary. Offsets
-    keep the rule already used for the narrative.
+    as the main finding. A general change has no main and no secondary, unless
+    exits or entrants were large enough to hide an ongoing value: those ongoing
+    values are judged again on their own. Offsets keep the rule already used for
+    the narrative. An exit stays an exit: its current total is 0, so it is not
+    rewritten as a combination.
     """
     from . import explanation_cells
 
@@ -669,18 +751,11 @@ def _confirmed_blocks(ws, result, dimension) -> list[tuple]:
     blocks = []
     seen = set()
     if judged.get("kind") == "findings":
-        main_key = ((judged.get("main") or {}).get("cell") or {}).get("key")
-        if main_key is not None:
-            blocks.append((main_key, "main"))
-            seen.add(main_key)
-        for finding in judged.get("findings") or []:
-            cell = finding.get("cell") or {}
-            key = cell.get("key")
-            if key is None or key in seen:
-                continue
-            if (cell.get("value") or 0) * sign > 0:
-                blocks.append((key, "secondary"))
-                seen.add(key)
+        _append_findings(judged, sign, blocks, seen)
+    elif op == "additive":
+        ongoing = _ongoing_findings(ws, result, dimension)
+        if ongoing is not None:
+            _append_findings(ongoing, sign, blocks, seen)
     ranked = sorted(result.get("segments") or [], key=lambda x: abs(x.get(value_field) or 0.0), reverse=True)
     kept = 0
     for seg in ranked:
@@ -996,6 +1071,23 @@ def _combination_sources(ws, s, question, limited):
     return sources, question_total
 
 
+def _block_was_drilled(s, dim_a, key, parent) -> bool:
+    """True when a non-combination cut already opened this block.
+
+    Its filters hold every key of the block's own parent and this block's value.
+    The child cut is where combination blocks are read from.
+    """
+    needed = dict(parent)
+    needed[dim_a] = key
+    for cut in s.get("cuts") or []:
+        if cut.get("role") == "combination":
+            continue
+        filters = dict(cut.get("filters") or {})
+        if all(filters.get(name) == value for name, value in needed.items()):
+            return True
+    return False
+
+
 def _record_block_combinations(ws, s) -> None:
     """Block-inner cells that the first-cut recorder did not already keep.
 
@@ -1015,11 +1107,15 @@ def _record_block_combinations(ws, s) -> None:
                    and c.get("role") != "combination" for c in s["cuts"])
 
     on_cut = [(dim_a, parent, result) for dim_a, parent, result in sources if on_a_cut(dim_a, parent)]
-    # A cut that already found a main, secondary, or offset is where blocks come from.
-    # When every cut is a general change, other dimensions are still judged, so an
-    # unrelated first cut does not hide a block. Their top value is still not a block
-    # unless that dimension's own judgment names it.
-    confirmed_on_cut = any(_confirmed_blocks(ws, result, dim_a) for dim_a, _parent, result in on_cut)
+    # A cut that already found a main or a same-direction secondary is where blocks
+    # come from. An offset on a general change is not that confirmation, so other
+    # dimensions are still judged. Their top value is still not a block unless
+    # that dimension's own judgment names it.
+    confirmed_on_cut = any(
+        origin in ("main", "secondary")
+        for dim_a, _parent, result in on_cut
+        for _key, origin in _confirmed_blocks(ws, result, dim_a)
+    )
     chosen = on_cut if confirmed_on_cut else sources
     for dim_a, parent, result in chosen:
         source_cut = next((c for c in s["cuts"]
@@ -1028,6 +1124,10 @@ def _record_block_combinations(ws, s) -> None:
         others = combination_dimensions(ws, s["metric"], dim_a, set(parent) | limited)
         for key, origin in _confirmed_blocks(ws, result, dim_a):
             if key is None or _block_share_undefined(result, key):
+                continue
+            # A child cut already opened this block. Its own blocks are the ones
+            # that can still be crossed; the parent is not crossed again.
+            if _block_was_drilled(s, dim_a, key, parent):
                 continue
             candidates = []
             for other in others:

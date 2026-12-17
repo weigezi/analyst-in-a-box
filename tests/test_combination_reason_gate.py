@@ -59,7 +59,7 @@ def _html_where(ws, rec, lang="zh") -> str:
 def _assert_landing_and_shares_in(text: str, landing: dict, shares: dict):
     for dim, val in zip(landing["dimensions"], landing["values"]):
         assert f"{dim}={val}" in text, (dim, val, text)
-    assert pct(shares["cross"]) in text
+    assert pct(abs(shares["cross"]), signed=False) in text
     for side in shares["sides"]:
         assert pct(side["share"]) in text
         assert f"{side['dimension']}={side['value']}" in text

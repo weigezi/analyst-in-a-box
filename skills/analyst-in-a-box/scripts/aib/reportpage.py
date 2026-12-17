@@ -907,7 +907,7 @@ def _three_lines(ws, s, lang, nums: Nums) -> dict:
     else:
         where.append(_e(t["no_breakdown_why"]))
     mark_unconfirmed = report.no_business_hypothesis(ws)
-    for combo in n.get("combinations") or []:
+    for combo in report.shown_combinations(ws, s):
         landing, shares = combo.get("landing") or {}, combo.get("shares") or {}
         if not landing or not shares:
             continue
@@ -916,7 +916,7 @@ def _three_lines(ws, s, lang, nums: Nums) -> dict:
         origin = report.combination_origin_label(t, landing.get("from") or "")
         of_total = shares.get("of_total")
         line = t["combination_landing"].format(
-            seg=seg, cross=pct(shares.get("cross")),
+            seg=seg, cross=report.share_of_total_text(shares.get("cross"), lang),
             of_total=report.share_of_total_text(of_total, lang),
             direction=report.share_of_total_direction(of_total, lang),
             sides=sides, origin=origin)
