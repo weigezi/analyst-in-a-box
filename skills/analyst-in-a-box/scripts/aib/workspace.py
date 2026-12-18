@@ -397,6 +397,88 @@ class Workspace:
         exc = self.run_exclude or {}
         return {self.column(name, k): _as_filter_values(v) for k, v in exc.items()}
 
+    def _primary_sources(self) -> set:
+        """The north-star measure's source and the tables that join stands on."""
+        metric = (self.model or {}).get("north_star")
+        measure = ((self.metrics or {}).get(metric) or {}).get("measure")
+        if not measure or measure not in self.measures:
+            return set(self.sources.specs)
+        out, seen, cur = set(), set(), self.measures[measure]["source"]
+        while cur and cur not in seen:
+            seen.add(cur)
+            out.add(cur)
+            spec = self.sources.specs.get(cur) or {}
+            if spec.get("type") != "join":
+                break
+            cur = spec.get("base")
+        return out
+
+    def _join_includes(self, spec: dict, source: str) -> bool:
+        specs, seen, cur = self.sources.specs, set(), spec.get("base")
+        while cur and cur not in seen:
+            if cur == source:
+                return True
+            seen.add(cur)
+            parent = specs.get(cur) or {}
+            cur = parent.get("base") if parent.get("type") == "join" else None
+        return any(j.get("source") == source for j in spec.get("joins") or [])
+
+    def _join_view_with_columns(self, source: str, columns: list) -> str | None:
+        """A join that includes this source and whose frame has every column."""
+        hits = []
+        for name, spec in self.sources.specs.items():
+            if spec.get("type") != "join" or not self._join_includes(spec, source):
+                continue
+            frame = self.sources.frame(name)
+            if all(c in frame.columns for c in columns):
+                hits.append(name)
+        if not hits:
+            return None
+        direct = [n for n in hits if self.sources.specs[n].get("base") == source]
+        return sorted(direct or hits)[0]
+
+    def _main_or_join_has_columns(self, columns: list) -> bool:
+        """True when the north-star table or any join view already has these columns."""
+        names = list(self._primary_sources())
+        names += [n for n, spec in self.sources.specs.items() if spec.get("type") == "join" and n not in names]
+        for name in names:
+            frame = self.sources.frame(name)
+            if all(c in frame.columns for c in columns):
+                return True
+        return False
+
+    def _resolve_source_frame(self, source: str, columns: list, col_to_dim: dict | None = None):
+        """Frame that contains every column, or None when an auxiliary table should be skipped.
+
+        Prefer this source. Else a join view that includes it. When this source is not the
+        main table and the main table or a join view has the missing columns, return None
+        so the caller skips this table. Raise only when the main table and the join views
+        lack a column too.
+        """
+        col_to_dim = col_to_dim or {}
+        columns = list(dict.fromkeys(c for c in columns if c))
+        frame = self.sources.frame(source)
+        missing = [c for c in columns if c not in frame.columns]
+        if not missing:
+            return frame, source
+        alt = self._join_view_with_columns(source, columns)
+        if alt is not None:
+            return self.sources.frame(alt), alt
+        if source not in self._primary_sources() and self._main_or_join_has_columns(missing):
+            return None
+        raise FilterColumnMissing(missing[0], source, dimension=col_to_dim.get(missing[0]))
+
+    def _measure_on_frame(self, frame, measure: dict, w, cols, fcols, xcols, col_to_dim):
+        """Aggregate one already-resolved frame. Used when a join view supplies a missing column."""
+        import pandas as pd
+        df = frame
+        if self.exclude_days:
+            df = df[~df[measure["date"]].isin([pd.Timestamp(x) for x in self.exclude_days])]
+        if xcols:
+            df = self._apply_slice_filters(df, {}, xcols, source=measure["source"], col_to_dim=col_to_dim)
+        return aggregate(df, measure["agg"], measure.get("column"), measure["date"], w, cols, fcols,
+                         measure.get("where_filled"), source=measure["source"])
+
     def _apply_slice_filters(self, df, fcols: dict, xcols: dict, *, source: str = "unknown",
                               col_to_dim: dict | None = None):
         """Apply include and exclude filters.
@@ -450,7 +532,16 @@ class Workspace:
         cols = [self.column(name, d) for d in (by or [])]
         fcols = {self.column(name, k): v for k, v in (filters or {}).items()}
         col_to_dim = {self.column(name, k): k for k in (filters or {})}
+        col_to_dim.update({self.column(name, d): d for d in (by or [])})
         xcols = self._exclude_fcols(name)
+        xcol_to_dim = {self.column(name, k): k for k in (self.run_exclude or {})}
+        resolved = self._resolve_source_frame(m["source"], [*cols, *fcols, *xcols], {**col_to_dim, **xcol_to_dim})
+        if resolved is None:
+            import pandas as pd
+            return pd.Series(dtype=float) if cols else 0.0
+        frame, used = resolved
+        if used != m["source"]:
+            return self._measure_on_frame(frame, m, w, cols, fcols, xcols, {**col_to_dim, **xcol_to_dim})
         if self._additive_by_day(name):
             import pandas as pd
             f = self._daily_frame(name, cols, fcols, once, col_to_dim=col_to_dim)
@@ -549,7 +640,14 @@ class Workspace:
         Same window, filters, blank handling and excluded days as the measure itself."""
         import pandas as pd
         m = self.measures[measure]
-        d = self.sources.frame(m["source"])
+        col_to_dim = {self.column(measure, k): k for k in (filters or {})}
+        col_to_dim.update({self.column(measure, k): k for k in (self.run_exclude or {})})
+        col_to_dim.update({self.column(measure, x): x for x in (by or [])})
+        needed = [self.column(measure, k) for k in list(filters or {}) + list(self.run_exclude or {}) + list(by or [])]
+        resolved = self._resolve_source_frame(m["source"], needed, col_to_dim)
+        if resolved is None:
+            return (pd.Series(dtype=float) if by else 0.0), "rows"
+        d, _used = resolved
         d = d[(d[m["date"]] >= pd.Timestamp(w[0])) & (d[m["date"]] <= pd.Timestamp(w[1]))]
         if m.get("where_filled"):
             d = d[d[m["where_filled"]].notna()]

@@ -231,9 +231,12 @@ def assess(ws, metric, base, cur, filters, holidays=frozenset(), metrics=None, p
 
 
 def _frame(ws, measure, w, filters):
-    from .workspace import FilterColumnMissing
     spec = ws.measures[measure]
-    df = ws.sources.frame(spec["source"])
+    col_to_dim = {ws.column(measure, k): k for k in (filters or {})}
+    resolved = ws._resolve_source_frame(spec["source"], list(col_to_dim), col_to_dim)
+    if resolved is None:
+        return pd.DataFrame(columns=[spec["date"], spec.get("column")])
+    df, _used = resolved
     d = df[(df[spec["date"]] >= pd.Timestamp(w[0])) & (df[spec["date"]] <= pd.Timestamp(w[1]))]
     for k, v in (filters or {}).items():
         col = ws.column(measure, k)

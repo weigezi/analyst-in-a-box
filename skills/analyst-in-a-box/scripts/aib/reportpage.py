@@ -849,7 +849,7 @@ def _three_lines(ws, s, lang, nums: Nums) -> dict:
         where.append(_e(sent_text))
         if n.get("residual_concentrated_note"):
             where.append(_e(t["residual_concentrated_note"]))
-    if n.get("general_change"):
+    if n.get("general_change") and not report.conclusion_names_a_cause(ws, s):
         where.append(_e(t["general_change"]))
         dist = n.get("distribution") or []
         dim = (n.get("explanation") or {}).get("dimension") or ((s.get("cuts") or [{}])[0].get("dimension"))
@@ -903,9 +903,30 @@ def _three_lines(ws, s, lang, nums: Nums) -> dict:
         if ro:
             clues.append(_inline(t["ruled_out"].format(items=p["semi"].join(ro))))
     elif s.get("cuts"):
-        where.append(_inline(report._stop_line(ws, s["cuts"][0], lang)))
+        line = report.visible_stop_line(ws, s, s["cuts"][0], lang)
+        if line:
+            where.append(_inline(line))
     else:
         where.append(_e(t["no_breakdown_why"]))
+    mark_unconfirmed = report.no_business_hypothesis(ws)
+    for line in report.structural_group_lines(ws, s, lang, unit):
+        where.append(_e(line))
+    for combo in report.shown_combinations(ws, s):
+        landing, shares = combo.get("landing") or {}, combo.get("shares") or {}
+        if not landing or not shares:
+            continue
+        seg = report.combination_seg(ws, world, landing, lang)
+        sides = report.combination_sides_text(ws, world, shares, lang)
+        origin = report.combination_origin_label(t, landing.get("from") or "")
+        of_total = shares.get("of_total")
+        line = t["combination_landing"].format(
+            seg=seg, cross=report.share_of_total_text(shares.get("cross"), lang),
+            of_total=report.share_of_total_text(of_total, lang),
+            direction=report.share_of_total_direction(of_total, lang),
+            sides=sides, origin=origin)
+        if mark_unconfirmed:
+            line = f"{line}{t['combination_reason_unconfirmed']}"
+        where.append(_inline(line))
 
     nature = []
     z = q.get("robust_z")
