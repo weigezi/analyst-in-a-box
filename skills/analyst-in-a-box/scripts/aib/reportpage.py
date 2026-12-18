@@ -903,7 +903,9 @@ def _three_lines(ws, s, lang, nums: Nums) -> dict:
         if ro:
             clues.append(_inline(t["ruled_out"].format(items=p["semi"].join(ro))))
     elif s.get("cuts"):
-        where.append(_inline(report._stop_line(ws, s["cuts"][0], lang)))
+        line = report.visible_stop_line(ws, s, s["cuts"][0], lang)
+        if line:
+            where.append(_inline(line))
     else:
         where.append(_e(t["no_breakdown_why"]))
     mark_unconfirmed = report.no_business_hypothesis(ws)

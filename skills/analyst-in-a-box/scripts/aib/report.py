@@ -1246,6 +1246,17 @@ def _stop_line(ws, cut, lang):
     return t["stop_not_single"] if _big_share(ws, cut) else t["spread"]
 
 
+def visible_stop_line(ws, s, cut, lang):
+    """Stop sentence to show. A named stock main drops the spread sentence that would contradict it.
+
+    The stored decision is unchanged. A cut that is only spread still says so.
+    """
+    line = _stop_line(ws, cut, lang)
+    if line == T[lang]["spread"] and _spread_cut_is_named(s, cut.get("dimension"), cut.get("filters")):
+        return None
+    return line
+
+
 def _cut_verdict(ws, world, s, cut, lang):
     """What a person reads under a cut's table: where the analysis went next and what led. Left out of a blocked report."""
     t, p = T[lang], PUNCT[lang]
@@ -1259,7 +1270,8 @@ def _cut_verdict(ws, world, s, cut, lang):
             t["drill"] if s.get("vertical_mode", "drill") != "each" else t["single"]
         out = ["", lead + topname]
     else:
-        out = ["", _stop_line(ws, cut, lang)]
+        line = visible_stop_line(ws, s, cut, lang)
+        out = ["", line] if line else []
     # Three-gate general change and single-point dominance are different rules — do not cite both.
     if (s.get("narrative") or {}).get("general_change"):
         led = t["dom_general_change"]
@@ -2022,7 +2034,9 @@ def render(ws, s, lang="zh", out_dir: Path | None = None) -> str:
             L.append(f"- {t['cut_error_item'].format(dim=dim, reason=reason)}")
         L.append("")
     elif not s["slots"]:
-        L += [_stop_line(ws, s["cuts"][0], lang) if s["cuts"] else t["no_breakdown_why"], ""]
+        line = visible_stop_line(ws, s, s["cuts"][0], lang) if s["cuts"] else t["no_breakdown_why"]
+        if line:
+            L += [line, ""]
 
     L += _not_checked(ws, s, lang)
 
