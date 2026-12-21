@@ -250,6 +250,7 @@ def test_a_dimension_that_no_link_reaches_comes_back_as_a_problem_in_plain_words
     d = _init(tmp_path, frames)
     ans = _answer_all(d, {"amount"}, ["channel"], "order_id")
     ans["link:orders.session_id>sessions.session_id"] = "no"
+    ans["derived_dimensions"] = "none"
     r = intake.confirm(tmp_path / "ws", ans)
     assert r["dimensions"] == []
     assert len(r["problems"]) == 1 and "channel" in r["problems"][0] and "orders" in r["problems"][0]
@@ -269,5 +270,5 @@ def test_the_command_line_shows_the_dropped_dimension_next_to_the_workspace_prob
 
 def test_a_reachable_dimension_is_not_reported(tmp_path):
     d = _init(tmp_path, _shop())
-    r = intake.confirm(tmp_path / "ws", _answer_all(d, {"amount"}, ["channel"], "order_id"))
+    r = intake.confirm(tmp_path / "ws", {**_answer_all(d, {"amount"}, ["channel"], "order_id"), "derived_dimensions": "none"})
     assert r["problems"] == [] and r["dimensions"] == ["channel"]
