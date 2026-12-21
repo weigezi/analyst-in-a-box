@@ -794,8 +794,10 @@ def test_offset_alone_does_not_hide_another_dimensions_combination(tmp_path):
     assert judge_cut(region, ws, dimension="region")["main"]["cell"]["key"] == "r1"
     inside = _cut(ws, base, cur, "channel", {"region": "r1"})
     assert _two_line_keys(ws, inside) == ["ca"]
-    matches = _find(rec, "main", "region", "r1", "channel", "ca")
-    assert matches
+    # region=r1 × channel=ca contains the finer channel=ca × segment=s3 cell, so the write
+    # keeps the finer combination. The offset on segment does not hide that recording.
+    assert _find(rec, "main", "channel", "ca", "segment", "s3")
+    assert not _find(rec, "main", "region", "r1", "channel", "ca")
 
 
 def _combo_lines(text: str) -> list[str]:
@@ -839,7 +841,7 @@ def test_keeps_the_smaller_cell_when_one_row_set_contains_the_other(tmp_path):
         ])
     root = c4.write_ws(tmp_path / "ws", c4.pair(cells), tables=c4.DRILL)
     rec = c4.run_at(root, max_depth=1, dimensions=["noise", "region", "city", "channel"])
-    assert _find(rec, "main", "region", "r1", "channel", "ca")
+    assert not _find(rec, "main", "region", "r1", "channel", "ca")
     assert _find(rec, "main", "city", "c1", "channel", "ca")
     ws = Workspace(root)
     fine = _row_ids(ws, city="c1", channel="ca")
@@ -866,7 +868,7 @@ def test_keeps_one_landing_when_synonym_columns_hit_the_same_rows(tmp_path):
         ])
     root = c4.write_ws(tmp_path / "ws", c4.pair(cells), tables=c4.DRILL)
     rec = c4.run_at(root, max_depth=1, dimensions=["noise", "region", "alias", "channel"])
-    assert _find(rec, "main", "region", "r1", "channel", "ca")
+    assert not _find(rec, "main", "region", "r1", "channel", "ca")
     assert _find(rec, "main", "alias", "a1", "channel", "ca")
     ws = Workspace(root)
     left = _row_ids(ws, region="r1", channel="ca")

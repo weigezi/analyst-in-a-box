@@ -17,7 +17,7 @@ import yaml
 from aib.defaults import rules as default_rules
 from aib.followup import config as followup_config
 from aib.run import run
-from aib.workspace import FilterColumnMissing, Workspace, window
+from aib.workspace import AuxiliarySourceSkipped, FilterColumnMissing, Workspace, window
 
 BASE = ["2026-09-01", "2026-09-07"]
 CUR = ["2026-10-01", "2026-10-07"]
@@ -117,14 +117,17 @@ def test_followup_uses_the_join_when_the_aux_table_lacks_the_filter_column(tmp_p
 def test_followup_skips_an_aux_table_when_no_view_has_the_filter_column(tmp_path):
     """No join carries region onto the auxiliary table. The follow-up still finishes.
 
-    The auxiliary total is empty under that filter. It is not the unfiltered total.
+    The auxiliary table is skipped under that filter. It is not read as zero.
     The main total still uses the table that has the column.
     """
     root = _write(tmp_path / "ws", join=False)
     child = _follow(root)
     assert child["qualify"]["total_cur"] == pytest.approx(180)
+    skipped = child.get("skipped_sources") or []
+    assert any(row.get("source") == "notes_rows" and row.get("reason") == "missing_filter_column" for row in skipped)
     ws = Workspace(root)
-    assert ws.total("note_metric", window(*CUR), {"region": "focus"}) == pytest.approx(0.0)
+    with pytest.raises(AuxiliarySourceSkipped):
+        ws.total("note_metric", window(*CUR), {"region": "focus"})
 
 
 def test_missing_column_on_the_main_table_and_joins_still_raises(tmp_path):

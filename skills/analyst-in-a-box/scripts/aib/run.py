@@ -22,7 +22,7 @@ from .route import (
     route_preference,
 )
 from .validate import all_problems, data_problems
-from .workspace import Workspace, label, shift_window, window
+from .workspace import AuxiliarySourceSkipped, Workspace, label, shift_window, window
 
 TRANSITIONS = [
     ("frame", "quality", "always"),
@@ -411,6 +411,35 @@ def _expand(ws, metric, f, seen, used):
     return [metric], None
 
 
+def _remember_skipped_source(s, exc, metric=None, identity=None) -> None:
+    """Record one auxiliary table that could not be read under the current filter."""
+    entry = {
+        "source": exc.source,
+        "metric": metric if metric is not None else getattr(exc, "metric", None),
+        "identity": identity,
+        "missing_columns": list(exc.missing_columns),
+        "missing_dimensions": list(exc.missing_dimensions),
+        "reason": "missing_filter_column",
+    }
+    bucket = s.setdefault("skipped_sources", [])
+    key = (entry["source"], entry["metric"], entry["identity"])
+    if not any((row.get("source"), row.get("metric"), row.get("identity")) == key for row in bucket):
+        bucket.append(entry)
+
+
+def _factor_totals(ws, s, names):
+    """Window totals for identity factors. A skipped auxiliary factor raises, it is not zero."""
+    base, cur = {}, {}
+    for name in names:
+        try:
+            base[name] = ws.total(name, s["base"], s["filters"])
+            cur[name] = ws.total(name, s["current"], s["filters"])
+        except AuxiliarySourceSkipped as exc:
+            exc.factor = name
+            raise
+    return base, cur
+
+
 def step_horizontal(ws, s):
     """Break the metric down by its formulas, to the leaves (gross profit = revenue x margin; revenue = orders x AOV; ...).
 
@@ -424,9 +453,22 @@ def step_horizontal(ws, s):
     leaves, why = _expand(ws, m, f, set(), used)
     if why:
         s["notes"].append({"tree_stops": why})
+    skipped_factors = set()
     for ident in used:
-        b = {x: ws.total(x, s["base"], f) for x in ident["factors"]}
-        c = {x: ws.total(x, s["current"], f) for x in ident["factors"]}
+        try:
+            b, c = _factor_totals(ws, s, ident["factors"])
+        except AuxiliarySourceSkipped as exc:
+            factor = getattr(exc, "factor", None)
+            if factor:
+                skipped_factors.add(factor)
+            _remember_skipped_source(s, exc, metric=factor, identity=ident["id"])
+            s["notes"].append({
+                "skipped_identity": ident["id"],
+                "source": exc.source,
+                "missing_columns": list(exc.missing_columns),
+                "reason": "auxiliary_source_missing_filter_column",
+            })
+            continue
         try:
             res = multiplicative.decompose(b, c, label=ident["id"])
         except ValueError as exc:
@@ -435,10 +477,17 @@ def step_horizontal(ws, s):
         res["identity"] = ident["id"]
         res["parent"] = ident["left"]
         s["horizontal"].append(res)
+    leaves = [x for x in leaves if x not in skipped_factors]
     if len(leaves) < 2:
         return "vertical"
-    b = {x: ws.total(x, s["base"], f) for x in leaves}
-    c = {x: ws.total(x, s["current"], f) for x in leaves}
+    try:
+        b, c = _factor_totals(ws, s, leaves)
+    except AuxiliarySourceSkipped as exc:
+        factor = getattr(exc, "factor", None)
+        _remember_skipped_source(s, exc, metric=factor, identity=None)
+        s["notes"].append({"tree": "auxiliary_source_missing_filter_column", "source": exc.source,
+                           "missing_columns": list(exc.missing_columns)})
+        return "vertical"
     try:
         tree = multiplicative.decompose(b, c, label=f"{m}_tree")
     except ValueError as exc:
@@ -865,13 +914,16 @@ def _record_legacy_combination(ws, s, dim_a, key, other, origin, scope, marginal
                  if c.get("dimension") == other and dict(c.get("filters") or {}) == block_filters
                  and c.get("role") != "combination" and c.get("result")), None)
     if held is not None:
-        held["combination"] = {"role": "combination", "landing": landing, "shares": shares}
+        held["combination"] = {
+            "role": "combination", "landing": landing, "shares": shares, "filters": block_filters,
+        }
         return
     cut = _cut(ws, s, other, block_filters, [(dim_a, key)], "combination", rule="combination")
     if cut is None:
         return
     cut["landing"] = landing
     cut["shares"] = shares
+    cut["filters"] = dict(block_filters)
 
 
 def _record_legacy_combinations(ws, s) -> None:
@@ -939,7 +991,7 @@ def _block_candidate(ws, s, dim_a, key, other, origin, parent, block_result, que
     of_total = signed_share(_movement(cell, forward), question_total)
     if of_total is None:
         return None
-    cross = contribution
+    cross = None
     try:
         joint_seg = ws.segments(s["metric"], [dim_a, other], s["base"], s["current"], scope)
         joint = search.op_for(ws, s["metric"]).decompose(joint_seg)
@@ -947,7 +999,7 @@ def _block_candidate(ws, s, dim_a, key, other, origin, parent, block_result, que
         if joint_cell is not None:
             cross = cell_numbers(joint_cell, joint).get("contribution")
     except ValueError:
-        pass
+        cross = None
     try:
         _seg, marginal_other = search.decompose(ws, s["metric"], other, s["base"], s["current"], scope)
     except ValueError:
@@ -1097,6 +1149,132 @@ def _record_block_combinations(ws, s) -> None:
                 s, best["record"], seen, best["other"], best["block_filters"], source_cut)
 
 
+_ROW_OVERLAP = 0.9
+
+
+def _combination_row_ids(ws, s, record) -> frozenset:
+    """Base-window and current-window row ids of one combination under its full filters."""
+    import pandas as pd
+
+    metric = s.get("metric")
+    base, cur = s.get("base"), s.get("current")
+    if not metric or not base or not cur:
+        return frozenset()
+    try:
+        measure = ws.metric_measures(metric)[0]
+        spec = ws.measures[measure]
+        frame = ws.sources.frame(spec["source"])
+    except (KeyError, IndexError, ValueError):
+        return frozenset()
+    date_col = spec.get("date")
+    if not date_col or date_col not in frame.columns:
+        return frozenset()
+    stamp = pd.to_datetime(frame[date_col])
+    b0, b1 = pd.Timestamp(base[0]), pd.Timestamp(base[1])
+    c0, c1 = pd.Timestamp(cur[0]), pd.Timestamp(cur[1])
+    mask = ((stamp >= b0) & (stamp <= b1)) | ((stamp >= c0) & (stamp <= c1))
+    part = frame.loc[mask]
+    landing = record.get("landing") or {}
+    constraints = dict(record.get("filters") or {})
+    for dim, val in zip(landing.get("dimensions") or [], landing.get("values") or []):
+        constraints[dim] = val
+    for dim, val in constraints.items():
+        try:
+            col = ws.column(measure, dim)
+        except (KeyError, ValueError):
+            return frozenset()
+        if col not in part.columns:
+            return frozenset()
+        part = part.loc[part[col].astype(str) == str(val)]
+    return frozenset(part.index.tolist())
+
+
+def _combination_rank(record) -> tuple:
+    """Prefer a larger move, then a higher block share, then a stable dimension name."""
+    landing = record.get("landing") or {}
+    shares = record.get("shares") or {}
+    impact = abs(shares.get("of_total") or 0.0)
+    concentration = 0.0
+    sides = shares.get("sides") or []
+    if sides and isinstance(sides[0].get("share"), (int, float)):
+        concentration = abs(sides[0]["share"])
+    dims = tuple(str(d) for d in (landing.get("dimensions") or []))
+    vals = tuple(str(v) for v in (landing.get("values") or []))
+    return (-impact, -concentration, dims, vals)
+
+
+def _combination_slots(s) -> list[tuple]:
+    """Every stored combination, with the place it was written."""
+    slots = []
+    for cut in s.get("cuts") or []:
+        if cut.get("role") == "combination" and isinstance(cut.get("landing"), dict):
+            slots.append(("cut", cut, cut))
+        nested = cut.get("combination")
+        if isinstance(nested, dict) and isinstance(nested.get("landing"), dict):
+            slots.append(("nested", cut, nested))
+        for extra in list(cut.get("combinations") or []):
+            if isinstance(extra, dict) and isinstance(extra.get("landing"), dict):
+                slots.append(("parked", cut, extra))
+    return slots
+
+
+def _drop_combination_slot(s, kind, host, record) -> None:
+    if kind == "cut":
+        s["cuts"] = [cut for cut in s["cuts"] if cut is not host]
+        return
+    if kind == "nested" and host.get("combination") is record:
+        host.pop("combination", None)
+        return
+    if kind == "parked":
+        host["combinations"] = [item for item in (host.get("combinations") or []) if item is not record]
+
+
+def _dedupe_written_combinations(ws, s) -> None:
+    """Drop a coarser combination, and keep one of two near-copies.
+
+    Row sets are the base window plus the current window, under the combination's
+    own filters. A strict subset keeps the finer cell. A Jaccard overlap of at
+    least 0.9 keeps one: larger impact, then higher block share, then dimension name.
+    Combinations under different filters stay when their row sets differ.
+    """
+    slots = _combination_slots(s)
+    if len(slots) < 2:
+        return
+    rows = [_combination_row_ids(ws, s, record) for _kind, _host, record in slots]
+    drop = set()
+    for j, outer in enumerate(rows):
+        if not outer:
+            continue
+        for i, inner in enumerate(rows):
+            if i != j and inner and inner < outer:
+                drop.add(j)
+                break
+    kept = [i for i in range(len(slots)) if i not in drop]
+    parent = {i: i for i in kept}
+
+    def find(x: int) -> int:
+        while parent[x] != x:
+            parent[x] = parent[parent[x]]
+            x = parent[x]
+        return x
+
+    for n, i in enumerate(kept):
+        for j in kept[n + 1:]:
+            left, right = rows[i], rows[j]
+            if not left or not right:
+                continue
+            union = len(left | right)
+            if union and len(left & right) / union >= _ROW_OVERLAP:
+                parent[find(j)] = find(i)
+    clusters: dict[int, list[int]] = {}
+    for i in kept:
+        clusters.setdefault(find(i), []).append(i)
+    chosen = {min(members, key=lambda i: _combination_rank(slots[i][2])) for members in clusters.values()}
+    for i, (kind, host, record) in enumerate(slots):
+        if i not in chosen:
+            _drop_combination_slot(s, kind, host, record)
+
+
 def _record_combinations(ws, s) -> None:
     """Record combinations without changing the cuts the first-cut recorder already made.
 
@@ -1108,6 +1286,7 @@ def _record_combinations(ws, s) -> None:
         return
     _record_legacy_combinations(ws, s)
     _record_block_combinations(ws, s)
+    _dedupe_written_combinations(ws, s)
 
 
 def step_vertical(ws, s):
@@ -1841,11 +2020,12 @@ def run(
     from .card import check_card_gate
 
     ws = ws if isinstance(ws, Workspace) else Workspace(ws)
+    ws.run_metric = config.get("metric")
     card_block = check_card_gate(ws, config, gate_caller=gate_caller)
     s = {"config": dict(config), "steps": [], "decisions": [], "horizontal": [], "cuts": [], "slots": [],
          "gaps": [], "to_confirm": [], "notes": [], "actions": [], "checks": [], "blocked": False, "errors": [],
          "definitions": {f: _hash(ws.root / f) for f in ("project.yaml", "model.yaml", "rules.yaml", "world.yaml")},
-         "card": card_block}
+         "card": card_block, "skipped_sources": []}
     if card_block.get("state") == "absent":
         s["notes"].append({"card": "absent", "reason": card_block.get("reason") or "no exploration"})
     step = "frame"
@@ -1856,7 +2036,7 @@ def run(
             step = nxt
     finally:
         # one run's excluded days and per-day scaling must not leak into the next run on the same workspace
-        ws.exclude_days, ws.per_day, ws.run_exclude = frozenset(), False, {}
+        ws.exclude_days, ws.per_day, ws.run_exclude, ws.run_metric = frozenset(), False, {}, None
     s["steps"].append({"step": "record", "next": None, "phase": "P5"})
     s["run_id"] = config.get("id") or f"{s['metric']}-{s['current'][0]}-{s['current'][1]}"
     s["created_at"] = dt.datetime.now().isoformat(timespec="seconds")

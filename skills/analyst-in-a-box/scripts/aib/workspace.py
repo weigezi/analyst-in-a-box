@@ -68,6 +68,27 @@ class FilterColumnMissing(ValueError):
             )
 
 
+class AuxiliarySourceSkipped(ValueError):
+    """An auxiliary table cannot be read under this filter, and no join view supplies the column.
+
+    The caller must skip that table. It must not treat the missing read as a zero.
+    """
+
+    error_id = "auxiliary_source_skipped"
+
+    def __init__(self, source: str, missing_columns, missing_dimensions=None, metric=None, measure=None):
+        self.source = source
+        self.missing_columns = list(missing_columns or [])
+        self.missing_dimensions = list(missing_dimensions or [])
+        self.metric = metric
+        self.measure = measure
+        cols = ", ".join(self.missing_columns) or "?"
+        super().__init__(
+            f"error: {self.error_id}: auxiliary source \"{source}\" lacks column(s) {cols} / "
+            f"辅助来源「{source}」缺少列 {cols}"
+        )
+
+
 def accepted_status(via: str = "picked") -> str:
     """Status for an answer the user accepted. `via` is picked | bulk_accept (from answers._via)."""
     if via == "bulk_accept" and not ACCEPT_ALL_CONFIRMS:
@@ -269,6 +290,7 @@ class Workspace:
         self.exclude_days: frozenset = frozenset()
         self.run_exclude: dict = {}
         self.per_day = False
+        self.run_metric = None
         self._daily: dict = {}
         self._unique: dict = {}
 
@@ -397,20 +419,43 @@ class Workspace:
         exc = self.run_exclude or {}
         return {self.column(name, k): _as_filter_values(v) for k, v in exc.items()}
 
+    def _sources_of_metric(self, metric) -> set:
+        """Every measure source of this metric, plus the tables a join stands on."""
+        if not metric or metric not in (self.metrics or {}):
+            return set()
+        try:
+            measures = self.metric_measures(metric)
+        except (KeyError, TypeError):
+            return set()
+        out = set()
+        for measure in measures:
+            if measure not in self.measures:
+                continue
+            seen, cur = set(), self.measures[measure].get("source")
+            while cur and cur not in seen:
+                seen.add(cur)
+                out.add(cur)
+                spec = self.sources.specs.get(cur) or {}
+                if spec.get("type") != "join":
+                    break
+                cur = spec.get("base")
+        return out
+
     def _primary_sources(self) -> set:
-        """The north-star measure's source and the tables that join stands on."""
-        metric = (self.model or {}).get("north_star")
-        measure = ((self.metrics or {}).get(metric) or {}).get("measure")
-        if not measure or measure not in self.measures:
+        """Sources of the north star and of the metric this run is analyzing.
+
+        A ratio north star has no single measure, so every one of its measures
+        counts. The run's own target metric is primary too: its table is not an
+        auxiliary table that can be skipped.
+        """
+        out = set()
+        north = (self.model or {}).get("north_star")
+        out |= self._sources_of_metric(north)
+        run_metric = getattr(self, "run_metric", None)
+        if run_metric and run_metric != north:
+            out |= self._sources_of_metric(run_metric)
+        if not out:
             return set(self.sources.specs)
-        out, seen, cur = set(), set(), self.measures[measure]["source"]
-        while cur and cur not in seen:
-            seen.add(cur)
-            out.add(cur)
-            spec = self.sources.specs.get(cur) or {}
-            if spec.get("type") != "join":
-                break
-            cur = spec.get("base")
         return out
 
     def _join_includes(self, spec: dict, source: str) -> bool:
@@ -448,12 +493,12 @@ class Workspace:
         return False
 
     def _resolve_source_frame(self, source: str, columns: list, col_to_dim: dict | None = None):
-        """Frame that contains every column, or None when an auxiliary table should be skipped.
+        """Frame that contains every column, or raise when an auxiliary table must be skipped.
 
-        Prefer this source. Else a join view that includes it. When this source is not the
-        main table and the main table or a join view has the missing columns, return None
-        so the caller skips this table. Raise only when the main table and the join views
-        lack a column too.
+        Prefer this source. Else a join view that includes it. When this source is not a
+        primary table and the main table or a join view has the missing columns, raise
+        AuxiliarySourceSkipped so the caller does not invent a zero. Raise
+        FilterColumnMissing only when the main table and the join views lack a column too.
         """
         col_to_dim = col_to_dim or {}
         columns = list(dict.fromkeys(c for c in columns if c))
@@ -465,7 +510,8 @@ class Workspace:
         if alt is not None:
             return self.sources.frame(alt), alt
         if source not in self._primary_sources() and self._main_or_join_has_columns(missing):
-            return None
+            dims = [col_to_dim.get(c) or c for c in missing]
+            raise AuxiliarySourceSkipped(source, missing, dims, metric=getattr(self, "run_metric", None))
         raise FilterColumnMissing(missing[0], source, dimension=col_to_dim.get(missing[0]))
 
     def _measure_on_frame(self, frame, measure: dict, w, cols, fcols, xcols, col_to_dim):
@@ -536,9 +582,6 @@ class Workspace:
         xcols = self._exclude_fcols(name)
         xcol_to_dim = {self.column(name, k): k for k in (self.run_exclude or {})}
         resolved = self._resolve_source_frame(m["source"], [*cols, *fcols, *xcols], {**col_to_dim, **xcol_to_dim})
-        if resolved is None:
-            import pandas as pd
-            return pd.Series(dtype=float) if cols else 0.0
         frame, used = resolved
         if used != m["source"]:
             return self._measure_on_frame(frame, m, w, cols, fcols, xcols, {**col_to_dim, **xcol_to_dim})
@@ -645,8 +688,6 @@ class Workspace:
         col_to_dim.update({self.column(measure, x): x for x in (by or [])})
         needed = [self.column(measure, k) for k in list(filters or {}) + list(self.run_exclude or {}) + list(by or [])]
         resolved = self._resolve_source_frame(m["source"], needed, col_to_dim)
-        if resolved is None:
-            return (pd.Series(dtype=float) if by else 0.0), "rows"
         d, _used = resolved
         d = d[(d[m["date"]] >= pd.Timestamp(w[0])) & (d[m["date"]] <= pd.Timestamp(w[1]))]
         if m.get("where_filled"):

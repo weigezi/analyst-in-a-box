@@ -23,6 +23,7 @@ import pandas as pd
 
 from .defaults import param
 from .windows import days
+from .workspace import AuxiliarySourceSkipped
 
 WEEKDAYS = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]
 
@@ -234,8 +235,6 @@ def _frame(ws, measure, w, filters):
     spec = ws.measures[measure]
     col_to_dim = {ws.column(measure, k): k for k in (filters or {})}
     resolved = ws._resolve_source_frame(spec["source"], list(col_to_dim), col_to_dim)
-    if resolved is None:
-        return pd.DataFrame(columns=[spec["date"], spec.get("column")])
     df, _used = resolved
     d = df[(df[spec["date"]] >= pd.Timestamp(w[0])) & (df[spec["date"]] <= pd.Timestamp(w[1]))]
     for k, v in (filters or {}).items():
@@ -262,7 +261,10 @@ def _single_rows(ws, metric, base, cur, filters, typical_change=None):
         mn, md = ws.measures[num["measure"]], ws.measures[den["measure"]]
         if mn["source"] != md["source"] or mn["agg"] != "sum" or md["agg"] not in ("count", "count_distinct", "sum"):
             return "ok", {"rows": [], "note": "not computed: numerator and denominator come from different tables"}
-        d = _frame(ws, num["measure"], cur, filters)
+        try:
+            d = _frame(ws, num["measure"], cur, filters)
+        except AuxiliarySourceSkipped:
+            return "ok", {"rows": [], "note": "auxiliary source skipped: missing filter column"}
         if len(d) < 2:
             return "ok", {"rows": []}
         n = d[mn["column"]].astype(float)
@@ -274,7 +276,10 @@ def _single_rows(ws, metric, base, cur, filters, typical_change=None):
         if "measure" not in m or ws.measures[m["measure"]]["agg"] != "sum":
             return "ok", {"rows": [], "note": "not computed: only for summed metrics and ratios of sums"}
         key_src = ws.measures[m["measure"]]
-        d = _frame(ws, m["measure"], cur, filters)
+        try:
+            d = _frame(ws, m["measure"], cur, filters)
+        except AuxiliarySourceSkipped:
+            return "ok", {"rows": [], "note": "auxiliary source skipped: missing filter column"}
         if not len(d):
             return "ok", {"rows": []}
         effect = d[key_src["column"]].astype(float)
@@ -311,8 +316,11 @@ def _values(ws, metric, base, cur, filters):
     found = []
     for dim in sorted(ws.metric_dimensions(metric) - set(filters or {})):
         col = ws.column(measure, dim)
-        b = _frame(ws, measure, base, filters)[col].value_counts()
-        c = _frame(ws, measure, cur, filters)[col].value_counts()
+        try:
+            b = _frame(ws, measure, base, filters)[col].value_counts()
+            c = _frame(ws, measure, cur, filters)[col].value_counts()
+        except AuxiliarySourceSkipped:
+            return "ok", {"dimensions": [], "note": "auxiliary source skipped: missing filter column"}
         nb, nc = b.sum() or 1, c.sum() or 1
         gone = [str(k) for k, v in b.items() if k not in c.index and v / nb >= mn]
         new = [str(k) for k, v in c.items() if k not in b.index and v / nc >= mn]
@@ -330,7 +338,10 @@ def _top_rows_amounts(ws, metric, w, filters, top: int) -> list[float]:
     if m.get("kind") == "ratio" or "measure" not in m or ws.measures[m["measure"]]["agg"] != "sum":
         return []
     key_src = ws.measures[m["measure"]]
-    d = _frame(ws, m["measure"], w, filters)
+    try:
+        d = _frame(ws, m["measure"], w, filters)
+    except AuxiliarySourceSkipped:
+        return []
     if not len(d):
         return []
     effect = d[key_src["column"]].astype(float)
@@ -388,7 +399,10 @@ def _summed(ws, metrics):
 
 def blank_share(ws, measure, dims, w, filters=None) -> tuple:
     """(rows with a blank in any of these dimensions, rows) of the measure's source in a window, same filters as the numbers."""
-    d = _frame(ws, measure, w, filters)
+    try:
+        d = _frame(ws, measure, w, filters)
+    except AuxiliarySourceSkipped:
+        return 0, 0
     cols = [ws.column(measure, x) for x in dims]
     return int(d[cols].isna().any(axis=1).sum()), len(d)
 
@@ -401,7 +415,10 @@ def data_notes(ws, metrics, base, cur, filters) -> list:
     for (src, col), names in _summed(ws, metrics).items():
         name = names[0]
         spec = ws.measures[name]
-        d_cur, d_base = _frame(ws, name, cur, filters), _frame(ws, name, base, filters)
+        try:
+            d_cur, d_base = _frame(ws, name, cur, filters), _frame(ws, name, base, filters)
+        except AuxiliarySourceSkipped:
+            continue
         n, nb = len(d_cur), len(d_base)
         if not n:
             continue
