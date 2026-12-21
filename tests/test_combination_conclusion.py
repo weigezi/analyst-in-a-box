@@ -56,7 +56,7 @@ def _assert_landing_and_shares_in(text: str, landing: dict, shares: dict):
     cross = pct(abs(shares["cross"]), signed=False)
     assert cross in text, (cross, text)
     for side in shares["sides"]:
-        side_txt = pct(side["share"])
+        side_txt = pct(side["share"], signed=False)
         assert side_txt in text, (side, side_txt, text)
         assert f"{side['dimension']}={side['value']}" in text
 

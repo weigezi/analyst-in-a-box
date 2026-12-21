@@ -628,6 +628,9 @@ def _stages(ws, s, lang, nums: Nums, writes: int) -> list:
         if not s.get("cuts") and not s.get("horizontal"):
             klass = "part"
             gaps.append(_e(ui["p2_gap_nobreak"].format(why=t["no_breakdown_dims"].lstrip("：: ") if not ws.metric_dimensions(s["metric"]) else ui["t_none"])))
+        for line in report.skipped_source_lines(s, lang):
+            klass = klass if klass == "bad" else "part"
+            gaps.append(_e(line))
         rb = (s.get("narrative") or {}).get("rebound")
         if rb:
             gaps.append(_inline(t["rebound_line"].format(change="\x01", base=f"{rb['base_window'][0]}~{rb['base_window'][1]}")).replace(
@@ -909,24 +912,14 @@ def _three_lines(ws, s, lang, nums: Nums) -> dict:
     else:
         where.append(_e(t["no_breakdown_why"]))
     mark_unconfirmed = report.no_business_hypothesis(ws)
+    for line in report.skipped_source_lines(s, lang):
+        where.append(_e(line))
     for line in report.structural_group_lines(ws, s, lang, unit):
         where.append(_e(line))
     for combo in report.shown_combinations(ws, s):
-        landing, shares = combo.get("landing") or {}, combo.get("shares") or {}
-        if not landing or not shares:
-            continue
-        seg = report.combination_seg(ws, world, landing, lang)
-        sides = report.combination_sides_text(ws, world, shares, lang)
-        origin = report.combination_origin_label(t, landing.get("from") or "")
-        of_total = shares.get("of_total")
-        line = t["combination_landing"].format(
-            seg=seg, cross=report.share_of_total_text(shares.get("cross"), lang),
-            of_total=report.share_of_total_text(of_total, lang),
-            direction=report.share_of_total_direction(of_total, lang),
-            sides=sides, origin=origin)
-        if mark_unconfirmed:
-            line = f"{line}{t['combination_reason_unconfirmed']}"
-        where.append(_inline(line))
+        line = report.combination_landing_line(ws, world, combo, lang, mark_unconfirmed)
+        if line:
+            where.append(_inline(line))
 
     nature = []
     z = q.get("robust_z")

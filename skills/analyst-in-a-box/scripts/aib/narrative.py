@@ -430,24 +430,26 @@ def _recorded_combinations(s) -> list[dict]:
     found = []
     seen = set()
 
-    def add(landing, shares):
+    def add(landing, shares, filters=None):
         if not isinstance(landing, dict) or not isinstance(shares, dict):
             return
-        key = frozenset(zip(landing.get("dimensions") or [], landing.get("values") or []))
-        if not key or key in seen:
+        kept_filters = dict(filters or {})
+        key = (frozenset(zip(landing.get("dimensions") or [], landing.get("values") or [])),
+               frozenset(kept_filters.items()))
+        if not key[0] or key in seen:
             return
         seen.add(key)
-        found.append({"landing": landing, "shares": shares})
+        found.append({"landing": landing, "shares": shares, "filters": kept_filters})
 
     for cut in s.get("cuts") or []:
         if cut.get("role") == "combination":
-            add(cut.get("landing"), cut.get("shares"))
+            add(cut.get("landing"), cut.get("shares"), cut.get("filters"))
         nested = cut.get("combination")
         if isinstance(nested, dict):
-            add(nested.get("landing"), nested.get("shares"))
+            add(nested.get("landing"), nested.get("shares"), nested.get("filters") or cut.get("filters"))
         for extra in cut.get("combinations") or []:
             if isinstance(extra, dict):
-                add(extra.get("landing"), extra.get("shares"))
+                add(extra.get("landing"), extra.get("shares"), extra.get("filters") or cut.get("filters"))
     return found
 
 
