@@ -3,7 +3,7 @@
 Path under test: intake.init → confirm (adopt two) → optionally re-read → confirm again
 with a different order_id answer. Not internal helpers.
 
-Cases (Chef):
+Cases:
 1. Same draft, no re-read: select one + order_id none or unanswered → do not adopt;
    that band must not appear in the model (661bd264). Prior confirmation on this draft
    is not carried over to adopt when this confirm omits or clears order_id.

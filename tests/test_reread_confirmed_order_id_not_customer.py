@@ -1,6 +1,6 @@
 """After order id is confirmed, re-reading a self-built one-row-per-order main must not treat customer as order.
 
-Chef walk (neutral tables only):
+Walk with neutral tables only:
 1. Orders + detail → confirm which column is the order id.
 2. Rebuild into a one-row-per-order main without the detail table; re-read on the same workspace.
 3. Derived dimensions must not switch the order key to the customer column, or speak of the customer as

@@ -4,7 +4,7 @@ must keep already-adopted detail-derived dimensions when that detail table is st
 Path under test: intake.init → confirm (adopt) → intake.init (re-read without detail) → confirm again
 with derived_dimensions unanswered. Not internal helpers; not a different workspace.
 
-Chef: the drop happens at the second confirm, not at re-read. Re-read already says the missing piece is
+The drop happens at the second confirm, not at re-read. Re-read already says the missing piece is
 the detail table, and the two adopted dims are still there then. Unanswered / missing / None / "" must
 not be treated as 「不用」. Only an explicit 「不用」 drops them.
 

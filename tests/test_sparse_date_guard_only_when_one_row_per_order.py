@@ -1,6 +1,6 @@
 """Sparse-date span guards apply only when shape already shows one row per order.
 
-Chef walk (neutral tables only):
+Walk with neutral tables only:
 1. Bypass: one order, many rows; order-number column repeats; no unique order-number column;
    the only date column is very sparse. First read must still propose that repeating order
    number (baseline e84108b5). Same table with a filled order date added must still propose it.

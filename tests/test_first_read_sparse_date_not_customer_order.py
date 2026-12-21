@@ -1,6 +1,6 @@
 """First read: a unique order-id column must not lose to customer via a sparse date.
 
-Chef walk (neutral tables only):
+Walk with neutral tables only:
 1. Main is already one row per order: order-number column unique, customer column repeats.
 2. Besides the order date, the main table has a very sparse date column. On that sparse date,
    each customer's few filled rows sit on the same day, so a naive "tight in time" check can

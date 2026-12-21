@@ -1020,7 +1020,7 @@ def _detail_join(df, key, detail, dk):
 
 def _detail_proposals(t, df, others, amount=None, key=None, detail_key=None):
     """Shape B proposals: rows per order counted in the detail table and attached to the order (always proposed when it
-    bands: Chef, a count of people or items per order can be a cause), and the order's amount ÷ those rows (an order
+    bands: a count of people or items per order can be a cause), and the order's amount ÷ those rows (an order
     with no detail rows gets no value). The amount is the main table's own amount column (`amount` when given). With
     `key` (and optional `detail_key`) given — the order id the person confirmed — that main column is used instead of
     detecting one; the from_detail specs read that column."""
@@ -1118,7 +1118,7 @@ def _bands_spec(p):
 
 # At most this many derived dimensions are proposed (主管: 1 to 2).
 DERIVED_DIM_MAX = 2
-# Rows per order counted from the detail: always among the proposals when it bands (Chef: it can be a cause).
+# Rows per order counted from the detail: always among the proposals when it bands (it can be a cause).
 ROWS_KINDS = ("per_key_rows", "detail_rows")
 RATIO_KINDS = ("same_row_ratio", "per_key_ratio", "detail_ratio")
 
@@ -1242,12 +1242,20 @@ def _explain(p, lang):
             f"{what}, in {k} bands whose edges are {p['edges_from']['en']}: {bands}")
 
 
+def _column_order_id(value) -> str | None:
+    """A confirmed order-id column name, or None when missing / "none" / "" / not a string."""
+    if value in (None, "none", "") or not isinstance(value, str):
+        return None
+    return value
+
+
 def _prior_confirmed_order_id(ws) -> str | None:
     """Order id the person already confirmed on this workspace (intake.json), if any.
 
     Used on a re-read so derived-dimension proposals keep that column as the order key and do not auto-pick
-    another column (for example a customer id) as if it were the order. Missing, "none", or "" means not
-    confirmed yet.
+    another column (for example a customer id) as if it were the order. Explicit "none" on the last confirm
+    clears it. Prefer confirmed.order_id so consecutive re-reads still see the column after a confirm that
+    left order_id unanswered. Missing answers with no carried confirmed column means not confirmed.
     """
     path = Path(ws) / "intake.json"
     if not path.is_file():
@@ -1256,13 +1264,87 @@ def _prior_confirmed_order_id(ws) -> str | None:
         data = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError, TypeError):
         return None
-    answers = data.get("answers") if isinstance(data, dict) else None
-    if not isinstance(answers, dict):
+    if not isinstance(data, dict):
         return None
-    oid = answers.get("order_id")
-    if oid in (None, "none", "") or not isinstance(oid, str):
+    answers = data.get("answers") if isinstance(data.get("answers"), dict) else {}
+    confirmed = data.get("confirmed") if isinstance(data.get("confirmed"), dict) else {}
+    ans_oid = answers.get("order_id")
+    if ans_oid == "none":
         return None
-    return oid
+    confirmed_oid = _column_order_id(confirmed.get("order_id"))
+    answered_oid = _column_order_id(ans_oid)
+    if confirmed_oid:
+        # Last confirm named this column, or an unanswered re-read carried it forward.
+        if answered_oid == confirmed_oid or confirmed.get("order_id_kept_on_unanswered_reread"):
+            return confirmed_oid
+        if answered_oid:
+            return answered_oid
+        # confirmed.order_id is recorded, but this workspace's answers no longer name it and it was
+        # not carried across an unanswered re-read — treat as not confirmed (never-confirmed / wiped).
+        return None
+    return answered_oid
+
+
+def _draft_read_seq(ws) -> int | None:
+    path = Path(ws) / "draft.json"
+    if not path.is_file():
+        return None
+    try:
+        draft_data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError, TypeError):
+        return None
+    if not isinstance(draft_data, dict):
+        return None
+    seq = draft_data.get("read_seq")
+    return seq if isinstance(seq, int) else None
+
+
+def _last_confirm_read_seq(ws) -> int | None:
+    path = Path(ws) / "intake.json"
+    if not path.is_file():
+        return None
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError, TypeError):
+        return None
+    confirmed = data.get("confirmed") if isinstance(data, dict) else None
+    if not isinstance(confirmed, dict):
+        return None
+    seq = confirmed.get("read_seq")
+    return seq if isinstance(seq, int) else None
+
+
+def _workspace_was_reread_since_confirm(ws) -> bool:
+    """True when this draft was written by a later init than the last confirm (same-workspace re-read).
+
+    Same-draft re-confirm keeps the same read_seq. A follow-up question may rewrite draft.json without
+    bumping read_seq, so that still counts as the same draft.
+    """
+    if not (Path(ws) / "intake.json").is_file():
+        return False
+    draft_seq = _draft_read_seq(ws)
+    confirm_seq = _last_confirm_read_seq(ws)
+    if draft_seq is None or confirm_seq is None:
+        return False
+    return draft_seq != confirm_seq
+
+
+def _effective_order_id_for_confirm(ws, answers: dict) -> tuple[str | None, bool]:
+    """Order-id column to use on this confirm, and whether it was carried from a prior confirm.
+
+    Column answer: that column. Explicit "none": none. Unanswered on a same-workspace re-read: keep the
+    previously confirmed column unless the last confirm was explicit "none". Unanswered on the same draft:
+    do not carry a prior column over.
+    """
+    oid_kind, oid_col = _order_id_answer_kind(answers)
+    if oid_kind == "column":
+        return oid_col, False
+    if oid_kind == "none":
+        return None, False
+    prior = _prior_confirmed_order_id(ws)
+    if prior and _workspace_was_reread_since_confirm(ws):
+        return prior, True
+    return None, False
 
 
 # Explicit refusal for derived_dimensions: option value "none", and the option labels a person may type.
@@ -1302,19 +1384,6 @@ def _order_id_answer_kind(answers: dict) -> tuple[str, str | None]:
     return "unanswered", None
 
 
-def _detail_tables_absent_from_draft(ws, detail_names: list[str]) -> bool:
-    """True when at least one needed detail table is not among this draft's tables (re-read omitted it)."""
-    path = Path(ws) / "draft.json"
-    if not path.is_file() or not detail_names:
-        return False
-    try:
-        draft = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError, TypeError):
-        return False
-    present = set((draft.get("tables") or {}) if isinstance(draft, dict) else {})
-    return any(dn not in present for dn in detail_names)
-
-
 def _prior_adopted_detail_to_keep(ws, answers: dict):
     """Prior adopted detail-derived dimensions to keep on this confirm.
 
@@ -1327,10 +1396,10 @@ def _prior_adopted_detail_to_keep(ws, answers: dict):
 
     Order id on this confirm is separate from derived_dimensions:
     - Explicit order_id "none": do not keep (order id is not confirmed this time).
-    - Unanswered order_id (missing / None / ""): not the same as "none". Keep only when, before this
-      confirm, the workspace still records the previously confirmed column as order_id, and this draft
-      omitted the detail table (re-read). Same-draft re-confirm must not carry a prior order_id over to
-      adopt via keep. If the workspace order_id is already "none" or never confirmed, do not keep.
+    - Unanswered order_id (missing / None / ""): not the same as "none". Keep when this confirm is a
+      same-workspace re-read (with or without the detail table) and the workspace still records the
+      previously confirmed column. Same-draft re-confirm must not carry a prior order_id over to adopt
+      via keep. If the workspace order_id is already "none" or never confirmed, do not keep.
     - order_id answered as a column: keep only prior adopted dims whose key is that column — do not keep
       old-key dims marked confirmed when the person answered a different column.
     """
@@ -1358,16 +1427,12 @@ def _prior_adopted_detail_to_keep(ws, answers: dict):
         return [], [], {}
     prior_oid = _prior_confirmed_order_id(ws)
     if oid_kind == "unanswered":
-        # Unanswered is not "none". Only keep after re-read (detail absent from this draft) when the
-        # workspace still records the previously confirmed column; never carry that over on same-draft.
+        # Unanswered is not "none". Keep after a same-workspace re-read (detail present or omitted)
+        # when the workspace still records the previously confirmed column; never carry that over
+        # on same-draft re-confirm.
         if not prior_oid:
             return [], [], {}
-        detail_names_probe = []
-        for x in prior_recs:
-            dn = x.get("detail_table")
-            if dn and dn not in detail_names_probe:
-                detail_names_probe.append(dn)
-        if not _detail_tables_absent_from_draft(ws, detail_names_probe):
+        if not _workspace_was_reread_since_confirm(ws):
             return [], [], {}
         prior_recs = [x for x in prior_recs if x.get("key") == prior_oid]
         if not prior_recs:
@@ -1575,7 +1640,8 @@ def _main_measure_column(answers, main_df):
     return found
 
 
-def _derived_dimension_specs(d, answers, main_df, joined, price_col, main_col=None, detail=None):
+def _derived_dimension_specs(d, answers, main_df, joined, price_col, main_col=None, detail=None,
+                            confirmed_order_id=None):
     """(derive_columns specs, records for intake.json) from the derived_dimensions question. No answer = its suggestion.
     Missing key, None, or "" (intake.html treats "" as unanswered) takes the suggestion — not an explicit "none".
     A proposal that divides an amount bands the main measure's column (`main_col`), or the column named in the answer
@@ -1598,7 +1664,10 @@ def _derived_dimension_specs(d, answers, main_df, joined, price_col, main_col=No
     picks = [c for c in chosen if not (isinstance(c, str) and c.startswith("amount:"))]
     adopt_all = "adopt" in picks or (named and not picks)
     target, why_target = (named[0], "named in the answer") if named else (main_col, "the main measure's column")
-    id_col = answers.get("order_id") if answers.get("order_id") not in (None, "none") else None
+    if confirmed_order_id is not None:
+        id_col = confirmed_order_id if confirmed_order_id not in (None, "none", "") else None
+    else:
+        id_col = answers.get("order_id") if answers.get("order_id") not in (None, "none", "") else None
     t = d.get("tables", {}).get(d.get("main")) or {"number_columns": list(main_df.columns)}
     specs, records, names = [], [], set(joined.columns)
     for p in ps:
@@ -1652,7 +1721,7 @@ def _derived_dimension_specs(d, answers, main_df, joined, price_col, main_col=No
         if price_col and price_col in p.get("source_columns", []):
             records.append({**rec, "adopted": False, "why": f"'{price_col}' was named a unit price"})
             continue
-        # what kind of cut this is (Chef): a per-unit value of the measure's own column explains structure only; rows per
+        # what kind of cut this is: a per-unit value of the measure's own column explains structure only; rows per
         # order is not derived from the measure and can be a cause
         from_metric = (p.get("amount_column") == main_col) if p["kind"] in RATIO_KINDS and main_col else \
             (False if p["kind"] in ROWS_KINDS else None)
@@ -1706,8 +1775,19 @@ def _name_derived_dimensions(records, names, answers):
 
 def init(paths, workspace, lang="zh", main=None) -> dict:
     """Read every table, propose what each one is and how they connect, and write draft.json with the questions."""
+    ws = Path(workspace)
+    prev_seq = 0
+    prev_path = ws / "draft.json"
+    if prev_path.is_file():
+        try:
+            prev = json.loads(prev_path.read_text(encoding="utf-8"))
+            if isinstance(prev, dict) and isinstance(prev.get("read_seq"), int):
+                prev_seq = prev["read_seq"]
+        except (OSError, json.JSONDecodeError, TypeError):
+            prev_seq = 0
     d = _derive(paths, workspace, lang, main)
-    (Path(workspace) / "draft.json").write_text(json.dumps(d, ensure_ascii=False, indent=1, default=str), encoding="utf-8")
+    d["read_seq"] = prev_seq + 1
+    (ws / "draft.json").write_text(json.dumps(d, ensure_ascii=False, indent=1, default=str), encoding="utf-8")
     return d
 
 
@@ -1962,14 +2042,18 @@ def confirm(workspace, answers: dict, today: dt.date | None = None) -> dict:
         dn = (p.get("rebuild") or {}).get("detail_table")
         if dn and dn in tables and dn not in dd_detail:
             dd_detail[dn] = frames[dn] if dn in frames else draft.load_table(_abs(tables[dn]["path"], ws))[0]
+    id_col, order_id_carried = _effective_order_id_for_confirm(ws, answers)
+    if id_col and id_col not in joined.columns:
+        id_col, order_id_carried = None, False
     dd_specs, dd_records = _derived_dimension_specs(d, answers, frames[main], joined, price_col,
-                                                    _main_measure_column(answers, frames[main]), dd_detail)
+                                                    _main_measure_column(answers, frames[main]), dd_detail,
+                                                    confirmed_order_id=id_col)
     # Same workspace: re-read may omit the detail table from this run's inputs. If prior confirm already adopted
     # detail-derived dimensions, this confirm did not explicitly answer 「不用」 / "Do not use" / "none", and that
     # detail table's file is still in the workspace, keep prior adopted (and their bands). Unanswered / None / ""
     # is not 「不用」. Answering with one prior dim name keeps only that one — unselected are not added back.
-    # Order id "none" vs unanswered stay apart: explicit "none" does not keep; unanswered may keep only when the
-    # workspace still records the previously confirmed column and this draft omitted the detail table.
+    # Order id "none" vs unanswered stay apart: explicit "none" does not keep; unanswered may keep on a
+    # same-workspace re-read (detail present or omitted) when the previously confirmed column is still recorded.
     keep_recs, keep_specs, keep_detail_srcs = _prior_adopted_detail_to_keep(ws, answers)
     already_dims = {x.get("dimension") for x in dd_records if x.get("adopted")}
     keep_recs = [x for x in keep_recs if x.get("dimension") not in already_dims]
@@ -1995,8 +2079,6 @@ def confirm(workspace, answers: dict, today: dt.date | None = None) -> dict:
         ids = ", ".join(x["id"] for x in pending)
         raise _follow_up(ws, d, pending, (f"这些问题要等前面的回答才知道要不要问：{ids}。回答后再运行 confirm。问题已写进 draft.json。" if lang == "zh" else
                                           f"These questions exist only because of earlier answers: {ids}. Answer them and run confirm again. They are saved in draft.json."))
-    id_col = answers.get("order_id") if answers.get("order_id") not in (None, "none") else None
-
     sources, external = {}, {}
     main_src = _spec(mt, ws)
     if derive:
@@ -2032,7 +2114,7 @@ def confirm(workspace, answers: dict, today: dt.date | None = None) -> dict:
     else:
         sources[main] = main_src
     sources[main]["date_columns"] = [date_col]
-    if id_col and joined[id_col].notna().all() and joined[id_col].is_unique:
+    if id_col and id_col in joined.columns and joined[id_col].notna().all() and joined[id_col].is_unique:
         sources[main]["key"] = id_col
     # a detail table an adopted derived dimension counts rows in (op from_detail) is read as a source of its own
     for dn in sorted({sp["source"] for sp in dd_specs if sp.get("op") == "from_detail"}):
@@ -2333,7 +2415,9 @@ def confirm(workspace, answers: dict, today: dt.date | None = None) -> dict:
     record = {"date": today_s, "main": main, "kinds": kind, "unanswered_tables": unanswered,
               "links_confirmed": [f"{lk['left_table']}.{lk['left_column']}>{lk['right_table']}.{lk['right_column']}" for lk in links],
               "joins": joins, "events_imported": len(good), "events_skipped": skipped,
-              "questions": len(asked), "answered": sum(1 for x in asked if x in answers)}
+              "questions": len(asked), "answered": sum(1 for x in asked if x in answers),
+              "order_id": id_col, "read_seq": d.get("read_seq"),
+              "order_id_kept_on_unanswered_reread": bool(order_id_carried and id_col)}
     if dd_records:
         for x in dd_records:
             if x.get("adopted") and x["dimension"] in joined.columns:
