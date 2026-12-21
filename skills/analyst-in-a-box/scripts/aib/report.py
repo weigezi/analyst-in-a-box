@@ -849,9 +849,9 @@ def _cut_table(ws, world, cut, unit, lang):
         head = [t["segment"], t["structure"], t["rate"], t["interaction"], t["delta"], t["share_abs"]]
         if op == "second_order_sides_rate":
             a, b = (seg_label(ws, world, cut["side_dimension"], v, lang) for v in cut["sides"])
-            # Side names belong in the header; the extra column is each group's total gap contribution.
-            head = [t["segment"], f"{a} / {b}", t["structure"], t["rate"], t["interaction"], t["delta"], t["share_abs"]]
-            return _table(head, [[sl(x["key"]), show(x["total"]), show(x["structure"]), show(x["rate"]),
+            # Side names sit on the gap column; total is shown once.
+            head = [t["segment"], t["structure"], t["rate"], t["interaction"], f"{a} − {b}", t["share_abs"]]
+            return _table(head, [[sl(x["key"]), show(x["structure"]), show(x["rate"]),
                                   show(x["interaction"]), show(x["total"]), pct(x["share"])] for x in r["segments"]])
         return _table(head, [[sl(x["key"]), show(x["structure"]), show(x["rate"]), show(x["interaction"]),
                               show(x["total"]), pct(x["share"])] for x in r["segments"]])
