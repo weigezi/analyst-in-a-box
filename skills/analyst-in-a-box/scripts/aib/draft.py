@@ -708,8 +708,8 @@ def conversion_denominator_question(candidates: list[dict], lang: str, *, reason
                   "转化率 = 订单数 ÷ 分母。请选择用作分母的列，或选「暂不建转化率」。候选："
                   + "；".join(lines_zh))
         ask_en = ("Only click/impression mid-funnel columns are marked as visits; there is no clear "
-                  "traffic/visits denominator. Conversion rate = orders ÷ denominator. Pick a column "
-                  "to use as a custom denominator, or choose 'Do not build conversion rate'. Candidates: "
+                  "traffic/visits denominator. Conversion rate = orders ÷ denominator. Pick one candidate "
+                  "column as the denominator, or choose 'Do not build conversion rate'. Candidates: "
                   + "; ".join(lines_en))
     elif reason == "magnitude":
         ask_zh = ("同粒度总量汇总下，候选分母总量小于订单数，不宜静默选用。转化率 = 订单数 ÷ 分母。"
@@ -768,11 +768,12 @@ def resolve_conversion_denominator(visit_specs: list, id_spec: dict | None, fram
     num_total = numerator_order_total(id_spec, frames)
 
     if answer is not None:
-        if answer == "none":
-            return {"action": "skip"}
-        if answer in by_id:
-            return {"action": "use", "metric_id": answer}
-        # Unknown answer → ask again with the same candidates.
+        if isinstance(answer, str):
+            if answer == "none":
+                return {"action": "skip"}
+            if answer in by_id:
+                return {"action": "use", "metric_id": answer}
+        # Unknown or non-string answer → ask again with the same candidates.
         q = conversion_denominator_question(candidates, lang, reason="ambiguous")
         msg = ("请回答 conversion_denominator（选一列作转化率分母，或 none 暂不建转化率），再运行 confirm。"
                if lang == "zh" else
@@ -934,7 +935,7 @@ def build_metrics(specs: list, id_spec: dict | None, template: str, said: dict, 
         for col, entries in conflict_entries.items():
             if len({e["source"] for e in entries}) > 1:
                 conflicts_out.append({"column": col, "entries": entries, "main_source": main_source})
-    if "visits" not in by_role and "records" in by_role:
+    if not skip_conversion and "visits" not in by_role and "records" in by_role:
         by_role["visits"] = by_role["records"]    # conversion = orders / (the records counted), when no column was called visits
     tpl = yaml.safe_load((TEMPLATES / f"{template}.yaml").read_text(encoding="utf-8"))
     tnames = dict(tpl["names"])
