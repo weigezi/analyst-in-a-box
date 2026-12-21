@@ -538,11 +538,40 @@ def pp(v):
     return "—" if v is None else _m(f"{v * 100:+.1f}pp")
 
 
+def _shown_as_zero(text: str) -> bool:
+    digits = text.replace("−", "-").replace(",", "").replace("+", "").replace("-", "").replace(".", "")
+    return digits == "" or set(digits) <= {"0"}
+
+
+def _tiny_signed(v, start=3, stop=12):
+    """Smallest decimal precision that keeps a non-zero tiny change from displaying as zero."""
+    for decimals in range(start, stop + 1):
+        shown = _m(f"{v:+,.{decimals}f}")
+        if not _shown_as_zero(shown):
+            return shown
+    return _m(f"{v:+,.{stop}f}")
+
+
 def _delta_text(v, unit):
-    """Signed second-order change. Only unit=ratio is written in percentage points (report.py headline rule)."""
+    """Signed second-order change. Only unit=ratio is written in percentage points (report.py headline rule).
+
+    Count and other non-ratio units keep enough decimals that a non-zero change never displays as zero.
+    Ordinary non-ratio count metrics still go through fmt() and stay integers.
+    """
+    if v is None or (isinstance(v, float) and not math.isfinite(v)):
+        return "—"
     if unit == "ratio":
         return pp(v)
-    return fmt(v, unit, True)
+    if unit == "count":
+        if abs(v) >= 1000:
+            return _m(f"{v:+,.0f}")
+        if v == 0 or abs(v) >= 0.01:
+            return _m(f"{v:+,.2f}")
+        return _tiny_signed(v)
+    shown = fmt(v, unit, True)
+    if v != 0 and 0 < abs(v) < 0.01 and _shown_as_zero(shown):
+        return _tiny_signed(v)
+    return shown
 
 
 def _ratio_second_order(result) -> bool:
@@ -1446,13 +1475,13 @@ def render(ws, s, lang="zh", out_dir: Path | None = None) -> str:
         if s["order"] == "second_sides" and first and first_cut.get("reach") != "outside_network":
             a, b = (seg_label(ws, world, s["cuts"][0]["side_dimension"], v, lang) for v in s["cuts"][0]["sides"])
             if ratio:
-                # Ratio side gaps are metric units: pp only when unit=ratio; otherwise fmt(..., unit, True).
+                # Ratio side gaps are metric units: pp only when unit=ratio; otherwise _delta_text.
                 if unit == "ratio":
                     ga, gb, gap = pct(first["growth_a"]), pct(first["growth_b"]), pp(first["gap"])
                 else:
-                    ga = fmt(first["growth_a"], unit, True)
-                    gb = fmt(first["growth_b"], unit, True)
-                    gap = fmt(first["gap"], unit, True)
+                    ga = _delta_text(first["growth_a"], unit)
+                    gb = _delta_text(first["growth_b"], unit)
+                    gap = _delta_text(first["gap"], unit)
             else:
                 ga, gb, gap = pct(first["growth_a"]), pct(first["growth_b"]), pp(first["gap"])
             L.append(head + p["colon"] + t["gap_a_b"].format(
