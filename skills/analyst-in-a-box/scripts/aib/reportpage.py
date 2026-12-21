@@ -827,7 +827,7 @@ def _cause_lines(ws, s, lang, nums: Nums, top: dict) -> list:
                        f'<span class="pill warn">{_e(_tier_text(ui, e))}</span>')
         out.append(_e(t["pending_line"]))
     elif top["status"] == "gap":
-        seg = report.slot_label(ws, World(ws), top, lang)
+        seg = report.slot_label(ws, World(ws), top, lang, s)
         out.append(_e(t["gap_mix" if top.get("dominant_term") == "structure" else "gap"].format(seg=seg)))
     return out
 
@@ -850,7 +850,13 @@ def _three_lines(ws, s, lang, nums: Nums) -> dict:
         where.append(_e(sent_text))
         if n.get("residual_concentrated_note"):
             where.append(_e(t["residual_concentrated_note"]))
-    if n.get("general_change"):
+    if n.get("structure_only"):
+        # Same conclusion as report.render, without repeating the structure note
+        # (the note is placed once in the embedded full report).
+        line = report._structure_only_line(ws, s, lang)
+        if line:
+            where.append(_e(line))
+    elif n.get("general_change"):
         where.append(_e(t["general_change"]))
         dist = n.get("distribution") or []
         dim = (n.get("explanation") or {}).get("dimension") or ((s.get("cuts") or [{}])[0].get("dimension"))
@@ -873,7 +879,7 @@ def _three_lines(ws, s, lang, nums: Nums) -> dict:
         k = next(i for i, x in enumerate(r["segments"]) if x["key"] == top["value"])
         vf = report._cut_value(cut)
         val = r["segments"][k][vf]
-        segname = report.slot_label(ws, world, top, lang)
+        segname = report.slot_label(ws, world, top, lang, s)
         vpath = f"cuts[{top['cut']}].result.segments[{k}].{vf}"
         rest = n.get("rest")
         if r["operator"] == "additive" and rest:
@@ -961,7 +967,9 @@ def _confirm_items(ws, s, lang) -> list:
     out = []
     for g in s.get("gaps", []):
         slot = next(x for x in s["slots"] if x["id"] == g["slot"])
-        out.append(t["gap_mix" if g.get("dominant_term") == "structure" else "gap"].format(seg=report.slot_label(ws, world, slot, lang)))
+        if report._structure_dim(ws, s, slot.get("dimension")):
+            continue
+        out.append(t["gap_mix" if g.get("dominant_term") == "structure" else "gap"].format(seg=report.slot_label(ws, world, slot, lang, s)))
     seen = set()
     for c in s.get("to_confirm", []):
         if c["id"] in seen:

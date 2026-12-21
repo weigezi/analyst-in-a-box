@@ -232,13 +232,76 @@ def _rebound(s) -> dict | None:
             "current_vs_prior": current_vs_prior, "prior_window": list(row.get("base") or [])}
 
 
+def _is_structure_dim(ws, s, dim) -> bool:
+    from . import structure_cause
+    return bool(dim) and structure_cause.dimension_comes_from_metric(ws, s.get("metric"), dim)
+
+
+def strip_structure_path(ws, s, path) -> list:
+    """Drop metric-derived structure steps from a displayed cause path."""
+    return [(d, v) for d, v in (path or []) if not _is_structure_dim(ws, s, d)]
+
+
+def _cut_judgment(ws, cut):
+    from . import explanation_cells
+    op = (cut.get("result") or {}).get("operator")
+    if op not in ("additive", "divisive"):
+        return None
+    return explanation_cells.judge_cut(cut["result"], ws, dimension=cut.get("dimension"))
+
+
+def _non_structure_finding(ws, s):
+    """A sibling or later cut whose dimension is not structure and that cleared the three gates."""
+    scope_dims = set(s.get("question_scope") or {})
+    best = None
+    for cut in s.get("cuts") or []:
+        dim = cut.get("dimension")
+        if not dim or dim in scope_dims or cut.get("role") == "cross_check":
+            continue
+        if _is_structure_dim(ws, s, dim):
+            continue
+        judgment = _cut_judgment(ws, cut)
+        if not judgment or judgment.get("kind") != "findings" or not judgment.get("main"):
+            continue
+        contrib = ((judgment["main"].get("cell") or {}).get("contribution") or 0.0)
+        if best is None or contrib > best[0]:
+            best = (contrib, cut, judgment)
+    return None if best is None else best[1:]
+
+
+def _structure_cuts(ws, s) -> list:
+    scope_dims = set(s.get("question_scope") or {})
+    out = []
+    for cut in s.get("cuts") or []:
+        dim = cut.get("dimension")
+        if dim and dim not in scope_dims and _is_structure_dim(ws, s, dim):
+            out.append(cut)
+    return out
+
+
+def _set_main_from_finding(out, cut, judgment, path=None):
+    cell = judgment["main"]["cell"]
+    out["main"] = {
+        "dimension": cut["dimension"], "key": cell["key"],
+        "value": cell.get("value"), "status": "finding",
+        "path": list(path or []),
+        "gates": judgment["main"].get("gates"),
+    }
+    out["explanation"] = judgment
+    out["distribution"] = judgment.get("distribution")
+    out["residual"] = judgment.get("residual")
+    out["general_change"] = False
+    out["structure_only"] = False
+
+
 def build(ws, s) -> dict:
-    from . import explanation_cells, structure_cause
+    from . import explanation_cells
 
     out = {"main": None, "secondary": None, "offsets": [], "ruled_out": [], "rest": None, "onset": None,
            "recent_weeks": [], "estimate_notes": [], "rebound": None,
            "general_change": False, "explanation": None, "distribution": None, "residual": None,
-           "decomposition_sentence": None, "residual_concentrated_note": False}
+           "decomposition_sentence": None, "residual_concentrated_note": False,
+           "structure_only": False, "structure_dimension": None}
     q = s["qualify"]
     out["rebound"] = _rebound(s)
     if q.get("own_part_usual") is not None:
@@ -262,18 +325,21 @@ def build(ws, s) -> dict:
                           if x[vf] * sign < 0 and abs(x[vf]) > 0.05 * abs(tot or 1)][:3]
         # Drop boilerplate main/secondary pairing. Only cells that pass the three gates are findings.
         out["secondary"] = None
-        if judgment.get("kind") == "general_change":
+        first_is_structure = _is_structure_dim(ws, s, first["dimension"])
+        if first_is_structure:
+            # Structure is never a main cause, and a structure-only general_change must not
+            # wipe a sibling non-structure finding that already cleared the three gates.
+            out["structure_dimension"] = first["dimension"]
+        elif judgment.get("kind") == "general_change":
             out["general_change"] = True
             out["main"] = None
         elif judgment.get("kind") == "findings" and judgment.get("main"):
-            # Derived dims built from the metric show structure, not a cause — never main-cause.
-            if not structure_cause.dimension_comes_from_metric(ws, s["metric"], first["dimension"]):
-                f0 = judgment["main"]
-                out["main"] = {
-                    "dimension": first["dimension"], "key": f0["cell"]["key"],
-                    "value": f0["cell"].get("value"), "status": "finding", "path": [],
-                    "gates": f0.get("gates"),
-                }
+            f0 = judgment["main"]
+            out["main"] = {
+                "dimension": first["dimension"], "key": f0["cell"]["key"],
+                "value": f0["cell"].get("value"), "status": "finding", "path": [],
+                "gates": f0.get("gates"),
+            }
     sl = leaf(s)
     if sl and sl.get("dimension") not in scope_dims:
         cut = s["cuts"][sl["cut"]]
@@ -290,10 +356,14 @@ def build(ws, s) -> dict:
             cell_ok = any(f["cell"].get("key") == sl["value"] for f in leaf_judgment.get("findings") or [])
         else:
             cell_ok = True
-        leaf_is_structure = structure_cause.dimension_comes_from_metric(ws, s["metric"], sl["dimension"])
-        if cell_ok and not out["general_change"] and not leaf_is_structure:
-            out["main"] = {"slot": sl["id"], "dimension": sl["dimension"], "key": sl["value"], "path": sl["path"],
+        leaf_is_structure = _is_structure_dim(ws, s, sl["dimension"])
+        first_locked_general = bool(out.get("general_change")) and first and not _is_structure_dim(ws, s, first.get("dimension"))
+        if cell_ok and not leaf_is_structure and not first_locked_general:
+            out["main"] = {"slot": sl["id"], "dimension": sl["dimension"], "key": sl["value"],
+                           "path": strip_structure_path(ws, s, sl["path"]),
                            "value": row.get(vf), "term": sl.get("dominant_term"), "status": sl["status"]}
+            out["general_change"] = False
+            out["structure_only"] = False
             out["explanation"] = leaf_judgment or out.get("explanation")
             if leaf_judgment:
                 out["distribution"] = leaf_judgment.get("distribution")
@@ -307,26 +377,69 @@ def build(ws, s) -> dict:
                     out["ruled_out"].append({"kind": "record_cannot_explain", "id": c["id"], "why": c["explains"]})
                 elif c.get("external") and c["checks"]["status"] != "supported":
                     out["ruled_out"].append({"kind": "outside_event_not_proven", "id": c["id"], "why": c["checks"]["status"]})
-        elif cell_ok and leaf_is_structure and not out["general_change"]:
+        elif cell_ok and leaf_is_structure:
             # Structure dim cleared the gates: keep distribution, never elevate to main cause.
             out["explanation"] = leaf_judgment or out.get("explanation")
             if leaf_judgment:
                 out["distribution"] = leaf_judgment.get("distribution")
                 out["residual"] = leaf_judgment.get("residual")
             out["secondary"] = None
+            out["structure_dimension"] = sl["dimension"]
         elif out.get("main") and not out.get("general_change"):
             # Parent cut already cleared the three gates; leaf did not. Keep the parent finding —
             # do not invent a deeper main cause, and do not wipe a valid parent finding.
             out["secondary"] = None
         else:
-            # No parent finding and leaf failed → general change (distribution/residual already set).
-            out["general_change"] = True
-            out["main"] = None
-            out["secondary"] = None
-            if leaf_judgment and leaf_judgment.get("kind") == "general_change":
-                out["explanation"] = leaf_judgment
-                out["distribution"] = leaf_judgment.get("distribution")
-                out["residual"] = leaf_judgment.get("residual")
+            sibling = _non_structure_finding(ws, s)
+            if sibling:
+                cut_s, judgment_s = sibling
+                _set_main_from_finding(out, cut_s, judgment_s)
+            elif _structure_cuts(ws, s) and not any(
+                    c.get("dimension") and c.get("dimension") not in scope_dims
+                    and not _is_structure_dim(ws, s, c.get("dimension"))
+                    and c.get("role") != "cross_check"
+                    for c in s.get("cuts") or []):
+                # Only metric-derived structure cuts: not a general-change wipe.
+                out["general_change"] = False
+                out["main"] = None
+                out["secondary"] = None
+                out["structure_only"] = True
+                if not out.get("structure_dimension"):
+                    out["structure_dimension"] = _structure_cuts(ws, s)[0]["dimension"]
+            else:
+                # No parent finding and leaf failed → general change (distribution/residual already set).
+                out["general_change"] = True
+                out["main"] = None
+                out["secondary"] = None
+                if leaf_judgment and leaf_judgment.get("kind") == "general_change":
+                    out["explanation"] = leaf_judgment
+                    out["distribution"] = leaf_judgment.get("distribution")
+                    out["residual"] = leaf_judgment.get("residual")
+    elif not out.get("main"):
+        sibling = _non_structure_finding(ws, s)
+        if sibling:
+            cut_s, judgment_s = sibling
+            _set_main_from_finding(out, cut_s, judgment_s)
+        elif _structure_cuts(ws, s) and all(
+                _is_structure_dim(ws, s, c.get("dimension"))
+                for c in s.get("cuts") or []
+                if c.get("dimension") and c.get("dimension") not in scope_dims
+                and c.get("role") != "cross_check"):
+            out["general_change"] = False
+            out["structure_only"] = True
+            out["structure_dimension"] = out.get("structure_dimension") or _structure_cuts(ws, s)[0]["dimension"]
+    if out.get("main") and out["main"].get("path"):
+        out["main"]["path"] = strip_structure_path(ws, s, out["main"]["path"])
+    if not out.get("main") and _structure_cuts(ws, s) and not any(
+            c.get("dimension") and c.get("dimension") not in scope_dims
+            and not _is_structure_dim(ws, s, c.get("dimension"))
+            and c.get("role") != "cross_check"
+            for c in s.get("cuts") or []):
+        out["structure_only"] = True
+        out["general_change"] = False
+        out["structure_dimension"] = out.get("structure_dimension") or _structure_cuts(ws, s)[0]["dimension"]
+    elif out.get("main"):
+        out["structure_only"] = False
     if out.get("market") and out["market"]["own_part"] is not None:
         d = q["total_cur"] - q["total_base"]
         if d and abs(out["market"]["expected_part"]) < abs(d):
