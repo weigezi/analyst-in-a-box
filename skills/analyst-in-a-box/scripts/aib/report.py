@@ -538,6 +538,19 @@ def pp(v):
     return "—" if v is None else _m(f"{v * 100:+.1f}pp")
 
 
+def _delta_text(v, unit):
+    """Signed second-order change. Only unit=ratio is written in percentage points (report.py headline rule)."""
+    if unit == "ratio":
+        return pp(v)
+    return fmt(v, unit, True)
+
+
+def _ratio_second_order(result) -> bool:
+    """Ratio second-order rows carry structure/rate terms, not contrib_w1/contrib_w2."""
+    segs = (result or {}).get("segments") or []
+    return bool(segs) and "structure" in segs[0]
+
+
 def _cmp_label(t, s) -> str:
     """Name the comparison the way the run configured it: pop → 环比 / period over period, else 同比 / year on year."""
     return t["cmp_pop" if (s.get("config") or {}).get("base") == "pop" else "cmp_yoy"]
@@ -831,6 +844,17 @@ def _cut_table(ws, world, cut, unit, lang):
         return _table([t["segment"], f"{a} %", f"{b} %", t["mix"], t["performance"], t["unmatched"], t["share_abs"]],
                       [[sl(x["key"]), pct(x["growth_a"]), pct(x["growth_b"]), pp(x["mix"]), pp(x["performance"]), pp(x["unmatched"]), pct(x["share"])]
                        for x in r["segments"]])
+    if op == "second_order_sides_rate" or (op == "second_order_time" and _ratio_second_order(r)):
+        show = lambda v: _delta_text(v, unit)  # noqa: E731
+        head = [t["segment"], t["structure"], t["rate"], t["interaction"], t["delta"], t["share_abs"]]
+        if op == "second_order_sides_rate":
+            a, b = (seg_label(ws, world, cut["side_dimension"], v, lang) for v in cut["sides"])
+            # Side names belong in the header; the extra column is each group's total gap contribution.
+            head = [t["segment"], f"{a} / {b}", t["structure"], t["rate"], t["interaction"], t["delta"], t["share_abs"]]
+            return _table(head, [[sl(x["key"]), show(x["total"]), show(x["structure"]), show(x["rate"]),
+                                  show(x["interaction"]), show(x["total"]), pct(x["share"])] for x in r["segments"]])
+        return _table(head, [[sl(x["key"]), show(x["structure"]), show(x["rate"]), show(x["interaction"]),
+                              show(x["total"]), pct(x["share"])] for x in r["segments"]])
     rows = []
     for x in r["segments"]:
         a, b = x.get("contrib_w1"), x.get("contrib_w2")
@@ -848,6 +872,8 @@ def _value_text(cut, unit):
         return lambda v: fmt(v, unit, True)
     if r["operator"] == "divisive":
         return lambda v: fmt(v, unit, True)
+    if r["operator"] == "second_order_sides_rate" or (r["operator"] == "second_order_time" and _ratio_second_order(r)):
+        return lambda v: _delta_text(v, unit)
     return pp
 
 
@@ -1419,9 +1445,18 @@ def render(ws, s, lang="zh", out_dir: Path | None = None) -> str:
     if not base_empty:
         if s["order"] == "second_sides" and first and first_cut.get("reach") != "outside_network":
             a, b = (seg_label(ws, world, s["cuts"][0]["side_dimension"], v, lang) for v in s["cuts"][0]["sides"])
+            if ratio:
+                # Ratio side gaps are metric units: pp only when unit=ratio; otherwise fmt(..., unit, True).
+                if unit == "ratio":
+                    ga, gb, gap = pct(first["growth_a"]), pct(first["growth_b"]), pp(first["gap"])
+                else:
+                    ga = fmt(first["growth_a"], unit, True)
+                    gb = fmt(first["growth_b"], unit, True)
+                    gap = fmt(first["gap"], unit, True)
+            else:
+                ga, gb, gap = pct(first["growth_a"]), pct(first["growth_b"]), pp(first["gap"])
             L.append(head + p["colon"] + t["gap_a_b"].format(
-                a=a, b=b, ga=pct(first["growth_a"]), gb=pct(first["growth_b"]), gap=pp(first["gap"]),
-                cmp=_cmp_label(t, s)) + mark)
+                a=a, b=b, ga=ga, gb=gb, gap=gap, cmp=_cmp_label(t, s)) + mark)
         else:
             L.append(_headline(t, p, mlab, period, unit, ratio, q["total_base"], q["total_cur"]) + mark)
     if not blocked and first and first_cut.get("reach") != "outside_network" and first.get("larger_effect") in ("structure", "rate", "mix", "performance"):
@@ -1478,7 +1513,8 @@ def render(ws, s, lang="zh", out_dir: Path | None = None) -> str:
         elif r["operator"] in ("additive", "divisive"):
             L += ["", t["main_rate"].format(seg=segname, v=fmt(val, unit, True))]
         else:
-            L += ["", t["main_abs"].format(seg=segname, v=pp(val), p=pct(r.get("top1_abs_share"), False))]
+            shown = _delta_text(val, unit) if ratio and r["operator"] != "second_order_sides" else pp(val)
+            L += ["", t["main_abs"].format(seg=segname, v=shown, p=pct(r.get("top1_abs_share"), False))]
         if rest and rest.get("rest_usual_change") is not None:
             f_ = (lambda x: fmt(x, unit, True)) if rest["kind"] == "rate_difference" else pct
             L.append(t["rest_line"].format(r=f_(rest["rest_change"]), u=f_(rest["rest_usual_change"]),
