@@ -965,6 +965,11 @@ def _confirm_items(ws, s, lang) -> list:
     t = T[lang]
     world = World(ws)
     out = []
+    # HTML "待你确认" is this summary list, not the Markdown heading. When the
+    # structure-first fallback names no main cause, Markdown Waiting is empty,
+    # so this list must stay empty too.
+    if report._structure_fallback(ws, s):
+        return out
     for g in s.get("gaps", []):
         slot = next(x for x in s["slots"] if x["id"] == g["slot"])
         if report._structure_dim(ws, s, slot.get("dimension")):

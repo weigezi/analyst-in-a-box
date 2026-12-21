@@ -391,14 +391,12 @@ def build(ws, s) -> dict:
             out["general_change"] = True
             out["main"] = None
         elif judgment.get("kind") == "findings" and judgment.get("main"):
-            # A stopped or under-sampled first cut must not name a winner either.
-            if _finding_may_be_named(ws, s, first, judgment, require_leaf=False):
-                f0 = judgment["main"]
-                out["main"] = {
-                    "dimension": first["dimension"], "key": f0["cell"]["key"],
-                    "value": f0["cell"].get("value"), "status": "finding", "path": [],
-                    "gates": f0.get("gates"),
-                }
+            f0 = judgment["main"]
+            out["main"] = {
+                "dimension": first["dimension"], "key": f0["cell"]["key"],
+                "value": f0["cell"].get("value"), "status": "finding", "path": [],
+                "gates": f0.get("gates"),
+            }
     sl = leaf(s)
     if sl and sl.get("dimension") not in scope_dims:
         cut = s["cuts"][sl["cut"]]

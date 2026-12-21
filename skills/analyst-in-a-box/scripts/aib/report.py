@@ -644,14 +644,35 @@ def _slot_matches_main(slot, main) -> bool:
     return any(d == dim and v == key for d, v in (slot.get("path") or []))
 
 
-def _cause_slots(ws, s):
-    """Leaf slots that may be named as a cause. Structure dims are display-only.
+def _run_has_structure(ws, s) -> bool:
+    """True when this run actually cut a metric-derived structure dimension."""
+    n = s.get("narrative") or {}
+    if n.get("structure_dimension") or n.get("structure_only"):
+        return True
+    return any(_structure_dim(ws, s, c.get("dimension")) for c in s.get("cuts") or [])
 
-    When narrative.main is set, Why / Who / Waiting for you name that same cause.
-    A stopped or under-sampled leaf is not named.
+
+def _structure_fallback(ws, s) -> bool:
+    """Structure was the first cut, no eligible sibling was promoted, and no main cause is named."""
+    n = s.get("narrative") or {}
+    return _run_has_structure(ws, s) and not n.get("main") and bool(n.get("general_change"))
+
+
+def _cause_slots(ws, s):
+    """Leaf slots that may be named as a cause.
+
+    Runs with no structure dimension keep every leaf slot, as before.
+    Structure filtering, stop/sample checks, and matching narrative.main apply
+    only when a structure dimension was present. When that structure-first
+    fallback names no main cause, no slot is listed.
     """
-    slots = [x for x in s.get("slots") or []
-             if x.get("leaf", True) and not _structure_dim(ws, s, x.get("dimension"))
+    leaves = [x for x in s.get("slots") or [] if x.get("leaf", True)]
+    if not _run_has_structure(ws, s):
+        return leaves
+    if _structure_fallback(ws, s):
+        return []
+    slots = [x for x in leaves
+             if not _structure_dim(ws, s, x.get("dimension"))
              and _slot_cut_namable(ws, s, x)]
     narr = s.get("narrative") or {}
     main = narr.get("main")
@@ -1128,6 +1149,10 @@ def _cut_verdict(ws, world, s, cut, lang):
         out = ["", lead + topname]
     else:
         out = ["", _stop_line(ws, cut, lang)]
+    # Structure-first fallback named no main cause: do not also print a single-point lead
+    # on a cut that did not become the named cause.
+    if _structure_fallback(ws, s) and act == "drill":
+        out = []
     # Three-gate general change and single-point dominance are different rules — do not cite both.
     if (s.get("narrative") or {}).get("general_change"):
         led = t["dom_general_change"]
@@ -1862,15 +1887,19 @@ def render(ws, s, lang="zh", out_dir: Path | None = None) -> str:
 
     if not blocked and (s["gaps"] or s["to_confirm"]):
         L += [f"## {t['confirm']}", ""]
+        structured = _run_has_structure(ws, s)
         named = {x["id"] for x in _cause_slots(ws, s)}
         for g in s["gaps"]:
             slot = next(x for x in s["slots"] if x["id"] == g["slot"])
-            if _structure_dim(ws, s, slot.get("dimension")):
-                continue
-            if named and slot.get("id") not in named:
-                continue
-            if not _slot_cut_namable(ws, s, slot):
-                continue
+            if structured:
+                if _structure_fallback(ws, s):
+                    continue
+                if _structure_dim(ws, s, slot.get("dimension")):
+                    continue
+                if named and slot.get("id") not in named:
+                    continue
+                if not _slot_cut_namable(ws, s, slot):
+                    continue
             L.append("- " + t["gap_mix" if g.get("dominant_term") == "structure" else "gap"].format(seg=slot_label(ws, world, slot, lang, s)))
         seen = set()
         for c in s["to_confirm"]:
