@@ -586,6 +586,255 @@ def _ratio_grain_check(num_metric: str, den_metric: str, metrics: dict, measures
     return {"ok": False, "reason_en": "grain cannot be determined", "reason_zh": "粒度无法判断"}
 
 
+# --------------------------------------------------------------------------- conversion denominator (visits role)
+
+# Word stems only — never a specific business or exam column name.
+_VISIT_STEMS = (
+    "visit", "visits", "visitor", "visitors", "session", "sessions", "traffic", "uv", "pv",
+    "page_view", "pageviews", "page_views",
+    "访问", "访客", "流量", "会话", "浏览",
+)
+_CLICK_STEMS = (
+    "click", "clicks", "ad_click", "ad_clicks", "impression", "impressions", "reach",
+    "点击", "曝光", "展现", "触达",
+)
+
+
+def _column_name_tokens(name: str) -> set[str]:
+    """Lowercased tokens from a column id: snake/kebab pieces plus the whole lower name."""
+    raw = str(name or "")
+    lower = raw.lower()
+    parts = re.split(r"[^a-z0-9\u4e00-\u9fff]+", lower)
+    tokens = {p for p in parts if p}
+    tokens.add(lower)
+    # Join snake pieces so page_views matches the multi-word stem.
+    if "_" in lower:
+        tokens.add(lower.replace("_", ""))
+    return tokens
+
+
+def classify_visits_column_name(column: str) -> str:
+    """Classify a visits-role column name as visit / click / unclear from generic stems.
+
+    - visit: clear traffic/visits stems, and no click/impression stems
+    - click: clear mid-funnel click/impression stems, and no visit stems
+    - unclear: neither, or both mixed in one name
+    """
+    tokens = _column_name_tokens(column)
+    text = str(column or "").lower()
+
+    def _hit(stems: tuple[str, ...]) -> bool:
+        for stem in stems:
+            s = stem.lower()
+            if s in tokens:
+                return True
+            # Multi-char CJK or multi-word stems may sit inside the raw name.
+            if len(s) >= 2 and s in text:
+                return True
+        return False
+
+    has_visit = _hit(_VISIT_STEMS)
+    has_click = _hit(_CLICK_STEMS)
+    if has_visit and not has_click:
+        return "visit"
+    if has_click and not has_visit:
+        return "click"
+    return "unclear"
+
+
+def _spec_metric_id(sp: dict, conflict_cols: set[str]) -> str:
+    col = sp["column"]
+    return f"{sp['source']}__{col}" if col in conflict_cols else col
+
+
+def visits_column_total(sp: dict, frames: dict) -> float:
+    """Same-grain total for a visits-role column: count/distinct when counted, else sum.
+
+    When the column is an additive visits *measure* (daily/monthly totals) but `count` was
+    attached because the values looked identifier-like, prefer the sum for magnitude checks —
+    counting distinct visit-totals is not the traffic total.
+    """
+    df = frames.get(sp["source"])
+    if df is None or len(df) == 0:
+        return 0.0
+    col = sp["column"]
+    if sp.get("count"):
+        by = sp["count"].get("column")
+        # Additive visits measure tagged with count-of-itself: use sum (traffic total).
+        if not (by == col and sp.get("additivity") == "additive"):
+            if by and by in df.columns:
+                return float(df[by].nunique(dropna=True))
+            return float(len(df))
+    if col in df.columns and pd.api.types.is_numeric_dtype(df[col]):
+        return float(pd.to_numeric(df[col], errors="coerce").fillna(0).sum())
+    return 0.0
+
+
+def numerator_order_total(id_spec: dict, frames: dict) -> float:
+    """Order/row count used as the conversion numerator at the same grain."""
+    df = frames.get(id_spec["source"])
+    if df is None:
+        return 0.0
+    if id_spec.get("rows_only") or not id_spec.get("column"):
+        return float(len(df))
+    col = id_spec["column"]
+    if col not in df.columns:
+        return float(len(df))
+    return float(df[col].nunique(dropna=True))
+
+
+def conversion_denominator_question(candidates: list[dict], lang: str, *, reason: str) -> dict:
+    """Multiple-choice question listing each visits candidate (name, table, total) plus none."""
+    lines_zh, lines_en = [], []
+    options = []
+    for c in candidates:
+        mid, col, src, total, kind = c["metric_id"], c["column"], c["source"], c["total"], c["kind"]
+        kind_zh = {"visit": "明确访问/流量", "click": "点击/曝光等中间环节", "unclear": "语义不明"}.get(kind, kind)
+        kind_en = {"visit": "clear visits/traffic", "click": "click/impression mid-funnel",
+                   "unclear": "unclear meaning"}.get(kind, kind)
+        lines_zh.append(f"「{mid}」（列 {col}，表 {src}，同粒度总量 {total:g}，{kind_zh}）")
+        lines_en.append(f"'{mid}' (column {col}, table {src}, same-grain total {total:g}, {kind_en})")
+        options.append({
+            "value": mid,
+            "label": {"en": f"{mid} — {kind_en}; total {total:g}",
+                      "zh": f"{mid} — {kind_zh}；总量 {total:g}"},
+        })
+    options.append({
+        "value": "none",
+        "label": {"en": "Do not build conversion rate", "zh": "暂不建转化率"},
+    })
+    if reason == "clicks_only":
+        ask_zh = ("当前标成访问量的列都是点击/曝光等中间环节，缺少明确的访问/流量分母。"
+                  "转化率 = 订单数 ÷ 分母。请选择用作分母的列，或选「暂不建转化率」。候选："
+                  + "；".join(lines_zh))
+        ask_en = ("Only click/impression mid-funnel columns are marked as visits; there is no clear "
+                  "traffic/visits denominator. Conversion rate = orders ÷ denominator. Pick a column "
+                  "to use as a custom denominator, or choose 'Do not build conversion rate'. Candidates: "
+                  + "; ".join(lines_en))
+    elif reason == "magnitude":
+        ask_zh = ("同粒度总量汇总下，候选分母总量小于订单数，不宜静默选用。转化率 = 订单数 ÷ 分母。"
+                  "请选择分母列，或选「暂不建转化率」。候选：" + "；".join(lines_zh))
+        ask_en = ("At the same-grain total, a candidate denominator's total is smaller than the order "
+                  "count, so it must not be chosen silently. Conversion rate = orders ÷ denominator. "
+                  "Pick a denominator column, or 'Do not build conversion rate'. Candidates: "
+                  + "; ".join(lines_en))
+    else:
+        ask_zh = ("有多列访问量候选（或多个语义不明列），转化率分母不能静默取第一个。"
+                  "转化率 = 订单数 ÷ 分母。请选择分母列，或选「暂不建转化率」。候选："
+                  + "；".join(lines_zh))
+        ask_en = ("Several visits candidates (or unclear ones) are marked; the conversion denominator "
+                  "must not silently take the first. Conversion rate = orders ÷ denominator. Pick a "
+                  "denominator column, or 'Do not build conversion rate'. Candidates: "
+                  + "; ".join(lines_en))
+    ask = ask_zh if lang == "zh" else ask_en
+    # Keep the other language visible so zh/en copy stay paired in draft.json.
+    return {
+        "id": "conversion_denominator",
+        "ask": ask,
+        "ask_zh": ask_zh,
+        "ask_en": ask_en,
+        "options": options,
+        "reason": reason,
+    }
+
+
+def resolve_conversion_denominator(visit_specs: list, id_spec: dict | None, frames: dict,
+                                   answer: str | None = None, lang: str = "en",
+                                   all_specs: list | None = None) -> dict:
+    """Decide the conversion visits denominator, or return a question to ask.
+
+    Returns one of:
+      {"action": "use", "metric_id": str}
+      {"action": "skip"}
+      {"action": "ask", "question": dict, "message": str}
+    Only runs when there is a conversion numerator (id_spec) and at least one visits-role column.
+    Never reads an old model.yaml — only the current answer and the current specs/frames.
+    all_specs: full metric specs (same as build_metrics) so conflicted names get source__col ids.
+    """
+    if not id_spec or not visit_specs:
+        return {"action": "noop"}
+    conflict_cols = _metric_conflict_cols(all_specs if all_specs is not None else visit_specs)
+
+    candidates = []
+    for sp in visit_specs:
+        mid = _spec_metric_id(sp, conflict_cols)
+        kind = classify_visits_column_name(sp["column"])
+        total = visits_column_total(sp, frames)
+        candidates.append({
+            "metric_id": mid, "column": sp["column"], "source": sp["source"],
+            "kind": kind, "total": total, "spec": sp,
+        })
+    by_id = {c["metric_id"]: c for c in candidates}
+    num_total = numerator_order_total(id_spec, frames)
+
+    if answer is not None:
+        if answer == "none":
+            return {"action": "skip"}
+        if answer in by_id:
+            return {"action": "use", "metric_id": answer}
+        # Unknown answer → ask again with the same candidates.
+        q = conversion_denominator_question(candidates, lang, reason="ambiguous")
+        msg = ("请回答 conversion_denominator（选一列作转化率分母，或 none 暂不建转化率），再运行 confirm。"
+               if lang == "zh" else
+               "Answer conversion_denominator (pick a denominator column, or none to skip conversion), "
+               "then run confirm again.")
+        return {"action": "ask", "question": q, "message": msg}
+
+    visits = [c for c in candidates if c["kind"] == "visit"]
+    clicks = [c for c in candidates if c["kind"] == "click"]
+    unclear = [c for c in candidates if c["kind"] == "unclear"]
+
+    def _ask(reason: str) -> dict:
+        q = conversion_denominator_question(candidates, lang, reason=reason)
+        if reason == "clicks_only":
+            msg = ("当前只有点击/曝光等中间环节列标成访问量，缺少明确访问分母。"
+                   "请回答 conversion_denominator，再运行 confirm。问题已写进 draft.json。"
+                   if lang == "zh" else
+                   "Only click/impression mid-funnel columns are marked as visits; there is no clear "
+                   "traffic denominator. Answer conversion_denominator, then run confirm again. "
+                   "The question is saved in draft.json.")
+        elif reason == "magnitude":
+            msg = ("同粒度总量下候选分母小于订单数，不能静默选用。请回答 conversion_denominator，再运行 confirm。"
+                   "问题已写进 draft.json。"
+                   if lang == "zh" else
+                   "A candidate denominator's same-grain total is below the order count, so it cannot "
+                   "be chosen silently. Answer conversion_denominator, then run confirm again. "
+                   "The question is saved in draft.json.")
+        else:
+            msg = ("转化率分母有歧义，不能静默取第一个。请回答 conversion_denominator，再运行 confirm。"
+                   "问题已写进 draft.json。"
+                   if lang == "zh" else
+                   "The conversion denominator is ambiguous and must not silently take the first column. "
+                   "Answer conversion_denominator, then run confirm again. The question is saved in draft.json.")
+        return {"action": "ask", "question": q, "message": msg}
+
+    # (c) only click/mid-funnel columns — never auto-build conversion from them.
+    if visits == [] and unclear == [] and clicks:
+        return _ask("clicks_only")
+
+    # (b) multiple clear visits, any unclear, or mixed unclear with others → ask.
+    if len(visits) > 1 or unclear:
+        return _ask("ambiguous")
+
+    # (a) exactly one clear visit; remaining candidates (if any) are all clicks.
+    if len(visits) == 1 and all(c["kind"] == "click" for c in candidates if c is not visits[0]):
+        chosen = visits[0]
+        # Magnitude only at the same-grain TOTAL — a single-day dip must not force an ask.
+        if chosen["total"] < num_total:
+            return _ask("magnitude")
+        return {"action": "use", "metric_id": chosen["metric_id"]}
+
+    # No clear visit and some unclear already handled; fallback ask.
+    return _ask("ambiguous")
+
+
+def apply_follow_up_question(draft_dict: dict, question: dict) -> dict:
+    """Replace-or-append a follow-up question on draft.json content (in memory)."""
+    qid = question["id"]
+    draft_dict["questions"] = [x for x in draft_dict.get("questions", []) if x.get("id") != qid] + [question]
+    return draft_dict
+
+
 def _metric_conflict_cols(specs: list) -> set[str]:
     """Column names chosen as non-skip metrics on more than one source table."""
     sources_by_col: dict[str, set[str]] = {}
@@ -605,7 +854,9 @@ def _conflict_metric_label(col: str, source: str, names: dict | None):
 def build_metrics(specs: list, id_spec: dict | None, template: str, said: dict, names: dict | None = None,
                   per_unit: dict | None = None, grain: list | None = None, links: list | None = None,
                   records_as_visits: bool = False, conflicts_out: list | None = None,
-                  main_source: str | None = None):
+                  main_source: str | None = None,
+                  conversion_denominator: str | None = None,
+                  skip_conversion: bool = False):
     """Measures, metrics and identities from the columns whose meaning the user confirmed.
 
     specs: [{column, role, source, date, dimensions[, columns]}]; id_spec: the order-id column, if any.
@@ -618,6 +869,8 @@ def build_metrics(specs: list, id_spec: dict | None, template: str, said: dict, 
       conflicted roles are not preferred for by_role / formulas.
     conflicts_out: when given, cleared and filled with one dict per conflicted column name:
       {column, entries: [{source, metric_id, label}, ...], main_source} — never silently overwrite.
+    conversion_denominator: when set, force by_role['visits'] to this metric_id for the conversion formula.
+    skip_conversion: when True, do not put visits into by_role (no conversion formula), but keep visit metrics.
     """
     measures, metrics, identities, by_role = {}, {}, [], {}
     nm = lambda c: (names or {}).get(c) or _as_name(c)  # noqa: E731
@@ -655,6 +908,17 @@ def build_metrics(specs: list, id_spec: dict | None, template: str, said: dict, 
                               "unit": "count" if sp["role"] in ("quantity", "visits", "records") else "currency",
                               "role": sp["role"], "source": said, "status": "confirmed"}
         role = sp["role"]
+        if role == "visits" and skip_conversion:
+            # Keep the metric; do not fill by_role['visits'] (no conversion formula).
+            if col in conflict_cols:
+                conflict_entries[col].append({"source": source, "metric_id": metric_id, "label": label})
+            continue
+        if role == "visits" and conversion_denominator is not None:
+            if metric_id == conversion_denominator:
+                by_role["visits"] = metric_id
+            if col in conflict_cols:
+                conflict_entries[col].append({"source": source, "metric_id": metric_id, "label": label})
+            continue
         if col in conflict_cols:
             # Prefer the confirmed main table explicitly — never "whoever was written first".
             if main_source and source == main_source:
@@ -816,8 +1080,28 @@ def confirm(workspace, answers: dict, today: dt.date | None = None) -> dict:
     has_visits_role = any(sp.get("role") == "visits" for sp in specs)
     has_records_role = any(sp.get("role") == "records" for sp in specs)
     records_as_visits = not has_visits_role and has_records_role
-    measures, metrics, identities, by_role = build_metrics(specs, id_spec, answers.get("template", "orders"), said, names,
-                                                           records_as_visits=records_as_visits)
+    visit_specs = [sp for sp in specs if sp.get("role") == "visits"]
+    skip_conversion = False
+    conversion_denominator = None
+    if id_spec and visit_specs:
+        decision = resolve_conversion_denominator(
+            visit_specs, id_spec, {"data": df},
+            answer=answers.get("conversion_denominator"), lang=lang, all_specs=specs)
+        if decision["action"] == "ask":
+            apply_follow_up_question(draft, decision["question"])
+            (ws / "draft.json").write_text(json.dumps(draft, ensure_ascii=False, indent=1, default=str),
+                                           encoding="utf-8")
+            # Lazy import: intake imports draft at module load; NeedsAnswers lives on intake for the CLI.
+            from .intake import NeedsAnswers
+            raise NeedsAnswers(decision["message"], ["conversion_denominator"], [decision["question"]])
+        if decision["action"] == "skip":
+            skip_conversion = True
+        elif decision["action"] == "use":
+            conversion_denominator = decision["metric_id"]
+    measures, metrics, identities, by_role = build_metrics(
+        specs, id_spec, answers.get("template", "orders"), said, names,
+        records_as_visits=records_as_visits,
+        conversion_denominator=conversion_denominator, skip_conversion=skip_conversion)
     north = answers.get("north_star") if answers.get("north_star") in metrics else by_role.get("amount") or next(iter(metrics), None)
     model = {"north_star": north, "measures": measures, "metrics": metrics, "identities": identities,
              "dimensions": {d: {"label": names.get(d) or _as_name(d), "column": d} for d in dims},
