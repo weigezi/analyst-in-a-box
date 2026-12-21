@@ -659,6 +659,7 @@ def test_mixed_cuts_keep_non_structure_main_and_strip_structure_prefix(tmp_path)
     _assert_five_sections_name_main(
         texts, zh_main="渠道=web", en_main="Channel=web",
         zh_dim="渠道", en_dim="Channel", key="web")
+    _assert_html_top_confirm_matches_markdown(texts, named_only=True)
 
     # Drill path: a non-structure leaf under the structure band must not keep that prefix.
     paths2 = _write_tables(tmp_path / "tables_drill", {"orders": _drill_prefix_orders()})
@@ -749,6 +750,78 @@ def test_mixed_cuts_small_sample_stopped_sibling_not_promoted(tmp_path):
             assert "渠道=web" not in block and "Channel=web" not in block, block
 
     _assert_small_sample_whole_report_consistent(texts)
+    _assert_html_top_confirm_matches_markdown(texts, named_only=False)
+
+
+def _strip_tags(text: str) -> str:
+    """Drop HTML tags. Keep a literal '>' that belongs to a band label such as '>='."""
+    out = []
+    i = 0
+    while i < len(text):
+        if text[i] == "<":
+            j = text.find(">", i)
+            if j < 0:
+                out.append(text[i:])
+                break
+            i = j + 1
+            continue
+        out.append(text[i])
+        i += 1
+    return "".join(out).strip()
+
+
+def _md_confirm_items(md: str, lang: str) -> list[str]:
+    title = "待你确认" if lang == "zh" else "Waiting for you"
+    block = _section(md, title)
+    return [line[2:].strip() for line in block.splitlines() if line.startswith("- ")]
+
+
+def _html_top_confirm_items(html: str, lang: str) -> list[str]:
+    """Items in the HTML top summary, not the embedded Markdown full report."""
+    plain = _html_unescape(html)
+    cut = plain.find('id="t-full"')
+    top = plain if cut < 0 else plain[:cut]
+    title = "待你确认" if lang == "zh" else "To confirm"
+    marker = f"<h3>{title}</h3>"
+    start = top.find(marker)
+    if start < 0:
+        return []
+    rest = top[start + len(marker):]
+    nxt = rest.find("<h3>")
+    block = rest if nxt < 0 else rest[:nxt]
+    items = []
+    pos = 0
+    while True:
+        a = block.find("<li>", pos)
+        if a < 0:
+            break
+        b = block.find("</li>", a)
+        if b < 0:
+            break
+        items.append(_strip_tags(block[a + 4:b]))
+        pos = b + 5
+    return items
+
+
+def _assert_html_top_confirm_matches_markdown(texts: dict, *, named_only: bool):
+    """HTML top summary To confirm must list the same items as Markdown Waiting for you."""
+    rows_zh = "行数（分档）"
+    rows_en = "Rows per Order ID (bands)"
+    for lang, named, rows_token in (
+        ("zh", "渠道=web", rows_zh),
+        ("en", "Channel=web", rows_en),
+    ):
+        md_items = _md_confirm_items(texts[f"md_{lang}"], lang)
+        html_items = _html_top_confirm_items(texts[f"html_{lang}"], lang)
+        assert html_items == md_items, (lang, html_items, md_items)
+        if named_only:
+            assert md_items, md_items
+            assert all(named in item for item in md_items), md_items
+            assert all(named in item for item in html_items), html_items
+            assert all(rows_token not in item for item in md_items + html_items), (md_items, html_items)
+        else:
+            assert md_items == [], md_items
+            assert html_items == [], html_items
 
 
 def _html_unescape(text: str) -> str:

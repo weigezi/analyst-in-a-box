@@ -962,30 +962,8 @@ def _three_lines(ws, s, lang, nums: Nums) -> dict:
 
 
 def _confirm_items(ws, s, lang) -> list:
-    t = T[lang]
-    world = World(ws)
-    out = []
-    # HTML "待你确认" is this summary list, not the Markdown heading. When the
-    # structure-first fallback names no main cause, Markdown Waiting is empty,
-    # so this list must stay empty too.
-    if report._structure_fallback(ws, s):
-        return out
-    for g in s.get("gaps", []):
-        slot = next(x for x in s["slots"] if x["id"] == g["slot"])
-        if report._structure_dim(ws, s, slot.get("dimension")):
-            continue
-        out.append(t["gap_mix" if g.get("dominant_term") == "structure" else "gap"].format(seg=report.slot_label(ws, world, slot, lang, s)))
-    seen = set()
-    for c in s.get("to_confirm", []):
-        if c["id"] in seen:
-            continue
-        seen.add(c["id"])
-        what = entry_text(report.find_entry(ws, c["id"]), lang)
-        slot = next(x for x in s["slots"] if x["id"] == c["slot"])
-        cite = next(x for x in slot["citations"] if x["id"] == c["id"])
-        out.append(t["confirm_external"].format(what=what, st=t[cite["checks"]["status"]]) if cite.get("external")
-                   else t["confirm_proposed"].format(what=what))
-    return out
+    """Same Waiting-for-you lines as report.render, including the structure-cut filters."""
+    return report.confirm_items(ws, s, lang)
 
 
 def _fingerprint_state(s: dict) -> bool:

@@ -658,6 +658,44 @@ def _structure_fallback(ws, s) -> bool:
     return _run_has_structure(ws, s) and not n.get("main") and bool(n.get("general_change"))
 
 
+def confirm_items(ws, s, lang) -> list:
+    """The Waiting-for-you lines, without the leading dash.
+
+    Markdown and the HTML top summary both use this list, so the two surfaces
+    name the same gaps and the same records to confirm.
+    """
+    t, world = T[lang], World(ws)
+    out = []
+    structured = _run_has_structure(ws, s)
+    named = {x["id"] for x in _cause_slots(ws, s)}
+    for g in s.get("gaps") or []:
+        slot = next(x for x in s["slots"] if x["id"] == g["slot"])
+        if structured:
+            if _structure_fallback(ws, s):
+                continue
+            if _structure_dim(ws, s, slot.get("dimension")):
+                continue
+            if named and slot.get("id") not in named:
+                continue
+            if not _slot_cut_namable(ws, s, slot):
+                continue
+        out.append(t["gap_mix" if g.get("dominant_term") == "structure" else "gap"].format(
+            seg=slot_label(ws, world, slot, lang, s)))
+    seen = set()
+    for c in s.get("to_confirm") or []:
+        if c["id"] in seen:
+            continue
+        seen.add(c["id"])
+        what = entry_text(find_entry(ws, c["id"]), lang)
+        slot = next(x for x in s["slots"] if x["id"] == c["slot"])
+        cite = next(x for x in slot["citations"] if x["id"] == c["id"])
+        if cite.get("external"):
+            out.append(t["confirm_external"].format(what=what, st=t[cite["checks"]["status"]]))
+        else:
+            out.append(t["confirm_proposed"].format(what=what))
+    return out
+
+
 def _cause_slots(ws, s):
     """Leaf slots that may be named as a cause.
 
@@ -1887,32 +1925,7 @@ def render(ws, s, lang="zh", out_dir: Path | None = None) -> str:
 
     if not blocked and (s["gaps"] or s["to_confirm"]):
         L += [f"## {t['confirm']}", ""]
-        structured = _run_has_structure(ws, s)
-        named = {x["id"] for x in _cause_slots(ws, s)}
-        for g in s["gaps"]:
-            slot = next(x for x in s["slots"] if x["id"] == g["slot"])
-            if structured:
-                if _structure_fallback(ws, s):
-                    continue
-                if _structure_dim(ws, s, slot.get("dimension")):
-                    continue
-                if named and slot.get("id") not in named:
-                    continue
-                if not _slot_cut_namable(ws, s, slot):
-                    continue
-            L.append("- " + t["gap_mix" if g.get("dominant_term") == "structure" else "gap"].format(seg=slot_label(ws, world, slot, lang, s)))
-        seen = set()
-        for c in s["to_confirm"]:
-            if c["id"] in seen:
-                continue
-            seen.add(c["id"])
-            what = entry_text(find_entry(ws, c["id"]), lang)
-            slot = next(x for x in s["slots"] if x["id"] == c["slot"])
-            cite = next(x for x in slot["citations"] if x["id"] == c["id"])
-            if cite.get("external"):
-                L.append("- " + t["confirm_external"].format(what=what, st=t[cite["checks"]["status"]]))
-            else:
-                L.append("- " + t["confirm_proposed"].format(what=what))
+        L += ["- " + item for item in confirm_items(ws, s, lang)]
         L.append("")
 
     cov = s["coverage"]
