@@ -180,7 +180,7 @@ T = {
         "recent_line": "最近几周（{whole}整体 / {seg}）：{items}。", "weight_of": "「{seg}」的占比",
         "secondary": "另外过线的解释格是 **{seg}**：{v}。",
         "general_change": "这是普遍变化：没有解释格同时过贡献度、超额倍数和占比变化三条线。下面给出分布和余差，不硬造主因。",
-        "structure_only": "「{dim}」这一刀是这个指标自己的结构，不是外部原因。",
+        "structure_only": "「{dim}」这一刀只切在这个指标自己的结构上。",
         "structure_only_why": "这一刀是这个指标自己的结构，所以不点名外部原因。",
         "structure_only_who": "这一刀是这个指标自己的结构，所以不点名负责人。",
         "general_change_dist": "分布：{items}。",
@@ -423,7 +423,7 @@ T = {
         "recent_line": "The last weeks ({whole} as a whole / {seg}): {items}.", "weight_of": "the share of \"{seg}\"",
         "secondary": "Another explanation cell that clears the gates is **{seg}**: {v}.",
         "general_change": "This is a general change: no explanation cell clears contribution, excess multiple, and share change together. Distribution and residual are shown; no main cause is invented.",
-        "structure_only": "The cut by {dim} is this metric's own structure, not an outside cause.",
+        "structure_only": "The cut by {dim} splits this metric's own structure.",
         "structure_only_why": "This cut is the metric's own structure, so no outside cause is named.",
         "structure_only_who": "This cut is the metric's own structure, so nobody is named.",
         "general_change_dist": "Distribution: {items}.",
@@ -610,10 +610,56 @@ def slot_label(ws, world, slot, lang, s=None):
     return " → ".join(f"{label(ws.dimensions[d].get('label', d), lang)}={seg_label(ws, world, d, v, lang)}" for d, v in parts)
 
 
+def _slot_cut(s, slot):
+    idx = slot.get("cut")
+    cuts = s.get("cuts") or []
+    if idx is None or idx < 0 or idx >= len(cuts):
+        return None
+    return cuts[idx]
+
+
+def _slot_cut_namable(ws, s, slot) -> bool:
+    """A stopped or under-sampled cut must not be named in Why / Who / Waiting for you."""
+    cut = _slot_cut(s, slot)
+    if not cut:
+        return True
+    then = ((cut.get("decision") or {}).get("then") or {})
+    if then.get("action") == "stop":
+        return False
+    n = (cut.get("gate") or {}).get("top1_n")
+    if n is None:
+        return True
+    try:
+        return float(n) >= float(param(ws, "segment_min_n"))
+    except (TypeError, ValueError):
+        return True
+
+
+def _slot_matches_main(slot, main) -> bool:
+    if not main:
+        return False
+    dim, key = main.get("dimension"), main.get("key")
+    if slot.get("dimension") == dim and slot.get("value") == key:
+        return True
+    return any(d == dim and v == key for d, v in (slot.get("path") or []))
+
+
 def _cause_slots(ws, s):
-    """Leaf slots that may be named as a cause. Structure dims are display-only."""
-    return [x for x in s.get("slots") or []
-            if x.get("leaf", True) and not _structure_dim(ws, s, x.get("dimension"))]
+    """Leaf slots that may be named as a cause. Structure dims are display-only.
+
+    When narrative.main is set, Why / Who / Waiting for you name that same cause.
+    A stopped or under-sampled leaf is not named.
+    """
+    slots = [x for x in s.get("slots") or []
+             if x.get("leaf", True) and not _structure_dim(ws, s, x.get("dimension"))
+             and _slot_cut_namable(ws, s, x)]
+    narr = s.get("narrative") or {}
+    main = narr.get("main")
+    if main:
+        matched = [x for x in slots if _slot_matches_main(x, main)]
+        if matched:
+            return matched
+    return slots
 
 
 def _structure_only_dim(ws, s):
@@ -1816,9 +1862,14 @@ def render(ws, s, lang="zh", out_dir: Path | None = None) -> str:
 
     if not blocked and (s["gaps"] or s["to_confirm"]):
         L += [f"## {t['confirm']}", ""]
+        named = {x["id"] for x in _cause_slots(ws, s)}
         for g in s["gaps"]:
             slot = next(x for x in s["slots"] if x["id"] == g["slot"])
             if _structure_dim(ws, s, slot.get("dimension")):
+                continue
+            if named and slot.get("id") not in named:
+                continue
+            if not _slot_cut_namable(ws, s, slot):
                 continue
             L.append("- " + t["gap_mix" if g.get("dominant_term") == "structure" else "gap"].format(seg=slot_label(ws, world, slot, lang, s)))
         seen = set()

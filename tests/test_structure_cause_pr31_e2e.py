@@ -451,11 +451,13 @@ def test_negative_same_amount_name_from_detail_sum_is_source_aware(tmp_path):
 
 # ---------- review: mixed cuts, structure-only, note placement ----------
 
-def _mixed_channel_orders(seed=5, start="2025-05-01", end="2026-06-28", per_day=22):
+def _mixed_channel_orders(seed=5, start="2025-05-01", end="2026-06-28", per_day=22, web_p=0.18):
     """Multi-row orders where a late web jump is a real channel finding.
 
     Amount-per-row also moves, so the metric-derived band is a structure cut beside
-    the rows-per-order band, channel and region.
+    the rows-per-order band, channel and region. Default web share stays small so a
+    current-window web group can fall under the sample threshold; raise per_day and
+    web_p when the sibling must clear that threshold.
     """
     rng = np.random.default_rng(seed)
     days = pd.date_range(start, end, freq="D")
@@ -464,7 +466,7 @@ def _mixed_channel_orders(seed=5, start="2025-05-01", end="2026-06-28", per_day=
     if len(od) < n_orders:
         od = np.resize(days.to_numpy(), n_orders)
     size = rng.choice([1, 2, 3, 4, 5, 6], n_orders, p=[0.25, 0.3, 0.2, 0.12, 0.08, 0.05])
-    channel = rng.choice(["web", "app", "store"], n_orders, p=[0.18, 0.50, 0.32])
+    channel = rng.choice(["web", "app", "store"], n_orders, p=[web_p, 0.50, 0.50 - web_p])
     region = rng.choice(["north", "south"], n_orders, p=[0.55, 0.45])
     unit = rng.lognormal(np.log(np.where(channel == "web", 70.0, np.where(channel == "app", 110.0, 90.0))), 0.25, n_orders)
     late = pd.to_datetime(od) >= pd.Timestamp(end) - pd.Timedelta(days=13)
@@ -540,8 +542,61 @@ def _run_dims(ws_path: Path, first_run: dict, metric: str, dimensions: list[str]
     return W, state, _render_both(W, state)
 
 
+def _current_window_orders(frame: pd.DataFrame, state: dict, *, channel: str | None = None) -> int:
+    start, end = str(state["current"][0]), str(state["current"][1])
+    cur = frame[(frame["dt"] >= start) & (frame["dt"] <= end)]
+    if channel is not None:
+        cur = cur[cur["channel"] == channel]
+    return int(cur["order_id"].nunique())
+
+
+def _five_section_titles(lang: str) -> tuple[tuple[str, ...], ...]:
+    if lang == "zh":
+        return (("结论",), ("拆解",), ("为什么",), ("谁该做什么",), ("待你确认",))
+    return (("Conclusion",), ("Breakdown",), ("Why",), ("Who should act",), ("Waiting for you",))
+
+
+def _assert_five_sections_name_main(texts: dict, *, zh_main: str, en_main: str,
+                                   zh_dim: str, en_dim: str, key: str):
+    """Conclusion / Why / Who / Waiting name the same main cause; Breakdown shows that cut."""
+    for lang, main, dim in (("zh", zh_main, zh_dim), ("en", en_main, en_dim)):
+        md = texts[f"md_{lang}"]
+        html = texts[f"html_{lang}"]
+        conclusion, breakdown, why, who, confirm = (
+            _section(md, *titles) for titles in _five_section_titles(lang)
+        )
+        for block in (conclusion, why, who, confirm):
+            assert main in block, (lang, main, block[:900])
+        assert dim in breakdown and key in breakdown, breakdown[:900]
+        assert "样本太少，不点名" not in breakdown
+        assert "too small to name" not in breakdown
+        for block in (conclusion, why, who, confirm, html):
+            assert main in block, (lang, main, block[:900])
+
+
+def _assert_five_sections_do_not_name(texts: dict, *, banned: tuple[str, ...],
+                                     stop_zh: str, stop_en: str):
+    """A stopped, un-namable sibling must not be named as the cause in any of the five sections."""
+    for lang, stop in (("zh", stop_zh), ("en", stop_en)):
+        md = texts[f"md_{lang}"]
+        html = texts[f"html_{lang}"]
+        conclusion, breakdown, why, who, confirm = (
+            _section(md, *titles) for titles in _five_section_titles(lang)
+        )
+        assert stop in breakdown, breakdown[:1200]
+        for block in (conclusion, why, who, confirm):
+            for token in banned:
+                assert token not in block, (lang, token, block[:900])
+        for token in banned:
+            # HTML embeds the full report; the named-cause lines must still omit the stopped group.
+            assert f"**{token}**" not in html, html[:1500]
+            assert f"「{token}」" not in html or stop in html
+
+
 def test_mixed_cuts_keep_non_structure_main_and_strip_structure_prefix(tmp_path):
-    paths = _write_tables(tmp_path / "tables", {"orders": _mixed_channel_orders()})
+    # Enough current-window web orders that the channel cut may name a winner.
+    frame = _mixed_channel_orders(per_day=40, web_p=0.28)
+    paths = _write_tables(tmp_path / "tables", {"orders": frame})
     ws = tmp_path / "ws"
     draft = intake.init(paths, ws, lang="en")
     props = _proposals(draft)
@@ -563,6 +618,9 @@ def test_mixed_cuts_keep_non_structure_main_and_strip_structure_prefix(tmp_path)
     channel_cut = next(c for c in state["cuts"] if c["dimension"] == "channel" and not c.get("filters"))
     judged = judge_cut(channel_cut["result"], W, dimension="channel")
     assert judged["kind"] == "findings" and judged["main"]["cell"]["key"] == "web"
+    assert (channel_cut.get("decision") or {}).get("then", {}).get("action") != "stop", channel_cut.get("decision")
+    assert float((channel_cut.get("gate") or {}).get("top1_n") or 0) >= 30
+    assert _current_window_orders(frame, state, channel="web") >= 30
 
     narr = state.get("narrative") or {}
     assert narr.get("general_change") is False, narr
@@ -587,6 +645,10 @@ def test_mixed_cuts_keep_non_structure_main_and_strip_structure_prefix(tmp_path)
         html = texts[f"html_{lang}"]
         assert general not in html.split("Three lines")[0] if lang == "en" else True
         assert conclusion.count(general) == 0
+
+    _assert_five_sections_name_main(
+        texts, zh_main="渠道=web", en_main="Channel=web",
+        zh_dim="渠道", en_dim="Channel", key="web")
 
     # Drill path: a non-structure leaf under the structure band must not keep that prefix.
     paths2 = _write_tables(tmp_path / "tables_drill", {"orders": _drill_prefix_orders()})
@@ -618,6 +680,63 @@ def test_mixed_cuts_keep_non_structure_main_and_strip_structure_prefix(tmp_path)
     assert "渠道=web" in zh_conc or "Channel=web" in en_conc
     assert "这是普遍变化" not in zh_conc
     assert "This is a general change" not in en_conc
+
+
+def test_mixed_cuts_small_sample_stopped_sibling_not_promoted(tmp_path):
+    """A non-structure sibling that stops for a too-small sample must not become the main cause."""
+    frame = _mixed_channel_orders()
+    paths = _write_tables(tmp_path / "tables", {"orders": frame})
+    ws = tmp_path / "ws"
+    draft = intake.init(paths, ws, lang="en")
+    props = _proposals(draft)
+    amount_band = props["per_key_ratio"]["dimension"]
+    rows_band = props["per_key_rows"]["dimension"]
+    out, _ = _confirm(ws, draft, dict(
+        date_column="dt", order_id="order_id", template="orders",
+        measure_columns=["amount"], measure_roles={"amount": "amount"},
+        dimensions=["channel", "region"], single_point_share=0.5,
+    ))
+    W, state, texts = _run_dims(
+        ws, out["first_run"], "amount",
+        [amount_band, rows_band, "channel", "region"], tmp_path / "out_each", mode="each")
+    from aib.explanation_cells import judge_cut
+
+    channel_cut = next(c for c in state["cuts"] if c["dimension"] == "channel" and not c.get("filters"))
+    decision = (channel_cut.get("decision") or {}).get("then") or {}
+    assert decision.get("action") == "stop", decision
+    assert decision.get("reason") == "top_group_too_small", decision
+    assert float((channel_cut.get("gate") or {}).get("top1_n") or 0) < 30
+    assert _current_window_orders(frame, state, channel="web") < 30
+    judged = judge_cut(channel_cut["result"], W, dimension="channel")
+    assert judged["kind"] == "findings" and judged["main"]["cell"]["key"] == "web"
+    # No channel leaf: mode=each only opens a leaf when the cut drills.
+    assert not any(sl.get("dimension") == "channel" and sl.get("leaf") for sl in state.get("slots") or [])
+
+    narr = state.get("narrative") or {}
+    main = narr.get("main") or {}
+    assert main.get("dimension") != "channel", main
+    assert main.get("key") != "web", main
+
+    _assert_five_sections_do_not_name(
+        texts,
+        banned=("渠道=web", "Channel=web"),
+        stop_zh="样本太少，不点名",
+        stop_en="too small to name",
+    )
+    # Conclusion must follow Breakdown: the stopped group is not the named cause.
+    zh_conc = _section(texts["md_zh"], "结论", "Conclusion")
+    en_conc = _section(texts["md_en"], "结论", "Conclusion")
+    assert "渠道=web" not in zh_conc, zh_conc
+    assert "Channel=web" not in en_conc, en_conc
+    # Remaining cause sections stay aligned with Breakdown rather than the stopped sibling.
+    for lang, titles in (
+        ("zh", (("为什么",), ("谁该做什么",), ("待你确认",))),
+        ("en", (("Why",), ("Who should act",), ("Waiting for you",))),
+    ):
+        md = texts[f"md_{lang}"]
+        for title in titles:
+            block = _section(md, *title)
+            assert "渠道=web" not in block and "Channel=web" not in block, block
 
 
 def test_structure_only_cut_complete_conclusion_and_skips_why_who(tmp_path):

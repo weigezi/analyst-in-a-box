@@ -250,8 +250,63 @@ def _cut_judgment(ws, cut):
     return explanation_cells.judge_cut(cut["result"], ws, dimension=cut.get("dimension"))
 
 
+def _cut_stop_forbids_naming(cut) -> bool:
+    """Breakdown stopped this cut, so the report must not name its top group as a cause."""
+    then = ((cut.get("decision") or {}).get("then") or {})
+    return then.get("action") == "stop"
+
+
+def _cut_sample_too_small(ws, cut) -> bool:
+    n = (cut.get("gate") or {}).get("top1_n")
+    if n is None:
+        return False
+    try:
+        return float(n) < float(param(ws, "segment_min_n"))
+    except (TypeError, ValueError):
+        return False
+
+
+def _leaf_backs_finding(ws, s, cut, judgment) -> bool:
+    """True when an eligible non-structure leaf slot names this cut's finding."""
+    dim = cut.get("dimension")
+    key = ((judgment.get("main") or {}).get("cell") or {}).get("key")
+    if not dim or key is None:
+        return False
+    leaves = [sl for sl in (s.get("slots") or []) if sl.get("leaf", True)]
+    if not leaves:
+        return False
+    slots_by_id = {sl.get("id"): sl for sl in (s.get("slots") or []) if sl.get("id")}
+    for sl in leaves:
+        if _is_structure_dim(ws, s, sl.get("dimension")):
+            continue
+        if sl.get("dimension") == dim and sl.get("value") == key:
+            return True
+        if any(d == dim and v == key for d, v in (sl.get("path") or [])):
+            return True
+        for sid in sl.get("merged_from") or []:
+            src = slots_by_id.get(sid) or {}
+            if src.get("dimension") == dim and src.get("value") == key:
+                return True
+    return False
+
+
+def _finding_may_be_named(ws, s, cut, judgment, *, require_leaf: bool) -> bool:
+    if not cut or not judgment:
+        return False
+    if _cut_stop_forbids_naming(cut) or _cut_sample_too_small(ws, cut):
+        return False
+    if require_leaf and (s.get("slots") or []) and not _leaf_backs_finding(ws, s, cut, judgment):
+        return False
+    return True
+
+
 def _non_structure_finding(ws, s):
-    """A sibling or later cut whose dimension is not structure and that cleared the three gates."""
+    """A sibling or later cut whose dimension is not structure and that cleared the three gates.
+
+    A cut whose stop decision forbids naming a winner, whose top group is under the
+    sample threshold, or that is not backed by an eligible non-structure leaf slot
+    is not promoted into narrative.main.
+    """
     scope_dims = set(s.get("question_scope") or {})
     best = None
     for cut in s.get("cuts") or []:
@@ -262,6 +317,8 @@ def _non_structure_finding(ws, s):
             continue
         judgment = _cut_judgment(ws, cut)
         if not judgment or judgment.get("kind") != "findings" or not judgment.get("main"):
+            continue
+        if not _finding_may_be_named(ws, s, cut, judgment, require_leaf=True):
             continue
         contrib = ((judgment["main"].get("cell") or {}).get("contribution") or 0.0)
         if best is None or contrib > best[0]:
@@ -334,12 +391,14 @@ def build(ws, s) -> dict:
             out["general_change"] = True
             out["main"] = None
         elif judgment.get("kind") == "findings" and judgment.get("main"):
-            f0 = judgment["main"]
-            out["main"] = {
-                "dimension": first["dimension"], "key": f0["cell"]["key"],
-                "value": f0["cell"].get("value"), "status": "finding", "path": [],
-                "gates": f0.get("gates"),
-            }
+            # A stopped or under-sampled first cut must not name a winner either.
+            if _finding_may_be_named(ws, s, first, judgment, require_leaf=False):
+                f0 = judgment["main"]
+                out["main"] = {
+                    "dimension": first["dimension"], "key": f0["cell"]["key"],
+                    "value": f0["cell"].get("value"), "status": "finding", "path": [],
+                    "gates": f0.get("gates"),
+                }
     sl = leaf(s)
     if sl and sl.get("dimension") not in scope_dims:
         cut = s["cuts"][sl["cut"]]
