@@ -233,7 +233,7 @@ def _rebound(s) -> dict | None:
 
 
 def build(ws, s) -> dict:
-    from . import explanation_cells
+    from . import explanation_cells, structure_cause
 
     out = {"main": None, "secondary": None, "offsets": [], "ruled_out": [], "rest": None, "onset": None,
            "recent_weeks": [], "estimate_notes": [], "rebound": None,
@@ -266,12 +266,14 @@ def build(ws, s) -> dict:
             out["general_change"] = True
             out["main"] = None
         elif judgment.get("kind") == "findings" and judgment.get("main"):
-            f0 = judgment["main"]
-            out["main"] = {
-                "dimension": first["dimension"], "key": f0["cell"]["key"],
-                "value": f0["cell"].get("value"), "status": "finding", "path": [],
-                "gates": f0.get("gates"),
-            }
+            # Derived dims built from the metric show structure, not a cause — never main-cause.
+            if not structure_cause.dimension_comes_from_metric(ws, s["metric"], first["dimension"]):
+                f0 = judgment["main"]
+                out["main"] = {
+                    "dimension": first["dimension"], "key": f0["cell"]["key"],
+                    "value": f0["cell"].get("value"), "status": "finding", "path": [],
+                    "gates": f0.get("gates"),
+                }
     sl = leaf(s)
     if sl and sl.get("dimension") not in scope_dims:
         cut = s["cuts"][sl["cut"]]
@@ -288,7 +290,8 @@ def build(ws, s) -> dict:
             cell_ok = any(f["cell"].get("key") == sl["value"] for f in leaf_judgment.get("findings") or [])
         else:
             cell_ok = True
-        if cell_ok and not out["general_change"]:
+        leaf_is_structure = structure_cause.dimension_comes_from_metric(ws, s["metric"], sl["dimension"])
+        if cell_ok and not out["general_change"] and not leaf_is_structure:
             out["main"] = {"slot": sl["id"], "dimension": sl["dimension"], "key": sl["value"], "path": sl["path"],
                            "value": row.get(vf), "term": sl.get("dominant_term"), "status": sl["status"]}
             out["explanation"] = leaf_judgment or out.get("explanation")
@@ -304,6 +307,13 @@ def build(ws, s) -> dict:
                     out["ruled_out"].append({"kind": "record_cannot_explain", "id": c["id"], "why": c["explains"]})
                 elif c.get("external") and c["checks"]["status"] != "supported":
                     out["ruled_out"].append({"kind": "outside_event_not_proven", "id": c["id"], "why": c["checks"]["status"]})
+        elif cell_ok and leaf_is_structure and not out["general_change"]:
+            # Structure dim cleared the gates: keep distribution, never elevate to main cause.
+            out["explanation"] = leaf_judgment or out.get("explanation")
+            if leaf_judgment:
+                out["distribution"] = leaf_judgment.get("distribution")
+                out["residual"] = leaf_judgment.get("residual")
+            out["secondary"] = None
         elif out.get("main") and not out.get("general_change"):
             # Parent cut already cleared the three gates; leaf did not. Keep the parent finding —
             # do not invent a deeper main cause, and do not wipe a valid parent finding.
