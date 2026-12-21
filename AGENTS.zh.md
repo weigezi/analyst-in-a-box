@@ -1,3 +1,5 @@
+> **必读：** 改第一行代码之前，先读 [CONSTITUTION.zh.md](CONSTITUTION.zh.md)。
+
 # 初心与设计：改任何东西之前先读这页
 
 [English](AGENTS.md)
