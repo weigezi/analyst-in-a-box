@@ -7,7 +7,9 @@ second table is needed, regions or shipments. No demo answers are read.
 from __future__ import annotations
 
 import datetime as dt
+import hashlib
 import json
+import re
 from pathlib import Path
 
 import pandas as pd
@@ -134,6 +136,26 @@ def _problems(out) -> list[str]:
 
 def _problem_text(out) -> str:
     return "\n".join(_problems(out))
+
+
+def _solution_text(out) -> str:
+    parts = _problems(out)
+    nxt = out.get("next") if isinstance(out, dict) else None
+    if nxt:
+        parts.append(str(nxt))
+    return "\n".join(parts)
+
+
+def _workspace_digest(ws: Path) -> dict[str, str]:
+    out = {}
+    for path in sorted(ws.rglob("*")):
+        if path.is_file():
+            out[str(path.relative_to(ws))] = hashlib.sha256(path.read_bytes()).hexdigest()
+    return out
+
+
+def _strip_timestamps(text: str) -> str:
+    return re.sub(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}", "<ts>", text)
 
 
 def _setup_multi(tmp_path: Path):
@@ -653,15 +675,17 @@ def test_brought_back_scope_that_names_a_dropped_dimension_is_kept_and_named(pat
     assert scopes["app_only"]["source"]["quote"] == "keep app rows only"
     text = _problem_text(out)
     assert "app_only" in text or "channel" in text
-    # The kept scope still names a dropped dimension. A run of the default question is
-    # recorded by the caller; workspace_valid currently refuses unknown scope dimensions.
-    try:
-        _run_and_check(ws, out["first_run"], tmp_path, _orders_frame())
-    except Exception:
-        summary = run(Workspace(ws), out["first_run"], out_dir=tmp_path / "run_conflict")
-        assert summary.get("blocked")
-        detail = " ".join(str(c.get("detail") or "") for c in summary.get("checks") or [])
-        assert "channel" in detail or "app_only" in detail
+    summary = run(Workspace(ws), out["first_run"], out_dir=tmp_path / "run_conflict")
+    assert summary.get("blocked"), [c for c in summary.get("checks") or [] if not c.get("pass")]
+    detail = " ".join(str(c.get("detail") or "") for c in summary.get("checks") or [])
+    assert "channel" in detail or "app_only" in detail
+    solution = _solution_text(out)
+    assert "confirm" in solution.lower()
+    assert "correct" in solution.lower()
+    assert "retire" not in solution.lower()
+    # Follow the returned solution: confirm again and select the dropped dimension.
+    restored = _confirm(fn, ws, answers)
+    _run_and_check(ws, restored["first_run"], tmp_path, _orders_frame())
 
 
 # ---------- card_approval ----------
@@ -718,3 +742,243 @@ def test_first_confirm_without_later_records_matches_a_twin_workspace(path, tmp_
     if path == "old":
         # adding confirm_input.json is allowed; the four files stay the original shape
         assert "problems" not in out1 or out1.get("problems") in (None, [])
+
+
+# ---------- rework: failed confirm leaves the workspace unchanged ----------
+
+def _expect_confirm_failure(fn, ws, answers):
+    before = _workspace_digest(ws)
+    with pytest.raises(Exception) as caught:
+        _confirm(fn, ws, answers)
+    assert not isinstance(caught.value, intake.NeedsAnswers)
+    assert _workspace_digest(ws) == before
+    return caught.value
+
+
+@pytest.mark.parametrize("path", ["multi", "single_new", "old"])
+def test_failed_confirm_bad_date_column_leaves_workspace_unchanged(path, tmp_path):
+    ws, answers, fn = SETUPS[path](tmp_path)
+    _confirm(fn, ws, answers)
+    _record_later(ws)
+    bad = dict(answers)
+    bad["date_column"] = "no_such_date"
+    _expect_confirm_failure(fn, ws, bad)
+    project = _read_yaml(ws / "project.yaml")
+    assert "columns" in project
+    assert project.get("onboarding")
+
+
+def test_old_path_bad_dimensions_leaves_workspace_unchanged(tmp_path):
+    ws, answers, fn = _setup_old(tmp_path)
+    _confirm(fn, ws, answers)
+    _record_later(ws)
+    before_project = _read_yaml(ws / "project.yaml")
+    assert "columns" in before_project and before_project.get("onboarding")
+    bad = dict(answers)
+    bad["dimensions"] = ["no_such_col"]
+    _expect_confirm_failure(fn, ws, bad)
+    project = _read_yaml(ws / "project.yaml")
+    assert project.get("columns") == before_project.get("columns")
+    assert project.get("onboarding") == before_project.get("onboarding")
+
+
+@pytest.mark.parametrize("path", ["multi", "single_new", "old"])
+def test_missing_role_is_failure_or_needs_answers_without_rewriting_records(path, tmp_path):
+    ws, answers, fn = SETUPS[path](tmp_path)
+    before = _workspace_digest(ws)
+    bad = dict(answers)
+    if path == "old":
+        bad.pop("role:amount")
+        with pytest.raises(ValueError):
+            _confirm(fn, ws, bad)
+        assert _workspace_digest(ws) == before
+    else:
+        bad.pop("measure_roles")
+        with pytest.raises(intake.NeedsAnswers):
+            _confirm(fn, ws, bad)
+        after = _workspace_digest(ws)
+        changed = sorted(k for k in set(before) | set(after) if before.get(k) != after.get(k))
+        assert changed in ([], ["draft.json"])
+
+
+def test_needs_answers_only_changes_draft_json(tmp_path):
+    paths = _write_tables(tmp_path / "tables", with_shipments=True)
+    ws = tmp_path / "ws"
+    intake.init([paths["orders"], paths["shipments"]], ws, lang="en")
+    first = _intake_answers(extra={
+        "kind:shipments": "ignore",
+        "link:shipments.region>orders.region": "no",
+        "link:shipments.channel>orders.channel": "no",
+    })
+    _confirm(intake.confirm, ws, first)
+    _record_later(ws)
+    before = _workspace_digest(ws)
+    with pytest.raises(intake.NeedsAnswers):
+        _confirm(intake.confirm, ws, {"main_table": "shipments"})
+    after = _workspace_digest(ws)
+    changed = sorted(k for k in set(before) | set(after) if before.get(k) != after.get(k))
+    assert changed == ["draft.json"]
+    assert _read_yaml(ws / "model.yaml").get("scopes")
+    assert _read_yaml(ws / "project.yaml").get("onboarding")
+
+
+# ---------- rework: same value, later current, never-stored item ----------
+
+@pytest.mark.parametrize("path", ["multi", "single_new", "old"])
+def test_same_threshold_written_as_string_keeps_later_value(path, tmp_path):
+    ws, answers, fn = SETUPS[path](tmp_path)
+    _confirm(fn, ws, answers)
+    rules = _read_yaml(ws / "rules.yaml")
+    rules["params"]["single_point_min_share"] = {
+        "value": 0.7,
+        "source": {"kind": "user", "date": TODAY.isoformat(), "quote": "use 0.7"},
+        "status": "confirmed",
+    }
+    _dump_yaml(ws / "rules.yaml", rules)
+    again = dict(answers)
+    again["single_point_share"] = "0.5"
+    out = _confirm(fn, ws, again)
+    kept = _read_yaml(ws / "rules.yaml")["params"]["single_point_min_share"]
+    assert kept["value"] == 0.7
+    assert kept["source"]["quote"] == "use 0.7"
+    text = _problem_text(out)
+    assert "0.7" in text or "single_point" in text.lower() or "threshold" in text.lower() or "现值" in text
+
+
+@pytest.mark.parametrize("path", ["multi", "single_new", "old"])
+def test_same_north_star_answer_keeps_later_changed_north_star(path, tmp_path):
+    ws, answers, fn = SETUPS[path](tmp_path)
+    _confirm(fn, ws, answers)
+    model = _read_yaml(ws / "model.yaml")
+    assert "id_count" in (model.get("metrics") or {})
+    model["north_star"] = "id_count"
+    _dump_yaml(ws / "model.yaml", model)
+    out = _confirm(fn, ws, answers)
+    assert _read_yaml(ws / "model.yaml")["north_star"] == "id_count"
+    text = _problem_text(out)
+    assert "id_count" in text or "north" in text.lower() or "北极星" in text
+
+
+@pytest.mark.parametrize("path", ["multi", "single_new", "old"])
+def test_answered_omitted_then_same_string_answer_keeps_later_value(path, tmp_path):
+    ws, answers, fn = SETUPS[path](tmp_path)
+    _confirm(fn, ws, answers)
+    rules = _read_yaml(ws / "rules.yaml")
+    rules["params"]["single_point_min_share"] = {
+        "value": 0.7,
+        "source": {"kind": "user", "date": TODAY.isoformat(), "quote": "use 0.7 after the first confirm"},
+        "status": "confirmed",
+    }
+    _dump_yaml(ws / "rules.yaml", rules)
+    omitted = dict(answers)
+    omitted.pop("single_point_share")
+    _confirm(fn, ws, omitted)
+    assert _read_yaml(ws / "rules.yaml")["params"]["single_point_min_share"]["value"] == 0.7
+    again = dict(answers)
+    again["single_point_share"] = "0.5"
+    out = _confirm(fn, ws, again)
+    kept = _read_yaml(ws / "rules.yaml")["params"]["single_point_min_share"]
+    assert kept["value"] == 0.7
+    text = _problem_text(out)
+    assert "0.7" in text or "single_point" in text.lower() or "threshold" in text.lower() or "现值" in text
+
+
+def test_old_path_never_stored_item_then_explicit_answer_writes_this_and_names_both(tmp_path):
+    ws, answers, fn = _setup_old(tmp_path)
+    _confirm(fn, ws, answers)
+    _record_later(ws)
+    saved = ws / "confirm_input.json"
+    if saved.exists():
+        saved.unlink()
+    omitted = dict(answers)
+    omitted.pop("single_point_share")
+    _confirm(fn, ws, omitted)
+    assert _read_yaml(ws / "rules.yaml")["params"]["single_point_min_share"]["value"] == 0.7
+    out = _confirm(fn, ws, answers)  # explicit 0.5; last record never stored this item
+    assert _read_yaml(ws / "rules.yaml")["params"]["single_point_min_share"]["value"] == 0.5
+    text = _problem_text(out)
+    assert "0.7" in text and "0.5" in text
+
+
+# ---------- rework: second confirm does not add empty findings ----------
+
+@pytest.mark.parametrize("path", ["multi", "single_new", "old"])
+def test_second_same_confirm_keeps_report_definitions_and_fingerprint(path, tmp_path):
+    ws, answers, fn = SETUPS[path](tmp_path)
+    first = _confirm(fn, ws, answers)
+    world_first = _read_yaml(ws / "world.yaml")
+    assert "findings" not in world_first
+    assert "candidates" not in world_first
+    run1 = run(Workspace(ws), first["first_run"], out_dir=tmp_path / "run1")
+    report_en = (tmp_path / "run1" / "report.en.md").read_text(encoding="utf-8")
+    report_zh = (tmp_path / "run1" / "report.zh.md").read_text(encoding="utf-8")
+    second = _confirm(fn, ws, answers)
+    world_second = _read_yaml(ws / "world.yaml")
+    assert "findings" not in world_second
+    assert "candidates" not in world_second
+    run2 = run(Workspace(ws), second["first_run"], out_dir=tmp_path / "run2")
+    assert run2.get("definitions") == run1.get("definitions")
+    assert run2.get("fingerprint") == run1.get("fingerprint")
+    assert _strip_timestamps((tmp_path / "run2" / "report.en.md").read_text(encoding="utf-8")) == _strip_timestamps(report_en)
+    assert _strip_timestamps((tmp_path / "run2" / "report.zh.md").read_text(encoding="utf-8")) == _strip_timestamps(report_zh)
+
+
+# ---------- rework: conflict solution, retire is not a solution ----------
+
+@pytest.mark.parametrize("path", ["multi", "single_new", "old"])
+def test_conflict_solution_mentions_reapproval_when_card_approval_dropped(path, tmp_path):
+    ws, answers, fn = SETUPS[path](tmp_path)
+    _confirm(fn, ws, answers)
+    _record_later(ws)
+    evolve.apply(ws, {
+        "type": "add_scope",
+        "quote": "keep app rows only",
+        "entry": {
+            "id": "app_only",
+            "label": {"en": "App only", "zh": "仅应用"},
+            "include": {"channel": ["app"]},
+            "exclude": {},
+        },
+    }, today=TODAY)
+    changed = dict(answers)
+    changed["dimensions"] = ["region"]
+    out = _confirm(fn, ws, changed)
+    assert "card_approval" not in _read_yaml(ws / "model.yaml")
+    solution = _solution_text(out)
+    assert "confirm-card" in solution
+    assert "retire" not in solution.lower()
+    summary = run(Workspace(ws), out["first_run"], out_dir=tmp_path / "run_conflict_approval")
+    assert summary.get("blocked")
+
+
+@pytest.mark.parametrize("path", ["multi", "single_new", "old"])
+def test_retiring_conflict_scope_does_not_unblock_default_question(path, tmp_path):
+    ws, answers, fn = SETUPS[path](tmp_path)
+    _confirm(fn, ws, answers)
+    evolve.apply(ws, {
+        "type": "add_scope",
+        "quote": "keep app rows only",
+        "entry": {
+            "id": "app_only",
+            "label": {"en": "App only", "zh": "仅应用"},
+            "include": {"channel": ["app"]},
+            "exclude": {},
+        },
+    }, today=TODAY)
+    changed = dict(answers)
+    changed["dimensions"] = ["region"]
+    out = _confirm(fn, ws, changed)
+    assert "retire" not in _solution_text(out).lower()
+    evolve.apply(ws, {
+        "type": "retire",
+        "quote": "retire the app-only scope",
+        "bucket": "scopes",
+        "id": "app_only",
+    }, today=TODAY)
+    summary = run(Workspace(ws), out["first_run"], out_dir=tmp_path / "run_retired")
+    assert summary.get("blocked")
+    detail = " ".join(str(c.get("detail") or "") for c in summary.get("checks") or [])
+    assert "channel" in detail or "app_only" in detail
+    scopes = _read_yaml(ws / "model.yaml").get("scopes") or {}
+    assert scopes["app_only"]["include"] == {"channel": ["app"]}
+    assert scopes["app_only"]["status"] == "retired"
