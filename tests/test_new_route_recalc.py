@@ -314,11 +314,17 @@ def test_01_guessed_scope_changes_numbers(tmp_path):
 
 def test_02_guessed_scope_does_not_change_numbers(tmp_path):
     root = _write_ws(tmp_path / "ws", new_route=True, dims=("region",), proportional=True)
-    _add_scope(root, {"id": "west_only", "include": {"region": "west"}})
-    rec = _run(root, tmp_path / "scoped", scope="west_only", dimensions=["region"], id="s2")
+    _add_scope(root, {"id": "all_regions", "include": {"region": ["east", "west"]}})
+    rec = _run(root, tmp_path / "scoped", scope="all_regions", dimensions=["region"], id="s2")
     _assert_new_fields(rec)
+    item = _one(rec, item_type="scope", id="all_regions")
+    assert item["origin"] == "guessed"
     assert rec["recalc"]["status"] == "done"
+    assert {"item_type": "scope", "id": "all_regions", "dimension": None} in rec["recalc"]["removed"]
     assert rec["recalc"]["changed"] is False
+    _assert_numbers_equal(rec["recalc"]["numbers_with"], {
+        "total_base": 900, "total_cur": 1080, "change": 180,
+    })
     _assert_numbers_equal(rec["recalc"]["numbers_without"], rec["recalc"]["numbers_with"])
 
 
@@ -483,6 +489,27 @@ def test_10_scope_include_overridden_by_filter(tmp_path):
     assert _one(rec2, dimension="region")["removed_in_recalc"] is True
     plain = _run(root, tmp_path / "plain", id="plain10")
     _assert_numbers_equal(rec2["recalc"]["numbers_without"], _numbers(plain))
+
+
+def test_11_second_pass_failure_keeps_first_pass(tmp_path, monkeypatch):
+    root = _write_ws(tmp_path / "ws", new_route=True, dims=("region",))
+    _add_scope(root, {"id": "west_only", "include": {"region": "west"}})
+    real_run = run
+
+    def wrapped(ws, config, out_dir=None, write=True, **kwargs):
+        if kwargs.get("_recalc_pass"):
+            raise RuntimeError("second pass boom")
+        return real_run(ws, config, out_dir=out_dir, write=write, **kwargs)
+
+    monkeypatch.setattr("aib.run.run", wrapped)
+    rec = real_run(root, _cfg(scope="west_only", dimensions=["region"], id="s11"), out_dir=tmp_path / "out")
+    assert (tmp_path / "out" / "record.json").exists()
+    assert rec["qualify"]["total_base"]
+    assert rec["qualify"]["total_cur"]
+    assert rec["recalc"]["status"] == "failed"
+    assert rec["recalc"]["error"] == "RuntimeError"
+    assert rec["recalc"]["numbers_without"] is None
+    assert rec["recalc"]["changed"] is None
 
 
 # ---------- 12–26 followup ----------
@@ -1054,7 +1081,13 @@ def test_36_empty_result_and_empty_base(tmp_path):
     assert rec["qualify"]["total_base"] == 0
     assert rec["qualify"]["total_cur"] == 0
     assert rec["recalc"]["status"] == "done"
-    assert rec["recalc"]["changed"] is False or rec["recalc"]["numbers_without"]["total_cur"] != 0
+    assert rec["recalc"]["changed"] is True
+    _assert_numbers_equal(rec["recalc"]["numbers_with"], {
+        "total_base": 0, "total_cur": 0, "change": 0,
+    })
+    _assert_numbers_equal(rec["recalc"]["numbers_without"], {
+        "total_base": 2400, "total_cur": 4140, "change": 1740,
+    })
     plain = _run(root, tmp_path / "plain", id="plain36")
     _assert_numbers_equal(rec["recalc"]["numbers_without"], _numbers(plain))
 
@@ -1064,7 +1097,13 @@ def test_36_empty_result_and_empty_base(tmp_path):
         "dimensions": ["region", "kind"],
     }, out_dir=tmp_path / "baseempty")
     assert rec_b["recalc"]["with_base_empty"] is True
-    assert rec_b["recalc"]["changed"] in (True, False)
+    assert rec_b["recalc"]["changed"] is True
+    _assert_numbers_equal(rec_b["recalc"]["numbers_with"], {
+        "total_base": 0, "total_cur": 2760, "change": 2760,
+    })
+    _assert_numbers_equal(rec_b["recalc"]["numbers_without"], {
+        "total_base": 0, "total_cur": 4140, "change": 4140,
+    })
 
 
 def test_38_old_followup_record_and_forged_parent_run(tmp_path, capsys):
