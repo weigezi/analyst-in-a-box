@@ -1306,12 +1306,13 @@ def _knowledge_source_phrase(row: dict, lang: str) -> str:
         if material or where:
             ref = " ".join(x for x in (material, where) if x)
             return f"材料/SQL 提取（出处：{ref}）" if lang == "zh" else f"Extracted from material/SQL (source: {ref})"
-        return "材料/SQL 提取" if lang == "zh" else "Extracted from material/SQL"
+        # Recommended material without a source stays unconfirmed; this is display, not a reject.
+        return "数据推断（待确认）" if lang == "zh" else "Inferred from data (unconfirmed)"
     if kind == "data_inferred":
         return "数据推断（待确认）" if lang == "zh" else "Inferred from data (unconfirmed)"
     if kind == "user_confirmed":
-        # Recommended kind without a quote: show the recorded kind, do not upgrade or reclassify.
-        return "你确认过，AI 记录" if lang == "zh" else "You confirmed this (recorded by AI)"
+        # Recommended confirmation without a quote stays unconfirmed; this is display, not a reject.
+        return "数据推断（待确认）" if lang == "zh" else "Inferred from data (unconfirmed)"
     if kind in KNOWLEDGE_HISTORICAL_KINDS:
         label_ = SOURCE_KINDS[lang][kind]
         if kind == "user" and _quote_present(quote):
