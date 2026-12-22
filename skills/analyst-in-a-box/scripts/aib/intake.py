@@ -2486,7 +2486,11 @@ def _confirm_unwrapped(workspace, answers: dict, today: dt.date | None = None) -
                     x["orders_per_band_kept"] = {lb: int(orders.get(lb, 0)) for lb in x["labels"]}
                 x["label"] = names.get(x["dimension"])
         record["derived_dimensions"] = dd_records
-    (ws / "intake.json").write_text(json.dumps({"draft": "draft.json", "answers": raw_answers,
+    stored_answers = dict(raw_answers)
+    kept_roles = draft.kept_measure_roles(raw_answers, last_answers if comparable else None)
+    if kept_roles or "measure_roles" in raw_answers or (comparable and last_answers and last_answers.get("measure_roles")):
+        stored_answers["measure_roles"] = kept_roles
+    (ws / "intake.json").write_text(json.dumps({"draft": "draft.json", "answers": stored_answers,
                                                "last_answers": draft.merge_last_answers(last_answers, raw_answers),
                                                "confirmed": record},
                                                ensure_ascii=False, indent=1, default=str), encoding="utf-8")
