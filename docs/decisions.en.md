@@ -638,3 +638,17 @@ Decision date: 2026-12-08. Decided by: maintainer (task card A1 + A3).
 3. **Not in this PR:** A2 (headline cut choice).
 
 **Files.** `skills/.../waterfall.py`, `workspace.py`, `tests/test_fix_a1a3.py`, `docs/decisions.*`.
+
+## 2026-12-22: Ratio bounds need aggregation-error evidence; landing assemble hands profiles to the model
+
+Decision date: 2026-12-22. Decided by: maintainer (landing L3 hardening / code review).
+
+**Overturned (part of 2026-11-27 §4).** The old `ratios_within_bounds` rule treated every count/count ratio as a part-over-whole proportion that must stay in [0, 1]. That guessed from units. A legal ratio such as orders per guest can exceed 1; blocking on that alone was wrong. The `proportion: true` flag is also not a gate.
+
+**Decision.**
+
+1. **Delete the count/count guess.** `_is_proportion_ratio` always returns false. Ratio > 1 alone is a hint on `notes`, never a block.
+2. **Block only with independent aggregation-error evidence** on a ratio in the expanded tree: for example a volume-role measure (`visits` / amount / …) using `count_distinct` on a column that is not a declared source key (the old visits-as-ids bug), summing a source key, or knowledge that says `sum(col)` while the measure uses `count_distinct`. When evidence fires, the detail still quotes the observed totals (so `test_old_visits_count_is_blocked` keeps its 10571% assert) without relying on the deleted guess.
+3. **Landing assemble does not decide id or date columns for the model.** No about-list stuffing into `date_columns`. Emit `column_profiles` (sample, nunique, field description). Missing date column → `AssembleError`. Asked dims keep knowledge-declared business columns; only the declared source key is dropped. Source kind/status are soft presentation labels. `landing.json` counts as new route for `sources_used` / `recalc`.
+
+**Files.** `run.py`, `assemble.py`, `explore.py`, `validate.py`, `workspace.py`, `tests/test_landing_l3_hardening.py`, `docs/decisions.*`.

@@ -219,8 +219,8 @@ def default_probe_order(packs: dict[str, dict] | None = None) -> list[str]:
     return list((packs.get("generic") or {}).get("family_order") or list(FAMILY_IDS))
 
 
-def validate_exploration(df: pd.DataFrame, exploration: dict) -> list[str]:
-    """Return problem strings; empty means ok."""
+def validate_exploration(df: pd.DataFrame, exploration: dict, workspace=None) -> list[str]:
+    """Return problem strings; empty means ok. Pass workspace so landing drops the 50-value cap."""
     problems = []
     if not isinstance(exploration, dict):
         return ["exploration must be a mapping"]
@@ -265,7 +265,7 @@ def validate_exploration(df: pd.DataFrame, exploration: dict) -> list[str]:
 
     date_cols = _date_cols(families)
     measure_cols = _measure_cols(df, key_cols, date_cols)
-    eligible = cut_eligible(df, key_cols, measure_cols, date_cols)
+    eligible = cut_eligible(df, key_cols, measure_cols, date_cols, workspace=workspace)
     cap = other_cap(len(eligible))
     other = families.get("other") or {}
     other_cols = [c for c in (other.get("columns") or []) if c in eligible]
@@ -448,7 +448,7 @@ def explore(
     df = _load_main_frame(ws)
     exp_path = Path(exploration_file)
     exploration = _read_yaml(exp_path)
-    problems = validate_exploration(df, exploration)
+    problems = validate_exploration(df, exploration, workspace=ws_root)
     if problems:
         err_id = "other_too_large" if any("other_too_large" in p for p in problems) else "exploration_invalid"
         raise ExploreError(err_id, "; ".join(problems), details=problems)

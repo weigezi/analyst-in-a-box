@@ -11,6 +11,7 @@ import datetime as dt
 import hashlib
 import json
 import math
+import re
 from pathlib import Path
 
 from . import judge, narrative, qualify, quality, search, windows
@@ -1614,118 +1615,190 @@ def _reconcile(ws, s):
     return not off, "; ".join(off)
 
 
+# Roles that name a volume/amount, not an identifier to count-distinct.
+_VOLUME_ROLES = frozenset({
+    "visits", "amount", "profit", "quantity", "stock", "revenue", "cost",
+})
+
+
 def _is_proportion_ratio(ws, metric_name: str) -> bool:
-    """Check if a metric is a 'part over whole' ratio where both numerator and denominator are counts.
-    
-    These ratios (like conversion rate = orders / visits) must stay within [0, 1].
-    Ratios like margin rate (profit / revenue) are not proportions and can exceed 1."""
-    m = ws.metrics.get(metric_name, {})
+    """count/count is not evidence of a part-over-whole bound. Kept as a stub → always False."""
+    return False
+
+
+def _source_key_cols(ws, source_name: str) -> list[str]:
+    spec = (ws.sources.specs or {}).get(source_name) or {}
+    keys = spec.get("key")
+    if isinstance(keys, str):
+        return [keys]
+    return list(keys or [])
+
+
+def _measure_aggregation_error(ws, metric_name: str) -> str | None:
+    """Independent evidence that a measure's aggregation is wrong (not ratio>1, not unit=count).
+
+    Evidence:
+    - count_distinct on a column that is not a declared source key, when the metric role
+      names a volume (visits/amount/…) — the old visits-as-ids bug;
+    - sum of a declared source key — summing identifiers;
+    - knowledge/model text says sum(column) but the measure uses count_distinct on that column.
+    """
+    metric = ws.metrics.get(metric_name) or {}
+    mid = metric.get("measure")
+    if not mid:
+        return None
+    meas = ws.measures.get(mid) or {}
+    agg = meas.get("agg")
+    col = meas.get("column")
+    src = meas.get("source")
+    if not agg or not col:
+        return None
+    keys = _source_key_cols(ws, src)
+    role = str(metric.get("role") or "").lower()
+    label = metric.get("label", {})
+    if isinstance(label, dict):
+        label_s = label.get(ws.lang) or label.get("en") or metric_name
+    else:
+        label_s = str(label or metric_name)
+
+    if agg == "count_distinct" and col not in keys and role in _VOLUME_ROLES:
+        if ws.lang == "zh":
+            return (
+                f"{label_s}：度量用 count_distinct 汇总列 {col}，但该列不是来源键"
+                f"（{', '.join(keys) or '无'}），角色是 {role}——这是汇总方式出错，不是合法比率。"
+            )
+        return (
+            f"{label_s}: measure uses count_distinct on column {col}, which is not a source key "
+            f"({', '.join(keys) or 'none'}) while role is {role} — aggregation error, not a legal ratio."
+        )
+
+    if agg == "sum" and col in keys:
+        if ws.lang == "zh":
+            return f"{label_s}：对来源键列 {col} 做了 sum（把编号加总），汇总方式出错。"
+        return f"{label_s}: sums source key column {col} (adding identifiers) — aggregation error."
+
+    # Knowledge / assembled content: "name = sum(col)" vs measure count_distinct on col.
+    for rec in (ws.model.get("assembled_from") or {}).get("records") or []:
+        pass  # records ids only; content lives in knowledge — fall through to metrics scan
+    content_blob = " ".join(
+        str(m.get("content") or "") for m in (ws.model.get("glossary") or []) if isinstance(m, dict)
+    )
+    # Also scan metric labels' nearby identity notes is weak; prefer measure additivity_basis why text.
+    why = str((meas.get("additivity_basis") or {}).get("why") or "")
+    know_says_sum = bool(
+        re.search(rf"\bsum\s*\(\s*{re.escape(str(col))}\s*\)", content_blob, re.I)
+        or re.search(rf"\bsum\s*\(\s*{re.escape(str(col))}\s*\)", why, re.I)
+    )
+    if know_says_sum and agg == "count_distinct":
+        if ws.lang == "zh":
+            return f"{label_s}：知识/说明要求 sum({col})，度量却用了 count_distinct。"
+        return f"{label_s}: knowledge calls for sum({col}) but the measure uses count_distinct."
+
+    return None
+
+
+def _ratio_aggregation_error(ws, ratio_name: str) -> str | None:
+    """Aggregation-error evidence on either side of a ratio (or the ratio metric itself)."""
+    m = ws.metrics.get(ratio_name) or {}
     if m.get("kind") != "ratio":
-        return False
-    
-    num_name = m.get("numerator")
-    den_name = m.get("denominator")
-    if not num_name or not den_name:
-        return False
-    
-    num_metric = ws.metrics.get(num_name, {})
-    den_metric = ws.metrics.get(den_name, {})
-    
-    return num_metric.get("unit") == "count" and den_metric.get("unit") == "count"
+        return _measure_aggregation_error(ws, ratio_name)
+    for side in (m.get("numerator"), m.get("denominator")):
+        if not side:
+            continue
+        err = _measure_aggregation_error(ws, side)
+        if err:
+            return err
+    return None
 
 
-def _proportion_ratios_in_run(ws, s) -> list:
-    """Every count/count ratio the run's metric tree expands, not only direct factors of the asked metric."""
+def _ratios_in_run(ws, s) -> list:
+    """Every ratio metric the run's metric tree expands (not gated on count/count)."""
     names = []
-    if _is_proportion_ratio(ws, s["metric"]):
-        names.append(s["metric"])
+    asked = s.get("metric")
+    if asked and (ws.metrics.get(asked) or {}).get("kind") == "ratio":
+        names.append(asked)
     tree = s.get("tree") or {}
     used_ids = set(tree.get("identities") or [])
-    if not used_ids and s.get("metric"):
-        # Tree may be missing when horizontal stopped early; expand from the asked metric the same way.
+    if not used_ids and asked:
         used = []
-        _expand(ws, s["metric"], s.get("filters") or {}, set(), used)
+        _expand(ws, asked, s.get("filters") or {}, set(), used)
         used_ids = {i["id"] for i in used}
     for ident in ws.model.get("identities", []):
         if ident.get("id") not in used_ids:
             continue
         for factor in ident.get("factors", []):
-            if isinstance(factor, str) and _is_proportion_ratio(ws, factor):
+            if isinstance(factor, str) and (ws.metrics.get(factor) or {}).get("kind") == "ratio":
                 names.append(factor)
+        left = ident.get("left")
+        if isinstance(left, str) and (ws.metrics.get(left) or {}).get("kind") == "ratio":
+            names.append(left)
     return list(dict.fromkeys(names))
 
 
 def _check_ratios_within_bounds(ws, s) -> list:
-    """Check that proportion ratios (count / count) stay within [0, 1].
+    """Block only when independent aggregation-error evidence exists on a ratio in the tree.
 
-    Returns a list of issues found. For each proportion ratio in the metric tree the run
-    actually expands, checks the total values for both periods and all segment values."""
+    Ratio > 1 alone is a hint (recorded on s['notes']), never a block. count/count units
+    are not evidence. When evidence fires, the message still quotes the observed totals
+    so callers can see the magnitude (e.g. 10571%).
+    """
     from .defaults import param
 
     issues = []
     max_ratio = param(ws, "ratio_proportion_max")
     zh = ws.lang == "zh"
+    notes = s.setdefault("notes", [])
 
-    for ratio_name in _proportion_ratios_in_run(ws, s):
-        m = ws.metrics[ratio_name]
+    for ratio_name in _ratios_in_run(ws, s):
+        m = ws.metrics.get(ratio_name) or {}
         ratio_label = m.get("label", {})
         if isinstance(ratio_label, dict):
             ratio_label = ratio_label.get(ws.lang, ratio_label.get("en", ratio_name))
         else:
             ratio_label = str(ratio_label) if ratio_label else ratio_name
 
+        evidence = _ratio_aggregation_error(ws, ratio_name)
         try:
             base_val = ws.total(ratio_name, s["base"], s["filters"])
             cur_val = ws.total(ratio_name, s["current"], s["filters"])
         except Exception:
+            if evidence:
+                issues.append(evidence)
             continue
 
-        if base_val < 0 or base_val > max_ratio or cur_val < 0 or cur_val > max_ratio:
+        over = (
+            base_val < 0 or base_val > max_ratio or cur_val < 0 or cur_val > max_ratio
+        )
+        if evidence:
             if zh:
                 issues.append(
                     f"{ratio_label}：基期 {base_val:.2%}，本期 {cur_val:.2%}——"
-                    f"「部分÷整体」型比率不能超过 {max_ratio:.0%}。"
-                    f"分母可能聚合错了（把编号加起来了，而不是数不重复的个数）。"
+                    f"汇总方式出错（{evidence}）。"
                 )
             else:
                 issues.append(
                     f"{ratio_label}: base {base_val:.2%}, current {cur_val:.2%} - "
-                    f"a 'part over whole' proportion cannot exceed {max_ratio:.0%}. "
-                    f"The denominator may be aggregated incorrectly (summing identifiers instead of counting)."
+                    f"aggregation error ({evidence})."
                 )
             continue
 
-        for c in s["cuts"]:
-            r = c["result"]
-            if r.get("operator") != "divisive":
-                continue
-            for seg in r.get("segments", []):
-                if seg.get("den_base", 0) > 0:
-                    seg_base = seg.get("rate_base", 0)
-                    if seg_base < 0 or seg_base > max_ratio:
-                        if zh:
-                            issues.append(
-                                f"{ratio_label}（{seg['key']}，基期）：{seg_base:.2%}——"
-                                f"比率不能超过 {max_ratio:.0%}"
-                            )
-                        else:
-                            issues.append(
-                                f"{ratio_label} in {seg['key']} (base): {seg_base:.2%} - "
-                                f"a proportion cannot exceed {max_ratio:.0%}"
-                            )
-                if seg.get("den_cur", 0) > 0:
-                    seg_cur = seg.get("rate_cur", 0)
-                    if seg_cur < 0 or seg_cur > max_ratio:
-                        if zh:
-                            issues.append(
-                                f"{ratio_label}（{seg['key']}，本期）：{seg_cur:.2%}——"
-                                f"比率不能超过 {max_ratio:.0%}"
-                            )
-                        else:
-                            issues.append(
-                                f"{ratio_label} in {seg['key']} (current): {seg_cur:.2%} - "
-                                f"a proportion cannot exceed {max_ratio:.0%}"
-                            )
+        if over:
+            if zh:
+                notes.append({
+                    "ratio_hint": ratio_name,
+                    "detail": (
+                        f"{ratio_label}：基期 {base_val:.2%}，本期 {cur_val:.2%}——"
+                        f"大于 {max_ratio:.0%}，仅提示；无独立汇总错误证据，不阻断。"
+                    ),
+                })
+            else:
+                notes.append({
+                    "ratio_hint": ratio_name,
+                    "detail": (
+                        f"{ratio_label}: base {base_val:.2%}, current {cur_val:.2%} - "
+                        f"above {max_ratio:.0%}; hint only — no independent aggregation-error evidence."
+                    ),
+                })
 
     return issues
 

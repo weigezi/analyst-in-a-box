@@ -192,11 +192,13 @@ def cut_eligible(
     return out
 
 
-def _date_columns_from_records(records: list[dict], table: str) -> list[str]:
-    found: list[str] = []
+def _column_profiles(df: pd.DataFrame, records: list[dict], table: str) -> list[dict]:
+    """Samples + nunique + field notes for the model — no decided id/date flags."""
+    about_notes: dict[str, list[str]] = {}
     prefix = f"{table}."
     for r in records:
-        if r.get("topic") != "tables":
+        note = str(r.get("content") or "").strip()
+        if not note:
             continue
         for about in r.get("about") or []:
             a = str(about)
@@ -206,19 +208,35 @@ def _date_columns_from_records(records: list[dict], table: str) -> list[str]:
                 col = a
             else:
                 continue
-            if col and col not in found:
-                found.append(col)
-    return found
+            if col:
+                about_notes.setdefault(col, []).append(note)
+    profiles = []
+    for col in df.columns:
+        s = df[col]
+        sample = [None if (isinstance(v, float) and pd.isna(v)) else v
+                  for v in s.dropna().astype(object).head(5).tolist()]
+        # stringify for json stability
+        sample = [str(v) if not isinstance(v, (int, float, str, bool, type(None))) else v for v in sample]
+        profiles.append({
+            "column": col,
+            "nunique": int(s.nunique(dropna=True)),
+            "non_null": int(s.notna().sum()),
+            "sample": sample,
+            "description": "; ".join(about_notes.get(col) or []) or None,
+            "decided_by": "model",
+        })
+    return profiles
 
 
 def _default_date_from_records(records: list[dict], table: str, candidates: list[str]) -> str | None:
-    """A conventions/tables record that names one default date among the candidates."""
+    """Optional default among already-known project date candidates — never invents date_columns."""
+    if not candidates:
+        return None
     for r in records:
         if r.get("topic") not in ("conventions", "tables"):
             continue
         content = str(r.get("content") or "")
         text = content.lower()
-        # Explicitly "no default" means there is none.
         if re.search(r"\bno default\b", text):
             continue
         points_default = bool(re.search(r"\bdefault\b", text)) or "analyse by" in text or "analyze by" in text
@@ -301,13 +319,26 @@ def assemble(workspace, question: dict | None = None) -> dict:
         "name": "landing", "language": "en", "sources": {},
     }
 
-    date_cols = _date_columns_from_records(records, table)
     src_spec = (project.get("sources") or {}).get(table) or {}
-    if not date_cols:
-        date_cols = list(src_spec.get("date_columns") or [])
+    # date_columns come from project (or the question bind) — never from about-list stuffing.
+    date_cols = list(src_spec.get("date_columns") or [])
+    date_columns_decided_by = "project" if date_cols else None
 
     default_date = _default_date_from_records(records, table, date_cols)
-    chosen_date = question.get("date") or question.get("date_column") or default_date
+    q_date = question.get("date") or question.get("date_column")
+    chosen_date = q_date or default_date
+    if q_date:
+        date_columns_decided_by = "question"
+
+    frame = _load_frame(root, table, project)
+    profiles = _column_profiles(frame, records, table)
+
+    if chosen_date and chosen_date not in frame.columns:
+        raise AssembleError(
+            f"date column {chosen_date!r} is not in table {table}",
+            status="failed",
+            details={"date": chosen_date, "columns": list(frame.columns)},
+        )
 
     if len(date_cols) >= 2 and not chosen_date:
         return {
@@ -316,19 +347,24 @@ def assemble(workspace, question: dict | None = None) -> dict:
             "error": "needs_date",
             "message": "multiple date columns and no default; specify which date column to use",
             "date_columns": date_cols,
+            "column_profiles": profiles,
+            "date_columns_decided_by": date_columns_decided_by,
             "records_used": [r["id"] for r in records],
         }
 
-    if chosen_date and date_cols and chosen_date not in date_cols:
-        # Still allow an explicit choice that matches a table column even if records omitted it.
+    if chosen_date and chosen_date not in date_cols:
+        # Bind the question/project date into date_columns without scanning about for ids.
         date_cols = list(dict.fromkeys([*date_cols, chosen_date]))
+        if date_columns_decided_by is None:
+            date_columns_decided_by = "question" if q_date else "project"
 
     if not chosen_date:
-        chosen_date = (date_cols[0] if len(date_cols) == 1 else None) or src_spec.get("date") 
+        chosen_date = (date_cols[0] if len(date_cols) == 1 else None) or src_spec.get("date")
         if not chosen_date and date_cols:
             chosen_date = date_cols[0]
+        if chosen_date and date_columns_decided_by is None:
+            date_columns_decided_by = "project"
 
-    frame = _load_frame(root, table, project)
     key = src_spec.get("key") or ("order_id" if "order_id" in frame.columns else None)
     key_cols = [key] if isinstance(key, str) else list(key or [])
 
@@ -344,14 +380,13 @@ def assemble(workspace, question: dict | None = None) -> dict:
 
     asked_dims = list(question.get("dimensions") or [])
     measure_cols = sorted({col for col in additive.values() if col in frame.columns})
-    # Drop identifier columns from asked dims; keep high-cardinality business dims.
+    # Do not auto-decide identifiers: keep asked dims; only drop declared source keys / measures / dates.
+    # Knowledge-declared convention dims stay when asked; column_profiles go to the model.
     dims: list[str] = []
     for d in asked_dims:
         if d in key_cols or d not in frame.columns:
             continue
         if d in measure_cols or d in (date_cols or []) or d == chosen_date:
-            continue
-        if is_identifier_column(frame[d]):
             continue
         if d not in dims:
             dims.append(d)
@@ -412,12 +447,13 @@ def assemble(workspace, question: dict | None = None) -> dict:
         "metrics": metrics,
         "identities": [],
         "dimensions": dimensions,
+        "column_profiles": profiles,
         "priorities": {
             north: {
                 "order": list(dims),
                 "mode": "drill",
                 "source": {"kind": "data_inferred", "probe": "question_dimensions"},
-                "status": "confirmed",
+                "status": "inferred",
             }
         } if north else {},
         "comparisons": [],
@@ -435,7 +471,7 @@ def assemble(workspace, question: dict | None = None) -> dict:
             for r in gloss
         ]
 
-    # project.yaml: keep all known date columns; bind comes from measures.
+    # project.yaml: only project/question date columns — never about-scanned ids.
     sources = dict(project.get("sources") or {})
     entry = dict(sources.get(table) or {})
     entry.setdefault("type", "csv")
@@ -444,6 +480,8 @@ def assemble(workspace, question: dict | None = None) -> dict:
         entry["date_columns"] = list(date_cols)
     elif chosen_date:
         entry["date_columns"] = [chosen_date]
+        if date_columns_decided_by is None:
+            date_columns_decided_by = "question"
     if key:
         entry["key"] = key
     sources[table] = entry
@@ -471,6 +509,8 @@ def assemble(workspace, question: dict | None = None) -> dict:
         "metric": north,
         "dimensions": dims,
         "metrics": list(metrics),
+        "column_profiles": profiles,
+        "date_columns_decided_by": date_columns_decided_by,
         "records_used": [r["id"] for r in records],
         "glossary": [{"id": g["id"], "content": g.get("content")} for g in gloss],
         "model": str(root / "model.yaml"),

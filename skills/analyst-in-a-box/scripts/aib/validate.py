@@ -7,7 +7,7 @@ import math
 
 from . import judge
 from .sources import AGGS, EXACT_COPIES
-from .workspace import SOURCE_KINDS, STATUSES, Workspace, label
+from .workspace import Workspace, label
 
 ADDITIVE_AGGS = {"sum", "count"}
 ADDITIVITY_VALUES = {"additive", "distinct_count", "non_additive"}
@@ -19,11 +19,12 @@ ADDITIVITY_AGG_MAP = {
 
 
 def _check_source(where, obj, problems):
+    """Source kind/status are presentation labels: require they exist, do not whitelist."""
     src = obj.get("source")
-    if not isinstance(src, dict) or src.get("kind") not in SOURCE_KINDS:
-        problems.append(f"{where}: needs source.kind, one of {', '.join(SOURCE_KINDS)}")
-    if obj.get("status") not in STATUSES:
-        problems.append(f"{where}: status must be one of {', '.join(STATUSES)}")
+    if not isinstance(src, dict) or not str(src.get("kind") or "").strip():
+        problems.append(f"{where}: needs source.kind")
+    if not str(obj.get("status") or "").strip():
+        problems.append(f"{where}: needs status")
 
 
 def model_problems(ws: Workspace) -> list[str]:
