@@ -232,13 +232,89 @@ def _rebound(s) -> dict | None:
             "current_vs_prior": current_vs_prior, "prior_window": list(row.get("base") or [])}
 
 
+def _judgment_with_ongoing(ws, result, dimension, judgment):
+    """Use the ongoing findings when a structure split hid them inside a general change.
+
+    The full-cut ``judge_cut`` result is kept whenever it is already findings, or
+    the tail is too small to split off.
+    """
+    from .explanation_cells import ongoing_findings
+
+    if (result or {}).get("operator") != "additive" or judgment.get("kind") != "general_change":
+        return judgment
+    return ongoing_findings(ws, result, dimension) or judgment
+
+
+def _filters_narrower(inner: dict, outer: dict) -> bool:
+    """True when ``inner`` keeps every filter of ``outer`` and adds one."""
+    if len(inner) <= len(outer):
+        return False
+    return all(inner.get(name) == value for name, value in outer.items())
+
+
+def _structural_groups(s) -> list[dict]:
+    """Exit and entrant groups the structure split took out of this run's cuts.
+
+    The same keys on a coarser cut and a finer cut are one group. The finer cut
+    is the one kept.
+    """
+    from .explanation_cells import structure_split
+
+    found = []
+    for cut in s.get("cuts") or []:
+        if cut.get("role") == "combination":
+            continue
+        split = structure_split(cut.get("result") or {})
+        if split is None:
+            continue
+        filters = dict(cut.get("filters") or {})
+        for group in split["groups"]:
+            found.append({**group, "dimension": cut.get("dimension"), "filters": filters})
+    kept = []
+    for group in found:
+        ident = (group.get("kind"), frozenset(group.get("keys") or []))
+        match = next((i for i, prev in enumerate(kept)
+                      if (prev.get("kind"), frozenset(prev.get("keys") or [])) == ident), None)
+        if match is None:
+            kept.append(group)
+            continue
+        prev = kept[match]
+        if _filters_narrower(group.get("filters") or {}, prev.get("filters") or {}):
+            kept[match] = group
+    return kept
+
+
+def _cut_named_by_structure(ws, cut) -> bool:
+    """True when this cut's ongoing values are findings, or it holds a main or secondary landing."""
+    from .explanation_cells import judge_cut, ongoing_findings
+
+    blobs = []
+    if cut.get("role") == "combination":
+        blobs.append(cut)
+    nested = cut.get("combination")
+    if isinstance(nested, dict):
+        blobs.append(nested)
+    blobs.extend(x for x in (cut.get("combinations") or []) if isinstance(x, dict))
+    for blob in blobs:
+        if (blob.get("landing") or {}).get("from") in ("main", "secondary"):
+            return True
+    result = cut.get("result") or {}
+    if result.get("operator") != "additive":
+        return False
+    judged = judge_cut(result, ws, dimension=cut.get("dimension"))
+    if judged.get("kind") != "general_change":
+        return False
+    return ongoing_findings(ws, result, cut.get("dimension")) is not None
+
+
 def build(ws, s) -> dict:
     from . import explanation_cells
 
     out = {"main": None, "secondary": None, "offsets": [], "ruled_out": [], "rest": None, "onset": None,
            "recent_weeks": [], "estimate_notes": [], "rebound": None,
            "general_change": False, "explanation": None, "distribution": None, "residual": None,
-           "decomposition_sentence": None, "residual_concentrated_note": False}
+           "decomposition_sentence": None, "residual_concentrated_note": False,
+           "combinations": [], "structural_groups": []}
     q = s["qualify"]
     out["rebound"] = _rebound(s)
     if q.get("own_part_usual") is not None:
@@ -251,6 +327,7 @@ def build(ws, s) -> dict:
     judgment = None
     if first and first.get("result", {}).get("operator") in ("additive", "divisive"):
         judgment = explanation_cells.judge_cut(first["result"], ws, dimension=first["dimension"])
+        judgment = _judgment_with_ongoing(ws, first["result"], first["dimension"], judgment)
         out["explanation"] = judgment
         out["distribution"] = judgment.get("distribution")
         out["residual"] = judgment.get("residual")
@@ -283,12 +360,20 @@ def build(ws, s) -> dict:
         cell_ok = False
         leaf_judgment = None
         op = (cut.get("result") or {}).get("operator")
+        adopted = False
         if op in ("additive", "divisive"):
             leaf_judgment = explanation_cells.judge_cut(cut["result"], ws, dimension=sl["dimension"])
+            if leaf_judgment.get("kind") == "general_change" and op == "additive":
+                ongoing = _judgment_with_ongoing(ws, cut["result"], sl["dimension"], leaf_judgment)
+                if ongoing is not leaf_judgment and any(
+                        f["cell"].get("key") == sl["value"] for f in ongoing.get("findings") or []):
+                    leaf_judgment = ongoing
+                    adopted = True
             cell_ok = any(f["cell"].get("key") == sl["value"] for f in leaf_judgment.get("findings") or [])
         else:
             cell_ok = True
-        if cell_ok and not out["general_change"]:
+        if cell_ok and (not out["general_change"] or adopted):
+            out["general_change"] = False
             out["main"] = {"slot": sl["id"], "dimension": sl["dimension"], "key": sl["value"], "path": sl["path"],
                            "value": row.get(vf), "term": sl.get("dominant_term"), "status": sl["status"]}
             out["explanation"] = leaf_judgment or out.get("explanation")
@@ -324,13 +409,48 @@ def build(ws, s) -> dict:
     for c in s["cuts"]:
         if c.get("dimension") in scope_dims:
             continue
-        if c.get("role") == "layer" and c["decision"]["then"].get("action") == "stop" and c is not first:
+        if c.get("role") == "layer" and c["decision"]["then"].get("action") == "stop" and c is not first \
+                and not _cut_named_by_structure(ws, c):
             out["ruled_out"].append({"kind": "cut_spread", "dimension": c["dimension"], "filters": c["filters"],
                                      "why": c["decision"]["then"].get("reason")})
-    if first and first["decision"]["then"].get("action") == "stop":
+    if first and first["decision"]["then"].get("action") == "stop" and not _cut_named_by_structure(ws, first):
         out["ruled_out"].append({"kind": "cut_spread", "dimension": first["dimension"], "filters": first["filters"],
                                  "why": first["decision"]["then"].get("reason")})
+    # Read combination landings already recorded on cuts; do not re-judge concentration.
+    out["combinations"] = _recorded_combinations(s)
+    out["structural_groups"] = _structural_groups(s)
     return out
+
+
+def _recorded_combinations(s) -> list[dict]:
+    """Copy landing and shares already stored on cuts. Do not judge them again.
+
+    The same cell written with the dimensions swapped is one record.
+    """
+    found = []
+    seen = set()
+
+    def add(landing, shares, filters=None):
+        if not isinstance(landing, dict) or not isinstance(shares, dict):
+            return
+        kept_filters = dict(filters or {})
+        key = (frozenset(zip(landing.get("dimensions") or [], landing.get("values") or [])),
+               frozenset(kept_filters.items()))
+        if not key[0] or key in seen:
+            return
+        seen.add(key)
+        found.append({"landing": landing, "shares": shares, "filters": kept_filters})
+
+    for cut in s.get("cuts") or []:
+        if cut.get("role") == "combination":
+            add(cut.get("landing"), cut.get("shares"), cut.get("filters"))
+        nested = cut.get("combination")
+        if isinstance(nested, dict):
+            add(nested.get("landing"), nested.get("shares"), nested.get("filters") or cut.get("filters"))
+        for extra in cut.get("combinations") or []:
+            if isinstance(extra, dict):
+                add(extra.get("landing"), extra.get("shares"), extra.get("filters") or cut.get("filters"))
+    return found
 
 
 def _dims_for_waterfall(ws, s) -> list[str]:
@@ -439,7 +559,10 @@ def charts(ws, s) -> dict:
         out["waterfalls"] = details  # alias: callers that listed compare dims now get details
         # P5 cites this sentence; build it from the same main chart (do not re-judge members).
         if narr is not None:
-            general = bool(narr.get("general_change")) or bool(main.get("general_change_distribution"))
+            # The narrative already decided whether the cut is a general change.
+            # A chart that still shows the full distribution does not put that
+            # sentence back once ongoing values were adopted as findings.
+            general = bool(narr.get("general_change"))
             # Human labels only — never leave raw dimension=key codes for the visitor page.
             from .explain import World
             from .report import seg_label
