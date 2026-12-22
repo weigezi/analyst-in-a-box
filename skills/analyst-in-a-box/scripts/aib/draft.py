@@ -1544,7 +1544,7 @@ def confirm(workspace, answers: dict, today: dt.date | None = None) -> dict:
     write_confirm_input(ws, raw_answers, last_answers)
     from . import explore
     out = {"north_star": north, "metrics": list(metrics), "dimensions": dims, "first_run": first_run(ws, north),
-           "next": explore.next_after_intake_confirm(lang)}
+           "next": explore.next_after_intake_confirm(lang, ws)}
     if problems:
         out["problems"] = problems
     return out
