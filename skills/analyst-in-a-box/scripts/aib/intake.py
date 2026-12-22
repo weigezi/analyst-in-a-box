@@ -1800,6 +1800,12 @@ def _register_new_route(paths, workspace, today: str | None = None) -> None:
     (ws / "materials.json").write_text(json.dumps(materials, ensure_ascii=False, indent=1), encoding="utf-8")
 
 
+def register_landing_materials(paths, workspace, **kwargs) -> dict:
+    """Continuous landing entry: archive any materials read-only and write landing.json."""
+    from .landing_materials import register_materials
+    return register_materials(paths, workspace, landing=True, **kwargs)
+
+
 def init(paths, workspace, lang="zh", main=None, new_route: bool = False) -> dict:
     """Read every table, propose what each one is and how they connect, and write draft.json with the questions."""
     ws = Path(workspace)
