@@ -148,18 +148,22 @@ def test_retires_fixed_questionnaire_main_table_single_date(path):
 
 def test_landing_json_routes_continuous_landing_legacy_unchanged():
     en, zh = _read(LANDING_EN), _read(LANDING_ZH)
-    assert "landing.json" in en and "landing.json" in zh
-    assert re.search(r"continuous landing|持续\s*landing", en + zh, re.I)
-    assert re.search(r"without landing\.json|无 landing\.json|没有 landing\.json|无 landing\.json", en + zh)
-    # Workflow stages
-    for stage in [
-        r"register|登记",
-        r"research|调研",
-        r"ask|提问",
-        r"dossier|档案|knowledge",
-        r"parameter|参数|执行",
+    assert "landing.json" in en
+    assert "landing.json" in zh
+    assert re.search(r"continuous landing", en, re.I)
+    assert re.search(r"持续\s*landing", zh)
+    assert re.search(r"without landing\.json", en)
+    assert re.search(r"没有 landing\.json|无 landing\.json", zh)
+    # Workflow stages — each language checked on its own
+    for stage_en, stage_zh in [
+        (r"register", r"登记"),
+        (r"research", r"调研"),
+        (r"ask", r"提问"),
+        (r"dossier|knowledge", r"档案"),
+        (r"parameter", r"参数|执行"),
     ]:
-        assert re.search(stage, en, re.I) or re.search(stage, zh)
+        assert re.search(stage_en, en, re.I), f"EN missing workflow marker: {stage_en}"
+        assert re.search(stage_zh, zh), f"ZH missing workflow marker: {stage_zh}"
 
 
 # ----- skill entry points -----
@@ -170,9 +174,10 @@ def test_skill_entry_points_link_language_matched_landing():
     assert "references/landing.md" in en
     assert "references/landing.zh.md" in zh
     assert "landing.json" in en and "landing.json" in zh
-    # English skill must not point only at the Chinese landing file as the primary ref
+    # English skill must not point at the Chinese landing file as the primary ref
     assert not re.search(r"references/landing\.zh\.md", en)
-    assert not re.search(r"(?<!\.zh)references/landing\.md", zh) or "landing.zh.md" in zh
+    # Chinese skill must not cite the English landing file as its reference link
+    assert not re.search(r"references/landing\.md", zh.replace("references/landing.zh.md", ""))
 
 
 def test_intake_routing_mentions_landing_when_present():
@@ -245,3 +250,55 @@ def test_landing_guidance_does_not_alter_python_modules():
     assert intake_py.is_file()
     body = intake_py.read_text(encoding="utf-8")
     assert "main_table" in body
+
+
+# ----- tiny unrelated secondary tables → open (defer); linked/needed → still research -----
+
+
+def test_tiny_unrelated_secondary_tables_deferred_to_open_bilingual():
+    """Positive: both languages defer tiny, non-overlapping secondary tables into open."""
+    en, zh = _read(LANDING_EN), _read(LANDING_ZH)
+    # English — generic rule, no domain-specific table hardcoding required in the deferral wording
+    assert re.search(r"tiny|very small|minimal", en, re.I)
+    assert re.search(r"secondary", en, re.I)
+    assert re.search(r"no (overlap|intersection)|without (an )?intersection|disjoint|no shared", en, re.I)
+    assert re.search(r"core table", en, re.I)
+    assert re.search(r"\bopen\b", en, re.I)
+    assert re.search(
+        r"defer|later|when .+ question|not (in )?the first round|need not ask|do not (have to |force-)?ask",
+        en,
+        re.I,
+    )
+    # Chinese
+    assert re.search(r"极小样本|很小样本", zh)
+    assert "次要表" in zh
+    assert re.search(r"无交集|没有交集|不相交", zh)
+    assert re.search(r"核心表", zh)
+    assert re.search(r"记入\s*open|\bopen\b", zh)
+    assert re.search(r"不必.*首轮|首轮.*不必|待做.*再问|相关题.*再问", zh)
+    # Deferral wording stays generic: no backtick-quoted concrete table ids in those sentences
+    for label, text in (("en", en), ("zh", zh)):
+        defer_lines = [
+            ln
+            for ln in text.splitlines()
+            if re.search(r"open|次要|secondary|极小样本|tiny|defer|首轮|无交集|intersection", ln, re.I)
+        ]
+        joined = "\n".join(defer_lines)
+        assert not re.search(r"`[a-z][a-z0-9_]+`", joined), (
+            f"{label} deferral lines must not hardcode backtick table names: {joined!r}"
+        )
+
+
+def test_linked_or_needed_secondary_tables_still_researched_bilingual():
+    """Boundary: if linked to core tables or the current question needs it, still research — never skip all."""
+    en, zh = _read(LANDING_EN), _read(LANDING_ZH)
+    assert re.search(
+        r"(link|join|related|associat).{0,120}(research|still)|(still|do) research|research as usual",
+        en,
+        re.I,
+    )
+    assert re.search(r"current (analysis )?question|needed by (the )?current|directly need", en, re.I)
+    assert re.search(r"not .+skip (all|every|wholesale)|do not skip|must not skip|never skip all", en, re.I)
+    assert re.search(r"关联|有关", zh)
+    assert re.search(r"当前.*(题|分析)|直接需要", zh)
+    assert re.search(r"照常调研|仍需调研|不得一概跳过|不要一概跳过|不能一概跳过|不一概跳过", zh)

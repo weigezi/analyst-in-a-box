@@ -25,6 +25,11 @@ unchanged (see [intake.md](intake.md)). Do not mix the two paths.
 5. **Per-question temporary run parameters.** For each analysis question, derive the
    metric, windows, cuts and filters from the dossier for that run only; do not treat
    them as a permanent single default for the whole workspace.
+6. **Tiny unrelated secondary tables.** A secondary table that is only a tiny sample
+   and shares no intersection with the current core tables: record it under open and
+   ask later when a related question arises — do not force-ask in the first round. If
+   linked to a core table, or needed by the current analysis question, research as
+   usual; must not skip all secondary tables wholesale.
 
 ## Five cognitive goals (research reading guide)
 
