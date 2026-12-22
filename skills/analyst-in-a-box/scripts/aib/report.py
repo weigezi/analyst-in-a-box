@@ -551,12 +551,8 @@ SOURCE_KINDS = {
            "user_confirmed": "You confirmed this (recorded by AI)", "material": "Extracted from material/SQL",
            "data_inferred": "Inferred from data (unconfirmed)"},
 }
-# Knowledge-archive kinds. Historical workspace labels map onto the same three tiers.
-KNOWLEDGE_SOURCE_ALIASES = {
-    "user_confirmed": "user_confirmed", "user": "user_confirmed",
-    "material": "material", "document": "material",
-    "data_inferred": "data_inferred", "data": "data_inferred", "inferred": "data_inferred",
-}
+# Historical workspace labels keep their original SOURCE_KINDS wording.
+KNOWLEDGE_HISTORICAL_KINDS = ("user", "document", "data", "inferred")
 WEEKDAY_NAMES = {"zh": ["周一", "周二", "周三", "周四", "周五", "周六", "周日"],
                  "en": ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]}
 PUNCT = {"zh": {"colon": "：", "comma": "，", "semi": "；", "open": "（", "close": "）", "stop": "。"},
@@ -1296,8 +1292,10 @@ def _understanding_source_phrase(row: dict, lang: str) -> str:
 
 
 def _knowledge_source_phrase(row: dict, lang: str) -> str:
+    """Present the recorded source label. Do not invent a tier the record did not name."""
     source = row.get("source") if isinstance(row.get("source"), dict) else {}
-    kind = KNOWLEDGE_SOURCE_ALIASES.get(source.get("kind"), "data_inferred")
+    raw = source.get("kind")
+    kind = raw.strip() if isinstance(raw, str) else ""
     quote = source.get("quote")
     if kind == "user_confirmed" and _quote_present(quote):
         q = str(quote).strip()
@@ -1308,7 +1306,24 @@ def _knowledge_source_phrase(row: dict, lang: str) -> str:
         if material or where:
             ref = " ".join(x for x in (material, where) if x)
             return f"材料/SQL 提取（出处：{ref}）" if lang == "zh" else f"Extracted from material/SQL (source: {ref})"
-    return "数据推断（待确认）" if lang == "zh" else "Inferred from data (unconfirmed)"
+        return "材料/SQL 提取" if lang == "zh" else "Extracted from material/SQL"
+    if kind == "data_inferred":
+        return "数据推断（待确认）" if lang == "zh" else "Inferred from data (unconfirmed)"
+    if kind == "user_confirmed":
+        # Recommended kind without a quote: show the recorded kind, do not upgrade or reclassify.
+        return "你确认过，AI 记录" if lang == "zh" else "You confirmed this (recorded by AI)"
+    if kind in KNOWLEDGE_HISTORICAL_KINDS:
+        label_ = SOURCE_KINDS[lang][kind]
+        if kind == "user" and _quote_present(quote):
+            q = str(quote).strip()
+            return f"{label_}：{q}" if lang == "zh" else f"{label_}: {q}"
+        ref = str(source.get("ref") or source.get("where") or source.get("material") or "").strip()
+        if ref:
+            return f"{label_}：{ref}" if lang == "zh" else f"{label_}: {ref}"
+        return label_
+    if not kind:
+        return "来源未标注" if lang == "zh" else "Source not labelled"
+    return f"来源标签：{kind}" if lang == "zh" else f"source label: {kind}"
 
 
 def _knowledge_lines(ws, lang: str) -> list[str]:
