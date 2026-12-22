@@ -17,8 +17,9 @@ from .explain import World, entry_text
 from .workspace import is_new_route, label
 
 # Display-only long-tail merge. Engine cuts and record.json keep every group.
-# New-route tables/charts stay readable past 20 rows; any workspace past 50 rows
-# would otherwise overflow the chart. Keep the largest absolute movers and fold the rest.
+# Old workspaces with 50 or fewer groups stay byte-identical; only when a workspace
+# has more than 50 groups does the display layer merge the tail so the chart cannot overflow.
+# New-route tables/charts also merge past 20 rows. Keep the largest absolute movers.
 DISPLAY_TAIL_KEEP = 15
 DISPLAY_TAIL_NEW_ROUTE_CAP = 20
 DISPLAY_TAIL_ANY_CAP = 50
@@ -266,6 +267,7 @@ T = {
         "nc_blank_item": "`{column}` 本期 {b:,}/{n:,} 行（{share}）为空，基期 {bb:,}/{bn:,} 行（{bshare}）为空",
         "nc_no_blank": "切的列（{dims}）里没有空白值。",
         "nc_no_event": "没有核对任何外部事件（活动、节假日、调价）和这次变化的关系。",
+        "nc_no_event_looked": "没有把任何外部事件（活动、节假日、调价）和这次变化对照看过。",
         "nc_events": "和这次变化核对过的外部事件：{ids}（看时间、范围、量级，见“为什么”）。",
         "nc_events_looked": "和这次变化看过的外部事件：{ids}（看时间、范围、量级，见“为什么”）。",
         "nc_no_market": "没有和大盘或同行的数比较。",
@@ -522,6 +524,7 @@ T = {
         "nc_blank_item": "`{column}` is blank on {b:,} of {n:,} rows ({share}) in the current period and {bb:,} of {bn:,} ({bshare}) in the base",
         "nc_no_blank": "No blank values in the cut columns ({dims}).",
         "nc_no_event": "No outside event (a campaign, a holiday, a price change) was checked against this change.",
+        "nc_no_event_looked": "No external event (campaign, holiday, price change) was looked at alongside this move.",
         "nc_events": "Outside events checked against this change: {ids} (timing, slice and size; see Why).",
         "nc_events_looked": "Outside events looked at against this change: {ids} (timing, slice and size; see Why).",
         "nc_no_market": "No market or peer figures were compared.",
@@ -539,10 +542,20 @@ T = {
 SOURCE_KINDS = {
     "zh": {"user": "用户原话", "document": "文档", "data": "数据推出", "system_record": "系统记录",
            "general_knowledge": "通用常识", "demo_setting": "演示设定", "formula": "公式",
-           "inferred": "AI 推断", "default": "未作答默认值"},
+           "inferred": "AI 推断", "default": "未作答默认值",
+           "user_confirmed": "你确认过，AI 记录", "material": "材料/SQL 提取",
+           "data_inferred": "数据推断（待确认）"},
     "en": {"user": "user's words", "document": "document", "data": "inferred from data", "system_record": "system record",
            "general_knowledge": "general knowledge", "demo_setting": "demo setting", "formula": "formula",
-           "inferred": "AI inference", "default": "unanswered default"},
+           "inferred": "AI inference", "default": "unanswered default",
+           "user_confirmed": "You confirmed this (recorded by AI)", "material": "Extracted from material/SQL",
+           "data_inferred": "Inferred from data (unconfirmed)"},
+}
+# Knowledge-archive kinds. Historical workspace labels map onto the same three tiers.
+KNOWLEDGE_SOURCE_ALIASES = {
+    "user_confirmed": "user_confirmed", "user": "user_confirmed",
+    "material": "material", "document": "material",
+    "data_inferred": "data_inferred", "data": "data_inferred", "inferred": "data_inferred",
 }
 WEEKDAY_NAMES = {"zh": ["周一", "周二", "周三", "周四", "周五", "周六", "周日"],
                  "en": ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]}
@@ -1184,7 +1197,7 @@ def _origin_phrase(item: dict, lang: str) -> str:
     quote = item.get("quote")
     if origin == "confirmed_with_quote" and _quote_present(quote):
         q = quote.strip()
-        return f"你确认过（AI 记录）：{q}" if lang == "zh" else f"You confirmed this (recorded by AI): {q}"
+        return f"你确认过，AI 记录：{q}" if lang == "zh" else f"You confirmed this (recorded by AI): {q}"
     if origin == "question_stated":
         return "题目里写明的" if lang == "zh" else "Stated in the question"
     if origin == "drill_down":
@@ -1220,26 +1233,43 @@ def _source_item_text(item: dict, lang: str) -> str:
     return f"{text}：{phrase}" if lang == "zh" else f"{text}: {phrase}"
 
 
-def _load_jsonl(path: Path) -> list[dict]:
+def _load_jsonl(path: Path) -> tuple[list[dict], int]:
+    """Read JSONL. Truncated JSON, plain text, and non-object JSON are skipped, not fatal."""
     if not path.is_file():
-        return []
+        return [], 0
     rows = []
+    skipped = 0
     for line in path.read_text(encoding="utf-8").splitlines():
-        if line.strip():
-            rows.append(json.loads(line))
-    return rows
+        if not line.strip():
+            continue
+        try:
+            row = json.loads(line)
+        except json.JSONDecodeError:
+            skipped += 1
+            continue
+        if not isinstance(row, dict):
+            skipped += 1
+            continue
+        rows.append(row)
+    return rows, skipped
 
 
-def _knowledge_archive_rows(ws) -> list[dict]:
+def _knowledge_archive_rows(ws) -> tuple[list[dict], int]:
     """Compatible read of understanding records and knowledge/records.jsonl."""
     from .understanding import read_records
 
     rows = []
-    for row in read_records(ws.root):
-        rows.append({"_kind": "understanding", **row})
+    skipped = 0
+    try:
+        understanding_rows = read_records(ws.root)
+    except (OSError, json.JSONDecodeError, TypeError, ValueError, AttributeError):
+        understanding_rows = []
+    for row in understanding_rows:
+        if isinstance(row, dict):
+            rows.append({"_kind": "understanding", **row})
     archive = Path(ws.root) / "knowledge" / "records.jsonl"
     if archive.is_file() and archive.stat().st_size > 0:
-        loaded = _load_jsonl(archive)
+        loaded, skipped = _load_jsonl(archive)
         superseded = {str(r.get("supersedes")) for r in loaded if r.get("supersedes")}
         for row in loaded:
             if str(row.get("id")) in superseded:
@@ -1247,7 +1277,7 @@ def _knowledge_archive_rows(ws) -> list[dict]:
             if row.get("status") == "open":
                 continue
             rows.append({"_kind": "knowledge", **row})
-    return rows
+    return rows, skipped
 
 
 def _understanding_source_phrase(row: dict, lang: str) -> str:
@@ -1255,7 +1285,7 @@ def _understanding_source_phrase(row: dict, lang: str) -> str:
     quote = row.get("quote")
     if status == "user_confirmed" and _quote_present(quote):
         q = quote.strip()
-        return f"你确认过（AI 记录）：{q}" if lang == "zh" else f"You confirmed this (recorded by AI): {q}"
+        return f"你确认过，AI 记录：{q}" if lang == "zh" else f"You confirmed this (recorded by AI): {q}"
     basis = row.get("basis") if isinstance(row.get("basis"), dict) else {}
     material = str(basis.get("material") or "").strip()
     where = str(basis.get("where") or basis.get("ref") or "").strip()
@@ -1267,12 +1297,13 @@ def _understanding_source_phrase(row: dict, lang: str) -> str:
 
 def _knowledge_source_phrase(row: dict, lang: str) -> str:
     source = row.get("source") if isinstance(row.get("source"), dict) else {}
-    kind = source.get("kind")
-    if kind == "user_confirmed" and _quote_present(source.get("quote")):
-        q = str(source.get("quote")).strip()
-        return f"你确认过（AI 记录）：{q}" if lang == "zh" else f"You confirmed this (recorded by AI): {q}"
+    kind = KNOWLEDGE_SOURCE_ALIASES.get(source.get("kind"), "data_inferred")
+    quote = source.get("quote")
+    if kind == "user_confirmed" and _quote_present(quote):
+        q = str(quote).strip()
+        return f"你确认过，AI 记录：{q}" if lang == "zh" else f"You confirmed this (recorded by AI): {q}"
     if kind == "material":
-        material = str(source.get("material") or "").strip()
+        material = str(source.get("material") or source.get("ref") or "").strip()
         where = str(source.get("where") or "").strip()
         if material or where:
             ref = " ".join(x for x in (material, where) if x)
@@ -1282,7 +1313,8 @@ def _knowledge_source_phrase(row: dict, lang: str) -> str:
 
 def _knowledge_lines(ws, lang: str) -> list[str]:
     out = []
-    for row in _knowledge_archive_rows(ws):
+    rows, skipped = _knowledge_archive_rows(ws)
+    for row in rows:
         content = str(row.get("content") or "").strip()
         if not content:
             continue
@@ -1291,6 +1323,12 @@ def _knowledge_lines(ws, lang: str) -> list[str]:
         else:
             phrase = _understanding_source_phrase(row, lang)
         out.append(f"- {content}（{phrase}）" if lang == "zh" else f"- {content} ({phrase})")
+    if skipped:
+        if lang == "zh":
+            out.append(f"- 知识档案有 {skipped} 条坏记录已跳过。")
+        else:
+            noun = "record" if skipped == 1 else "records"
+            out.append(f"- {skipped} unreadable knowledge-archive {noun} skipped.")
     return out
 
 
@@ -1516,7 +1554,9 @@ def find_entry(ws, eid):
 
 def source_text(entry, lang):
     src = entry.get("source") or {}
-    kind = SOURCE_KINDS[lang].get(src.get("kind"), src.get("kind", ""))
+    raw = src.get("kind")
+    # Unknown or non-core labels degrade to the raw tag; they never block the conclusion.
+    kind = SOURCE_KINDS[lang].get(raw, raw or "")
     name = label(src["label"], lang) if src.get("label") else src.get("ref")
     return f"{kind} · {name}" if name else kind
 
@@ -1985,7 +2025,8 @@ def _not_checked(ws, s, lang):
         else:
             L.append(t["nc_no_blank"].format(dims=p["comma"].join(f"`{x['column']}`" for x in f["blank"])))
     event_key = "nc_events_looked" if soften else "nc_events"
-    L.append(t[event_key].format(ids=p["comma"].join(f"`{i}`" for i in f["external"])) if f["external"] else t["nc_no_event"])
+    no_event_key = "nc_no_event_looked" if soften else "nc_no_event"
+    L.append(t[event_key].format(ids=p["comma"].join(f"`{i}`" for i in f["external"])) if f["external"] else t[no_event_key])
     if not f["market_compared"]:
         L.append(t["nc_no_market"])
     failed = f["checks"]["failed"]
@@ -2100,7 +2141,9 @@ def render(ws, s, lang="zh", out_dir: Path | None = None) -> str:
     title = label(s["config"].get("question"), lang) if s["config"].get("question") else f"{mlab} {s['current'][0]}~{s['current'][1]}"
     L = [f"# {title}", ""]
     L += new_route_opening_lines(ws, s, lang)
-    hard_block = s["blocked"]
+    # Hard block comes only from engine math/definition checks recorded on the run.
+    # Source-label enums, unknown metadata tags, and archive parse skips never set this.
+    hard_block = bool(s.get("blocked"))
     base_empty = any(c["check"] == "base_has_data" and not c["pass"] for c in s.get("checks", []))
     # Treat empty base like a blocked report for findings (no numbers/causes), but do not show the blocked banner.
     blocked = hard_block or base_empty
