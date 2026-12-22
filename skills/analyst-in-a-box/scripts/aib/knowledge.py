@@ -12,9 +12,10 @@ and treat them as invalid instead of crashing.
 
 ``user_confirmed`` / ``material`` / ``data_inferred`` are the recommended
 source labels. Other labels (including older spellings) are stored and shown
-as written — the script does not refuse them. Mechanical checks still apply to
-evidence paths, material ``where`` ranges, supersedes graph shape, and the
-strict ``conflict is True`` question gate.
+as written — the script does not refuse them. A ``user_confirmed`` row without
+a usable quote is demoted to ``data_inferred`` / ``inferred``. Mechanical checks
+still apply to evidence paths, material ``where`` ranges, supersedes graph
+shape, and the strict ``conflict is True`` question gate.
 """
 
 from __future__ import annotations
@@ -153,12 +154,25 @@ def _validate_where(path: Path, where: str) -> None:
         raise KnowledgeRejected(reason)
 
 
+def _probe_from_evidence(evidence: list) -> str | None:
+    for item in evidence or []:
+        if not isinstance(item, str) or not item.strip():
+            continue
+        try:
+            rel, _, _ = parse_evidence_ref(item)
+        except KnowledgeRejected:
+            continue
+        return rel
+    return None
+
+
 def _normalize_source(workspace, source, status: str, evidence: list) -> tuple[dict, str]:
     """Apply mechanical checks for recommended kinds; otherwise store source as written.
 
     The three recommended kinds get path/where/probe checks where they apply.
     Any other label is kept verbatim — the script does not refuse or rewrite it.
-    ``user_confirmed`` without a quote is also kept as written (no demotion).
+    ``user_confirmed`` without a usable quote is demoted to ``data_inferred``
+    (mechanical: cannot pretend the user confirmed without the quote).
     """
     if not isinstance(source, dict):
         raise KnowledgeRejected("source must be a mapping")
@@ -171,8 +185,14 @@ def _normalize_source(workspace, source, status: str, evidence: list) -> tuple[d
             if status not in STATUSES:
                 status = "confirmed"
             return out, status
-        # Missing / empty / non-string quote: keep the label and fields as written.
-        return dict(source), status
+        # Missing / empty / non-string quote: demote; do not keep a fake confirmed.
+        probe = source.get("probe") or _probe_from_evidence(evidence)
+        if not probe or _resolve_inside(workspace, probe) is None:
+            raise KnowledgeRejected(
+                "user_confirmed without quote demoted to data_inferred, "
+                "but no in-workspace probe was provided"
+            )
+        return {"kind": "data_inferred", "probe": str(probe)}, "inferred"
 
     if kind == "material":
         ref = source.get("material")

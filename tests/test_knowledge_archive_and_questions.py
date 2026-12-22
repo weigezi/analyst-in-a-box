@@ -139,7 +139,7 @@ def test_three_sources_write_and_render_markdown(tmp_path):
     assert "to confirm" in metrics.lower() or "待确认" in metrics
 
 
-# --- reverse 1: missing quote is kept as written (script does not demote) ---
+# --- reverse 1: missing quote demotes ---
 
 
 @pytest.mark.parametrize(
@@ -147,10 +147,10 @@ def test_three_sources_write_and_render_markdown(tmp_path):
     [None, "", "   ", 12],
     ids=["missing", "empty", "blank", "non_string"],
 )
-def test_user_confirmed_without_quote_is_kept_as_written(tmp_path, quote):
+def test_user_confirmed_without_quote_demotes_to_inferred(tmp_path, quote):
     ws = _ws(tmp_path)
     payload = {
-        "id": "k-keep-quote",
+        "id": "k-demote",
         "topic": "conventions",
         "about": ["orders.region"],
         "content": "west is the slice",
@@ -161,15 +161,12 @@ def test_user_confirmed_without_quote_is_kept_as_written(tmp_path, quote):
     if quote is not None:
         payload["source"]["quote"] = quote
     row = knowledge.record(ws, payload)
-    assert row["source"]["kind"] == "user_confirmed"
-    assert row["status"] == "confirmed"
-    if quote is None:
-        assert "quote" not in row["source"]
-    else:
-        assert row["source"]["quote"] == quote
+    assert row["source"]["kind"] == "data_inferred"
+    assert row["status"] == "inferred"
+    assert row["status"] != "confirmed"
     stored = _lines(ws)[0]
-    assert stored["source"]["kind"] == "user_confirmed"
-    assert stored["status"] == "confirmed"
+    assert stored["source"]["kind"] == "data_inferred"
+    assert stored["status"] == "inferred"
 
 
 # --- reverse 2: outside evidence / unlisted material refused ---
