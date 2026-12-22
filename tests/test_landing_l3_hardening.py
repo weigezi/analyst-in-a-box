@@ -432,18 +432,18 @@ def test_legal_amount_count_over_one_hint_not_block(tmp_path):
 
 
 def test_aggregation_error_on_denominator_hints_not_blocked(tmp_path):
-    """Role-only visits count_distinct: ratios_within_bounds passes; conversion >100% is hint-only.
+    """Role-only visits count_distinct without additive_over: whole run not blocked;
+    ratios_within_bounds passes; conversion >100% appears only as a hint.
 
-    Fixture data unchanged. Other checks (workspace_valid / segments) may still fail for
-    unrelated reasons; this test locks the ratios path only.
+    Fixture data unchanged — do not add additive_over to visits_m.
     """
     root = _agg_error_ratio_ws(tmp_path)
     s = run(Workspace(root), {
         "metric": "conversion", "current": CUR, "base": BASE, "dimensions": ["region"],
     }, write=False)
+    assert s.get("blocked") is not True
     check = next(c for c in s["checks"] if c["check"] == "ratios_within_bounds")
     assert check["pass"] is True
-    assert "ratios_within_bounds" not in [c["check"] for c in s["checks"] if not c["pass"]]
     # Ratio above 100% appears only as a hint.
     hints = [
         n for n in (s.get("notes") or [])

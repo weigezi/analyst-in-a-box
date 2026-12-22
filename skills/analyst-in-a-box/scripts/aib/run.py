@@ -1568,23 +1568,65 @@ def _results(s):
         yield c["result"]
 
 
+def _cut_dims(cut) -> list[str]:
+    d = cut["dimension"]
+    return [d] if isinstance(d, str) else list(d)
+
+
+def _blank_rows_outside_groups(ws, s, cut) -> bool:
+    """True when blank dimension values leave rows in no group of this cut."""
+    dims = [d for d in _cut_dims(cut) if d in ws.dimensions]
+    if not dims:
+        return False
+    try:
+        for mid in ws.metric_measures(s["metric"]):
+            for w in (s["current"], s["base"]):
+                blank, _rows = quality.blank_share(ws, mid, dims, w, cut["filters"])
+                if blank:
+                    return True
+    except (KeyError, ValueError):
+        return False
+    return False
+
+
+def _agg_cannot_add_across_groups(ws, s) -> bool:
+    """True when a measure of this metric is not an aggregation that adds across groups.
+
+    Based on aggregation kind only (count_distinct of a non-unique column; mean/min/max),
+    never on role names, field names, or units.
+    """
+    try:
+        for mid in ws.metric_measures(s["metric"]):
+            spec = ws.measures[mid]
+            agg = spec.get("agg")
+            if agg in ("mean", "min", "max"):
+                return True
+            if agg == "count_distinct" and not ws._row_unique(spec["source"], spec["column"]):
+                return True
+    except (KeyError, ValueError):
+        return False
+    return False
+
+
 def _why_short(ws, s, cut) -> str:
     """What a shortfall of the groups is made of, when the data can show it: rows with a blank in the cut's dimension."""
-    dims = [cut["dimension"]] if isinstance(cut["dimension"], str) else list(cut["dimension"])
+    dims = _cut_dims(cut)
     try:
-        measure = ws.metric_measures(s["metric"])[0]
-        spec = ws.measures[measure]
-        if spec["agg"] == "count_distinct" and not ws._row_unique(spec["source"], spec["column"]):
-            return (f"; {measure} counts distinct {spec['column']} and the same {spec['column']} appears in more than one "
-                    f"{', '.join(dims)}, so it is counted in each group and the groups cannot be added up")
+        # Prefer blank-dim explanation when present; else non-additive distinct-count wording.
         usable = [d for d in dims if d in ws.dimensions]
         parts = []
-        for tag, w in (("current", s["current"]), ("base", s["base"])):
-            blank, rows = quality.blank_share(ws, measure, usable, w, cut["filters"])
-            if blank:
-                parts.append(f"{blank:,} of {rows:,} rows ({blank / rows:.1%}) in the {tag} period")
-        if parts:
-            return f"; blank {', '.join(usable)} on " + " and ".join(parts) + ", and rows with a blank value fall in no group"
+        for mid in ws.metric_measures(s["metric"]):
+            for tag, w in (("current", s["current"]), ("base", s["base"])):
+                blank, rows = quality.blank_share(ws, mid, usable, w, cut["filters"])
+                if blank:
+                    parts.append(f"{blank:,} of {rows:,} rows ({blank / rows:.1%}) in the {tag} period")
+            if parts:
+                return f"; blank {', '.join(usable)} on " + " and ".join(parts) + ", and rows with a blank value fall in no group"
+        for mid in ws.metric_measures(s["metric"]):
+            spec = ws.measures[mid]
+            if spec["agg"] == "count_distinct" and not ws._row_unique(spec["source"], spec["column"]):
+                return (f"; {mid} counts distinct {spec['column']} and the same {spec['column']} appears in more than one "
+                        f"{', '.join(dims)}, so it is counted in each group and the groups cannot be added up")
     except (KeyError, ValueError):
         return ""
     return ""
@@ -1592,8 +1634,12 @@ def _why_short(ws, s, cut) -> str:
 
 def _reconcile(ws, s):
     """Independent check: the groups of every first-order cut add up to the total computed without grouping.
-    Rows with no value on the dimension (or a measure that does not add across it) break this."""
-    off = []
+
+    Returns (ok, detail, soft). soft=True when the only mismatches are from an aggregation that
+    cannot be added across groups and no blank dimension left rows outside every group — record
+    the mismatch (check may still fail) but do not block the whole run.
+    """
+    hard, soft = [], []
     for c in s["cuts"]:
         r = c["result"]
         if r.get("operator") not in ("additive", "divisive"):
@@ -1608,11 +1654,26 @@ def _reconcile(ws, s):
                      (math.fsum(x["den_base"] for x in seg), ws.total(m["denominator"], s["base"], f)),
                      (math.fsum(x["num_cur"] for x in seg), ws.total(m["numerator"], s["current"], f)),
                      (math.fsum(x["den_cur"] for x in seg), ws.total(m["denominator"], s["current"], f))]
+        mismatched = False
+        detail = ""
         for got, want in pairs:
             if not math.isclose(got, want, rel_tol=1e-9, abs_tol=1e-6):
-                off.append(f"{c['dimension']}: groups add to {got:,.2f}, total is {want:,.2f}" + _why_short(ws, s, c))
+                mismatched = True
+                detail = f"{c['dimension']}: groups add to {got:,.2f}, total is {want:,.2f}" + _why_short(ws, s, c)
                 break
-    return not off, "; ".join(off)
+        if not mismatched:
+            continue
+        if _blank_rows_outside_groups(ws, s, c):
+            hard.append(detail)
+        elif _agg_cannot_add_across_groups(ws, s):
+            soft.append(detail)
+        else:
+            hard.append(detail)
+    if hard:
+        return False, "; ".join(hard), False
+    if soft:
+        return False, "; ".join(soft), True
+    return True, "", False
 
 
 def _is_proportion_ratio(ws, metric_name: str) -> bool:
@@ -1906,7 +1967,21 @@ def step_checks(ws, s):
     ratio_issues = _check_ratios_within_bounds(ws, s)
     add("ratios_within_bounds", not ratio_issues, "; ".join(ratio_issues[:3]))
 
-    add("segments_add_up_to_total", *_reconcile(ws, s))
+    _rec = _reconcile(ws, s)
+    # Tests may monkeypatch a 2-tuple (ok, detail); product returns (ok, detail, soft).
+    if len(_rec) == 2:
+        reconcile_ok, reconcile_detail = _rec
+        reconcile_soft = False
+    else:
+        reconcile_ok, reconcile_detail, reconcile_soft = _rec
+    add("segments_add_up_to_total", reconcile_ok, reconcile_detail)
+    if reconcile_soft and not reconcile_ok:
+        # Record the mismatch for the model; do not treat as a wrong-tier block.
+        checks[-1]["tier"] = "evidence"
+        s.setdefault("notes", []).append({
+            "reconcile_hint": True,
+            "detail": reconcile_detail,
+        })
     bad = [r.get("label") for r in _results(s) if not r.get("closed")]
     add("every_decomposition_closes", not bad, ", ".join(map(str, bad)))
     off = []
@@ -1921,10 +1996,17 @@ def step_checks(ws, s):
     main_ok, main_detail, main_status = _main_chart_adds_up(s, base_has_data_failed=bool(base_has and not base_has["pass"]))
     add("main_chart_adds_up", main_ok, main_detail, status=main_status)
     if main_status is None and not main_ok:
-        from . import waterfall as wf_mod
-        narr = s.get("narrative")
-        if isinstance(narr, dict):
-            narr["decomposition_sentence"] = wf_mod.sentence_main_chart_blocked()
+        # Same principle as soft reconcile: when the aggregation cannot be added across
+        # groups and no blank dim left rows out, record but do not wrong-tier block.
+        blank_out = any(_blank_rows_outside_groups(ws, s, c) for c in (s.get("cuts") or []))
+        if _agg_cannot_add_across_groups(ws, s) and not blank_out:
+            checks[-1]["tier"] = "evidence"
+            s.setdefault("notes", []).append({"chart_hint": True, "detail": main_detail})
+        else:
+            from . import waterfall as wf_mod
+            narr = s.get("narrative")
+            if isinstance(narr, dict):
+                narr["decomposition_sentence"] = wf_mod.sentence_main_chart_blocked()
 
     add("every_slot_explained_or_flagged",
         all(x.get("status") in ("explained", "hypothesis", "gap", "data_suspect") for x in s["slots"]))

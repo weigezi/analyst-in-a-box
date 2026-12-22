@@ -115,7 +115,7 @@ def test_orders_per_guest_above_one_hint_not_block(tmp_path):
 
 def test_sum_of_declared_source_key_blocks_via_ratios(tmp_path):
     """Summing a declared source key is independent aggregation-error evidence."""
-    from tests.test_landing_l3_judge_fixes import _ratio_ws
+    from test_landing_l3_judge_fixes import _ratio_ws
 
     root = _ratio_ws(
         tmp_path, visits_agg="sum", visits_col="row_key", key="row_key",
