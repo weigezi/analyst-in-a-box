@@ -2294,12 +2294,30 @@ def confirm(workspace, answers: dict, today: dt.date | None = None) -> dict:
     has_visits_role = any(sp.get("role") == "visits" for sp in specs)
     has_records_role = any(sp.get("role") == "records" for sp in specs)
     records_as_visits = not has_visits_role and has_records_role
+    visit_specs = [sp for sp in specs if sp.get("role") == "visits"]
+    skip_conversion = False
+    conversion_denominator = None
+    if id_spec and visit_specs:
+        # Same frames the measures will read: main table after exclusions is `joined`.
+        total_frames = {**frames, main: joined}
+        decision = draft.resolve_conversion_denominator(
+            visit_specs, id_spec, total_frames,
+            answer=answers.get("conversion_denominator"), lang=lang, all_specs=specs)
+        if decision["action"] == "ask":
+            # Do not write a new model.yaml; do not read any leftover model.yaml as this round's answer.
+            raise _follow_up(ws, d, decision["question"], decision["message"])
+        if decision["action"] == "skip":
+            skip_conversion = True
+        elif decision["action"] == "use":
+            conversion_denominator = decision["metric_id"]
     metric_conflicts = []
     # Pass the confirmed main table explicitly; build_metrics must not infer main from spec order.
     measures, metrics, identities, by_role = draft.build_metrics(specs, id_spec, answers.get("template", "orders"), said, names,
                                                                  per_unit=per_unit, grain=d.get("grain"),
                                                                  links=links, records_as_visits=records_as_visits,
-                                                                 conflicts_out=metric_conflicts, main_source=main)
+                                                                 conflicts_out=metric_conflicts, main_source=main,
+                                                                 conversion_denominator=conversion_denominator,
+                                                                 skip_conversion=skip_conversion)
     north_ans = answers.get("north_star")
     if north_ans in metrics:
         north = north_ans
