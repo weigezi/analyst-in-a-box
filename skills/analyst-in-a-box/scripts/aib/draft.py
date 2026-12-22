@@ -1164,6 +1164,49 @@ def load_last_confirm_answers(ws, *, old_route: bool) -> tuple[dict | None, bool
     return None, False
 
 
+def _explicit_measure_roles(answers: dict | None) -> dict:
+    """Roles this answer set named: measure_roles entries, and role:<column> answers."""
+    out = {}
+    if not isinstance(answers, dict):
+        return out
+    given = answers.get("measure_roles")
+    if isinstance(given, dict):
+        for col, role in given.items():
+            if role not in (None, ""):
+                out[col] = role
+    for key, val in answers.items():
+        if str(key).startswith("role:") and "." not in str(key) and val not in (None, ""):
+            out[str(key)[5:]] = val
+    return out
+
+
+def _selected_measure_columns(this: dict | None, last: dict | None) -> list:
+    """Columns chosen this time, or last time when this confirm did not answer measure_columns."""
+    src = this if _answer_present(this, "measure_columns") else last
+    cols = (src or {}).get("measure_columns") if isinstance(src, dict) else None
+    if not isinstance(cols, list):
+        return []
+    return [c for c in cols if c]
+
+
+def kept_measure_roles(this: dict | None, last: dict | None) -> dict:
+    """This confirm's explicit roles win; unanswered selected columns keep the last role; unselected columns drop."""
+    selected = _selected_measure_columns(this, last)
+    explicit = _explicit_measure_roles(this)
+    previous = _explicit_measure_roles(last)
+    if not selected:
+        out = dict(previous)
+        out.update(explicit)
+        return out
+    out = {}
+    for col in selected:
+        if col in explicit:
+            out[col] = explicit[col]
+        elif col in previous:
+            out[col] = previous[col]
+    return out
+
+
 def merge_last_answers(prev: dict | None, this: dict) -> dict:
     """Keep the last explicit answer for every item; this confirm only replaces items it answered."""
     out = dict(prev or {})
@@ -1174,6 +1217,10 @@ def merge_last_answers(prev: dict | None, this: dict) -> dict:
         if val in (None, ""):
             continue
         out[key] = val
+    if prev or _answer_present(this, "measure_roles") or _explicit_measure_roles(this) or _answer_present(this, "measure_columns"):
+        kept = kept_measure_roles(this, prev)
+        if kept or (isinstance(prev, dict) and isinstance(prev.get("measure_roles"), dict)) or _answer_present(this, "measure_columns"):
+            out["measure_roles"] = kept
     return out
 
 
@@ -1186,6 +1233,11 @@ def fill_unanswered_from_last(this: dict, last: dict | None, comparable: bool, o
                 continue
             if key not in gen or gen[key] in (None, ""):
                 gen[key] = val
+        kept = kept_measure_roles(this, last)
+        if kept:
+            gen["measure_roles"] = kept
+        elif "measure_roles" in gen and not _explicit_measure_roles(this):
+            gen.pop("measure_roles", None)
         return gen
     if old_four and not comparable:
         model = old_four.get("model.yaml") or {}
