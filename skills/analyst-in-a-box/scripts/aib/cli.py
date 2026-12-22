@@ -7,6 +7,7 @@
   propose   --workspace W --doc D (--quote Q --json E | --file P)   record causes an AI tool read in a document
   formation --workspace W                 where every part of the workspace came from
   check     --workspace W                 list every problem in the workspace
+  assemble  --workspace W (--json Q | --config Q)  landing: assemble model/project for one question from knowledge records
   run       --workspace W --metric M --current START END [--base yoy|pop|START END] [...]
   followup  --workspace W --from RUN_DIR --slot ID [--dimensions D1,D2]   ask inside one cause of an earlier run
   correct   --workspace W --json C        record a correction and create its regression case
@@ -27,7 +28,7 @@ from pathlib import Path
 
 import yaml
 
-from . import confirm_card, docs_gen, draft, evolve, explore, findings, followup, intake, netpage, understanding
+from . import assemble, confirm_card, docs_gen, draft, evolve, explore, findings, followup, intake, netpage, understanding
 from .card import CardNotApproved, card_not_approved_message
 from .followup import NoSlotError
 from .run import PreviousWindowError, run
@@ -256,6 +257,17 @@ def cmd_coverage(a):
     _out({"runs": rows})
 
 
+def cmd_assemble(a):
+    """Assemble per-question model/project from landing.json + knowledge/records.jsonl."""
+    raw = a.json or a.config
+    if not raw:
+        raise SystemExit("give --json or --config with the question parameters")
+    question = _load_json_or_yaml(raw)
+    out = assemble.assemble(a.workspace, question)
+    _out(out)
+    return 0 if out.get("ok") else 1
+
+
 def _value_after(argv, flags):
     return [argv[i + 1] for i, x in enumerate(argv[:-1]) if x in flags]
 
@@ -363,6 +375,11 @@ def _main(argv):
     p.add_argument("--lang", choices=["zh", "en"], help="page language (default: the workspace language)")
     p.add_argument("--out", help="output file (default: <workspace>/knowledge.html)")
     p.set_defaults(fn=cmd_network)
+    p = commands.add_parser("assemble", help="landing: assemble model.yaml/project.yaml for one question from knowledge records")
+    p.add_argument("--workspace", required=True)
+    p.add_argument("--json", help="a JSON/YAML file or string with question parameters")
+    p.add_argument("--config", help="same as --json: question parameters for this assemble")
+    p.set_defaults(fn=cmd_assemble)
     p = commands.add_parser("run")
     p.add_argument("--workspace", required=True)
     p.add_argument("--config", help="a JSON/YAML file or string with the whole run config")

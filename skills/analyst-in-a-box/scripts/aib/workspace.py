@@ -161,8 +161,9 @@ def default_source(note: str = "not answered; default", today: str | None = None
 
 
 def is_new_route(root) -> bool:
-    """A workspace is on the new route when the marker file exists at its root."""
-    return (Path(root) / "new_route.json").is_file()
+    """New route: new_route.json or landing.json at the workspace root."""
+    root = Path(root)
+    return (root / "new_route.json").is_file() or (root / "landing.json").is_file()
 
 
 def require_usable_definition(item: dict | None, what: str = "item") -> dict:

@@ -388,7 +388,13 @@ def _scan_outside(ws, s) -> None:
             skipped.append({"dimension": dim, "reason": "not_cut_eligible"})
             continue
         nunique = int(frame[col].dropna().nunique())
-        if not (2 <= nunique <= MAX_DIM_VALUES):
+        from .assemble import dim_value_ok, has_landing
+        if has_landing(ws.root):
+            # Landing: no 0.95 id guess — only ≥2 values (keys/measures/dates already excluded upstream).
+            if nunique < 2 or not dim_value_ok(frame[col], workspace=ws.root):
+                skipped.append({"dimension": dim, "reason": "not_cut_eligible", "n_values": nunique})
+                continue
+        elif not (2 <= nunique <= MAX_DIM_VALUES):
             skipped.append({"dimension": dim, "reason": "not_cut_eligible", "n_values": nunique})
             continue
         cand = search.candidate(ws, metric, dim, s["base"], s["current"], s.get("filters") or {})

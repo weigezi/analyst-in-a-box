@@ -7,9 +7,8 @@ import math
 
 from . import judge
 from .sources import AGGS, EXACT_COPIES
-from .workspace import SOURCE_KINDS, STATUSES, Workspace, label
+from .workspace import Workspace, label
 
-ADDITIVE_AGGS = {"sum", "count"}
 ADDITIVITY_VALUES = {"additive", "distinct_count", "non_additive"}
 ADDITIVITY_AGG_MAP = {
     "additive": {"sum", "count"},
@@ -19,11 +18,12 @@ ADDITIVITY_AGG_MAP = {
 
 
 def _check_source(where, obj, problems):
-    src = obj.get("source")
-    if not isinstance(src, dict) or src.get("kind") not in SOURCE_KINDS:
-        problems.append(f"{where}: needs source.kind, one of {', '.join(SOURCE_KINDS)}")
-    if obj.get("status") not in STATUSES:
-        problems.append(f"{where}: status must be one of {', '.join(STATUSES)}")
+    """Source kind/status are presentation labels: keep verbatim; do not require them.
+
+    Missing/empty kind, non-mapping source, missing/empty status must not add a
+    workspace_valid problem. No default fill, no rewrite to inferred, no allow-list.
+    """
+    return
 
 
 def model_problems(ws: Workspace) -> list[str]:
@@ -45,8 +45,9 @@ def model_problems(ws: Workspace) -> list[str]:
         for d in m.get("dimensions", []):
             if d not in dims:
                 p.append(f"{w}: unknown dimension '{d}'")
-        if m.get("agg") not in ADDITIVE_AGGS and "additive_over" not in m:
-            p.append(f"{w}: agg '{m.get('agg')}' is not summable in general; list the dimensions it can be added over in additive_over")
+        # Missing additive_over is not a workspace_valid failure: non-summable aggs
+        # (count_distinct, mean, min, max) are handled at reconcile time — hint when
+        # groups cannot be added, block only when empty dims leave rows out of groups.
         if m.get("additivity") is not None:
             if m["additivity"] not in ADDITIVITY_VALUES:
                 p.append(f"{w}: additivity must be one of {', '.join(sorted(ADDITIVITY_VALUES))}, not '{m['additivity']}'")

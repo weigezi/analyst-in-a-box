@@ -88,7 +88,13 @@ def other_cap(n_eligible: int) -> int:
     return max(3, int(math.floor(0.25 * n_eligible)))
 
 
-def cut_eligible(df: pd.DataFrame, key_cols: list, measure_cols: list, date_cols: list) -> list[str]:
+def cut_eligible(df: pd.DataFrame, key_cols: list, measure_cols: list, date_cols: list,
+                 workspace=None) -> list[str]:
+    """Old workspaces keep the 50-value cap. Landing workspaces drop only keys / id-like columns."""
+    if workspace is not None:
+        from .assemble import has_landing, cut_eligible as landing_cut
+        if has_landing(workspace):
+            return landing_cut(df, key_cols, measure_cols, date_cols, workspace=workspace)
     skip = set(key_cols) | set(measure_cols) | set(date_cols)
     out = []
     for c in df.columns:
@@ -213,8 +219,8 @@ def default_probe_order(packs: dict[str, dict] | None = None) -> list[str]:
     return list((packs.get("generic") or {}).get("family_order") or list(FAMILY_IDS))
 
 
-def validate_exploration(df: pd.DataFrame, exploration: dict) -> list[str]:
-    """Return problem strings; empty means ok."""
+def validate_exploration(df: pd.DataFrame, exploration: dict, workspace=None) -> list[str]:
+    """Return problem strings; empty means ok. Pass workspace so landing drops the 50-value cap."""
     problems = []
     if not isinstance(exploration, dict):
         return ["exploration must be a mapping"]
@@ -259,7 +265,7 @@ def validate_exploration(df: pd.DataFrame, exploration: dict) -> list[str]:
 
     date_cols = _date_cols(families)
     measure_cols = _measure_cols(df, key_cols, date_cols)
-    eligible = cut_eligible(df, key_cols, measure_cols, date_cols)
+    eligible = cut_eligible(df, key_cols, measure_cols, date_cols, workspace=workspace)
     cap = other_cap(len(eligible))
     other = families.get("other") or {}
     other_cols = [c for c in (other.get("columns") or []) if c in eligible]
@@ -442,7 +448,7 @@ def explore(
     df = _load_main_frame(ws)
     exp_path = Path(exploration_file)
     exploration = _read_yaml(exp_path)
-    problems = validate_exploration(df, exploration)
+    problems = validate_exploration(df, exploration, workspace=ws_root)
     if problems:
         err_id = "other_too_large" if any("other_too_large" in p for p in problems) else "exploration_invalid"
         raise ExploreError(err_id, "; ".join(problems), details=problems)
