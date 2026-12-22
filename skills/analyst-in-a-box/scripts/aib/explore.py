@@ -88,7 +88,13 @@ def other_cap(n_eligible: int) -> int:
     return max(3, int(math.floor(0.25 * n_eligible)))
 
 
-def cut_eligible(df: pd.DataFrame, key_cols: list, measure_cols: list, date_cols: list) -> list[str]:
+def cut_eligible(df: pd.DataFrame, key_cols: list, measure_cols: list, date_cols: list,
+                 workspace=None) -> list[str]:
+    """Old workspaces keep the 50-value cap. Landing workspaces drop only keys / id-like columns."""
+    if workspace is not None:
+        from .assemble import has_landing, cut_eligible as landing_cut
+        if has_landing(workspace):
+            return landing_cut(df, key_cols, measure_cols, date_cols, workspace=workspace)
     skip = set(key_cols) | set(measure_cols) | set(date_cols)
     out = []
     for c in df.columns:
