@@ -11,9 +11,13 @@ import re
 from pathlib import Path
 
 from .defaults import param
-from . import quality
+from . import quality, structure_cause
 from .explain import World, entry_text
 from .workspace import label
+
+
+def _structure_dim(ws, s, dim: str | None) -> bool:
+    return bool(dim) and structure_cause.dimension_comes_from_metric(ws, s.get("metric"), dim)
 
 T = {
     "zh": {
@@ -176,6 +180,9 @@ T = {
         "recent_line": "最近几周（{whole}整体 / {seg}）：{items}。", "weight_of": "「{seg}」的占比",
         "secondary": "另外过线的解释格是 **{seg}**：{v}。",
         "general_change": "这是普遍变化：没有解释格同时过贡献度、超额倍数和占比变化三条线。下面给出分布和余差，不硬造主因。",
+        "structure_only": "「{dim}」这一刀只切在这个指标自己的结构上。",
+        "structure_only_why": "这一刀是这个指标自己的结构，所以不点名外部原因。",
+        "structure_only_who": "这一刀是这个指标自己的结构，所以不点名负责人。",
         "general_change_dist": "分布：{items}。",
         "general_change_residual": "余差（未单独列出的 {n} 组）：{v}（占变动幅度 {p}）。",
         "offsets": "反向抵消：{items}，抵掉了一部分。",
@@ -416,6 +423,9 @@ T = {
         "recent_line": "The last weeks ({whole} as a whole / {seg}): {items}.", "weight_of": "the share of \"{seg}\"",
         "secondary": "Another explanation cell that clears the gates is **{seg}**: {v}.",
         "general_change": "This is a general change: no explanation cell clears contribution, excess multiple, and share change together. Distribution and residual are shown; no main cause is invented.",
+        "structure_only": "The cut by {dim} splits this metric's own structure.",
+        "structure_only_why": "This cut is the metric's own structure, so no outside cause is named.",
+        "structure_only_who": "This cut is the metric's own structure, so nobody is named.",
         "general_change_dist": "Distribution: {items}.",
         "general_change_residual": "Residual ({n} groups not listed separately): {v} ({p} of movement).",
         "offsets": "Offsetting: {items}, which offset part of it.",
@@ -591,9 +601,144 @@ def seg_label(ws, world, dim, key, lang):
     return named if named is not None else str(key)
 
 
-def slot_label(ws, world, slot, lang):
-    parts = [*slot["path"], [slot["dimension"], slot["value"]]]
+def slot_label(ws, world, slot, lang, s=None):
+    path = list(slot.get("path") or [])
+    if s is not None:
+        from . import narrative as narrative_mod
+        path = narrative_mod.strip_structure_path(ws, s, path)
+    parts = [*path, [slot["dimension"], slot["value"]]]
     return " → ".join(f"{label(ws.dimensions[d].get('label', d), lang)}={seg_label(ws, world, d, v, lang)}" for d, v in parts)
+
+
+def _slot_cut(s, slot):
+    idx = slot.get("cut")
+    cuts = s.get("cuts") or []
+    if idx is None or idx < 0 or idx >= len(cuts):
+        return None
+    return cuts[idx]
+
+
+def _slot_cut_namable(ws, s, slot) -> bool:
+    """A stopped or under-sampled cut must not be named in Why / Who / Waiting for you."""
+    cut = _slot_cut(s, slot)
+    if not cut:
+        return True
+    then = ((cut.get("decision") or {}).get("then") or {})
+    if then.get("action") == "stop":
+        return False
+    n = (cut.get("gate") or {}).get("top1_n")
+    if n is None:
+        return True
+    try:
+        return float(n) >= float(param(ws, "segment_min_n"))
+    except (TypeError, ValueError):
+        return True
+
+
+def _slot_matches_main(slot, main) -> bool:
+    if not main:
+        return False
+    dim, key = main.get("dimension"), main.get("key")
+    if slot.get("dimension") == dim and slot.get("value") == key:
+        return True
+    return any(d == dim and v == key for d, v in (slot.get("path") or []))
+
+
+def _run_has_structure(ws, s) -> bool:
+    """True when this run actually cut a metric-derived structure dimension."""
+    n = s.get("narrative") or {}
+    if n.get("structure_dimension") or n.get("structure_only"):
+        return True
+    return any(_structure_dim(ws, s, c.get("dimension")) for c in s.get("cuts") or [])
+
+
+def _structure_fallback(ws, s) -> bool:
+    """Structure was the first cut, no eligible sibling was promoted, and no main cause is named."""
+    n = s.get("narrative") or {}
+    return _run_has_structure(ws, s) and not n.get("main") and bool(n.get("general_change"))
+
+
+def confirm_items(ws, s, lang) -> list:
+    """The Waiting-for-you lines, without the leading dash.
+
+    Markdown and the HTML top summary both use this list, so the two surfaces
+    name the same gaps and the same records to confirm.
+    """
+    t, world = T[lang], World(ws)
+    out = []
+    structured = _run_has_structure(ws, s)
+    named = {x["id"] for x in _cause_slots(ws, s)}
+    for g in s.get("gaps") or []:
+        slot = next(x for x in s["slots"] if x["id"] == g["slot"])
+        if structured:
+            if _structure_fallback(ws, s):
+                continue
+            if _structure_dim(ws, s, slot.get("dimension")):
+                continue
+            if named and slot.get("id") not in named:
+                continue
+            if not _slot_cut_namable(ws, s, slot):
+                continue
+        out.append(t["gap_mix" if g.get("dominant_term") == "structure" else "gap"].format(
+            seg=slot_label(ws, world, slot, lang, s)))
+    seen = set()
+    for c in s.get("to_confirm") or []:
+        if c["id"] in seen:
+            continue
+        seen.add(c["id"])
+        what = entry_text(find_entry(ws, c["id"]), lang)
+        slot = next(x for x in s["slots"] if x["id"] == c["slot"])
+        cite = next(x for x in slot["citations"] if x["id"] == c["id"])
+        if cite.get("external"):
+            out.append(t["confirm_external"].format(what=what, st=t[cite["checks"]["status"]]))
+        else:
+            out.append(t["confirm_proposed"].format(what=what))
+    return out
+
+
+def _cause_slots(ws, s):
+    """Leaf slots that may be named as a cause.
+
+    Runs with no structure dimension keep every leaf slot, as before.
+    Structure filtering, stop/sample checks, and matching narrative.main apply
+    only when a structure dimension was present. When that structure-first
+    fallback names no main cause, no slot is listed.
+    """
+    leaves = [x for x in s.get("slots") or [] if x.get("leaf", True)]
+    if not _run_has_structure(ws, s):
+        return leaves
+    if _structure_fallback(ws, s):
+        return []
+    slots = [x for x in leaves
+             if not _structure_dim(ws, s, x.get("dimension"))
+             and _slot_cut_namable(ws, s, x)]
+    narr = s.get("narrative") or {}
+    main = narr.get("main")
+    if main:
+        matched = [x for x in slots if _slot_matches_main(x, main)]
+        if matched:
+            return matched
+    return slots
+
+
+def _structure_only_dim(ws, s):
+    n = s.get("narrative") or {}
+    dim = n.get("structure_dimension")
+    if dim:
+        return dim
+    cuts = structure_cause.structure_dimensions(ws, s)
+    return next(iter(cuts), None)
+
+
+def _structure_only_line(ws, s, lang, note_once=None):
+    dim = _structure_only_dim(ws, s)
+    if not dim:
+        return None
+    dl = label(ws.dimensions.get(dim, {}).get("label", dim), lang)
+    line = T[lang]["structure_only"].format(dim=dl)
+    if note_once is not None:
+        line = note_once.apply(line, True)
+    return line
 
 
 def bar_svg(rows, title="", value_text=None):
@@ -1042,6 +1187,10 @@ def _cut_verdict(ws, world, s, cut, lang):
         out = ["", lead + topname]
     else:
         out = ["", _stop_line(ws, cut, lang)]
+    # Structure-first fallback named no main cause: do not also print a single-point lead
+    # on a cut that did not become the named cause.
+    if _structure_fallback(ws, s) and act == "drill":
+        out = []
     # Three-gate general change and single-point dominance are different rules — do not cite both.
     if (s.get("narrative") or {}).get("general_change"):
         led = t["dom_general_change"]
@@ -1082,12 +1231,14 @@ def _no_owner_line(ws, world, s, unit, lang):
     """No action is recorded: name the slices that carry the movement and say plainly that nobody owns them yet."""
     t = T[lang]
     items = []
-    for slot in [x for x in s["slots"] if x.get("leaf", True)][:2]:
+    for slot in _cause_slots(ws, s)[:2]:
         cut = s["cuts"][slot["cut"]]
         seg = next((x for x in cut["result"]["segments"] if x["key"] == slot["value"]), None)
         change = f" {_value_text(cut, unit)(seg[_cut_value(cut)])}" if seg else ""
-        items.append(f"{slot_label(ws, world, slot, lang)}{change}")
+        items.append(f"{slot_label(ws, world, slot, lang, s)}{change}")
     if not items:
+        if (s.get("narrative") or {}).get("structure_only"):
+            return t["structure_only_who"]
         return _no_owner_stop(ws, world, s, unit, lang)
     return t["no_owner"].format(items=PUNCT[lang]["semi"].join(items))
 
@@ -1352,6 +1503,8 @@ def render(ws, s, lang="zh", out_dir: Path | None = None) -> str:
     unit = ws.metrics[m].get("unit")
     mlab = label(ws.metrics[m].get("label", m), lang)
     q = s["qualify"]
+    # Structure note at most once: first place a metric-derived dimension appears.
+    note_once = structure_cause.NoteOnce(lang)
     title = label(s["config"].get("question"), lang) if s["config"].get("question") else f"{mlab} {s['current'][0]}~{s['current'][1]}"
     L = [f"# {title}", ""]
     hard_block = s["blocked"]
@@ -1442,12 +1595,17 @@ def render(ws, s, lang="zh", out_dir: Path | None = None) -> str:
         L += ["", sent_text]
         if n.get("residual_concentrated_note"):
             L.append(t["residual_concentrated_note"])
-    if not blocked and n.get("general_change"):
+    if not blocked and n.get("structure_only"):
+        line = _structure_only_line(ws, s, lang, note_once)
+        if line:
+            L += ["", line]
+    elif not blocked and n.get("general_change"):
         L += ["", t["general_change"]]
         dist = n.get("distribution") or []
+        dist_dim = (n.get("explanation") or {}).get("dimension") or (first_cut or {}).get("dimension")
         if dist:
             items = p["comma"].join(
-                f"{seg_label(ws, world, (n.get('explanation') or {}).get('dimension') or (first_cut or {}).get('dimension'), d['key'], lang)}"
+                f"{seg_label(ws, world, dist_dim, d['key'], lang)}"
                 f" {fmt(d['value'], unit, True)}" for d in dist if d.get("key") is not None)
             if items:
                 L.append(t["general_change_dist"].format(items=items))
@@ -1461,24 +1619,28 @@ def render(ws, s, lang="zh", out_dir: Path | None = None) -> str:
                 f"{seg_label(ws, world, o['dimension'], o['key'], lang)} {fmt(o['value'], unit, True)}" for o in n["offsets"])))
     elif not blocked and n.get("main") and (top is None or top.get("merged_from")):
         # Finding that cleared the three gates without (or beyond) a drill leaf.
+        # Structure dims are excluded from narrative.main; if one slips through, note once here.
         mcell = n["main"]
         dim = mcell.get("dimension")
         if dim and dim not in (s.get("question_scope") or {}):
             segname = f"{label(ws.dimensions.get(dim, {}).get('label', dim), lang)}={seg_label(ws, world, dim, mcell['key'], lang)}"
-            L += ["", t["main_rate"].format(seg=segname, v=fmt(mcell.get("value"), unit, True))]
+            line = t["main_rate"].format(seg=segname, v=fmt(mcell.get("value"), unit, True))
+            L += ["", note_once.apply(line, _structure_dim(ws, s, dim))]
     if top and not top.get("merged_from") and n.get("main"):
         cut = s["cuts"][top["cut"]]
         r = cut["result"]
         seg = next(x for x in r["segments"] if x["key"] == top["value"])
         val = seg[_cut_value(cut)]
-        segname = slot_label(ws, world, top, lang)
+        segname = slot_label(ws, world, top, lang, s)
         rest = n.get("rest")
+        main_dim = (n.get("main") or {}).get("dimension") or cut.get("dimension")
         if r["operator"] == "additive" and rest:
-            L += ["", t["main_amount"].format(seg=segname, v=fmt(val, unit, True), g=pct(rest["top_change"]))]
+            line = t["main_amount"].format(seg=segname, v=fmt(val, unit, True), g=pct(rest["top_change"]))
         elif r["operator"] in ("additive", "divisive"):
-            L += ["", t["main_rate"].format(seg=segname, v=fmt(val, unit, True))]
+            line = t["main_rate"].format(seg=segname, v=fmt(val, unit, True))
         else:
-            L += ["", t["main_abs"].format(seg=segname, v=pp(val), p=pct(r.get("top1_abs_share"), False))]
+            line = t["main_abs"].format(seg=segname, v=pp(val), p=pct(r.get("top1_abs_share"), False))
+        L += ["", note_once.apply(line, _structure_dim(ws, s, main_dim))]
         if rest and rest.get("rest_usual_change") is not None:
             f_ = (lambda x: fmt(x, unit, True)) if rest["kind"] == "rate_difference" else pct
             L.append(t["rest_line"].format(r=f_(rest["rest_change"]), u=f_(rest["rest_usual_change"]),
@@ -1532,7 +1694,9 @@ def render(ws, s, lang="zh", out_dir: Path | None = None) -> str:
             L.append(t["definitions_unconfirmed"])
     ro = [] if blocked else _ruled_out(ws, s, n, lang, unit)
     if ro:
-        L += ["", t["ruled_out"].format(items=p["semi"].join(ro))]
+        ro_line = t["ruled_out"].format(items=p["semi"].join(ro))
+        # The structure note never attaches to 排除 / Ruled out: those lines may omit the dim name.
+        L += ["", ro_line]
     L.append("")
 
     L += [f"## {t['unusual']}", ""]
@@ -1607,6 +1771,8 @@ def render(ws, s, lang="zh", out_dir: Path | None = None) -> str:
         L.append("")
     for i, cut in enumerate(s["cuts"]):
         dl = label(ws.dimensions[cut["dimension"]].get("label", cut["dimension"]), lang)
+        # First cut heading for a metric-derived dim gets the note if conclusion did not already.
+        dl = note_once.apply(dl, _structure_dim(ws, s, cut.get("dimension")))
         scope = " / ".join(f"{label(ws.dimensions[k].get('label', k), lang)}={seg_label(ws, world, k, val, lang)}" for k, val in cut["filters"].items())
         L += [f"### {i + 1}. {dl}" + (f"{p['open']}{scope}{p['close']}" if scope else ""), ""]
         if cut.get("reach") == "outside_network":
@@ -1619,14 +1785,16 @@ def render(ws, s, lang="zh", out_dir: Path | None = None) -> str:
         if out_dir is not None:
             vf = _cut_value(cut)
             tot_abs = math.fsum(abs(x[vf]) for x in cut["result"]["segments"]) or None
+            # Chart caption uses the plain dim label (note already placed once above when hit).
+            dlab = label(ws.dimensions[cut["dimension"]].get("label", cut["dimension"]), lang)
             rows = [(seg_label(ws, world, cut["dimension"], x["key"], lang), x[vf], abs(x[vf]) / tot_abs if tot_abs else None)
                     for x in cut["result"]["segments"]]
             charts = Path(out_dir) / "charts"
             charts.mkdir(parents=True, exist_ok=True)
             name = f"cut{i + 1}.{lang}.svg"
-            (charts / name).write_text(bar_svg(rows, f"{dl}{p['open']}{t['bar_note']}{p['close']}", _value_text(cut, unit)),
+            (charts / name).write_text(bar_svg(rows, f"{dlab}{p['open']}{t['bar_note']}{p['close']}", _value_text(cut, unit)),
                                        encoding="utf-8")
-            L += ["", f"![{dl}](charts/{name})"]
+            L += ["", f"![{dlab}](charts/{name})"]
         L.append("")
     tree = s.get("tree")
     if tree and len(tree["identities"]) > 1:
@@ -1709,12 +1877,13 @@ def render(ws, s, lang="zh", out_dir: Path | None = None) -> str:
 
     L += [f"## {t['why']}", ""]
     # One entry per cause: a drill path is one cause seen at growing precision, so only its last step is listed.
-    for slot in ([] if blocked else [x for x in s["slots"] if x.get("leaf", True)]):
-        L += [f"**{slot_label(ws, world, slot, lang)}**", ""]
+    cause_slots = [] if blocked else _cause_slots(ws, s)
+    for slot in cause_slots:
+        L += [f"**{slot_label(ws, world, slot, lang, s)}**", ""]
         if slot["status"] == "data_suspect":
             L.append("- " + t["data_suspect_slot"])
         elif slot["status"] == "gap":
-            L.append("- " + t["gap_mix" if slot.get("dominant_term") == "structure" else "gap"].format(seg=slot_label(ws, world, slot, lang)))
+            L.append("- " + t["gap_mix" if slot.get("dominant_term") == "structure" else "gap"].format(seg=slot_label(ws, world, slot, lang, s)))
         for c in slot["citations"]:
             L += _cite_line(ws, c, lang, unit)
         L.append("")
@@ -1730,8 +1899,11 @@ def render(ws, s, lang="zh", out_dir: Path | None = None) -> str:
             reason = _error_text(t, e.get("error", ""), lang)
             L.append(f"- {t['cut_error_item'].format(dim=dim, reason=reason)}")
         L.append("")
-    elif not s["slots"]:
-        L += [_stop_line(ws, s["cuts"][0], lang) if s["cuts"] else t["no_breakdown_why"], ""]
+    elif not cause_slots:
+        if (s.get("narrative") or {}).get("structure_only"):
+            L += [t["structure_only_why"], ""]
+        else:
+            L += [_stop_line(ws, s["cuts"][0], lang) if s["cuts"] else t["no_breakdown_why"], ""]
 
     L += _not_checked(ws, s, lang)
 
@@ -1744,27 +1916,16 @@ def render(ws, s, lang="zh", out_dir: Path | None = None) -> str:
     elif all_cuts_failed:
         L.append(t["all_cuts_failed_who"])
     else:
-        L += [f"- **{label(acts[a]['owner'], lang)}**{p['colon']}{label(acts[a]['action'], lang)}" for a in s["actions"]] or \
-            [_no_owner_line(ws, world, s, unit, lang)]
+        if (s.get("narrative") or {}).get("structure_only") and not s["actions"]:
+            L.append(t["structure_only_who"])
+        else:
+            L += [f"- **{label(acts[a]['owner'], lang)}**{p['colon']}{label(acts[a]['action'], lang)}" for a in s["actions"]] or \
+                [_no_owner_line(ws, world, s, unit, lang)]
     L.append("")
 
     if not blocked and (s["gaps"] or s["to_confirm"]):
         L += [f"## {t['confirm']}", ""]
-        for g in s["gaps"]:
-            slot = next(x for x in s["slots"] if x["id"] == g["slot"])
-            L.append("- " + t["gap_mix" if g.get("dominant_term") == "structure" else "gap"].format(seg=slot_label(ws, world, slot, lang)))
-        seen = set()
-        for c in s["to_confirm"]:
-            if c["id"] in seen:
-                continue
-            seen.add(c["id"])
-            what = entry_text(find_entry(ws, c["id"]), lang)
-            slot = next(x for x in s["slots"] if x["id"] == c["slot"])
-            cite = next(x for x in slot["citations"] if x["id"] == c["id"])
-            if cite.get("external"):
-                L.append("- " + t["confirm_external"].format(what=what, st=t[cite["checks"]["status"]]))
-            else:
-                L.append("- " + t["confirm_proposed"].format(what=what))
+        L += ["- " + item for item in confirm_items(ws, s, lang)]
         L.append("")
 
     cov = s["coverage"]
