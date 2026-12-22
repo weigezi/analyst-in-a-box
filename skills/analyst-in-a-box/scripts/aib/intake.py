@@ -21,6 +21,7 @@ import datetime as dt
 import json
 import os
 import re
+import shutil
 from pathlib import Path
 
 import numpy as np
@@ -1773,7 +1774,33 @@ def _name_derived_dimensions(records, names, answers):
         put(x["dimension"], f"{r['zh']}（分档）", f"{r['en']} (bands)")
 
 
-def init(paths, workspace, lang="zh", main=None) -> dict:
+def _register_new_route(paths, workspace, today: str | None = None) -> None:
+    """Write the new-route marker and register the tables received at the start as the materials list."""
+    ws = Path(workspace)
+    today = today or dt.date.today().isoformat()
+    (ws / "new_route.json").write_text(
+        json.dumps({"route": "new", "created": today}, ensure_ascii=False), encoding="utf-8"
+    )
+    mats_dir = ws / "materials"
+    mats_dir.mkdir(parents=True, exist_ok=True)
+    materials = []
+    used = set()
+    for i, src in enumerate(find_tables(paths), 1):
+        name = Path(src).name
+        dest_name = name
+        n = 2
+        while dest_name in used:
+            dest_name = f"{Path(name).stem}_{n}{''.join(Path(name).suffixes)}"
+            n += 1
+        used.add(dest_name)
+        dest = mats_dir / dest_name
+        if Path(src).resolve() != dest.resolve():
+            shutil.copy2(src, dest)
+        materials.append({"id": f"m{i}", "path": f"materials/{dest_name}", "received": today})
+    (ws / "materials.json").write_text(json.dumps(materials, ensure_ascii=False, indent=1), encoding="utf-8")
+
+
+def init(paths, workspace, lang="zh", main=None, new_route: bool = False) -> dict:
     """Read every table, propose what each one is and how they connect, and write draft.json with the questions."""
     ws = Path(workspace)
     prev_seq = 0
@@ -1788,6 +1815,8 @@ def init(paths, workspace, lang="zh", main=None) -> dict:
     d = _derive(paths, workspace, lang, main)
     d["read_seq"] = prev_seq + 1
     (ws / "draft.json").write_text(json.dumps(d, ensure_ascii=False, indent=1, default=str), encoding="utf-8")
+    if new_route:
+        _register_new_route(paths, workspace)
     return d
 
 
@@ -2450,7 +2479,7 @@ def confirm(workspace, answers: dict, today: dt.date | None = None) -> dict:
                                                ensure_ascii=False, indent=1, default=str), encoding="utf-8")
     from . import explore
     return {"north_star": north, "metrics": list(metrics), "dimensions": dims, "intake": record, "problems": problems,
-            "first_run": draft.first_run(ws, north), "next": explore.next_after_intake_confirm(lang)}
+            "first_run": draft.first_run(ws, north), "next": explore.next_after_intake_confirm(lang, ws)}
 
 
 def _follow_up(ws, d, q, message):

@@ -160,6 +160,11 @@ def default_source(note: str = "not answered; default", today: str | None = None
     return {"kind": "default", "date": today or dt.date.today().isoformat(), "note": note}
 
 
+def is_new_route(root) -> bool:
+    """A workspace is on the new route when the marker file exists at its root."""
+    return (Path(root) / "new_route.json").is_file()
+
+
 def require_usable_definition(item: dict | None, what: str = "item") -> dict:
     """Refuse source.kind inferred unless status is confirmed. Proposed ratios and default thresholds pass."""
     if not isinstance(item, dict):
@@ -333,7 +338,13 @@ class Workspace:
         scopes = self.model.get("scopes") or {}
         if scope_id not in scopes:
             raise KeyError(f"unknown scope {scope_id}")
-        return require_usable_definition(scopes[scope_id], what="scope")
+        item = scopes[scope_id]
+        # New route: an inferred scope may be used; the report (later work) still has to say it was guessed.
+        if is_new_route(self.root):
+            if not isinstance(item, dict):
+                raise InferredNotADefinition("scope")
+            return item
+        return require_usable_definition(item, what="scope")
 
     @property
     def params(self):
