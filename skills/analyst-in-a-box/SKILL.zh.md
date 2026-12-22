@@ -64,6 +64,9 @@ python3 scripts/aib_cli.py <命令> --workspace <目录> ...
 
 目标：一次对话之内，用户就看到一份算得对、而且说出一件他不知道的事的归因。
 
+**分流：** 工作区里已有 `landing.json` 时，走持续 landing——先调研材料、只带证据提问、写入带来源的档案，见
+[references/landing.zh.md](references/landing.zh.md)。**没有** `landing.json` 的工作区，下面采集步骤保持原样。
+
 1. `init <数据文件> --workspace <目录> --lang zh|en` 读表，返回一组问题。用户有好几张表（订单、商品、活动日历、调价记录、流量、天气……）时，
    给一个文件夹或几个文件，脚本会认出主表、查找表、表之间的连接（带覆盖率）、事件记录和外部序列，每一条都出成选择题。
    每道题带着建议答案和依据给用户看；用户确认之前，什么都不进工作目录。细节见 [references/intake.zh.md](references/intake.zh.md)。
@@ -160,7 +163,8 @@ python3 scripts/aib_cli.py <命令> --workspace <目录> ...
 
 | 文件 | 什么时候读 |
 |---|---|
-| [references/intake.zh.md](references/intake.zh.md) | 用户给了好几张表或文档；问采集的选择题、记 `propose` |
+| [references/landing.zh.md](references/landing.zh.md) | 工作区有 `landing.json`：持续 landing（调研优先阅读指南） |
+| [references/intake.zh.md](references/intake.zh.md) | 工作区无 `landing.json`：好几张表或文档；问采集的选择题、记 `propose` |
 | [references/workspace.zh.md](references/workspace.zh.md) | 读写任何工作目录文件 |
 | [references/questions.zh.md](references/questions.zh.md) | 把一个不常见的问题对应成一次运行 |
 | [references/operators.zh.md](references/operators.zh.md) | 用户问某个数怎么算的、用的什么方法 |
