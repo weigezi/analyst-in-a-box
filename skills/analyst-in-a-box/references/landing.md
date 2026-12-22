@@ -20,16 +20,17 @@ unchanged (see [intake.md](intake.md)). Do not mix the two paths.
    you can settle from materials straight into the dossier, tagged with a source.
 3. **Ask with evidence.** Only when materials are silent or conflict: ask one concrete
    question, attach workspace evidence, and do not re-ask items already confirmed.
-4. **Write a sourced open knowledge dossier.** Every entry carries one of the three
-   source kinds in the hard guardrails.
+4. **Write a sourced open knowledge dossier.** Prefer the recommended source labels
+   in the hard guardrails; other spellings still go into the dossier and are shown.
 5. **Per-question temporary run parameters.** For each analysis question, derive the
    metric, windows, cuts and filters from the dossier for that run only; do not treat
    them as a permanent single default for the whole workspace.
-6. **Tiny unrelated secondary tables.** A secondary table that is only a tiny sample
-   and shares no intersection with the current core tables: record it under open and
-   ask later when a related question arises — do not force-ask in the first round. If
-   linked to a core table, or needed by the current analysis question, research as
-   usual; must not skip all secondary tables wholesale.
+6. **Tiny unrelated secondary tables (reading advice).** A secondary table that is
+   only a tiny sample and shares no intersection with the current core tables:
+   record it under open and ask later when a related question arises — do not
+   force-ask in the first round. If linked to a core table, or needed by the current
+   analysis question, research as usual; must not skip all secondary tables
+   wholesale. This is reading advice, not a hard always-skip rule.
 
 ## Five cognitive goals (research reading guide)
 
@@ -120,10 +121,13 @@ SQL vs sample) as the evidence for later questions.
 1. **Do not ask people what you can look up yourself.**
 2. **Every question must attach workspace evidence**, and must not re-ask items
    already confirmed.
-3. **Every knowledge entry must carry exactly one of three sources:**
-   - user confirmation + their exact words;
-   - material extraction + citation (file, table, line);
-   - data inference + marked “to confirm”.
+3. **Recommended source labels** (preferred wording, not a reject gate):
+   `user_confirmed` (user confirmation + their exact words),
+   `material` (material extraction + citation: file, table, line),
+   `data_inferred` (data inference + marked “to confirm”).
+   Other label spellings or older wordings still record into the dossier and present
+   as usual — do not reject, drop, or block an entry only because it is not one of
+   these three strings.
 4. **Unconfirmed conventions must stay transparently marked** until a person confirms
    them.
 

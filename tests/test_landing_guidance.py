@@ -126,12 +126,31 @@ def test_four_hard_guardrails(path):
     # 2) Every question carries workspace evidence; do not re-ask confirmed items
     assert re.search(r"evidence|证据", text, re.I)
     assert re.search(r"confirm|已确认|不重复", text, re.I)
-    # 3) Every knowledge item has one of three sources
-    assert re.search(r"user confirm|用户确认|原话", text, re.I)
-    assert re.search(r"material|材料提取|出处", text, re.I)
-    assert re.search(r"infer|推断|待确认", text, re.I)
+    # 3) Recommended source labels (not a hard reject gate) — see dedicated test
+    assert "user_confirmed" in text
+    assert re.search(r"(^|[^a-z_])material([^a-z_]|$)", text, re.I) or "material" in text
+    assert "data_inferred" in text
     # 4) Unconfirmed conventions stay transparently marked
     assert re.search(r"unconfirmed|未确认|透明", text, re.I)
+
+
+@pytest.mark.parametrize("path", [LANDING_EN, LANDING_ZH])
+def test_source_labels_are_recommended_not_a_reject_gate(path):
+    """Recommended tags exist; other label spellings still record and present — never reject/drop/block."""
+    text = _read(path)
+    assert "user_confirmed" in text
+    assert "material" in text
+    assert "data_inferred" in text
+    assert re.search(r"recommend|推荐写法|推荐", text, re.I)
+    assert re.search(
+        r"still (record|keep|accept|present)|other (label|tag|spelling|wording)|"
+        r"不得.*(拒收|丢掉|阻断)|do not (reject|drop|block)|never (reject|drop|block)|"
+        r"照样记入|仍可记录|仍记入",
+        text,
+        re.I,
+    )
+    # Must not hard-require exactly one of three as a reject gate
+    assert not re.search(r"must carry exactly one|exactly one of three sources|必标三选一", text, re.I)
 
 
 @pytest.mark.parametrize("path", [LANDING_EN, LANDING_ZH])
@@ -302,3 +321,24 @@ def test_linked_or_needed_secondary_tables_still_researched_bilingual():
     assert re.search(r"关联|有关", zh)
     assert re.search(r"当前.*(题|分析)|直接需要", zh)
     assert re.search(r"照常调研|仍需调研|不得一概跳过|不要一概跳过|不能一概跳过|不一概跳过", zh)
+    # Deferral is reading advice, not a hard always-skip rule
+    assert re.search(r"reading (advice|guide|suggestion)|advice|建议|阅读建议", en + zh, re.I)
+    assert not re.search(r"always skip|一律跳过|必须跳过", en + zh, re.I)
+
+
+@pytest.mark.parametrize("path", [LANDING_EN, LANDING_ZH])
+def test_landing_does_not_substitute_date_or_ratio_blocking_rules(path):
+    """Guide must not tell a program to decide dates by field name/unit/format, nor block on ratio > 100%."""
+    text = _read(path)
+    assert not re.search(
+        r"(field name|column name|字段名).{0,40}(date|日期)|(unit|单位).{0,40}(date|日期)|"
+        r"(fixed format|固定格式).{0,30}(date|日期)|按字段名.{0,30}日期",
+        text,
+        re.I,
+    )
+    assert not re.search(
+        r"(ratio|比率|占比).{0,30}100\s*%.{0,30}(block|阻断|reject|拒)|"
+        r"100\s*%.{0,20}(block|阻断)|超过\s*100\s*%.{0,20}(阻断|block)",
+        text,
+        re.I,
+    )
