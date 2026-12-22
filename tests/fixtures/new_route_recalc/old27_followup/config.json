@@ -1,0 +1,20 @@
+{
+ "metric": "amount",
+ "current": [
+  "2026-10-01",
+  "2026-10-30"
+ ],
+ "base": [
+  "2026-09-01",
+  "2026-09-30"
+ ],
+ "scope": "west_only",
+ "filters": {
+  "channel": "app",
+  "region": "west",
+  "kind": "k1"
+ },
+ "parent_run": "old27p",
+ "parent_slot": "kind=k1",
+ "id": "old27p~kind-k1"
+}
