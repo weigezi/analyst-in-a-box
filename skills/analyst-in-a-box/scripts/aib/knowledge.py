@@ -9,6 +9,9 @@ Source calibration reuses the materials list and the workspace-bound path rule
 from ``understanding`` (resolve + in-root check, including symlinks that leave
 the workspace). Path checks catch ``RuntimeError`` / ``ValueError`` / ``OSError``
 and treat them as invalid instead of crashing.
+
+New writes accept only ``user_confirmed`` / ``material`` / ``data_inferred``.
+Reading an older workspace keeps legacy source labels without raising.
 """
 
 from __future__ import annotations
@@ -33,10 +36,27 @@ TOPICS = (
     "open-questions",
 )
 SOURCE_KINDS = frozenset({"user_confirmed", "material", "data_inferred"})
+# Historical labels that may appear in an older records.jsonl (read-only compat).
+LEGACY_SOURCE_KINDS = frozenset(
+    {
+        "user",
+        "document",
+        "inferred",
+        "data",
+        "data_checked",
+        "system_record",
+        "formula",
+        "default",
+        "general_knowledge",
+        "demo_setting",
+    }
+)
 STATUSES = frozenset({"confirmed", "inferred", "open"})
 
 # path, optional :start or :start-end (1-based inclusive line range)
 _EVIDENCE_REF = re.compile(r"^(?P<path>.+?)(?::(?P<start>\d+)(?:-(?P<end>\d+))?)?$")
+# material where as a line / span; optional leading minus so negatives are caught
+_WHERE_LINES = re.compile(r"^(?P<start>-?\d+)(?:-(?P<end>-?\d+))?$")
 
 
 class KnowledgeRejected(ValueError):
@@ -92,6 +112,18 @@ def parse_evidence_ref(ref: str) -> tuple[str, int | None, int | None]:
     return path, start, end
 
 
+def _line_range_reason(path: Path, start: int, end: int, *, label: str) -> str | None:
+    """Shared bounds check for evidence refs and material ``where`` spans."""
+    try:
+        text = path.read_text(encoding="utf-8")
+    except (OSError, UnicodeError) as exc:
+        return f"{label} file unreadable ({exc})"
+    n = len(text.splitlines())
+    if start < 1 or end < start or end > n:
+        return f"{label} line range out of bounds (file has {n} lines)"
+    return None
+
+
 def check_evidence_ref(workspace, ref: str) -> str | None:
     """Return a failure reason, or None when the evidence ref is valid."""
     try:
@@ -103,20 +135,33 @@ def check_evidence_ref(workspace, ref: str) -> str | None:
         return f"evidence path missing or outside workspace: {ref}"
     if start is None:
         return None
-    try:
-        text = path.read_text(encoding="utf-8")
-    except (OSError, UnicodeError) as exc:
-        return f"evidence file unreadable: {ref} ({exc})"
-    n = len(text.splitlines())
-    lo, hi = start, end if end is not None else start
-    if lo < 1 or hi < lo or hi > n:
-        return f"evidence line range out of bounds: {ref} (file has {n} lines)"
-    return None
+    hi = end if end is not None else start
+    return _line_range_reason(path, start, hi, label=f"evidence {ref}")
 
 
-def _material_ok(workspace, material_ref: str | None) -> bool:
+def _material_row_path(workspace, material_ref: str | None) -> Path | None:
+    """Listed material whose registered path resolves to a file inside the workspace."""
+    if not material_ref or not isinstance(material_ref, str):
+        return None
     materials = understanding.load_materials(workspace)
-    return understanding._material_file_ok(workspace, materials, material_ref)
+    row = understanding._material_row(materials, material_ref)
+    if row is None:
+        return None
+    rel = row.get("path") or material_ref
+    return _resolve_inside(workspace, rel)
+
+
+def _validate_where(path: Path, where: str) -> None:
+    """When ``where`` looks like a line / span (including negatives), require a valid range."""
+    m = _WHERE_LINES.match(where.strip())
+    if not m:
+        return
+    start = int(m.group("start"))
+    end_s = m.group("end")
+    end = int(end_s) if end_s is not None else start
+    reason = _line_range_reason(path, start, end, label=f"material where {where!r}")
+    if reason:
+        raise KnowledgeRejected(reason)
 
 
 def _probe_from_evidence(evidence: list) -> str | None:
@@ -164,14 +209,17 @@ def _normalize_source(workspace, source, status: str, evidence: list) -> tuple[d
         where = source.get("where")
         if not where or not isinstance(where, str) or not where.strip():
             raise KnowledgeRejected("material source requires a non-empty where")
-        if not _material_ok(workspace, ref if isinstance(ref, str) else None):
+        mat_path = _material_row_path(workspace, ref if isinstance(ref, str) else None)
+        if mat_path is None:
             raise KnowledgeRejected(
-                f"material not found or not listed in materials.json: {ref!r}"
+                f"material not found, not listed, or path outside workspace: {ref!r}"
             )
+        where_s = where.strip()
+        _validate_where(mat_path, where_s)
         out = {
             "kind": "material",
             "material": str(ref),
-            "where": where.strip(),
+            "where": where_s,
         }
         if status not in STATUSES:
             status = "confirmed"
@@ -206,8 +254,21 @@ def _load_jsonl(path: Path) -> list[dict]:
     return rows
 
 
+def _compat_row(row: dict) -> dict:
+    """Leave legacy source kinds readable; do not raise on unknown historical labels."""
+    out = dict(row)
+    src = out.get("source")
+    if isinstance(src, dict):
+        kind = src.get("kind")
+        # Accepted as-is whether current or legacy; unknown kinds stay for the reader.
+        if kind in SOURCE_KINDS or kind in LEGACY_SOURCE_KINDS or kind is not None:
+            out["source"] = dict(src)
+    return out
+
+
 def load_records(workspace) -> list[dict]:
-    return _load_jsonl(_records_path(workspace))
+    """Load every jsonl row. Legacy source labels are kept without error."""
+    return [_compat_row(r) for r in _load_jsonl(_records_path(workspace)) if isinstance(r, dict)]
 
 
 def active_records(workspace) -> list[dict]:
@@ -219,6 +280,37 @@ def active_records(workspace) -> list[dict]:
         if isinstance(r, dict) and r.get("supersedes")
     }
     return [r for r in rows if isinstance(r, dict) and r.get("id") not in superseded]
+
+
+def _validate_supersedes(workspace, rid: str, supersedes: str | None) -> None:
+    """Refuse duplicate ids, missing/self targets, and supersedes cycles of any length."""
+    rows = load_records(workspace)
+    ids = {r.get("id") for r in rows if isinstance(r, dict) and r.get("id")}
+    if rid in ids:
+        raise KnowledgeRejected(f"duplicate id: {rid}")
+    if supersedes is None:
+        return
+    if supersedes == rid:
+        raise KnowledgeRejected("supersedes cannot point to self")
+    if supersedes not in ids:
+        raise KnowledgeRejected(f"supersedes target not found: {supersedes}")
+    edges = {
+        r.get("id"): r.get("supersedes")
+        for r in rows
+        if isinstance(r, dict) and r.get("id")
+    }
+    # Walk existing edges from the target; hitting rid closes a cycle
+    # (A<->B via reused id, or A->B->C->A).
+    seen: set[str] = set()
+    cur: str | None = supersedes
+    while cur:
+        if cur == rid:
+            raise KnowledgeRejected(f"supersedes would form a cycle involving {rid}")
+        if cur in seen:
+            break
+        seen.add(cur)
+        nxt = edges.get(cur)
+        cur = nxt if isinstance(nxt, str) and nxt else None
 
 
 def _source_label(row: dict) -> str:
@@ -286,7 +378,6 @@ def render_markdown(workspace) -> None:
             page.append("")
         (root / f"{topic}.md").write_text("\n".join(page).rstrip() + "\n", encoding="utf-8")
 
-    # Drop topic pages that no longer have active rows.
     for path in root.glob("*.md"):
         if path.name == "index.md":
             continue
@@ -333,6 +424,7 @@ def record(workspace, payload: dict, today: str | None = None) -> dict:
     supersedes = payload.get("supersedes")
     if supersedes is not None and not isinstance(supersedes, str):
         raise KnowledgeRejected("supersedes must be a string id or null")
+    _validate_supersedes(workspace, rid, supersedes)
 
     row = {
         "id": rid,
@@ -363,7 +455,6 @@ def _load_questions(workspace, questions, path) -> list:
         raise KnowledgeRejected("questions list or path is required")
     p = Path(path)
     if not p.is_file():
-        # allow workspace-relative
         alt = Path(workspace) / path
         if alt.is_file():
             p = alt
@@ -425,7 +516,8 @@ def check_questions(workspace, questions=None, *, path=None) -> dict:
         if about and not isinstance(about, list):
             failures.append({"id": qid, "reason": "about_knowledge_ids must be a list"})
             continue
-        conflict = bool(q.get("conflict"))
+        # Strict boolean only: strings like "false"/"true" and ints must not bypass.
+        conflict = q.get("conflict") is True
         if not conflict:
             hits = [kid for kid in about if kid in confirmed]
             if hits:
