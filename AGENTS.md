@@ -1,3 +1,5 @@
+> **Mandatory first step:** Before editing the first line of code or docs, read [CONSTITUTION.md](CONSTITUTION.md).
+
 # Purpose and design: read this before changing anything
 
 [中文](AGENTS.zh.md)

@@ -628,6 +628,9 @@ def _stages(ws, s, lang, nums: Nums, writes: int) -> list:
         if not s.get("cuts") and not s.get("horizontal"):
             klass = "part"
             gaps.append(_e(ui["p2_gap_nobreak"].format(why=t["no_breakdown_dims"].lstrip("：: ") if not ws.metric_dimensions(s["metric"]) else ui["t_none"])))
+        for line in report.skipped_source_lines(s, lang):
+            klass = klass if klass == "bad" else "part"
+            gaps.append(_e(line))
         rb = (s.get("narrative") or {}).get("rebound")
         if rb:
             gaps.append(_inline(t["rebound_line"].format(change="\x01", base=f"{rb['base_window'][0]}~{rb['base_window'][1]}")).replace(
@@ -856,7 +859,7 @@ def _three_lines(ws, s, lang, nums: Nums) -> dict:
         line = report._structure_only_line(ws, s, lang)
         if line:
             where.append(_e(line))
-    elif n.get("general_change"):
+    elif n.get("general_change") and not report.conclusion_names_a_cause(ws, s):
         where.append(_e(t["general_change"]))
         dist = n.get("distribution") or []
         dim = (n.get("explanation") or {}).get("dimension") or ((s.get("cuts") or [{}])[0].get("dimension"))
@@ -889,8 +892,9 @@ def _three_lines(ws, s, lang, nums: Nums) -> dict:
             where.append(_say(nums, t["main_rate"], [(fmt(val, unit, True), val, vpath)], seg=segname, v=fmt(val, unit, True)))
         else:
             sh = r.get("top1_abs_share")
-            where.append(_say(nums, t["main_abs"], [(pp(val), val, vpath), (pct(sh, False), sh, f"cuts[{top['cut']}].result.top1_abs_share")],
-                              seg=segname, v=pp(val), p=pct(sh, False)))
+            shown = report._delta_text(val, unit) if ratio and r["operator"] != "second_order_sides" else pp(val)
+            where.append(_say(nums, t["main_abs"], [(shown, val, vpath), (pct(sh, False), sh, f"cuts[{top['cut']}].result.top1_abs_share")],
+                              seg=segname, v=shown, p=pct(sh, False)))
         if n.get("offsets"):
             items = p["comma"].join(f"{report.seg_label(ws, world, o['dimension'], o['key'], lang)} {fmt(o['value'], unit, True)}" for o in n["offsets"])
             where.append(_say(nums, t["offsets"], [(fmt(o["value"], unit, True), o["value"], f"narrative.offsets[{i}].value") for i, o in enumerate(n["offsets"])],
@@ -910,9 +914,20 @@ def _three_lines(ws, s, lang, nums: Nums) -> dict:
         if ro:
             clues.append(_inline(t["ruled_out"].format(items=p["semi"].join(ro))))
     elif s.get("cuts"):
-        where.append(_inline(report._stop_line(ws, s["cuts"][0], lang)))
+        line = report.visible_stop_line(ws, s, s["cuts"][0], lang)
+        if line:
+            where.append(_inline(line))
     else:
         where.append(_e(t["no_breakdown_why"]))
+    mark_unconfirmed = report.no_business_hypothesis(ws)
+    for line in report.skipped_source_lines(s, lang):
+        where.append(_e(line))
+    for line in report.structural_group_lines(ws, s, lang, unit):
+        where.append(_e(line))
+    for combo in report.shown_combinations(ws, s):
+        line = report.combination_landing_line(ws, world, combo, lang, mark_unconfirmed)
+        if line:
+            where.append(_inline(line))
 
     nature = []
     z = q.get("robust_z")
@@ -1301,6 +1316,9 @@ def _trace(ws, s, lang, nums: Nums, stages: list, writes: int) -> str:
 
     slot_rows = []
     for i, x in enumerate(s.get("slots") or []):
+        # A dimension derived from the analysed metric is structure, not a named cell.
+        if report._structure_dim(ws, s, x.get("dimension")):
+            continue
         cites = []
         for c in x.get("citations") or []:
             e = report.find_entry(ws, c["id"])
