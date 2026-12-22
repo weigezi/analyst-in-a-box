@@ -44,7 +44,8 @@ def _iter_files(paths) -> list[Path]:
     out: list[Path] = []
     for p in map(Path, paths):
         if p.is_dir():
-            out.extend(sorted(x for x in p.iterdir() if x.is_file()))
+            # Recurse so nested notes / sql / docs are not silently skipped.
+            out.extend(sorted(x for x in p.rglob("*") if x.is_file()))
         elif p.is_file():
             out.append(p)
         else:
@@ -73,17 +74,34 @@ def register_materials(paths, workspace, *, landing: bool = True,
     """Copy files into workspace materials/<kind>/, mark read-only, write materials.json.
 
     When ``landing`` is true, also write ``landing.json``. Old workspaces that never
-    call this entry keep working without that marker.
+    call this entry keep working without that marker. A later call appends to any
+    existing materials.json instead of replacing it.
     """
     ws = Path(workspace)
     ws.mkdir(parents=True, exist_ok=True)
     mats_root = ws / "materials"
     mats_root.mkdir(parents=True, exist_ok=True)
     stamp = received_at or dt.datetime.now(dt.timezone.utc).replace(microsecond=0).isoformat()
-    materials: list[dict] = []
-    used: set[str] = set()
-    for i, src in enumerate(_iter_files(paths), 1):
+    existing: list[dict] = []
+    mats_path = ws / "materials.json"
+    if mats_path.is_file():
+        raw = json.loads(mats_path.read_text(encoding="utf-8"))
+        if isinstance(raw, list):
+            existing = raw
+    used: set[str] = {Path(m.get("path", "")).name for m in existing if m.get("path")}
+    known_hash = {m.get("sha256") for m in existing if m.get("sha256")}
+    next_id = 1
+    for m in existing:
+        mid = str(m.get("id") or "")
+        if mid.startswith("m") and mid[1:].isdigit():
+            next_id = max(next_id, int(mid[1:]) + 1)
+    added: list[dict] = []
+    for src in _iter_files(paths):
         kind, sub = classify_material(src)
+        digest = _sha256(src)
+        # Same content already archived: keep the historical record, do not duplicate.
+        if digest in known_hash:
+            continue
         dest_dir = mats_root / sub
         dest_dir.mkdir(parents=True, exist_ok=True)
         dest_name = _unique_name(dest_dir, src.name, used)
@@ -92,22 +110,24 @@ def register_materials(paths, workspace, *, landing: bool = True,
             shutil.copy2(src, dest)
         dest.chmod(0o444)
         rel = f"materials/{sub}/{dest_name}"
-        materials.append({
-            "id": f"m{i}",
+        row = {
+            "id": f"m{next_id}",
             "path": rel,
             "kind": kind,
             "sha256": _sha256(dest),
             "received_at": stamp,
-        })
-    (ws / "materials.json").write_text(
-        json.dumps(materials, ensure_ascii=False, indent=1), encoding="utf-8"
-    )
+        }
+        next_id += 1
+        known_hash.add(row["sha256"])
+        added.append(row)
+    materials = existing + added
+    mats_path.write_text(json.dumps(materials, ensure_ascii=False, indent=1), encoding="utf-8")
     if landing:
         (ws / "landing.json").write_text(
             json.dumps({"route": "landing", "created": stamp[:10]}, ensure_ascii=False, indent=1),
             encoding="utf-8",
         )
-    return {"materials": materials, "landing": bool(landing)}
+    return {"materials": materials, "landing": bool(landing), "added": added}
 
 
 def _resolved_under_materials(ws: Path, rel: str) -> Path:

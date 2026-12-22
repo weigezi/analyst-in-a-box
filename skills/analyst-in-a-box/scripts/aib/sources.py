@@ -6,6 +6,7 @@ nothing else in the skill changes.
 
 from __future__ import annotations
 
+import json
 import re
 import sqlite3
 from pathlib import Path
@@ -163,19 +164,41 @@ def coerce_text_placeholders(series: pd.Series, *, source: str, column: str) -> 
     }
 
 
+def _strict_date_column(series: pd.Series) -> pd.Series:
+    """Base behaviour: invalid date strings raise ValueError (no silent NaT)."""
+    s = pd.to_datetime(series)
+    if getattr(s.dt, "tz", None) is not None:
+        s = s.dt.tz_convert(None)
+    return s.dt.normalize()
+
+
+def write_pitfalls(workspace, pitfalls: list[dict]) -> Path:
+    """Persist structured data-pit records for the workspace (landing / explicit mode)."""
+    path = Path(workspace) / "pitfalls.json"
+    path.write_text(json.dumps(list(pitfalls), ensure_ascii=False, indent=1), encoding="utf-8")
+    return path
+
+
 def sanitize_frame(df: pd.DataFrame, *, source: str, date_columns: list | None = None,
                    null_placeholders: bool = False) -> tuple[pd.DataFrame, list[dict]]:
-    """Date columns always coerce; numeric/text placeholder folding only when null_placeholders is on."""
+    """Parse date columns; fold warehouse placeholders on number/text only when null_placeholders is on.
+
+    Without null_placeholders (legacy workspaces), dirty date strings keep raising ValueError.
+    """
     out = df.copy()
     pitfalls: list[dict] = []
     dates = set(date_columns or [])
+    if not null_placeholders:
+        for col in dates:
+            if col not in out.columns:
+                continue
+            out[col] = _strict_date_column(out[col])
+        return out, pitfalls
     for col in dates:
         if col not in out.columns:
             continue
         out[col], pit = coerce_date_column(out[col], source=source, column=col)
         pitfalls.append(pit)
-    if not null_placeholders:
-        return out, pitfalls
     for col in out.columns:
         if col in dates:
             continue
@@ -511,6 +534,18 @@ class Sources:
                 null_placeholders=use_placeholders,
             )
             self.pitfalls.extend(pits)
+            if use_placeholders:
+                # Landing / explicit: pitfalls must be observable on disk, not only in memory.
+                write_pitfalls(self.root, self.pitfalls)
+                bad = [p for p in pits if p.get("all_invalid") or (
+                    p.get("column_type") == "date" and p.get("valid_count") == 0
+                )]
+                if bad:
+                    cols = ", ".join(sorted({str(p.get("column") or p.get("field")) for p in bad}))
+                    raise ValueError(
+                        f"source '{name}': date column(s) {cols} have no valid dates "
+                        f"(all invalid after null/dirty coerce); see pitfalls.json"
+                    )
             self._cache[name] = df
         return self._cache[name]
 

@@ -16,6 +16,8 @@
   record-finding --workspace W --from RUN_DIR --file F   store observations from a run into world.yaml findings
   record-understanding --workspace W (--json R | --list)  append one understanding record, or list judged records
   network   --workspace W [--lang zh|en]  write knowledge.html: structure-layer page (graph + sources, measures, rules, world, versions)
+  register-materials <path...> --workspace W   archive received materials read-only under materials/
+  verify-materials --workspace W               check materials.json hashes against files on disk
 """
 
 from __future__ import annotations
@@ -44,6 +46,19 @@ def _load_json_or_yaml(arg: str):
     looks_inline = arg.lstrip().startswith(("{", "[")) or "\n" in arg
     text = arg if looks_inline else Path(arg).read_text(encoding="utf-8")
     return yaml.safe_load(text)
+
+
+def cmd_register_materials(a):
+    """Continuous landing: archive arbitrary received materials read-only and write landing.json."""
+    out = intake.register_landing_materials(a.data, a.workspace)
+    _out({"materials": out["materials"], "landing": out.get("landing", True),
+          "added": out.get("added", out["materials"]), "count": len(out["materials"])})
+
+
+def cmd_verify_materials(a):
+    from .landing_materials import verify_materials
+    rows = verify_materials(a.workspace)
+    _out({"ok": True, "count": len(rows), "materials": rows})
 
 
 def cmd_init(a):
@@ -400,6 +415,15 @@ def _main(argv):
     p.add_argument("--workspace", required=True)
     p.add_argument("--json", required=True, help="a JSON/YAML file or string describing the correction")
     p.set_defaults(fn=cmd_correct)
+    # --- landing materials (incremental; does not change init/confirm) ---
+    p = commands.add_parser("register-materials",
+                            help="archive received materials read-only under materials/ and write landing.json")
+    p.add_argument("data", nargs="+", help="a file, several files, or a folder of materials")
+    p.add_argument("--workspace", required=True)
+    p.set_defaults(fn=cmd_register_materials)
+    p = commands.add_parser("verify-materials", help="check materials.json hashes against files on disk")
+    p.add_argument("--workspace", required=True)
+    p.set_defaults(fn=cmd_verify_materials)
     a = ap.parse_args(argv)
     return a.fn(a) or 0
 
