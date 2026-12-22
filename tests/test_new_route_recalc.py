@@ -827,7 +827,8 @@ def test_27_old_workspace_outputs_match_baseline(tmp_path, capsys):
     new_out = tmp_path / "new"
     run(root, cfg, out_dir=new_out)
     for name in ("report.zh.md", "report.en.md"):
-        assert (new_out / name).read_bytes() == (base_out / name).read_bytes(), name
+        fixture = name.replace(".md", ".txt")
+        assert (new_out / name).read_bytes() == (base_out / fixture).read_bytes(), name
     base_rec = json.loads((base_out / "record.json").read_text(encoding="utf-8"))
     new_rec = json.loads((new_out / "record.json").read_text(encoding="utf-8"))
     for name in ("report.zh.html", "report.en.html"):
@@ -849,7 +850,8 @@ def test_27_old_workspace_outputs_match_baseline(tmp_path, capsys):
     assert cfg_now == base_cfg
     assert payload["filters"] == base_cfg["filters"]
     for name in ("report.zh.md", "report.en.md"):
-        assert (tmp_path / "fnew" / name).read_bytes() == (follow_fix / name).read_bytes(), name
+        fixture = name.replace(".md", ".txt")
+        assert (tmp_path / "fnew" / name).read_bytes() == (follow_fix / fixture).read_bytes(), name
     new_f = json.loads((tmp_path / "fnew" / "record.json").read_text(encoding="utf-8"))
     for name in ("report.zh.html", "report.en.html"):
         left = _strip_html_created((tmp_path / "fnew" / name).read_text(encoding="utf-8"), new_f.get("created_at"))
@@ -879,7 +881,8 @@ def test_28_new_route_without_scope_or_filter(tmp_path):
     assert rec["sources_used"] == []
     assert rec["recalc"]["status"] == "not_needed"
     for name in ("report.zh.md", "report.en.md"):
-        assert (tmp_path / "new" / name).read_bytes() == (base_out / name).read_bytes(), name
+        fixture = name.replace(".md", ".txt")
+        assert (tmp_path / "new" / name).read_bytes() == (base_out / fixture).read_bytes(), name
 
 
 def test_29_filter_equal_to_confirmed_scope_is_not_washed(tmp_path, capsys):
