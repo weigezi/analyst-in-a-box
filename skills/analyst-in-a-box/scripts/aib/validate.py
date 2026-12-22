@@ -18,12 +18,12 @@ ADDITIVITY_AGG_MAP = {
 
 
 def _check_source(where, obj, problems):
-    """Source kind/status are presentation labels: require they exist, do not whitelist."""
-    src = obj.get("source")
-    if not isinstance(src, dict) or not str(src.get("kind") or "").strip():
-        problems.append(f"{where}: needs source.kind")
-    if not str(obj.get("status") or "").strip():
-        problems.append(f"{where}: needs status")
+    """Source kind/status are presentation labels: keep verbatim; do not require them.
+
+    Missing/empty kind, non-mapping source, missing/empty status must not add a
+    workspace_valid problem. No default fill, no rewrite to inferred, no allow-list.
+    """
+    return
 
 
 def model_problems(ws: Workspace) -> list[str]:
