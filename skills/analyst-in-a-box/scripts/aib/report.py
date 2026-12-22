@@ -6,6 +6,7 @@ Charts use the Okabe-Ito colour-blind-safe palette (M. Okabe & K. Ito, 2008, "Co
 
 from __future__ import annotations
 
+import json
 import math
 import re
 from pathlib import Path
@@ -13,7 +14,15 @@ from pathlib import Path
 from .defaults import param
 from . import quality
 from .explain import World, entry_text
-from .workspace import label
+from .workspace import is_new_route, label
+
+# Display-only long-tail merge. Engine cuts and record.json keep every group.
+# New-route tables/charts stay readable past 20 rows; any workspace past 50 rows
+# would otherwise overflow the chart. Keep the largest absolute movers and fold the rest.
+DISPLAY_TAIL_KEEP = 15
+DISPLAY_TAIL_NEW_ROUTE_CAP = 20
+DISPLAY_TAIL_ANY_CAP = 50
+DISPLAY_OTHER_KEY = "__display_other__"
 
 T = {
     "zh": {
@@ -226,8 +235,10 @@ T = {
         "net_coverage": "网络覆盖", "outside_section": "网络外核对", "alternative": "另一条路", "residual": "残差",
         "earlier_findings": "此前记录的发现", "earlier_findings_line": "（{run}）{text}",
         "out_ok": "路线没有切的、可以单列切开的列，都核对过了。",
+        "out_ok_looked": "路线没有切的、可以单列切开的列，都看过了。",
         "out_none": "网络里没有漏到外面的、可以单列切开的列。",
         "out_partial": "网络外有一部分可以单列切开的列核对过了，其余跳过了。",
+        "out_partial_looked": "网络外有一部分可以单列切开的列看过了，其余跳过了。",
         "out_all_skipped": "网络外可以单列切开的列，这一次都没能切开。",
         "out_error": "网络外核对没有完成。这次运行继续往下走了。",
         "out_line": "`{dim}` = {key}，占变化 {share}，意外程度（JS）{surprise}。{label}",
@@ -256,6 +267,7 @@ T = {
         "nc_no_blank": "切的列（{dims}）里没有空白值。",
         "nc_no_event": "没有核对任何外部事件（活动、节假日、调价）和这次变化的关系。",
         "nc_events": "和这次变化核对过的外部事件：{ids}（看时间、范围、量级，见“为什么”）。",
+        "nc_events_looked": "和这次变化看过的外部事件：{ids}（看时间、范围、量级，见“为什么”）。",
         "nc_no_market": "没有和大盘或同行的数比较。",
         "nc_checks": "{ran} 项交付前自检跑过，{failed}。数据说明 {notes} 条。", "nc_none_failed": "全部通过",
         "nc_failed": "没通过的：{names}", "nc_flagged": "标存疑的：{names}",
@@ -479,8 +491,10 @@ T = {
         "alternative": "Alternative", "residual": "Residual",
         "earlier_findings": "Earlier findings", "earlier_findings_line": "({run}) {text}",
         "out_ok": "Every cut-eligible single column the route did not cut was checked.",
+        "out_ok_looked": "Every cut-eligible single column the route did not cut was looked at.",
         "out_none": "No cut-eligible single column sat outside the network.",
         "out_partial": "Some cut-eligible columns outside the network were checked; others were skipped.",
+        "out_partial_looked": "Some cut-eligible columns outside the network were looked at; others were skipped.",
         "out_all_skipped": "No cut-eligible column outside the network could be cut.",
         "out_error": "The outside-network scan did not finish. The run continued.",
         "out_line": "`{dim}` = {key}, share of change {share}, surprise (JS) {surprise}. {label}",
@@ -509,6 +523,7 @@ T = {
         "nc_no_blank": "No blank values in the cut columns ({dims}).",
         "nc_no_event": "No outside event (a campaign, a holiday, a price change) was checked against this change.",
         "nc_events": "Outside events checked against this change: {ids} (timing, slice and size; see Why).",
+        "nc_events_looked": "Outside events looked at against this change: {ids} (timing, slice and size; see Why).",
         "nc_no_market": "No market or peer figures were compared.",
         "nc_checks": "{ran} pre-delivery checks ran; {failed}. Data notes raised: {notes}.", "nc_none_failed": "none failed",
         "nc_failed": "failed: {names}", "nc_flagged": "flagged (does not block): {names}",
@@ -1120,10 +1135,314 @@ def _table(head, rows):
     return out
 
 
+def report_uses_new_route(ws) -> bool:
+    """New-route wording: existing marker, or landing.json from the knowledge-archive landing."""
+    root = Path(ws.root)
+    return is_new_route(root) or (root / "landing.json").is_file()
+
+
+def _quote_present(quote) -> bool:
+    return isinstance(quote, str) and bool(quote.strip())
+
+
+def _item_is_guess(item: dict) -> bool:
+    origin = item.get("origin")
+    if origin in ("guessed", "unconfirmed"):
+        return True
+    if origin == "confirmed_with_quote":
+        return not _quote_present(item.get("quote"))
+    if origin in ("question_stated", "drill_down"):
+        return False
+    return True
+
+
+def has_guessed_items(s: dict) -> bool:
+    for item in s.get("sources_used") or []:
+        if item.get("overridden_by_drill_down"):
+            continue
+        if _item_is_guess(item):
+            return True
+    return False
+
+
+def _soften_footnotes(ws, s) -> bool:
+    return report_uses_new_route(ws) and has_guessed_items(s)
+
+
+def _fmt_recorded_values(value) -> str:
+    if value is None:
+        return ""
+    if isinstance(value, (list, tuple, set)):
+        return ", ".join(str(v) for v in value)
+    if isinstance(value, dict):
+        return "; ".join(f"{k}={_fmt_recorded_values(v)}" for k, v in value.items())
+    return str(value)
+
+
+def _origin_phrase(item: dict, lang: str) -> str:
+    origin = item.get("origin")
+    quote = item.get("quote")
+    if origin == "confirmed_with_quote" and _quote_present(quote):
+        q = quote.strip()
+        return f"你确认过（AI 记录）：{q}" if lang == "zh" else f"You confirmed this (recorded by AI): {q}"
+    if origin == "question_stated":
+        return "题目里写明的" if lang == "zh" else "Stated in the question"
+    if origin == "drill_down":
+        return "下钻条件，来自上一轮" if lang == "zh" else "Drill-down condition from the previous run"
+    return "AI 猜的" if lang == "zh" else "AI guess"
+
+
+def _source_item_text(item: dict, lang: str) -> str:
+    kind = item.get("item_type")
+    if kind == "scope":
+        bits = []
+        include = item.get("include") or {}
+        exclude = item.get("exclude") or {}
+        if include:
+            bits.append(_fmt_recorded_values(include))
+        if exclude:
+            bits.append(("排除 " if lang == "zh" else "exclude ") + _fmt_recorded_values(exclude))
+        name = item.get("id") or ""
+        body = name
+        if bits:
+            body = f"{name} ({'; '.join(bits)})" if name else "; ".join(bits)
+        label_ = "口径/范围" if lang == "zh" else "Scope"
+        text = f"{label_} {body}".strip()
+    else:
+        dim = item.get("dimension") or ""
+        vals = _fmt_recorded_values(item.get("values"))
+        if kind == "drill_down" or item.get("origin") == "drill_down":
+            label_ = "下钻条件" if lang == "zh" else "Drill-down"
+        else:
+            label_ = "筛选" if lang == "zh" else "Filter"
+        text = f"{label_} {dim}={vals}".strip()
+    phrase = _origin_phrase(item, lang)
+    return f"{text}：{phrase}" if lang == "zh" else f"{text}: {phrase}"
+
+
+def _load_jsonl(path: Path) -> list[dict]:
+    if not path.is_file():
+        return []
+    rows = []
+    for line in path.read_text(encoding="utf-8").splitlines():
+        if line.strip():
+            rows.append(json.loads(line))
+    return rows
+
+
+def _knowledge_archive_rows(ws) -> list[dict]:
+    """Compatible read of understanding records and knowledge/records.jsonl."""
+    from .understanding import read_records
+
+    rows = []
+    for row in read_records(ws.root):
+        rows.append({"_kind": "understanding", **row})
+    archive = Path(ws.root) / "knowledge" / "records.jsonl"
+    if archive.is_file() and archive.stat().st_size > 0:
+        loaded = _load_jsonl(archive)
+        superseded = {str(r.get("supersedes")) for r in loaded if r.get("supersedes")}
+        for row in loaded:
+            if str(row.get("id")) in superseded:
+                continue
+            if row.get("status") == "open":
+                continue
+            rows.append({"_kind": "knowledge", **row})
+    return rows
+
+
+def _understanding_source_phrase(row: dict, lang: str) -> str:
+    status = row.get("status")
+    quote = row.get("quote")
+    if status == "user_confirmed" and _quote_present(quote):
+        q = quote.strip()
+        return f"你确认过（AI 记录）：{q}" if lang == "zh" else f"You confirmed this (recorded by AI): {q}"
+    basis = row.get("basis") if isinstance(row.get("basis"), dict) else {}
+    material = str(basis.get("material") or "").strip()
+    where = str(basis.get("where") or basis.get("ref") or "").strip()
+    if basis.get("type") == "material" and (material or where):
+        ref = " ".join(x for x in (material, where) if x)
+        return f"材料/SQL 提取（出处：{ref}）" if lang == "zh" else f"Extracted from material/SQL (source: {ref})"
+    return "数据推断（待确认）" if lang == "zh" else "Inferred from data (unconfirmed)"
+
+
+def _knowledge_source_phrase(row: dict, lang: str) -> str:
+    source = row.get("source") if isinstance(row.get("source"), dict) else {}
+    kind = source.get("kind")
+    if kind == "user_confirmed" and _quote_present(source.get("quote")):
+        q = str(source.get("quote")).strip()
+        return f"你确认过（AI 记录）：{q}" if lang == "zh" else f"You confirmed this (recorded by AI): {q}"
+    if kind == "material":
+        material = str(source.get("material") or "").strip()
+        where = str(source.get("where") or "").strip()
+        if material or where:
+            ref = " ".join(x for x in (material, where) if x)
+            return f"材料/SQL 提取（出处：{ref}）" if lang == "zh" else f"Extracted from material/SQL (source: {ref})"
+    return "数据推断（待确认）" if lang == "zh" else "Inferred from data (unconfirmed)"
+
+
+def _knowledge_lines(ws, lang: str) -> list[str]:
+    out = []
+    for row in _knowledge_archive_rows(ws):
+        content = str(row.get("content") or "").strip()
+        if not content:
+            continue
+        if row.get("_kind") == "knowledge":
+            phrase = _knowledge_source_phrase(row, lang)
+        else:
+            phrase = _understanding_source_phrase(row, lang)
+        out.append(f"- {content}（{phrase}）" if lang == "zh" else f"- {content} ({phrase})")
+    return out
+
+
+def new_route_opening_lines(ws, s, lang: str) -> list[str]:
+    """Opening list of recorded scopes, filters, and knowledge. Reads record fields only."""
+    if not report_uses_new_route(ws):
+        return []
+    sources = s.get("sources_used")
+    used = []
+    if isinstance(sources, list):
+        used = [item for item in sources if not item.get("overridden_by_drill_down")]
+    knowledge_lines = _knowledge_lines(ws, lang)
+    if not used and not knowledge_lines:
+        return []
+    title = "这次用到的口径、范围和筛选" if lang == "zh" else "Definitions, scopes and filters used this time"
+    lines = [f"## {title}", ""]
+    for item in used:
+        lines.append("- " + _source_item_text(item, lang))
+    lines.extend(knowledge_lines)
+    lines.append("")
+    return lines
+
+
+def _numbers_clause(numbers: dict | None, empty: bool, lang: str, unit) -> str:
+    if empty:
+        return "基期没有数据" if lang == "zh" else "The base period has no data"
+    numbers = numbers or {}
+    base, cur, change = numbers.get("total_base"), numbers.get("total_cur"), numbers.get("change")
+    if lang == "zh":
+        return f"基期 {fmt(base, unit)}，本期 {fmt(cur, unit)}，变化 {fmt(change, unit, True)}"
+    return f"base {fmt(base, unit)}, current {fmt(cur, unit)}, change {fmt(change, unit, True)}"
+
+
+def new_route_conclusion_lines(ws, s, lang: str) -> list[str]:
+    if not report_uses_new_route(ws):
+        return []
+    recalc = s.get("recalc") if isinstance(s.get("recalc"), dict) else None
+    if not recalc:
+        return []
+    unit = None
+    metric = s.get("metric")
+    if metric and metric in (ws.metrics or {}):
+        unit = ws.metrics[metric].get("unit")
+    if recalc.get("status") == "failed":
+        zh = "没能复算，猜的项影响多大不知道。"
+        en = "The second calculation could not be run, so how much the guessed items matter is unknown."
+        return [zh if lang == "zh" else en]
+    if recalc.get("changed") is True:
+        with_txt = _numbers_clause(recalc.get("numbers_with"), bool(recalc.get("with_base_empty")), lang, unit)
+        without_txt = _numbers_clause(recalc.get("numbers_without"), bool(recalc.get("without_base_empty")), lang, unit)
+        if lang == "zh":
+            return [f"按现在的设定：{with_txt}。去掉 AI 猜的项之后：{without_txt}。"]
+        return [f"Under the current settings: {with_txt}. After dropping the AI-guessed items: {without_txt}."]
+    return []
+
+
+def _other_label(k: int, lang: str) -> str:
+    return f"其他（合并 {k} 项）" if lang == "zh" else f"Other ({k} items merged)"
+
+
+def _should_merge_tail(n: int, ws) -> bool:
+    if n > DISPLAY_TAIL_ANY_CAP:
+        return True
+    return report_uses_new_route(ws) and n > DISPLAY_TAIL_NEW_ROUTE_CAP
+
+
+def _contrib_key(result: dict) -> str:
+    op = result.get("operator")
+    if op == "additive":
+        return "delta"
+    if op == "divisive":
+        return "total"
+    if op and str(op).startswith("second_order_sides"):
+        return "total"
+    return "change"
+
+
+def _sum_field(rows: list[dict], key: str):
+    vals = [x.get(key) for x in rows if isinstance(x.get(key), (int, float))]
+    if not vals:
+        return None
+    return math.fsum(vals)
+
+
+def _merge_tail_segments(segments: list[dict], result: dict, lang: str) -> list[dict]:
+    """Keep the largest movers; fold the rest. Ratio rates use pooled numerators, never a sum of rates."""
+    key = _contrib_key(result)
+    ranked = sorted(segments, key=lambda x: abs(x.get(key) or 0.0), reverse=True)
+    kept, tail = ranked[:DISPLAY_TAIL_KEEP], ranked[DISPLAY_TAIL_KEEP:]
+    if not tail:
+        return list(segments)
+    other = {"key": DISPLAY_OTHER_KEY, "_display_label": _other_label(len(tail), lang), "_merged_n": len(tail)}
+    op = result.get("operator")
+    if op == "additive":
+        other["base"] = math.fsum(float(x.get("base") or 0) for x in tail)
+        other["cur"] = math.fsum(float(x.get("cur") or 0) for x in tail)
+        other["delta"] = other["cur"] - other["base"]
+    elif op == "divisive":
+        num_base = _sum_field(tail, "num_base")
+        den_base = _sum_field(tail, "den_base")
+        num_cur = _sum_field(tail, "num_cur")
+        den_cur = _sum_field(tail, "den_cur")
+        other["num_base"], other["den_base"] = num_base, den_base
+        other["num_cur"], other["den_cur"] = num_cur, den_cur
+        other["rate_base"] = (num_base / den_base) if num_base is not None and den_base else None
+        other["rate_cur"] = (num_cur / den_cur) if num_cur is not None and den_cur else None
+        total_den_base = _sum_field(segments, "den_base")
+        total_den_cur = _sum_field(segments, "den_cur")
+        other["weight_base"] = (den_base / total_den_base) if den_base is not None and total_den_base else None
+        other["weight_cur"] = (den_cur / total_den_cur) if den_cur is not None and total_den_cur else None
+        for field in ("structure", "rate", "interaction", "total"):
+            other[field] = _sum_field(tail, field)
+        if other.get("total") is None:
+            other["total"] = _sum_field(tail, "contrib")
+    else:
+        for field in ("contrib_w1", "contrib_w2", "change", "total", "mix", "performance", "unmatched",
+                      "structure", "rate", "interaction", "growth_a", "growth_b"):
+            summed = _sum_field(tail, field)
+            if summed is not None:
+                other[field] = summed
+        if other.get("change") is None and other.get("total") is not None:
+            other["change"] = other["total"]
+        if other.get("total") is None and other.get("change") is not None:
+            other["total"] = other["change"]
+    return kept + [other]
+
+
+def display_segments(ws, cut, lang: str) -> list[dict]:
+    result = cut.get("result") or {}
+    segs = list(result.get("segments") or [])
+    if _should_merge_tail(len(segs), ws):
+        return _merge_tail_segments(segs, result, lang)
+    return segs
+
+
+def _seg_display_label(ws, world, dim, seg, lang) -> str:
+    if seg.get("_display_label"):
+        return seg["_display_label"]
+    return seg_label(ws, world, dim, seg.get("key"), lang)
+
+
+def _weight_text(weight) -> str:
+    if weight is None or (isinstance(weight, float) and not math.isfinite(weight)):
+        return "—"
+    return f"{weight:.0%}"
+
+
 def _cut_table(ws, world, cut, unit, lang):
     t, r = T[lang], cut["result"]
     op, d = r["operator"], cut["dimension"]
-    sl = lambda k: seg_label(ws, world, d, k, lang)  # noqa: E731
+    segs = display_segments(ws, cut, lang)
+    sl = lambda x: _seg_display_label(ws, world, d, x, lang)  # noqa: E731
     if op == "additive":
         # one number format per table: once any value reaches thousands, decimals are noise
         if unit not in ("ratio", "count") and any(abs(x[k]) >= 1000 for x in r["segments"] for k in ("base", "cur", "delta")):
@@ -1131,20 +1450,27 @@ def _cut_table(ws, world, cut, unit, lang):
         # share of all movement (|change| / sum of |change|): always 0..100%, the sign is in the change column
         tot = math.fsum(abs(x["delta"]) for x in r["segments"]) or None
         return _table([t["segment"], t["base"], t["cur"], t["delta"], t["share_abs"]],
-                      [[sl(x["key"]), fmt(x["base"], unit), fmt(x["cur"], unit), fmt(x["delta"], unit, True),
-                        pct(abs(x["delta"]) / tot if tot else None, False)] for x in r["segments"]])
+                      [[sl(x), fmt(x["base"], unit), fmt(x["cur"], unit), fmt(x["delta"], unit, True),
+                        pct(abs(x["delta"]) / tot if tot else None, False)] for x in segs])
     if op == "divisive":
         tot = math.fsum(abs(x["total"]) for x in r["segments"]) or None
-        return _table([t["segment"], t["base"], t["cur"], t["structure"], t["rate"], t["interaction"], t["share_abs"]],
-                      [[sl(x["key"]), f'{fmt(x["rate_base"], unit)} ({x["weight_base"]:.0%})', f'{fmt(x["rate_cur"], unit)} ({x["weight_cur"]:.0%})',
-                        fmt(x["structure"], unit, True), fmt(x["rate"], unit, True), fmt(x["interaction"], unit, True),
-                        pct(abs(x["total"]) / tot if tot else None, False)] for x in r["segments"]])
+        rows = []
+        for x in segs:
+            rows.append([
+                sl(x),
+                f'{fmt(x.get("rate_base"), unit)} ({_weight_text(x.get("weight_base"))})',
+                f'{fmt(x.get("rate_cur"), unit)} ({_weight_text(x.get("weight_cur"))})',
+                fmt(x.get("structure"), unit, True), fmt(x.get("rate"), unit, True), fmt(x.get("interaction"), unit, True),
+                pct(abs(x["total"]) / tot if tot and x.get("total") is not None else None, False),
+            ])
+        return _table([t["segment"], t["base"], t["cur"], t["structure"], t["rate"], t["interaction"], t["share_abs"]], rows)
     if op == "second_order_sides":
         a, b = (seg_label(ws, world, cut["side_dimension"], v, lang) for v in cut["sides"])
         # Signed share of net change: same idea as share_abs, not the ambiguous "share of change" label.
         return _table([t["segment"], f"{a} %", f"{b} %", t["mix"], t["performance"], t["unmatched"], t["share_abs"]],
-                      [[sl(x["key"]), pct(x["growth_a"]), pct(x["growth_b"]), pp(x["mix"]), pp(x["performance"]), pp(x["unmatched"]), pct(x["share"])]
-                       for x in r["segments"]])
+                      [[sl(x), pct(x.get("growth_a")), pct(x.get("growth_b")), pp(x.get("mix")), pp(x.get("performance")),
+                        pp(x.get("unmatched")), pct(x.get("share"))]
+                       for x in segs])
     if op == "second_order_sides_rate" or (op == "second_order_time" and _ratio_second_order(r)):
         show = lambda v: _delta_text(v, unit)  # noqa: E731
         head = [t["segment"], t["structure"], t["rate"], t["interaction"], t["delta"], t["share_abs"]]
@@ -1152,15 +1478,16 @@ def _cut_table(ws, world, cut, unit, lang):
             a, b = (seg_label(ws, world, cut["side_dimension"], v, lang) for v in cut["sides"])
             # Side names sit on the gap column; total is shown once.
             head = [t["segment"], t["structure"], t["rate"], t["interaction"], f"{a} − {b}", t["share_abs"]]
-            return _table(head, [[sl(x["key"]), show(x["structure"]), show(x["rate"]),
-                                  show(x["interaction"]), show(x["total"]), pct(x["share"])] for x in r["segments"]])
-        return _table(head, [[sl(x["key"]), show(x["structure"]), show(x["rate"]), show(x["interaction"]),
-                              show(x["total"]), pct(x["share"])] for x in r["segments"]])
+            return _table(head, [[sl(x), show(x.get("structure")), show(x.get("rate")),
+                                  show(x.get("interaction")), show(x.get("total")), pct(x.get("share"))] for x in segs])
+        return _table(head, [[sl(x), show(x.get("structure")), show(x.get("rate")), show(x.get("interaction")),
+                              show(x.get("total")), pct(x.get("share"))] for x in segs])
     rows = []
-    for x in r["segments"]:
+    for x in segs:
         a, b = x.get("contrib_w1"), x.get("contrib_w2")
-        rows.append([sl(x["key"]), pp(a) if a is not None else "", pp(b) if b is not None else "",
-                     pp(x["change"]) if unit != "currency" or a is not None else fmt(x["change"], unit, True), pct(x["share"])])
+        change = x.get("change")
+        rows.append([sl(x), pp(a) if a is not None else "", pp(b) if b is not None else "",
+                     pp(change) if unit != "currency" or a is not None else fmt(change, unit, True), pct(x.get("share"))])
     return _table([t["segment"], "w1", "w2", t["delta"], t["share_abs"]], rows)
 
 
@@ -1620,6 +1947,7 @@ def _blocked_items(s, lang):
 def _not_checked(ws, s, lang):
     """What this report did not look at, from facts the run holds (see quality.scope_facts). Nothing is guessed."""
     t, p = T[lang], PUNCT[lang]
+    soften = _soften_footnotes(ws, s)
     f = quality.scope_facts(ws, s)
     dim = lambda d: (lambda lab: f"{lab} (`{d}`)" if lab != d else f"`{d}`")(label(ws.dimensions[d].get("label", d), lang))  # noqa: E731
     items = [t[f"agg_{x['agg']}"].format(column=x["column"], source=x["source"]) + " (" + t["dated_by"].format(date=x["date"]) + ")"
@@ -1656,7 +1984,8 @@ def _not_checked(ws, s, lang):
                 bb=x["base"]["blank"], bn=x["base"]["rows"], bshare=sh(x["base"]["blank"], x["base"]["rows"])) for x in blank)))
         else:
             L.append(t["nc_no_blank"].format(dims=p["comma"].join(f"`{x['column']}`" for x in f["blank"])))
-    L.append(t["nc_events"].format(ids=p["comma"].join(f"`{i}`" for i in f["external"])) if f["external"] else t["nc_no_event"])
+    event_key = "nc_events_looked" if soften else "nc_events"
+    L.append(t[event_key].format(ids=p["comma"].join(f"`{i}`" for i in f["external"])) if f["external"] else t["nc_no_event"])
     if not f["market_compared"]:
         L.append(t["nc_no_market"])
     failed = f["checks"]["failed"]
@@ -1679,6 +2008,7 @@ def _route_sections(ws, s, lang, unit) -> list:
     if "outside_network" not in s and "network_coverage" not in s:
         return []
     t, p = T[lang], PUNCT[lang]
+    soften = _soften_footnotes(ws, s)
     L: list[str] = []
     cov = s.get("network_coverage") or {}
     L += [f"## {t['net_coverage']}", ""]
@@ -1701,11 +2031,11 @@ def _route_sections(ws, s, lang, unit) -> list:
     elif status == "all_skipped":
         L.append(t["out_all_skipped"])
     elif status == "partial":
-        L.append(t["out_partial"])
+        L.append(t["out_partial_looked" if soften else "out_partial"])
     elif not block.get("columns"):
         L.append(t["out_none"])
     else:
-        L.append(t["out_ok"])
+        L.append(t["out_ok_looked" if soften else "out_ok"])
     for col in block.get("top") or []:
         surprise = col.get("surprise")
         sur = "—" if surprise is None else f"{float(surprise):.3f}"
@@ -1769,6 +2099,7 @@ def render(ws, s, lang="zh", out_dir: Path | None = None) -> str:
     q = s["qualify"]
     title = label(s["config"].get("question"), lang) if s["config"].get("question") else f"{mlab} {s['current'][0]}~{s['current'][1]}"
     L = [f"# {title}", ""]
+    L += new_route_opening_lines(ws, s, lang)
     hard_block = s["blocked"]
     base_empty = any(c["check"] == "base_has_data" and not c["pass"] for c in s.get("checks", []))
     # Treat empty base like a blocked report for findings (no numbers/causes), but do not show the blocked banner.
@@ -1962,6 +2293,9 @@ def render(ws, s, lang="zh", out_dir: Path | None = None) -> str:
         L.extend(structural_group_lines(ws, s, lang, unit))
         for line in combination_conclusion_lines(ws, s, lang):
             L.append(line)
+    extra = new_route_conclusion_lines(ws, s, lang)
+    if extra:
+        L += [""] + extra
     ro = [] if blocked else _ruled_out(ws, s, n, lang, unit)
     if ro:
         L += ["", t["ruled_out"].format(items=p["semi"].join(ro))]
@@ -2050,9 +2384,11 @@ def render(ws, s, lang="zh", out_dir: Path | None = None) -> str:
             L += _cut_verdict(ws, world, s, cut, lang)
         if out_dir is not None:
             vf = _cut_value(cut)
-            tot_abs = math.fsum(abs(x[vf]) for x in cut["result"]["segments"]) or None
-            rows = [(seg_label(ws, world, cut["dimension"], x["key"], lang), x[vf], abs(x[vf]) / tot_abs if tot_abs else None)
-                    for x in cut["result"]["segments"]]
+            shown = display_segments(ws, cut, lang)
+            tot_abs = math.fsum(abs(x.get(vf) or 0) for x in cut["result"]["segments"]) or None
+            rows = [(_seg_display_label(ws, world, cut["dimension"], x, lang), x.get(vf) or 0,
+                     abs(x.get(vf) or 0) / tot_abs if tot_abs else None)
+                    for x in shown]
             charts = Path(out_dir) / "charts"
             charts.mkdir(parents=True, exist_ok=True)
             name = f"cut{i + 1}.{lang}.svg"
