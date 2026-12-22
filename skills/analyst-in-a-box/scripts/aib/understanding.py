@@ -55,7 +55,11 @@ def _recalc_ok(workspace, basis: dict) -> bool:
     recalc = (basis or {}).get("recalc")
     if not recalc:
         return False
-    return (Path(workspace) / str(recalc)).is_file()
+    root = Path(workspace).resolve()
+    path = (Path(workspace) / str(recalc)).resolve()
+    if not path.is_relative_to(root):
+        return False
+    return path.is_file()
 
 
 def is_checked(workspace, record: dict) -> bool:
