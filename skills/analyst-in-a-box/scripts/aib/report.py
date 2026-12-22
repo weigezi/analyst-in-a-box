@@ -1155,14 +1155,11 @@ def _quote_present(quote) -> bool:
 
 
 def _item_is_guess(item: dict) -> bool:
-    origin = item.get("origin")
-    if origin in ("guessed", "unconfirmed"):
-        return True
-    if origin == "confirmed_with_quote":
-        return not _quote_present(item.get("quote"))
-    if origin in ("question_stated", "drill_down"):
-        return False
-    return True
+    """Guessed only when the record itself wrote guessed or unconfirmed.
+
+    A missing quote on confirmed_with_quote is not treated as a guess.
+    """
+    return item.get("origin") in ("guessed", "unconfirmed")
 
 
 def has_guessed_items(s: dict) -> bool:
@@ -1194,6 +1191,8 @@ def _origin_phrase(item: dict, lang: str) -> str:
     if origin == "confirmed_with_quote" and _quote_present(quote):
         q = quote.strip()
         return f"你确认过，AI 记录：{q}" if lang == "zh" else f"You confirmed this (recorded by AI): {q}"
+    if origin == "confirmed_with_quote":
+        return "来源标签：confirmed_with_quote，没有原话" if lang == "zh" else "source label: confirmed_with_quote, no quote"
     if origin == "question_stated":
         return "题目里写明的" if lang == "zh" else "Stated in the question"
     if origin == "drill_down":
@@ -1251,17 +1250,16 @@ def _load_jsonl(path: Path) -> tuple[list[dict], int]:
 
 
 def _knowledge_archive_rows(ws) -> tuple[list[dict], int]:
-    """Compatible read of understanding records and knowledge/records.jsonl."""
-    from .understanding import read_records
+    """Compatible read of understanding records and knowledge/records.jsonl.
 
+    Understanding rows are read as written. The report does not rewrite their status.
+    """
     rows = []
     skipped = 0
-    try:
-        understanding_rows = read_records(ws.root)
-    except (OSError, json.JSONDecodeError, TypeError, ValueError, AttributeError):
-        understanding_rows = []
-    for row in understanding_rows:
-        if isinstance(row, dict):
+    understanding_path = Path(ws.root) / "understanding.jsonl"
+    if understanding_path.is_file() and understanding_path.stat().st_size > 0:
+        loaded, _skipped_u = _load_jsonl(understanding_path)
+        for row in loaded:
             rows.append({"_kind": "understanding", **row})
     archive = Path(ws.root) / "knowledge" / "records.jsonl"
     if archive.is_file() and archive.stat().st_size > 0:
@@ -1276,19 +1274,50 @@ def _knowledge_archive_rows(ws) -> tuple[list[dict], int]:
     return rows, skipped
 
 
+def _recorded_label_phrase(label: str, lang: str, missing: str | None = None) -> str:
+    if lang == "zh":
+        text = f"来源标签：{label}"
+        if missing == "quote":
+            text += "，没有原话"
+        elif missing == "source":
+            text += "，没有出处"
+        return text
+    text = f"source label: {label}"
+    if missing == "quote":
+        text += ", no quote"
+    elif missing == "source":
+        text += ", no source"
+    return text
+
+
 def _understanding_source_phrase(row: dict, lang: str) -> str:
+    """Present the status or basis.type the understanding record wrote."""
     status = row.get("status")
+    status_s = status.strip() if isinstance(status, str) else ""
     quote = row.get("quote")
-    if status == "user_confirmed" and _quote_present(quote):
-        q = quote.strip()
+    if status_s == "user_confirmed" and _quote_present(quote):
+        q = str(quote).strip()
         return f"你确认过，AI 记录：{q}" if lang == "zh" else f"You confirmed this (recorded by AI): {q}"
     basis = row.get("basis") if isinstance(row.get("basis"), dict) else {}
+    basis_type = str(basis.get("type") or "").strip()
     material = str(basis.get("material") or "").strip()
     where = str(basis.get("where") or basis.get("ref") or "").strip()
-    if basis.get("type") == "material" and (material or where):
+    if basis_type == "material" and (material or where):
         ref = " ".join(x for x in (material, where) if x)
         return f"材料/SQL 提取（出处：{ref}）" if lang == "zh" else f"Extracted from material/SQL (source: {ref})"
-    return "数据推断（待确认）" if lang == "zh" else "Inferred from data (unconfirmed)"
+    if basis_type == "material":
+        return _recorded_label_phrase("material", lang, missing="source")
+    if status_s == "user_confirmed":
+        return _recorded_label_phrase("user_confirmed", lang, missing="quote")
+    if status_s == "inferred":
+        return "数据推断（待确认）" if lang == "zh" else "Inferred from data (unconfirmed)"
+    recorded = basis_type or status_s
+    if not recorded:
+        return "来源未标注" if lang == "zh" else "Source not labelled"
+    missing = None
+    if recorded == "user_confirmed" or status_s == "user_confirmed":
+        missing = "quote"
+    return _recorded_label_phrase(recorded, lang, missing=missing)
 
 
 def _knowledge_source_phrase(row: dict, lang: str) -> str:
@@ -1306,13 +1335,11 @@ def _knowledge_source_phrase(row: dict, lang: str) -> str:
         if material or where:
             ref = " ".join(x for x in (material, where) if x)
             return f"材料/SQL 提取（出处：{ref}）" if lang == "zh" else f"Extracted from material/SQL (source: {ref})"
-        # Recommended material without a source stays unconfirmed; this is display, not a reject.
-        return "数据推断（待确认）" if lang == "zh" else "Inferred from data (unconfirmed)"
+        return _recorded_label_phrase("material", lang, missing="source")
     if kind == "data_inferred":
         return "数据推断（待确认）" if lang == "zh" else "Inferred from data (unconfirmed)"
     if kind == "user_confirmed":
-        # Recommended confirmation without a quote stays unconfirmed; this is display, not a reject.
-        return "数据推断（待确认）" if lang == "zh" else "Inferred from data (unconfirmed)"
+        return _recorded_label_phrase("user_confirmed", lang, missing="quote")
     if kind in KNOWLEDGE_HISTORICAL_KINDS:
         label_ = SOURCE_KINDS[lang][kind]
         if kind == "user" and _quote_present(quote):

@@ -200,6 +200,10 @@ def _opening(md: str) -> str:
     return parts[1] if len(parts) > 1 else md[:800]
 
 
+def _line_with(text: str, needle: str) -> str:
+    return next(line for line in text.splitlines() if needle in line)
+
+
 def _footnote(text: str, lang: str) -> str:
     heading = "这份报告没有检查什么" if lang == "zh" else "What this report did not check"
     parts = text.split(heading, 1)
@@ -595,8 +599,18 @@ def test_understanding_records_three_source_kinds(tmp_path):
     assert ZH_MATERIAL in zh and "m1" in zh
     assert EN_MATERIAL in en
     assert ZH_INFERRED in zh and EN_INFERRED in en
-    assert "blank quote stays unconfirmed" in zh
-    assert "material missing ref" in zh
+    blank_zh = _line_with(zh, "blank quote stays unconfirmed")
+    blank_en = _line_with(en, "blank quote stays unconfirmed")
+    assert "来源标签：user_confirmed，没有原话" in blank_zh
+    assert "source label: user_confirmed, no quote" in blank_en
+    assert ZH_INFERRED not in blank_zh and "你确认过" not in blank_zh
+    missing_zh = _line_with(zh, "material missing ref")
+    missing_en = _line_with(en, "material missing ref")
+    assert "来源标签：material，没有出处" in missing_zh
+    assert "source label: material, no source" in missing_en
+    assert "inferred" not in missing_zh.lower()
+    assert ZH_INFERRED not in missing_zh
+    assert EN_INFERRED not in missing_en
     assert ZH_CHECKED not in zh and "核对过" not in html_zh
     _assert_monolingual(zh, en)
 
@@ -630,12 +644,20 @@ def test_knowledge_records_jsonl_exact_fields_and_supersedes(tmp_path):
     assert "old west note" not in zh and "old quote" not in zh
     assert "west is confirmed" in zh and "keep west" in zh
     assert ZH_CONFIRMED in zh and EN_CONFIRMED in en
-    assert "confirmed without quote" in zh and ZH_INFERRED in zh
+    blank_zh = _line_with(zh, "confirmed without quote")
+    blank_en = _line_with(en, "confirmed without quote")
+    assert "来源标签：user_confirmed，没有原话" in blank_zh
+    assert "source label: user_confirmed, no quote" in blank_en
+    assert ZH_INFERRED not in blank_zh and "你确认过" not in blank_zh
     assert "from sql extract" in zh
     assert ZH_MATERIAL in zh and "sql1" in zh and "extract.sql:1" in zh
     assert EN_MATERIAL in en and "sql1" in en
-    assert "material without ref" in zh
-    assert "probe inferred amount" in zh and ZH_INFERRED in zh
+    bare_zh = _line_with(zh, "material without ref")
+    bare_en = _line_with(en, "material without ref")
+    assert "来源标签：material，没有出处" in bare_zh
+    assert "source label: material, no source" in bare_en
+    assert ZH_INFERRED not in bare_zh
+    assert "probe inferred amount" in zh and ZH_INFERRED in _line_with(zh, "probe inferred amount")
     assert "still open question" not in zh
     assert "still open question" not in en
     assert "still open question" not in html_zh

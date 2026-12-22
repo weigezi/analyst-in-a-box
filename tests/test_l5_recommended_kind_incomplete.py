@@ -1,7 +1,7 @@
-"""L5 follow-up: recommended knowledge kinds missing a quote or source stay unconfirmed.
+"""L5 follow-up: recommended knowledge kinds missing a quote or source keep the recorded label.
 
 Neutral fictional orders only. Line-level checks: user_confirmed without a quote and
-material without a source render as inferred-from-data, not as confirmed or extracted.
+material without a source keep the recorded label and say what is missing.
 Quoted confirmation, sourced material, and unknown labels keep their own wording.
 The report still concludes when math checks pass.
 """
@@ -159,12 +159,12 @@ def test_blank_quote_and_missing_material_ref_render_as_inferred_on_their_own_li
     assert EN_INFERRED not in quoted_en
 
     blank_zh, blank_en = _line_with(zh, "confirmed without quote"), _line_with(en, "confirmed without quote")
-    assert ZH_INFERRED in blank_zh
-    assert EN_INFERRED in blank_en
-    assert "你确认过" not in blank_zh
-    assert "You confirmed" not in blank_en
-    assert ZH_INFERRED in _line_with(html_zh, "confirmed without quote")
-    assert EN_INFERRED in _line_with(html_en, "confirmed without quote")
+    assert "来源标签：user_confirmed，没有原话" in blank_zh
+    assert "source label: user_confirmed, no quote" in blank_en
+    assert "数据推断" not in blank_zh and "你确认过" not in blank_zh
+    assert "Inferred from data" not in blank_en and "You confirmed" not in blank_en
+    assert "来源标签：user_confirmed，没有原话" in _line_with(html_zh, "confirmed without quote")
+    assert "source label: user_confirmed, no quote" in _line_with(html_en, "confirmed without quote")
 
     sourced_zh, sourced_en = _line_with(zh, "sourced material note"), _line_with(en, "sourced material note")
     assert ZH_MATERIAL in sourced_zh and "sql1" in sourced_zh
@@ -173,12 +173,12 @@ def test_blank_quote_and_missing_material_ref_render_as_inferred_on_their_own_li
     assert EN_INFERRED not in sourced_en
 
     bare_zh, bare_en = _line_with(zh, "material without ref"), _line_with(en, "material without ref")
-    assert ZH_INFERRED in bare_zh
-    assert EN_INFERRED in bare_en
-    assert ZH_MATERIAL_BARE not in bare_zh
-    assert EN_MATERIAL_BARE not in bare_en
-    assert ZH_INFERRED in _line_with(html_zh, "material without ref")
-    assert EN_INFERRED in _line_with(html_en, "material without ref")
+    assert "来源标签：material，没有出处" in bare_zh
+    assert "source label: material, no source" in bare_en
+    assert "数据推断" not in bare_zh and ZH_MATERIAL_BARE not in bare_zh
+    assert "Inferred from data" not in bare_en and EN_MATERIAL_BARE not in bare_en
+    assert "来源标签：material，没有出处" in _line_with(html_zh, "material without ref")
+    assert "source label: material, no source" in _line_with(html_en, "material without ref")
 
     mystery_zh, mystery_en = _line_with(zh, "mystery tag note"), _line_with(en, "mystery tag note")
     assert f"{ZH_RAW}mystery_tag" in mystery_zh
@@ -201,10 +201,18 @@ def test_incomplete_recommended_kinds_do_not_block_when_math_checks_pass(tmp_pat
     rec = _run(root, tmp_path / "out")
     zh, en = _read(tmp_path / "out", "zh", "md"), _read(tmp_path / "out", "en", "md")
     assert rec["blocked"] is False
-    assert ZH_INFERRED in _line_with(zh, "confirmed without quote")
-    assert ZH_INFERRED in _line_with(zh, "material without ref")
+    blank_zh = _line_with(zh, "confirmed without quote")
+    bare_zh = _line_with(zh, "material without ref")
+    assert "来源标签：user_confirmed，没有原话" in blank_zh
+    assert "数据推断" not in blank_zh and "你确认过" not in blank_zh
+    assert "来源标签：material，没有出处" in bare_zh
+    assert "数据推断" not in bare_zh
     assert f"{ZH_RAW}mystery_tag" in _line_with(zh, "mystery tag note")
-    assert EN_INFERRED in _line_with(en, "confirmed without quote")
-    assert EN_INFERRED in _line_with(en, "material without ref")
+    blank_en = _line_with(en, "confirmed without quote")
+    bare_en = _line_with(en, "material without ref")
+    assert "source label: user_confirmed, no quote" in blank_en
+    assert "Inferred from data" not in blank_en and "You confirmed" not in blank_en
+    assert "source label: material, no source" in bare_en
+    assert "Inferred from data" not in bare_en
     assert f"{EN_RAW} mystery_tag" in _line_with(en, "mystery tag note")
     _assert_conclusion_open(zh, en)
