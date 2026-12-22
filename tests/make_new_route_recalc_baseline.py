@@ -107,7 +107,7 @@ def _freeze_run(src_out: Path, dest: Path, *, html: bool, record: bool) -> None:
     rec = json.loads((src_out / "record.json").read_text(encoding="utf-8"))
     created = rec.get("created_at")
     for name in ("report.zh.md", "report.en.md"):
-        (dest / name).write_bytes((src_out / name).read_bytes())
+        (dest / name.replace(".md", ".txt")).write_bytes((src_out / name).read_bytes())
     if html:
         for name in ("report.zh.html", "report.en.html"):
             _write_html_fixture(src_out / name, dest / name, created)
