@@ -107,7 +107,7 @@ def _table_facts(name, path, df):
              "word_columns": words, "keys": keys}
     if len(dates) >= 2:
         a, b = dates[:2]
-        da, db = pd.to_datetime(df[a]), pd.to_datetime(df[b])
+        da, db = pd.to_datetime(df[a], errors="coerce"), pd.to_datetime(df[b], errors="coerce")
         # Two dates in order on every row are a start and an end only for a small table or one with no amounts.
         # An orders table (ordered, shipped) passes the order test too, but it is a fact table with two dates.
         small = len(df) <= _param("intake_event_table_max_rows") or not facts["measure_columns"]
@@ -124,8 +124,11 @@ def _table_facts(name, path, df):
         d = dates[0]
         col = df[d]
         try:
-            ts = pd.to_datetime(col)
-            has_datetime_with_time = not ((ts.dt.hour == 0) & (ts.dt.minute == 0) & (ts.dt.second == 0)).all()
+            ts = pd.to_datetime(col, errors="coerce")
+            filled = ts.dropna()
+            has_datetime_with_time = bool(len(filled)) and not (
+                (filled.dt.hour == 0) & (filled.dt.minute == 0) & (filled.dt.second == 0)
+            ).all()
         except (ValueError, TypeError):
             pass
         if not has_datetime_with_time:
@@ -1798,6 +1801,12 @@ def _register_new_route(paths, workspace, today: str | None = None) -> None:
             shutil.copy2(src, dest)
         materials.append({"id": f"m{i}", "path": f"materials/{dest_name}", "received": today})
     (ws / "materials.json").write_text(json.dumps(materials, ensure_ascii=False, indent=1), encoding="utf-8")
+
+
+def register_landing_materials(paths, workspace, **kwargs) -> dict:
+    """Continuous landing entry: archive any materials read-only and write landing.json."""
+    from .landing_materials import register_materials
+    return register_materials(paths, workspace, landing=True, **kwargs)
 
 
 def init(paths, workspace, lang="zh", main=None, new_route: bool = False) -> dict:

@@ -23,15 +23,181 @@ def loader(kind):
 
 
 # Words that mean "no value" to pandas by default but are real values in a business table ("None" as an offer type,
-# "NULL" as an agent code). Only an empty cell is missing.
+# "NULL" as an agent code). Only an empty cell is missing — unless a workspace is in continuous landing mode (or the
+# caller opts in), where warehouse export placeholders are folded to missing so they are not treated as enums.
 # low_memory=False: pandas otherwise guesses each column's type block by block, so a column that turns to text late in
 # the file ends up holding numbers and words together, and counts such as exact copies change with the block size.
 READ_AS_TEXT = {"keep_default_na": False, "na_values": [""]}
 READ_CSV_ONCE = {"low_memory": False}
 CURRENCY = re.compile(r"^\s*[-+]?\s*[$€£¥]?\s*[-+]?\d{1,3}(,\d{3})*(\.\d+)?\s*$|^\s*[-+]?\s*[$€£¥]?\s*[-+]?\d+(\.\d+)?\s*$")
+# Warehouse / export null tokens (case-insensitive, strip). "\N" is the literal backslash-N from dumps.
+NULL_PLACEHOLDERS = frozenset({"null", "none", "nan", "n/a", r"\n"})
+LEADING_ZERO_ID = re.compile(r"^0\d+$")
 MONTHS = {m: i for i, m in enumerate(["january", "february", "march", "april", "may", "june", "july", "august",
                                       "september", "october", "november", "december"], 1)}
 MONTHS.update({m[:3]: i for m, i in list(MONTHS.items())})
+
+
+def _is_null_placeholder(value) -> bool:
+    """True for warehouse null tokens and pure whitespace; False for real blanks already stored as NA."""
+    try:
+        if value is None or pd.isna(value):
+            return False
+    except (TypeError, ValueError):
+        pass
+    if isinstance(value, (int, float, complex)) and not isinstance(value, bool):
+        return False
+    text = str(value).strip().lower()
+    return text == "" or text in NULL_PLACEHOLDERS
+
+
+def _placeholder_mask(series: pd.Series) -> pd.Series:
+    if series.empty:
+        return pd.Series(False, index=series.index)
+    return series.map(_is_null_placeholder)
+
+
+def coerce_date_column(series: pd.Series, *, source: str, column: str) -> tuple[pd.Series, dict]:
+    """Parse a date column with errors='coerce'; count placeholders vs dirty unparseable values."""
+    already_na = series.isna()
+    # Empty cells (CSV "") arrive as NA under READ_AS_TEXT; count them as placeholders too.
+    token_placeholders = _placeholder_mask(series) & ~already_na
+    placeholders = token_placeholders | already_na
+    work = series.where(~token_placeholders, other=pd.NA)
+    parsed = pd.to_datetime(work, errors="coerce")
+    if getattr(parsed.dt, "tz", None) is not None:
+        parsed = parsed.dt.tz_convert(None)
+    parsed = parsed.dt.normalize()
+    # Dirty: had a non-empty, non-placeholder value that did not parse.
+    dirty = (~already_na) & (~token_placeholders) & parsed.isna()
+    valid_count = int(parsed.notna().sum())
+    pitfall = {
+        "source": source,
+        "column": column,
+        "column_type": "date",
+        "placeholder_count": int(placeholders.sum()),
+        "dirty_count": int(dirty.sum()),
+        "valid_count": valid_count,
+        "missing_count": int(parsed.isna().sum()),
+    }
+    if valid_count == 0:
+        pitfall["all_invalid"] = True
+        pitfall["severity"] = "no_valid_dates"
+    return parsed, pitfall
+
+
+def _looks_leading_zero_id(series: pd.Series) -> bool:
+    sample = series.dropna().astype(str).str.strip()
+    sample = sample[~sample.map(lambda v: _is_null_placeholder(v))]
+    if sample.empty:
+        return False
+    return bool(sample.map(lambda v: bool(LEADING_ZERO_ID.match(v))).any())
+
+
+def coerce_numeric_column(series: pd.Series, *, source: str, column: str) -> tuple[pd.Series, dict | None]:
+    """When remaining values are mostly numbers, coerce; never force leading-zero ids or pure text."""
+    if pd.api.types.is_numeric_dtype(series) and not pd.api.types.is_bool_dtype(series):
+        return series, None
+    if not (series.dtype == object or pd.api.types.is_string_dtype(series)):
+        return series, None
+    placeholders = _placeholder_mask(series)
+    if _looks_leading_zero_id(series):
+        out = series.where(~placeholders, other=pd.NA)
+        n_ph = int(placeholders.sum())
+        if not n_ph:
+            return series, None
+        return out, {
+            "source": source, "column": column, "column_type": "text",
+            "placeholder_count": n_ph, "dirty_count": 0,
+            "valid_count": int(out.notna().sum()),
+        }
+    work = series.where(~placeholders, other=pd.NA)
+    as_text = work.astype(str).str.strip().str.replace(r"[$€£¥,\s]", "", regex=True)
+    as_text = as_text.where(work.notna(), other=pd.NA)
+    parsed = pd.to_numeric(as_text, errors="coerce")
+    non_ph = work.notna()
+    n_non_ph = int(non_ph.sum())
+    if n_non_ph == 0:
+        n_ph = int(placeholders.sum())
+        if not n_ph:
+            return series, None
+        return work, {
+            "source": source, "column": column, "column_type": "number",
+            "placeholder_count": n_ph, "dirty_count": 0, "valid_count": 0,
+        }
+    n_ok = int((parsed.notna() & non_ph).sum())
+    if n_ok / n_non_ph < 0.5:
+        # Mostly non-numeric text: keep as text, only fold placeholders.
+        out = series.where(~placeholders, other=pd.NA)
+        n_ph = int(placeholders.sum())
+        if not n_ph:
+            return series, None
+        return out, {
+            "source": source, "column": column, "column_type": "text",
+            "placeholder_count": n_ph, "dirty_count": 0,
+            "valid_count": int(out.notna().sum()),
+        }
+    dirty = non_ph & parsed.isna()
+    pitfall = {
+        "source": source, "column": column, "column_type": "number",
+        "placeholder_count": int(placeholders.sum()),
+        "dirty_count": int(dirty.sum()),
+        "valid_count": int(parsed.notna().sum()),
+    }
+    return parsed, pitfall
+
+
+def coerce_text_placeholders(series: pd.Series, *, source: str, column: str) -> tuple[pd.Series, dict | None]:
+    """Fold warehouse null tokens to missing so they never enter a dimension enum."""
+    if not (series.dtype == object or pd.api.types.is_string_dtype(series)):
+        return series, None
+    placeholders = _placeholder_mask(series)
+    n_ph = int(placeholders.sum())
+    if not n_ph:
+        return series, None
+    out = series.where(~placeholders, other=pd.NA)
+    return out, {
+        "source": source, "column": column, "column_type": "text",
+        "placeholder_count": n_ph, "dirty_count": 0,
+        "valid_count": int(out.notna().sum()),
+    }
+
+
+def sanitize_frame(df: pd.DataFrame, *, source: str, date_columns: list | None = None,
+                   null_placeholders: bool = False) -> tuple[pd.DataFrame, list[dict]]:
+    """Date columns always coerce; numeric/text placeholder folding only when null_placeholders is on."""
+    out = df.copy()
+    pitfalls: list[dict] = []
+    dates = set(date_columns or [])
+    for col in dates:
+        if col not in out.columns:
+            continue
+        out[col], pit = coerce_date_column(out[col], source=source, column=col)
+        pitfalls.append(pit)
+    if not null_placeholders:
+        return out, pitfalls
+    for col in out.columns:
+        if col in dates:
+            continue
+        if pd.api.types.is_datetime64_any_dtype(out[col]):
+            continue
+        # Prefer numeric coercion when the column looks numeric; otherwise fold text placeholders only.
+        num_out, num_pit = coerce_numeric_column(out[col], source=source, column=col)
+        if num_pit is not None and num_pit.get("column_type") == "number":
+            out[col] = num_out
+            pitfalls.append(num_pit)
+            continue
+        text_out, text_pit = coerce_text_placeholders(
+            num_out if num_pit is not None else out[col], source=source, column=col
+        )
+        if text_pit is not None:
+            out[col] = text_out
+            # Prefer the numeric helper's text pitfall (already counted) when present.
+            pitfalls.append(num_pit if num_pit is not None else text_pit)
+        elif num_pit is not None:
+            out[col] = num_out
+            pitfalls.append(num_pit)
+    return out, pitfalls
 
 
 DERIVE_OPS = {"add": lambda a, b: a + b, "sub": lambda a, b: a - b, "mul": lambda a, b: a * b}
@@ -278,10 +444,16 @@ def _duckdb(spec, root):
 class Sources:
     """Loads each named source once and caches it."""
 
-    def __init__(self, specs: dict, root: Path):
+    def __init__(self, specs: dict, root: Path, *, null_placeholders: bool | None = None):
         self.specs = specs or {}
         self.root = Path(root)
         self._cache: dict = {}
+        self.pitfalls: list[dict] = []
+        # Landing workspaces (or an explicit opt-in) fold warehouse null tokens on text/number columns.
+        # Old workspaces without landing.json keep "None"/"NULL" as ordinary text values.
+        if null_placeholders is None:
+            null_placeholders = (self.root / "landing.json").is_file()
+        self.null_placeholders = bool(null_placeholders)
 
     def names(self):
         return list(self.specs)
@@ -292,6 +464,12 @@ class Sources:
             if spec is None:
                 raise KeyError(f"unknown source '{name}'")
             kind = spec.get("type")
+            use_placeholders = self.null_placeholders or bool(spec.get("null_placeholders"))
+            # Landing / explicit: read csv/excel as text so leading-zero ids and null tokens survive the loader.
+            load_spec = spec
+            if use_placeholders and kind in ("csv", "excel"):
+                opts = {**(spec.get("options") or {}), "dtype": str}
+                load_spec = {**spec, "options": opts}
             if kind == "join":
                 # Rebuilt main table: lookups first, then derive_columns (including from_detail). Dropping derive here
                 # would silently lose detail-based dimensions that were already proposed.
@@ -307,13 +485,13 @@ class Sources:
             elif needs_other_source(spec.get("derive_columns")):
                 # derived columns that read another source (from_detail): loaded without them, then applied here in the
                 # same order as clean does (derived columns, then the excluded rows), with this Sources as the lookup
-                plain = {k: v for k, v in spec.items() if k not in ("derive_columns", "exclude_rows", "drop_duplicates")}
+                plain = {k: v for k, v in load_spec.items() if k not in ("derive_columns", "exclude_rows", "drop_duplicates")}
                 df = apply_derived_columns(LOADERS[kind](plain, self.root), spec.get("derive_columns"), lookup=self.frame)
                 df = exclude(df, spec.get("exclude_rows"))
                 if spec.get("drop_duplicates"):
                     df = df.drop_duplicates()
             else:
-                df = LOADERS[kind](spec, self.root)
+                df = LOADERS[kind](load_spec, self.root)
             if spec.get("rename"):
                 df = df.rename(columns=spec["rename"])
             if spec.get("role") == "calendar":
@@ -328,11 +506,11 @@ class Sources:
                 subset = [c for c in ("name", "start", "end") if c in df.columns]
                 if len(subset) == 3:
                     df = df.drop_duplicates(subset=subset)
-            for col in spec.get("date_columns", []):
-                s = pd.to_datetime(df[col])
-                if getattr(s.dt, "tz", None) is not None:
-                    s = s.dt.tz_convert(None)
-                df[col] = s.dt.normalize()
+            df, pits = sanitize_frame(
+                df, source=name, date_columns=list(spec.get("date_columns") or []),
+                null_placeholders=use_placeholders,
+            )
+            self.pitfalls.extend(pits)
             self._cache[name] = df
         return self._cache[name]
 

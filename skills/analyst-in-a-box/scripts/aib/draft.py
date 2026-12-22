@@ -440,7 +440,7 @@ def questions(prof: list[dict], fds: list[dict], lang: str = "zh", quiet: list[d
 def quiet_weekdays(df: pd.DataFrame, date_col: str, min_share: float = 0.9) -> list[dict]:
     """Weekdays with no rows in at least `min_share` of the weeks the data covers (evidence for a closing day).
     The 0.9 only decides whether to ask; the answer is the user's."""
-    d = pd.to_datetime(df[date_col]).dt.normalize()
+    d = pd.to_datetime(df[date_col], errors="coerce").dt.normalize().dropna()
     if d.empty:
         return []
     full = pd.date_range(d.min(), d.max(), freq="D")
