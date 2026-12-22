@@ -1155,11 +1155,19 @@ def _quote_present(quote) -> bool:
 
 
 def _item_is_guess(item: dict) -> bool:
-    """Guessed only when the record itself wrote guessed or unconfirmed.
+    """Guessed for the footnote when origin is guessed or unconfirmed.
 
+    A separately written source kind of user or user_confirmed is not a guess
+    just because origin is guessed. source_kind inferred is still a guess.
     A missing quote on confirmed_with_quote is not treated as a guess.
     """
-    return item.get("origin") in ("guessed", "unconfirmed")
+    if item.get("origin") not in ("guessed", "unconfirmed"):
+        return False
+    source_kind = item.get("source_kind")
+    kind = source_kind.strip() if isinstance(source_kind, str) else ""
+    if kind in ("user", "user_confirmed"):
+        return False
+    return True
 
 
 def has_guessed_items(s: dict) -> bool:
