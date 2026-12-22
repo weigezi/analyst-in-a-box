@@ -43,6 +43,8 @@ In conversation, lead with the conclusion in two or three sentences, then offer 
 - **Evidence tier failures.** Checks in the "evidence" tier are informational: every slot explained or flagged, outside events labelled. These do not block or suspect the report; they appear as evidence tier annotations on each cause.
 - **Direction words.** "Rose", "fell", "up" and "down" follow the sign of the unrounded change. When both values print the same at the precision shown, the report says there is no visible change at this precision and gives both values with enough digits to tell them apart.
 - **A big group that was not drilled.** When the largest group carries at least the single-point share the user set but the analysis did not drill into it, the report gives the share, the threshold and the test it failed (the total within its usual range, in step with the others, or within its own swings). It does not also say that no group moved clearly.
+- **A combination landing.** Once the script has computed a clear combination cell on any dimension, the conclusion and the block landing stay on that cell. Writing the combination in the body and then closing on the single dimension above it is the mistake.
+- **An offsetting item.** Once any dimension report has marked a clear offset, including an offsetting combination, the closing summary keeps it. Folding it into "the rest is normal fluctuation" because another dimension was cut as one block is the mistake.
 
 ## 3. Numbers
 

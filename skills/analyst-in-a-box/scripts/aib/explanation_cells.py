@@ -206,3 +206,92 @@ def judge_cut(result: dict, ws, *, dimension: str | None = None) -> dict:
         "n_groups": dist["n_groups"],
         "dimension": dimension,
     }
+
+
+# Exits or entrants this large are taken out before the ongoing values are judged.
+# Below this, a thin tail stays in the same denominator. Not a calibrated default.
+STRUCTURE_GROUP_MIN_SHARE = 0.15
+
+
+def segment_exit(seg) -> bool:
+    return float(seg.get("base") or 0.0) > 0.0 and float(seg.get("cur") or 0.0) == 0.0
+
+
+def segment_entrant(seg) -> bool:
+    return float(seg.get("base") or 0.0) == 0.0 and float(seg.get("cur") or 0.0) > 0.0
+
+
+def segment_ongoing(seg) -> bool:
+    return float(seg.get("base") or 0.0) > 0.0 and float(seg.get("cur") or 0.0) > 0.0
+
+
+def structure_split(result: dict) -> dict | None:
+    """Exit and entrant groups when a thin tail is large enough to split off.
+
+    Additive cuts only. A group is kept when its absolute movement is at least
+    ``STRUCTURE_GROUP_MIN_SHARE`` of the cut, and at least two ongoing values
+    remain with a base, a current total, and some movement. Returns None when
+    the tail stays in the same denominator. Does not call ``judge_cut``.
+    """
+    if (result or {}).get("operator") != "additive":
+        return None
+    segments = list(result.get("segments") or [])
+    total_abs = math.fsum(abs(s.get("delta") or 0.0) for s in segments)
+    if total_abs <= 0:
+        return None
+
+    def pack(kind: str, pred) -> dict | None:
+        chosen = [s for s in segments if pred(s)]
+        moved = math.fsum(abs(s.get("delta") or 0.0) for s in chosen)
+        share = moved / total_abs
+        if share < STRUCTURE_GROUP_MIN_SHARE or not chosen:
+            return None
+        ordered = sorted(chosen, key=lambda s: (-abs(s.get("delta") or 0.0), str(s.get("key"))))
+        return {
+            "kind": kind,
+            "count": len(ordered),
+            "keys": [s.get("key") for s in ordered],
+            "delta": math.fsum(s.get("delta") or 0.0 for s in ordered),
+            "share": share,
+        }
+
+    groups = [g for g in (pack("exit", segment_exit), pack("entrant", segment_entrant)) if g]
+    if not groups:
+        return None
+    ongoing = [s for s in segments if segment_ongoing(s)]
+    if len(ongoing) < 2:
+        return None
+    total_base = math.fsum(float(s.get("base") or 0.0) for s in ongoing)
+    total_cur = math.fsum(float(s.get("cur") or 0.0) for s in ongoing)
+    moved = math.fsum(abs(float(s.get("delta") or 0.0)) for s in ongoing)
+    if total_base <= 0 or total_cur <= 0 or moved <= 0:
+        return None
+    cleaned = [
+        {k: v for k, v in s.items() if k not in ("abs_share", "weight_base", "weight_cur")}
+        for s in ongoing
+    ]
+    return {
+        "groups": groups,
+        "ongoing_result": {
+            "operator": "additive",
+            "total_base": total_base,
+            "total_cur": total_cur,
+            "total_delta": total_cur - total_base,
+            "segments": cleaned,
+        },
+    }
+
+
+def ongoing_findings(ws, result, dimension):
+    """Re-judge ongoing values when the structure split applies and they are findings.
+
+    ``judge_cut`` on the full cut is unchanged. Returns the ongoing judgment, or
+    None when the tail is too small or those values are not findings.
+    """
+    split = structure_split(result)
+    if split is None:
+        return None
+    judged = judge_cut(split["ongoing_result"], ws, dimension=dimension)
+    if judged.get("kind") != "findings":
+        return None
+    return judged

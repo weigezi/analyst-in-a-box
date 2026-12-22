@@ -165,6 +165,12 @@ Then handle what the run says it is missing:
   that stands far out from its own swings.
 - **A cited record that "cannot explain this change"** (true in both periods): it does not answer the question.
   Ask what changed in this period.
+- **A combination the script already placed.** When the script has already landed the change on one combination
+  cell of any dimension, the conclusion and the block landing name that cell. Do not spell the combination in
+  the body and then step the conclusion back up to the single dimension above it.
+- **An offset the script already marked.** When any dimension report has already marked a clear offsetting item,
+  including an offsetting combination, the closing summary keeps it. Do not fold it into "the rest is normal
+  fluctuation" because another dimension was taken as one block.
 
 ## 4. Learning from the user
 
