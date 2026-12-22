@@ -1067,11 +1067,65 @@ def snapshot_four(ws) -> dict | None:
     return {name: _read_yaml_file(path) or {} for name, path in paths.items()}
 
 
+def snapshot_workspace(ws) -> dict[str, bytes]:
+    """Every file in the workspace, keyed by relative path."""
+    ws = Path(ws)
+    out = {}
+    if not ws.exists():
+        return out
+    for path in ws.rglob("*"):
+        if path.is_file():
+            out[str(path.relative_to(ws))] = path.read_bytes()
+    return out
+
+
+def restore_workspace(ws, snapshot: dict[str, bytes], *, keep_draft: bool = False) -> None:
+    """Put the workspace back to a snapshot. NeedsAnswers may keep a rewritten draft.json."""
+    ws = Path(ws)
+    current = {str(path.relative_to(ws)) for path in ws.rglob("*") if path.is_file()} if ws.exists() else set()
+    for rel in current - set(snapshot):
+        if keep_draft and rel == "draft.json":
+            continue
+        (ws / rel).unlink()
+    for rel, data in snapshot.items():
+        if keep_draft and rel == "draft.json":
+            continue
+        path = ws / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
+
+
+def confirm_with_rollback(ws, snapshot: dict[str, bytes], run):
+    """Run confirm; on failure restore the workspace. NeedsAnswers may leave only draft.json changed."""
+    try:
+        return run()
+    except Exception as exc:
+        from .intake import NeedsAnswers
+        restore_workspace(ws, snapshot, keep_draft=isinstance(exc, NeedsAnswers))
+        raise
+
+
 def _answer_present(answers: dict | None, key: str) -> bool:
     if not isinstance(answers, dict) or key not in answers:
         return False
     val = answers[key]
     return val not in (None, "")
+
+
+def _answers_equal(left, right) -> bool:
+    """Same answer even when the spelling differs, such as '0.5' and 0.5."""
+    if left == right:
+        return True
+    if isinstance(left, (list, tuple)) and isinstance(right, (list, tuple)):
+        return list(left) == list(right)
+    if isinstance(left, (dict, list, tuple)) or isinstance(right, (dict, list, tuple)):
+        return False
+    if left in (None, "") or right in (None, ""):
+        return False
+    try:
+        return float(left) == float(right)
+    except (TypeError, ValueError):
+        return False
 
 
 def load_last_confirm_answers(ws, *, old_route: bool) -> tuple[dict | None, bool]:
@@ -1240,7 +1294,7 @@ def keep_later_confirm_records(ws, old_four, this_answers, last_answers, compara
         return comparable and _answer_present(last_answers, key)
 
     def same_as_last(key):
-        return last_has(key) and this_has(key) and this_answers.get(key) == last_answers.get(key)
+        return last_has(key) and this_has(key) and _answers_equal(this_answers.get(key), last_answers.get(key))
 
     def this_changed(key):
         if not this_has(key):
@@ -1249,7 +1303,7 @@ def keep_later_confirm_records(ws, old_four, this_answers, last_answers, compara
             return True
         if not last_has(key):
             return True
-        return this_answers.get(key) != last_answers.get(key)
+        return not _answers_equal(this_answers.get(key), last_answers.get(key))
 
     # --- project: keys confirm does not write ---
     for key, val in old_project.items():
@@ -1294,6 +1348,12 @@ def keep_later_confirm_records(ws, old_four, this_answers, last_answers, compara
 
     if north_same and not this_has("north_star") and old_model.get("north_star"):
         model["north_star"] = old_model["north_star"]
+    elif same_as_last("north_star") and old_model.get("north_star") not in (None, model.get("north_star")):
+        kept = old_model.get("north_star")
+        model["north_star"] = kept
+        _note(problems, lang,
+              f"本次北极星答案与上次相同，但工作区现值后来改过，保留 north_star={kept}，没有盖回这次答案。",
+              f"The north_star answer is the same as last time, but the workspace value was changed later, so north_star={kept} was kept and not overwritten.")
     elif (not comparable) and this_has("north_star") and old_model.get("north_star") not in (None, model.get("north_star")):
         if old_model.get("north_star") != model.get("north_star"):
             _note(problems, lang,
@@ -1309,8 +1369,8 @@ def keep_later_confirm_records(ws, old_four, this_answers, last_answers, compara
         if definition_changed:
             model.pop("card_approval", None)
             _note(problems, lang,
-                  "这次 confirm 改了已批准的内容，原先的 card_approval 已作废，不能挂到新内容上。",
-                  "This confirm changed the approved content, so the previous card_approval was dropped and is not attached to the new content.")
+                  "这次 confirm 改了已批准的内容，原先的 card_approval 已作废，不能挂到新内容上。请再运行 confirm-card 重新批准。",
+                  "This confirm changed the approved content, so the previous card_approval was dropped and is not attached to the new content. Run confirm-card to approve the card again.")
         else:
             model["card_approval"] = approval
 
@@ -1335,7 +1395,11 @@ def keep_later_confirm_records(ws, old_four, this_answers, last_answers, compara
         elif not this_has("single_point_share"):
             new_params[thr_name] = old_thr
         elif not last_has("single_point_share"):
-            pass  # last unanswered, this explicit answer (even the default) is a this-time change
+            # last never stored this item; this explicit answer wins, and both values are named
+            if old_thr != new_thr:
+                _note(problems, lang,
+                      f"上次没有存过阈值答案，本次明确回答后按本次写成 {new_thr.get('value') if isinstance(new_thr, dict) else new_thr}，改前现值是 {old_thr.get('value') if isinstance(old_thr, dict) else old_thr}。",
+                      f"The previous confirm record never stored a threshold answer, so this explicit answer wrote single_point_min_share={new_thr.get('value') if isinstance(new_thr, dict) else new_thr}; the value before this confirm was {old_thr.get('value') if isinstance(old_thr, dict) else old_thr}.")
         elif this_changed("single_point_share"):
             pass
         elif old_thr != new_thr:
@@ -1357,7 +1421,11 @@ def keep_later_confirm_records(ws, old_four, this_answers, last_answers, compara
 
     # --- world: later lists, aliases, extra keys ---
     for bucket in _CONFIRM_WORLD_LISTS:
-        world[bucket] = _bring_list(world.get(bucket), old_world.get(bucket))
+        brought = _bring_list(world.get(bucket), old_world.get(bucket))
+        if bucket in ("findings", "candidates") and not brought and bucket not in old_world:
+            world.pop(bucket, None)
+            continue
+        world[bucket] = brought
     world["relations"] = _bring_list(world.get("relations"), old_world.get("relations"))
     old_ents = {e.get("id"): e for e in (old_world.get("entities") or []) if isinstance(e, dict)}
     merged_ents = []
@@ -1422,6 +1490,16 @@ def keep_later_confirm_records(ws, old_four, this_answers, last_answers, compara
             if isinstance(item, dict):
                 flag_conflict(f"{bucket}:{item.get('id')}", item)
 
+    conflict_named = any("dropped" in p or "这次没有的列或维度" in p for p in problems)
+    if conflict_named:
+        _note(problems, lang,
+              "解法：重新运行 confirm，把这次去掉的维度选回来；或用 correct 并给出用户原话，重写该条目，使它不再引用被去掉的列或维度。",
+              "Solution: run confirm again and select the dropped dimension(s); or use correct with the user's own words to rewrite the entry so it no longer names the dropped column or dimension.")
+        if approval and definition_changed:
+            _note(problems, lang,
+                  "批准已作废，解开冲突后请再运行 confirm-card 重新批准。",
+                  "The previous approval was dropped; after the conflict is cleared, run confirm-card to approve the card again.")
+
     _dump(ws / "project.yaml", project)
     _dump(ws / "model.yaml", model)
     _dump(ws / "rules.yaml", rules)
@@ -1437,6 +1515,13 @@ def write_confirm_input(ws, answers: dict, last: dict | None) -> None:
 
 
 def confirm(workspace, answers: dict, today: dt.date | None = None) -> dict:
+    """Turn the user's answers into project.yaml, model.yaml, rules.yaml and world.yaml."""
+    ws = Path(workspace)
+    snap = snapshot_workspace(ws)
+    return confirm_with_rollback(ws, snap, lambda: _confirm_unwrapped(ws, answers, today))
+
+
+def _confirm_unwrapped(workspace, answers: dict, today: dt.date | None = None) -> dict:
     """Turn the user's answers into project.yaml, model.yaml, rules.yaml and world.yaml."""
     ws = Path(workspace)
     old_four = snapshot_four(ws)

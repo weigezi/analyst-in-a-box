@@ -2026,6 +2026,12 @@ def _yes(answers, lk):
 
 def confirm(workspace, answers: dict, today: dt.date | None = None) -> dict:
     ws = Path(workspace)
+    snap = draft.snapshot_workspace(ws)
+    return draft.confirm_with_rollback(ws, snap, lambda: _confirm_unwrapped(ws, answers, today))
+
+
+def _confirm_unwrapped(workspace, answers: dict, today: dt.date | None = None) -> dict:
+    ws = Path(workspace)
     d = json.loads((ws / "draft.json").read_text(encoding="utf-8"))
     lang, main, tables = d["language"], d["main"], d["tables"]
     old_four = draft.snapshot_four(ws)
