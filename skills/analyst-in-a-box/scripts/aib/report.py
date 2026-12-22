@@ -2076,22 +2076,24 @@ def render(ws, s, lang="zh", out_dir: Path | None = None) -> str:
         L += _cut_table(ws, world, cut, unit, lang)
         if not blocked:
             L += _cut_verdict(ws, world, s, cut, lang)
-        if out_dir is not None:
+        # Hard-blocked or scrubbed-None cut values: do not paint missing as 0.00; skip the bar chart.
+        if out_dir is not None and not hard_block:
             vf = _cut_value(cut)
             segs = cut["result"]["segments"]
-            tot_abs = math.fsum(abs(x[vf]) for x in segs if isinstance(x.get(vf), (int, float))) or None
-            rows = [
-                (seg_label(ws, world, cut["dimension"], x["key"], lang),
-                 x[vf] if isinstance(x.get(vf), (int, float)) else 0.0,
-                 abs(x[vf]) / tot_abs if tot_abs and isinstance(x.get(vf), (int, float)) else None)
-                for x in segs
-            ]
-            charts = Path(out_dir) / "charts"
-            charts.mkdir(parents=True, exist_ok=True)
-            name = f"cut{i + 1}.{lang}.svg"
-            (charts / name).write_text(bar_svg(rows, f"{dl}{p['open']}{t['bar_note']}{p['close']}", _value_text(cut, unit)),
-                                       encoding="utf-8")
-            L += ["", f"![{dl}](charts/{name})"]
+            if all(isinstance(x.get(vf), (int, float)) for x in segs):
+                tot_abs = math.fsum(abs(x[vf]) for x in segs) or None
+                rows = [
+                    (seg_label(ws, world, cut["dimension"], x["key"], lang),
+                     x[vf], abs(x[vf]) / tot_abs if tot_abs else None)
+                    for x in segs
+                ]
+                charts = Path(out_dir) / "charts"
+                charts.mkdir(parents=True, exist_ok=True)
+                name = f"cut{i + 1}.{lang}.svg"
+                (charts / name).write_text(
+                    bar_svg(rows, f"{dl}{p['open']}{t['bar_note']}{p['close']}", _value_text(cut, unit)),
+                    encoding="utf-8")
+                L += ["", f"![{dl}](charts/{name})"]
         L.append("")
     tree = s.get("tree")
     if tree and len(tree["identities"]) > 1:
@@ -2131,7 +2133,9 @@ def render(ws, s, lang="zh", out_dir: Path | None = None) -> str:
         L += ["", t["ga_line"].format(q=fmt(ga["quick_ratio"]), r=pct(ga["gross_retention"], False),
                                       o=fmt(ga["no_customer_delta"], unit, True)), ""]
     ch = s.get("charts") or {}
-    if out_dir is not None and (ch.get("waterfall") or ch.get("daily")):
+    # Same gate as reportpage: hard-blocked runs do not embed waterfall/daily figures that
+    # would disagree with scrubbed tables (—) or invent movement after abs(None) scrubbing.
+    if out_dir is not None and not hard_block and (ch.get("waterfall") or ch.get("daily")):
         cdir = Path(out_dir) / "charts"
         cdir.mkdir(parents=True, exist_ok=True)
         if ch.get("waterfall"):
