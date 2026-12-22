@@ -178,7 +178,19 @@ T = {
         "general_change": "这是普遍变化：没有解释格同时过贡献度、超额倍数和占比变化三条线。下面给出分布和余差，不硬造主因。",
         "general_change_dist": "分布：{items}。",
         "general_change_residual": "余差（未单独列出的 {n} 组）：{v}（占变动幅度 {p}）。",
+        "structure_exit": "另有 {n} 项本期归零（{items}），合计 {delta}，占本刀变动 {pct}。",
+        "structure_entrant": "另有 {n} 项本期新进（{items}），合计 {delta}，占本刀变动 {pct}。",
         "offsets": "反向抵消：{items}，抵掉了一部分。",
+        "combination_landing": "组合落点 **{seg}**：占全部交叉格变动 {cross}，占总变化 {of_total}，方向为{direction}（两边 {sides}）。来自{origin}。",
+        "combination_landing_no_cross": "组合落点 **{seg}**：占总变化 {of_total}，方向为{direction}（两边 {sides}）。来自{origin}。",
+        "combination_side_share": "{seg} 占该边变动 {share}",
+        "combination_from_main": "主因",
+        "combination_from_secondary": "同方向次要原因",
+        "combination_from_offset": "反向抵消项",
+        "combination_reason_unconfirmed": "业务原因还没证实。",
+        "skipped_sources": "跳过的辅助表",
+        "skipped_source_line": "辅助表 `{source}` 已跳过：指标 {metric}，公式 {identity}，缺列 {columns}，缺维度 {dimensions}。{reason}",
+        "skipped_source_reason_missing_filter_column": "这张辅助表缺少当前筛选要用的列，公式里的这一项没有算，也没有当成 0。",
         "ruled_out": "排除：{items}。",
         "ro_market": "大盘（按这家店相对大盘的常态差距估计，跟着大盘本该 {v}，方向相反或量小）",
         "ro_record": "「{what}」（两期都成立，解释不了这次的变化）",
@@ -418,7 +430,19 @@ T = {
         "general_change": "This is a general change: no explanation cell clears contribution, excess multiple, and share change together. Distribution and residual are shown; no main cause is invented.",
         "general_change_dist": "Distribution: {items}.",
         "general_change_residual": "Residual ({n} groups not listed separately): {v} ({p} of movement).",
+        "structure_exit": "Also, {n} items went to zero this period ({items}), together {delta}, share of this cut movement {pct}.",
+        "structure_entrant": "Also, {n} items entered this period ({items}), together {delta}, share of this cut movement {pct}.",
         "offsets": "Offsetting: {items}, which offset part of it.",
+        "combination_landing": "Combination landing **{seg}**: share of all cross movement {cross}, share of the total change {of_total}, {direction} (sides {sides}). From {origin}.",
+        "combination_landing_no_cross": "Combination landing **{seg}**: share of the total change {of_total}, {direction} (sides {sides}). From {origin}.",
+        "combination_side_share": "{seg} share of that side {share}",
+        "combination_from_main": "the main cause",
+        "combination_from_secondary": "a same-direction secondary cause",
+        "combination_from_offset": "an offsetting cause",
+        "combination_reason_unconfirmed": " Business reason not yet confirmed.",
+        "skipped_sources": "Skipped auxiliary tables",
+        "skipped_source_line": "Auxiliary table `{source}` was skipped: metric {metric}, formula {identity}, missing columns {columns}, missing dimensions {dimensions}. {reason}",
+        "skipped_source_reason_missing_filter_column": "This auxiliary table lacks the column the current filter needs, so this formula term was left out and was not treated as 0.",
         "ruled_out": "Ruled out: {items}.",
         "ro_market": "the market (estimated from this business's usual gap to it, following it would have meant {v}: the other way, or small)",
         "ro_record": "\"{what}\" (true in both periods; it cannot explain this change)",
@@ -534,6 +558,31 @@ def pct(v, signed=True):
     return "—" if v is None else _m(f"{v:+.1%}" if signed else f"{v:.1%}")
 
 
+def share_of_total_text(v, lang="zh"):
+    """Unsigned magnitude of a share of the total change.
+
+    At or under 100% this is an unsigned percent. Past 100% it is a ratio, with
+    no percent sign. The sign is not part of the figure; say it with
+    ``share_of_total_direction``.
+    """
+    if v is None:
+        return "—"
+    magnitude = abs(v)
+    if magnitude > 1:
+        shown = f"{magnitude:.3f}"
+        return f"{shown} 倍" if lang == "zh" else f"{shown} times"
+    return pct(magnitude, signed=False)
+
+
+def share_of_total_direction(v, lang="zh"):
+    """Which way this cell moved relative to the total change, in words."""
+    if v is None:
+        return "—"
+    if lang == "zh":
+        return "同向" if v >= 0 else "反向抵消"
+    return "same direction" if v >= 0 else "offsetting the other way"
+
+
 def pp(v):
     return "—" if v is None else _m(f"{v * 100:+.1f}pp")
 
@@ -594,6 +643,229 @@ def seg_label(ws, world, dim, key, lang):
 def slot_label(ws, world, slot, lang):
     parts = [*slot["path"], [slot["dimension"], slot["value"]]]
     return " → ".join(f"{label(ws.dimensions[d].get('label', d), lang)}={seg_label(ws, world, d, v, lang)}" for d, v in parts)
+
+
+def combination_seg(ws, world, landing, lang):
+    """Label for a recorded combination cell: dim=value × dim=value."""
+    dims = landing.get("dimensions") or []
+    vals = landing.get("values") or []
+    parts = []
+    for dim, val in zip(dims, vals):
+        dlab = label(ws.dimensions.get(dim, {}).get("label", dim), lang)
+        parts.append(f"{dlab}={seg_label(ws, world, dim, val, lang)}")
+    return " × ".join(parts)
+
+
+def combination_origin_label(t, origin: str) -> str:
+    return t.get(f"combination_from_{origin}", origin or "")
+
+
+def combination_sides_text(ws, world, shares, lang) -> str:
+    p, t = PUNCT[lang], T[lang]
+    items = []
+    for side in (shares or {}).get("sides") or []:
+        dim, val = side.get("dimension"), side.get("value")
+        dlab = label(ws.dimensions.get(dim, {}).get("label", dim), lang)
+        seg = f"{dlab}={seg_label(ws, world, dim, val, lang)}"
+        items.append(t["combination_side_share"].format(seg=seg, share=pct(side.get("share"), signed=False)))
+    return p["comma"].join(items)
+
+
+def no_business_hypothesis(ws) -> bool:
+    """Same empty-world check as the combination conclusion tests: no mechanisms and no events."""
+    world = getattr(ws, "world", None) or {}
+    return not world.get("mechanisms") and not world.get("events")
+
+
+# Two landings that hit nearly the same rows are one landing. Not a calibrated default.
+_ROW_OVERLAP = 0.9
+_CONCLUSION_LANDINGS = 3
+
+
+def _combination_row_ids(ws, s, combo) -> frozenset:
+    """Rows in the base window and the current window that this landing hits."""
+    import pandas as pd
+
+    metric = s.get("metric")
+    base, cur = s.get("base"), s.get("current")
+    if not metric or not base or not cur:
+        return frozenset()
+    try:
+        measure = ws.metric_measures(metric)[0]
+        spec = ws.measures[measure]
+        frame = ws.sources.frame(spec["source"])
+    except (KeyError, IndexError, ValueError):
+        return frozenset()
+    date_col = spec.get("date")
+    if not date_col or date_col not in frame.columns:
+        return frozenset()
+    stamp = pd.to_datetime(frame[date_col])
+    b0, b1 = pd.Timestamp(base[0]), pd.Timestamp(base[1])
+    c0, c1 = pd.Timestamp(cur[0]), pd.Timestamp(cur[1])
+    mask = ((stamp >= b0) & (stamp <= b1)) | ((stamp >= c0) & (stamp <= c1))
+    part = frame.loc[mask]
+    landing = combo.get("landing") or {}
+    constraints = dict(s.get("filters") or {})
+    constraints.update(combo.get("filters") or {})
+    for dim, val in zip(landing.get("dimensions") or [], landing.get("values") or []):
+        constraints[dim] = val
+    for dim, val in constraints.items():
+        try:
+            col = ws.column(measure, dim)
+        except (KeyError, ValueError):
+            return frozenset()
+        if col not in part.columns:
+            return frozenset()
+        part = part.loc[part[col].astype(str) == str(val)]
+    return frozenset(part.index.tolist())
+
+
+def _overlap_rank(combo) -> tuple:
+    """Prefer a larger move, then a higher block share, then a stable dimension name."""
+    landing = combo.get("landing") or {}
+    shares = combo.get("shares") or {}
+    impact = abs(shares.get("of_total") or 0.0)
+    concentration = 0.0
+    sides = shares.get("sides") or []
+    if sides and isinstance(sides[0].get("share"), (int, float)):
+        concentration = abs(sides[0]["share"])
+    dims = tuple(str(d) for d in (landing.get("dimensions") or []))
+    vals = tuple(str(v) for v in (landing.get("values") or []))
+    return (-impact, -concentration, dims, vals)
+
+
+def _dedupe_overlapping(ws, s, combos: list[dict]) -> list[dict]:
+    """Drop a landing whose rows contain a finer one, and collapse near-copies.
+
+    A strict subset is the finer cell and is kept. A Jaccard overlap of at least
+    ``_ROW_OVERLAP`` keeps one landing: larger impact, then higher block share,
+    then dimension name.
+    """
+    rows = [_combination_row_ids(ws, s, combo) for combo in combos]
+    drop = set()
+    for j, outer in enumerate(rows):
+        if not outer:
+            continue
+        for i, inner in enumerate(rows):
+            if i != j and inner and inner < outer:
+                drop.add(j)
+                break
+    kept = [i for i in range(len(combos)) if i not in drop]
+    parent = {i: i for i in kept}
+
+    def find(x: int) -> int:
+        while parent[x] != x:
+            parent[x] = parent[parent[x]]
+            x = parent[x]
+        return x
+
+    for n, i in enumerate(kept):
+        for j in kept[n + 1:]:
+            left, right = rows[i], rows[j]
+            if not left or not right:
+                continue
+            union = len(left | right)
+            if union and len(left & right) / union >= _ROW_OVERLAP:
+                parent[find(j)] = find(i)
+    clusters: dict[int, list[int]] = {}
+    for i in kept:
+        clusters.setdefault(find(i), []).append(i)
+    chosen = [min(members, key=lambda i: _overlap_rank(combos[i])) for members in clusters.values()]
+    chosen.sort()
+    return [combos[i] for i in chosen]
+
+
+def _cap_combinations(combos: list[dict]) -> list[dict]:
+    """At most three landings. Main, then secondary, then offset; larger move first."""
+    def rank(combo):
+        landing = combo.get("landing") or {}
+        role = {"main": 0, "secondary": 1, "offset": 2}.get(landing.get("from") or "", 3)
+        impact = abs((combo.get("shares") or {}).get("of_total") or 0.0)
+        dims = tuple(str(d) for d in (landing.get("dimensions") or []))
+        vals = tuple(str(v) for v in (landing.get("values") or []))
+        return (role, -impact, dims, vals)
+
+    return sorted(combos, key=rank)[:_CONCLUSION_LANDINGS]
+
+
+def shown_combinations(ws, s) -> list[dict]:
+    """Landings the conclusion shows: overlaps collapsed, then at most three."""
+    combos = [c for c in ((s.get("narrative") or {}).get("combinations") or []) if isinstance(c, dict)]
+    return _cap_combinations(_dedupe_overlapping(ws, s, combos))
+
+
+def combination_landing_line(ws, world, combo, lang, mark_unconfirmed=False) -> str | None:
+    """One combination sentence. A missing joint cross share drops that clause."""
+    t = T[lang]
+    landing, shares = combo.get("landing") or {}, combo.get("shares") or {}
+    if not landing or not shares:
+        return None
+    seg = combination_seg(ws, world, landing, lang)
+    sides = combination_sides_text(ws, world, shares, lang)
+    origin = combination_origin_label(t, landing.get("from") or "")
+    of_total = shares.get("of_total")
+    fields = dict(
+        seg=seg, of_total=share_of_total_text(of_total, lang),
+        direction=share_of_total_direction(of_total, lang),
+        sides=sides, origin=origin)
+    if shares.get("cross") is None:
+        line = t["combination_landing_no_cross"].format(**fields)
+    else:
+        line = t["combination_landing"].format(cross=share_of_total_text(shares.get("cross"), lang), **fields)
+    if mark_unconfirmed:
+        line = f"{line}{t['combination_reason_unconfirmed']}"
+    return line
+
+
+def skipped_source_lines(s, lang) -> list[str]:
+    """Plain-language lines for auxiliary tables the run skipped. Empty when none were skipped."""
+    rows = [row for row in (s.get("skipped_sources") or []) if isinstance(row, dict)]
+    if not rows:
+        return []
+    t, p = T[lang], PUNCT[lang]
+    lines = [f"**{t['skipped_sources']}**"]
+    none = "—"
+    for row in rows:
+        reason_key = f"skipped_source_reason_{row.get('reason') or ''}"
+        reason = t.get(reason_key) or str(row.get("reason") or none)
+        columns = p["comma"].join(str(x) for x in (row.get("missing_columns") or [])) or none
+        dimensions = p["comma"].join(str(x) for x in (row.get("missing_dimensions") or [])) or none
+        lines.append(t["skipped_source_line"].format(
+            source=row.get("source") or none,
+            metric=row.get("metric") if row.get("metric") is not None else none,
+            identity=row.get("identity") if row.get("identity") is not None else none,
+            columns=columns, dimensions=dimensions, reason=reason))
+    return lines
+
+
+def shown_cuts(ws, s) -> list[dict]:
+    """Cuts the breakdown prints. Synonym combination cuts that hit the same rows keep one table."""
+    cuts = list(s.get("cuts") or [])
+    combo_cuts = [cut for cut in cuts if cut.get("role") == "combination"]
+    if len(combo_cuts) < 2:
+        return cuts
+    kept = {id(cut) for cut in _dedupe_overlapping(ws, s, combo_cuts)}
+    return [cut for cut in cuts if cut.get("role") != "combination" or id(cut) in kept]
+
+
+def combination_conclusion_lines(ws, s, lang) -> list[str]:
+    """Markdown lines for combination landings already recorded on the run. Numbers unchanged.
+
+    Overlapping landings collapse to the finer or the stronger cell. At most three
+    are written. The unconfirmed-reason tag is added only when the workspace has no
+    business hypothesis (empty mechanisms and empty events).
+    """
+    combos = shown_combinations(ws, s)
+    if not combos:
+        return []
+    world = World(ws)
+    mark_unconfirmed = no_business_hypothesis(ws)
+    lines = []
+    for combo in combos:
+        line = combination_landing_line(ws, world, combo, lang, mark_unconfirmed)
+        if line:
+            lines.append(line)
+    return lines
 
 
 def bar_svg(rows, title="", value_text=None):
@@ -1028,6 +1300,17 @@ def _stop_line(ws, cut, lang):
     return t["stop_not_single"] if _big_share(ws, cut) else t["spread"]
 
 
+def visible_stop_line(ws, s, cut, lang):
+    """Stop sentence to show. A named stock main drops the spread sentence that would contradict it.
+
+    The stored decision is unchanged. A cut that is only spread still says so.
+    """
+    line = _stop_line(ws, cut, lang)
+    if line == T[lang]["spread"] and _spread_cut_is_named(s, cut.get("dimension"), cut.get("filters")):
+        return None
+    return line
+
+
 def _cut_verdict(ws, world, s, cut, lang):
     """What a person reads under a cut's table: where the analysis went next and what led. Left out of a blocked report."""
     t, p = T[lang], PUNCT[lang]
@@ -1037,17 +1320,92 @@ def _cut_verdict(ws, world, s, cut, lang):
     if cut.get("role") == "cross_check":
         out = ["", t["cross_check"] + topname + p["comma"] + t["cross_ok" if cut.get("confirms") else "cross_no"]]
     elif act == "drill":
-        lead = t["drill_quiet"] if why == "single_point_inside_a_quiet_total" else \
-            t["drill"] if s.get("vertical_mode", "drill") != "each" else t["single"]
-        out = ["", lead + topname]
+        # A general-change ruling and a single-point drill lead contradict each other.
+        if (s.get("narrative") or {}).get("general_change"):
+            out = []
+        else:
+            lead = t["drill_quiet"] if why == "single_point_inside_a_quiet_total" else \
+                t["drill"] if s.get("vertical_mode", "drill") != "each" else t["single"]
+            out = ["", lead + topname]
     else:
-        out = ["", _stop_line(ws, cut, lang)]
+        line = visible_stop_line(ws, s, cut, lang)
+        out = ["", line] if line else []
     # Three-gate general change and single-point dominance are different rules — do not cite both.
     if (s.get("narrative") or {}).get("general_change"):
         led = t["dom_general_change"]
     else:
         led = _dominance(ws, world, cut, lang)
+        # A named spread cut already hid the spread stop sentence; do not put spread back here.
+        if led == t["dom_spread"] and _spread_cut_is_named(s, cut.get("dimension"), cut.get("filters")):
+            return out
     return out + ["", t["dominance"].format(t=led)]
+
+
+def _combo_blobs(cut) -> list:
+    blobs = []
+    if isinstance(cut.get("landing"), dict):
+        blobs.append(cut)
+    nested = cut.get("combination")
+    if isinstance(nested, dict):
+        blobs.append(nested)
+    blobs.extend(x for x in (cut.get("combinations") or []) if isinstance(x, dict))
+    return blobs
+
+
+def _spread_cut_is_named(s, dimension, filters) -> bool:
+    """A spread ruling stays off the page once this cut has a named cause.
+
+    A stored main or same-direction secondary landing counts. So does a main
+    the narrative adopted after splitting exits or entrants off this same cut.
+    """
+    filters = dict(filters or {})
+    for cut in s.get("cuts") or []:
+        if cut.get("dimension") != dimension or dict(cut.get("filters") or {}) != filters:
+            continue
+        for blob in _combo_blobs(cut):
+            if (blob.get("landing") or {}).get("from") in ("main", "secondary"):
+                return True
+    n = s.get("narrative") or {}
+    if n.get("main") and not n.get("general_change"):
+        for group in n.get("structural_groups") or []:
+            if group.get("dimension") == dimension and dict(group.get("filters") or {}) == filters:
+                return True
+    return False
+
+
+def conclusion_names_a_cause(ws, s) -> bool:
+    """True when the conclusion already names a main or a same-direction secondary."""
+    n = s.get("narrative") or {}
+    if n.get("main") and not n.get("general_change"):
+        return True
+    for combo in shown_combinations(ws, s):
+        if (combo.get("landing") or {}).get("from") in ("main", "secondary"):
+            return True
+    return False
+
+
+def structural_group_lines(ws, s, lang, unit) -> list[str]:
+    """One plain line per exit or entrant group the narrative recorded."""
+    t, p, world = T[lang], PUNCT[lang], World(ws)
+    lines = []
+    for group in (s.get("narrative") or {}).get("structural_groups") or []:
+        if not isinstance(group, dict):
+            continue
+        kind = {"exit": "structure_exit", "entrant": "structure_entrant"}.get(group.get("kind"))
+        if kind is None:
+            continue
+        keys = [k for k in (group.get("keys") or []) if k is not None]
+        shown = keys[:5]
+        names = [seg_label(ws, world, group.get("dimension"), k, lang) for k in shown]
+        items = p["comma"].join(names)
+        count = group.get("count") or len(keys)
+        if count > len(shown) and items:
+            items += "等" if lang == "zh" else ", etc."
+        lines.append(t[kind].format(
+            n=count, items=items,
+            delta=fmt(group.get("delta"), unit, True),
+            pct=pct(group.get("share"), False)))
+    return lines
 
 
 def _ruled_out(ws, s, n, lang, unit):
@@ -1062,6 +1420,8 @@ def _ruled_out(ws, s, n, lang, unit):
         elif r["kind"] == "outside_event_not_proven":
             out.append(t["ro_event"].format(what=entry_text(find_entry(ws, r["id"]), lang).rstrip("。.")))
         elif r["kind"] == "cut_spread":
+            if _spread_cut_is_named(s, r.get("dimension"), r.get("filters")):
+                continue
             dim = label(ws.dimensions[r["dimension"]].get("label", r["dimension"]), lang)
             cut = next((c for c in s["cuts"] if c["dimension"] == r["dimension"] and c["filters"] == r["filters"]), None)
             if r["why"] == "whole_number_within_usual_range":
@@ -1442,7 +1802,7 @@ def render(ws, s, lang="zh", out_dir: Path | None = None) -> str:
         L += ["", sent_text]
         if n.get("residual_concentrated_note"):
             L.append(t["residual_concentrated_note"])
-    if not blocked and n.get("general_change"):
+    if not blocked and n.get("general_change") and not conclusion_names_a_cause(ws, s):
         L += ["", t["general_change"]]
         dist = n.get("distribution") or []
         if dist:
@@ -1530,6 +1890,13 @@ def render(ws, s, lang="zh", out_dir: Path | None = None) -> str:
                              f"> \"{entry_text(find_entry(ws, c['id']), lang).rstrip('。.')}\": {_fit_line(c, ws, lang)}")
         if cut.get("based_on_inferred"):
             L.append(t["definitions_unconfirmed"])
+    skip_lines = skipped_source_lines(s, lang)
+    if skip_lines:
+        L += [""] + skip_lines
+    if not blocked:
+        L.extend(structural_group_lines(ws, s, lang, unit))
+        for line in combination_conclusion_lines(ws, s, lang):
+            L.append(line)
     ro = [] if blocked else _ruled_out(ws, s, n, lang, unit)
     if ro:
         L += ["", t["ruled_out"].format(items=p["semi"].join(ro))]
@@ -1605,7 +1972,7 @@ def render(ws, s, lang="zh", out_dir: Path | None = None) -> str:
                       fmt(f["cur"], ws.metrics[f["factor"]].get("unit")), fmt(f["contribution"], unit, True),
                       pct(abs(f["contribution"]) / tot if tot else None, False)] for f in h["factors"]])
         L.append("")
-    for i, cut in enumerate(s["cuts"]):
+    for i, cut in enumerate(shown_cuts(ws, s)):
         dl = label(ws.dimensions[cut["dimension"]].get("label", cut["dimension"]), lang)
         scope = " / ".join(f"{label(ws.dimensions[k].get('label', k), lang)}={seg_label(ws, world, k, val, lang)}" for k, val in cut["filters"].items())
         L += [f"### {i + 1}. {dl}" + (f"{p['open']}{scope}{p['close']}" if scope else ""), ""]
@@ -1731,7 +2098,9 @@ def render(ws, s, lang="zh", out_dir: Path | None = None) -> str:
             L.append(f"- {t['cut_error_item'].format(dim=dim, reason=reason)}")
         L.append("")
     elif not s["slots"]:
-        L += [_stop_line(ws, s["cuts"][0], lang) if s["cuts"] else t["no_breakdown_why"], ""]
+        line = visible_stop_line(ws, s, s["cuts"][0], lang) if s["cuts"] else t["no_breakdown_why"]
+        if line:
+            L += [line, ""]
 
     L += _not_checked(ws, s, lang)
 
