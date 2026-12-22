@@ -10,8 +10,11 @@ from ``understanding`` (resolve + in-root check, including symlinks that leave
 the workspace). Path checks catch ``RuntimeError`` / ``ValueError`` / ``OSError``
 and treat them as invalid instead of crashing.
 
-New writes accept only ``user_confirmed`` / ``material`` / ``data_inferred``.
-Reading an older workspace keeps legacy source labels without raising.
+``user_confirmed`` / ``material`` / ``data_inferred`` are the recommended
+source labels. Other labels (including older spellings) are stored and shown
+as written — the script does not refuse them. Mechanical checks still apply to
+evidence paths, material ``where`` ranges, supersedes graph shape, and the
+strict ``conflict is True`` question gate.
 """
 
 from __future__ import annotations
@@ -35,22 +38,8 @@ TOPICS = (
     "glossary",
     "open-questions",
 )
+# Recommended spellings only — not an exclusive write allow-list.
 SOURCE_KINDS = frozenset({"user_confirmed", "material", "data_inferred"})
-# Historical labels that may appear in an older records.jsonl (read-only compat).
-LEGACY_SOURCE_KINDS = frozenset(
-    {
-        "user",
-        "document",
-        "inferred",
-        "data",
-        "data_checked",
-        "system_record",
-        "formula",
-        "default",
-        "general_knowledge",
-        "demo_setting",
-    }
-)
 STATUSES = frozenset({"confirmed", "inferred", "open"})
 
 # path, optional :start or :start-end (1-based inclusive line range)
@@ -164,45 +153,26 @@ def _validate_where(path: Path, where: str) -> None:
         raise KnowledgeRejected(reason)
 
 
-def _probe_from_evidence(evidence: list) -> str | None:
-    for item in evidence or []:
-        if not isinstance(item, str) or not item.strip():
-            continue
-        try:
-            rel, _, _ = parse_evidence_ref(item)
-        except KnowledgeRejected:
-            continue
-        return rel
-    return None
-
-
 def _normalize_source(workspace, source, status: str, evidence: list) -> tuple[dict, str]:
+    """Apply mechanical checks for recommended kinds; otherwise store source as written.
+
+    The three recommended kinds get path/where/probe checks where they apply.
+    Any other label is kept verbatim — the script does not refuse or rewrite it.
+    ``user_confirmed`` without a quote is also kept as written (no demotion).
+    """
     if not isinstance(source, dict):
         raise KnowledgeRejected("source must be a mapping")
     kind = source.get("kind")
-    if kind not in SOURCE_KINDS:
-        raise KnowledgeRejected(
-            f"source.kind must be one of {', '.join(sorted(SOURCE_KINDS))}"
-        )
 
     if kind == "user_confirmed":
         quote = source.get("quote")
-        if not isinstance(quote, str) or not quote.strip():
-            # Do not pretend the user confirmed: demote to data_inferred.
-            probe = source.get("probe") or _probe_from_evidence(evidence)
-            if not probe or _resolve_inside(workspace, probe) is None:
-                raise KnowledgeRejected(
-                    "user_confirmed without quote demoted to data_inferred, "
-                    "but no in-workspace probe was provided"
-                )
-            return (
-                {"kind": "data_inferred", "probe": str(probe)},
-                "inferred",
-            )
-        out = {"kind": "user_confirmed", "quote": quote.strip()}
-        if status not in STATUSES:
-            status = "confirmed"
-        return out, status
+        if isinstance(quote, str) and quote.strip():
+            out = {"kind": "user_confirmed", "quote": quote.strip()}
+            if status not in STATUSES:
+                status = "confirmed"
+            return out, status
+        # Missing / empty / non-string quote: keep the label and fields as written.
+        return dict(source), status
 
     if kind == "material":
         ref = source.get("material")
@@ -225,15 +195,18 @@ def _normalize_source(workspace, source, status: str, evidence: list) -> tuple[d
             status = "confirmed"
         return out, status
 
-    # data_inferred
-    probe = source.get("probe")
-    if not probe or not isinstance(probe, str):
-        raise KnowledgeRejected("data_inferred source requires probe")
-    if _resolve_inside(workspace, probe) is None:
-        raise KnowledgeRejected(
-            f"data_inferred probe missing or outside workspace: {probe!r}"
-        )
-    return {"kind": "data_inferred", "probe": str(probe)}, "inferred"
+    if kind == "data_inferred":
+        probe = source.get("probe")
+        if not probe or not isinstance(probe, str):
+            raise KnowledgeRejected("data_inferred source requires probe")
+        if _resolve_inside(workspace, probe) is None:
+            raise KnowledgeRejected(
+                f"data_inferred probe missing or outside workspace: {probe!r}"
+            )
+        return {"kind": "data_inferred", "probe": str(probe)}, "inferred"
+
+    # Non-recommended / legacy / free-form label: store exactly as written.
+    return dict(source), status
 
 
 def _knowledge_dir(workspace) -> Path:
@@ -254,21 +227,9 @@ def _load_jsonl(path: Path) -> list[dict]:
     return rows
 
 
-def _compat_row(row: dict) -> dict:
-    """Leave legacy source kinds readable; do not raise on unknown historical labels."""
-    out = dict(row)
-    src = out.get("source")
-    if isinstance(src, dict):
-        kind = src.get("kind")
-        # Accepted as-is whether current or legacy; unknown kinds stay for the reader.
-        if kind in SOURCE_KINDS or kind in LEGACY_SOURCE_KINDS or kind is not None:
-            out["source"] = dict(src)
-    return out
-
-
 def load_records(workspace) -> list[dict]:
-    """Load every jsonl row. Legacy source labels are kept without error."""
-    return [_compat_row(r) for r in _load_jsonl(_records_path(workspace)) if isinstance(r, dict)]
+    """Load every jsonl row. Source labels are returned as stored, without rewriting."""
+    return [dict(r) for r in _load_jsonl(_records_path(workspace)) if isinstance(r, dict)]
 
 
 def active_records(workspace) -> list[dict]:

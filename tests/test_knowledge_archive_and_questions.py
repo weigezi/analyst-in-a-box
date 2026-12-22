@@ -139,7 +139,7 @@ def test_three_sources_write_and_render_markdown(tmp_path):
     assert "to confirm" in metrics.lower() or "待确认" in metrics
 
 
-# --- reverse 1: missing quote demotes ---
+# --- reverse 1: missing quote is kept as written (script does not demote) ---
 
 
 @pytest.mark.parametrize(
@@ -147,10 +147,10 @@ def test_three_sources_write_and_render_markdown(tmp_path):
     [None, "", "   ", 12],
     ids=["missing", "empty", "blank", "non_string"],
 )
-def test_user_confirmed_without_quote_demotes_to_inferred(tmp_path, quote):
+def test_user_confirmed_without_quote_is_kept_as_written(tmp_path, quote):
     ws = _ws(tmp_path)
     payload = {
-        "id": "k-demote",
+        "id": "k-keep-quote",
         "topic": "conventions",
         "about": ["orders.region"],
         "content": "west is the slice",
@@ -161,12 +161,15 @@ def test_user_confirmed_without_quote_demotes_to_inferred(tmp_path, quote):
     if quote is not None:
         payload["source"]["quote"] = quote
     row = knowledge.record(ws, payload)
-    assert row["source"]["kind"] == "data_inferred"
-    assert row["status"] == "inferred"
-    assert row["status"] != "confirmed"
+    assert row["source"]["kind"] == "user_confirmed"
+    assert row["status"] == "confirmed"
+    if quote is None:
+        assert "quote" not in row["source"]
+    else:
+        assert row["source"]["quote"] == quote
     stored = _lines(ws)[0]
-    assert stored["source"]["kind"] == "data_inferred"
-    assert stored["status"] == "inferred"
+    assert stored["source"]["kind"] == "user_confirmed"
+    assert stored["status"] == "confirmed"
 
 
 # --- reverse 2: outside evidence / unlisted material refused ---
@@ -799,26 +802,43 @@ def test_material_where_non_line_locator_passes(tmp_path):
     assert row["source"]["where"] == "section filter-block"
 
 
-# --- source kind enum: strict write, tolerant read ---
+# --- source labels: recommended three are not exclusive; free-form kept as written ---
 
 
-def test_illegal_source_kind_is_rejected(tmp_path):
+@pytest.mark.parametrize(
+    "kind,extra",
+    [
+        ("document", {"quote": "from a note"}),
+        ("user", {"quote": QUOTE}),
+        ("inferred", {"probe": "probe/001.txt"}),
+        ("notes-from-chat", {"ref": "thread-1"}),
+        ("system_record", {"ref": "job-9"}),
+    ],
+    ids=["document", "user", "inferred", "notes-from-chat", "system_record"],
+)
+def test_non_recommended_source_kind_is_stored_and_read_back(tmp_path, kind, extra):
     ws = _ws(tmp_path)
-    with pytest.raises(knowledge.KnowledgeRejected) as exc:
-        knowledge.record(
-            ws,
-            {
-                "id": "k-bad-kind",
-                "topic": "pitfalls",
-                "about": ["x"],
-                "content": "bad kind",
-                "source": {"kind": "document", "quote": "x"},
-                "evidence": ["probe/001.txt"],
-                "status": "inferred",
-            },
-        )
-    assert "kind" in str(exc.value).lower() or "source" in str(exc.value).lower()
-    assert _lines(ws) == []
+    source = {"kind": kind, **extra}
+    row = knowledge.record(
+        ws,
+        {
+            "id": f"k-kind-{kind}",
+            "topic": "pitfalls",
+            "about": ["x"],
+            "content": f"label {kind}",
+            "source": source,
+            "evidence": ["probe/001.txt"],
+            "status": "inferred",
+        },
+    )
+    assert row["source"] == source
+    stored = _lines(ws)[0]
+    assert stored["source"] == source
+    loaded = knowledge.load_records(ws)
+    assert loaded[0]["source"] == source
+    page = (ws / "knowledge" / "pitfalls.md").read_text(encoding="utf-8")
+    assert f"k-kind-{kind}" in page
+    assert kind in page
 
 
 def test_old_source_labels_readable_without_error(tmp_path):
@@ -868,8 +888,30 @@ def test_old_source_labels_readable_without_error(tmp_path):
     rows = knowledge.load_records(ws)
     assert len(rows) == 3
     assert {r["id"] for r in rows} == {"legacy-user", "legacy-doc", "legacy-inferred"}
+    assert rows[0]["source"]["kind"] == "user"
+    assert rows[1]["source"]["kind"] == "document"
+    assert rows[2]["source"]["kind"] == "inferred"
     active = knowledge.active_records(ws)
     assert len(active) == 3
+
+
+def test_cli_stores_non_recommended_source_kind(tmp_path, capsys):
+    ws = _ws(tmp_path)
+    payload = {
+        "id": "k-cli-doc",
+        "topic": "pitfalls",
+        "about": ["x"],
+        "content": "cli free-form label",
+        "source": {"kind": "document", "quote": "from a note"},
+        "evidence": ["probe/001.txt"],
+        "status": "inferred",
+    }
+    rc = _cli(["knowledge-record", "--workspace", str(ws), "--json", json.dumps(payload)])
+    assert rc == 0
+    out = json.loads(capsys.readouterr().out)
+    assert out.get("ok") is True
+    assert out["record"]["source"]["kind"] == "document"
+    assert _lines(ws)[0]["source"]["kind"] == "document"
 
 
 # --- CLI via aib_cli.py ---
