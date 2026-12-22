@@ -85,6 +85,60 @@ def is_drillable(ws, dim: str, layer: int) -> bool:
     return True
 
 
+def _hierarchy_peers(ws, dim: str) -> set[str]:
+    """Other dimensions on the same parent-child hierarchy as ``dim``.
+
+    A family stores that hierarchy as ``[parent, child]`` pairs. Walking either
+    way, every dimension that meets ``dim`` through those pairs is one drill,
+    not a cross. A dimension with no such pair stays free to cross, including
+    one that shares the family.
+    """
+    adjacent: dict[str, set[str]] = {}
+    for fam in (ws.model.get("families") or {}).values():
+        if not isinstance(fam, dict):
+            continue
+        for edge in fam.get("hierarchy") or []:
+            if not isinstance(edge, (list, tuple)) or len(edge) != 2:
+                continue
+            parent, child = edge
+            if not isinstance(parent, str) or not isinstance(child, str) or parent == child:
+                continue
+            adjacent.setdefault(parent, set()).add(child)
+            adjacent.setdefault(child, set()).add(parent)
+    if dim not in adjacent:
+        return set()
+    seen: set[str] = set()
+    stack = [dim]
+    while stack:
+        cur = stack.pop()
+        if cur in seen:
+            continue
+        seen.add(cur)
+        stack.extend(adjacent.get(cur, ()))
+    seen.discard(dim)
+    return seen
+
+
+def combination_dimensions(ws, metric: str, block_dim: str, scope_filters: dict) -> list[str]:
+    """Dimensions that can still be cut once inside one block.
+
+    Removed: the dimension that already limits the block, dimensions used up by the
+    question scope, dimensions on the same parent-child hierarchy (that drill is not
+    a cross), families whose use is filter_only, and families that may only be the
+    first cut. Every remaining dimension is returned. Route order, name order,
+    and explanatory power do not drop any of them.
+    """
+    used = set(scope_filters or {})
+    used.add(block_dim)
+    peers = _hierarchy_peers(ws, block_dim)
+    out = []
+    for dim in sorted(ws.metric_dimensions(metric)):
+        if dim in used or dim in peers or not is_drillable(ws, dim, 1):
+            continue
+        out.append(dim)
+    return out
+
+
 def family_order_and_source(ws) -> tuple[list[str], str]:
     """Confirmed order, else the selected industry pack, else the default pack order."""
     model = ws.model

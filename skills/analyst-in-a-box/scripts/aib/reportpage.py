@@ -628,6 +628,9 @@ def _stages(ws, s, lang, nums: Nums, writes: int) -> list:
         if not s.get("cuts") and not s.get("horizontal"):
             klass = "part"
             gaps.append(_e(ui["p2_gap_nobreak"].format(why=t["no_breakdown_dims"].lstrip("：: ") if not ws.metric_dimensions(s["metric"]) else ui["t_none"])))
+        for line in report.skipped_source_lines(s, lang):
+            klass = klass if klass == "bad" else "part"
+            gaps.append(_e(line))
         rb = (s.get("narrative") or {}).get("rebound")
         if rb:
             gaps.append(_inline(t["rebound_line"].format(change="\x01", base=f"{rb['base_window'][0]}~{rb['base_window'][1]}")).replace(
@@ -849,7 +852,7 @@ def _three_lines(ws, s, lang, nums: Nums) -> dict:
         where.append(_e(sent_text))
         if n.get("residual_concentrated_note"):
             where.append(_e(t["residual_concentrated_note"]))
-    if n.get("general_change"):
+    if n.get("general_change") and not report.conclusion_names_a_cause(ws, s):
         where.append(_e(t["general_change"]))
         dist = n.get("distribution") or []
         dim = (n.get("explanation") or {}).get("dimension") or ((s.get("cuts") or [{}])[0].get("dimension"))
@@ -903,9 +906,20 @@ def _three_lines(ws, s, lang, nums: Nums) -> dict:
         if ro:
             clues.append(_inline(t["ruled_out"].format(items=p["semi"].join(ro))))
     elif s.get("cuts"):
-        where.append(_inline(report._stop_line(ws, s["cuts"][0], lang)))
+        line = report.visible_stop_line(ws, s, s["cuts"][0], lang)
+        if line:
+            where.append(_inline(line))
     else:
         where.append(_e(t["no_breakdown_why"]))
+    mark_unconfirmed = report.no_business_hypothesis(ws)
+    for line in report.skipped_source_lines(s, lang):
+        where.append(_e(line))
+    for line in report.structural_group_lines(ws, s, lang, unit):
+        where.append(_e(line))
+    for combo in report.shown_combinations(ws, s):
+        line = report.combination_landing_line(ws, world, combo, lang, mark_unconfirmed)
+        if line:
+            where.append(_inline(line))
 
     nature = []
     z = q.get("robust_z")
