@@ -1155,17 +1155,18 @@ def _quote_present(quote) -> bool:
 
 
 def _item_is_guess(item: dict) -> bool:
-    """Guessed for the footnote when origin is guessed or unconfirmed.
+    """Guessed when origin is guessed or unconfirmed.
 
-    A separately written source kind of user or user_confirmed is not a guess
+    A separately written source kind that is not inferred is not a guess
     just because origin is guessed. source_kind inferred is still a guess.
+    No separately written source kind is still a guess.
     A missing quote on confirmed_with_quote is not treated as a guess.
     """
     if item.get("origin") not in ("guessed", "unconfirmed"):
         return False
     source_kind = item.get("source_kind")
     kind = source_kind.strip() if isinstance(source_kind, str) else ""
-    if kind in ("user", "user_confirmed"):
+    if kind and kind != "inferred":
         return False
     return True
 
@@ -1218,6 +1219,15 @@ def _origin_phrase(item: dict, lang: str) -> str:
         return f"你确认过，AI 记录：{q}" if lang == "zh" else f"You confirmed this (recorded by AI): {q}"
     if not _quote_present(quote) and status == "confirmed" and source_kind in ("user", "user_confirmed"):
         return _confirmed_without_quote_phrase(source_kind, status, lang)
+    if (
+        origin in ("guessed", "unconfirmed")
+        and not _item_is_guess(item)
+        and not _quote_present(quote)
+        and source_kind
+    ):
+        if status:
+            return _confirmed_without_quote_phrase(source_kind, status, lang)
+        return _recorded_label_phrase(source_kind, lang, missing="quote")
     if origin in ("guessed", "unconfirmed"):
         return "AI 猜的" if lang == "zh" else "AI guess"
     if origin == "confirmed_with_quote":
