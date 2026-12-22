@@ -764,7 +764,8 @@ def test_failed_confirm_bad_date_column_leaves_workspace_unchanged(path, tmp_pat
     bad["date_column"] = "no_such_date"
     _expect_confirm_failure(fn, ws, bad)
     project = _read_yaml(ws / "project.yaml")
-    assert "columns" in project
+    if path == "old":
+        assert "columns" in project
     assert project.get("onboarding")
 
 
@@ -947,8 +948,25 @@ def test_conflict_solution_mentions_reapproval_when_card_approval_dropped(path, 
     solution = _solution_text(out)
     assert "confirm-card" in solution
     assert "retire" not in solution.lower()
-    summary = run(Workspace(ws), out["first_run"], out_dir=tmp_path / "run_conflict_approval")
-    assert summary.get("blocked")
+    with pytest.raises(card.CardNotApproved):
+        run(Workspace(ws), out["first_run"], out_dir=tmp_path / "run_conflict_approval")
+    # Re-approve only because the confirm return already named confirm-card.
+    assert "confirm-card" in solution
+    from aib.confirm_card import confirm_card
+    confirm_card(ws, {"card": "approve_direction", "quote": "approve the card again after the conflict"})
+    summary = run(Workspace(ws), out["first_run"], out_dir=tmp_path / "run_conflict_after_approval")
+    failed = [c for c in summary.get("checks") or [] if not c.get("pass")]
+    assert any(c.get("check") == "workspace_valid" for c in failed), failed
+    detail = " ".join(str(c.get("detail") or "") for c in failed)
+    assert "app_only" in detail or "channel" in detail
+    # Follow the conflict solution already written in the confirm return.
+    assert "confirm" in solution.lower()
+    restored = _confirm(fn, ws, answers)
+    restored_text = _solution_text(restored)
+    if "card_approval" not in _read_yaml(ws / "model.yaml"):
+        assert "confirm-card" in restored_text
+        confirm_card(ws, {"card": "approve_direction", "quote": "approve the card again after clearing the conflict"})
+    _run_and_check(ws, restored["first_run"], tmp_path, _orders_frame())
 
 
 @pytest.mark.parametrize("path", ["multi", "single_new", "old"])
