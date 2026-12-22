@@ -180,7 +180,7 @@ def cmd_run(a):
 def cmd_followup(a):
     cfg = followup.config(a.from_dir, a.slot, a.dimensions.split(",") if a.dimensions else None)
     try:
-        s = run(a.workspace, cfg, out_dir=a.out)
+        s = run(a.workspace, cfg, out_dir=a.out, followup_from=a.from_dir)
     except CardNotApproved as exc:
         return _card_blocked_response(a.workspace, exc)
     except Exception as exc:
