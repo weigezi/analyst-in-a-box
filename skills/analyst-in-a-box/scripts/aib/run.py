@@ -1615,17 +1615,6 @@ def _reconcile(ws, s):
     return not off, "; ".join(off)
 
 
-# STOP / conflict (Judge #4): old_visits fixture has no knowledge declaration and does not
-# sum a source key. The only evidence that keeps test_old_visits_count_is_blocked green today
-# is this role-name list + count_distinct on a non-key. Removing it turns that test red;
-# keeping it fails the "no name-based rules" review. See agent report — do not send to Judge
-# until the maintainer picks: add knowledge to the fixture path, change the old test, or
-# accept another name-free evidence that still catches visits-as-ids without false positives.
-_VOLUME_ROLES = frozenset({
-    "visits", "amount", "profit", "quantity", "stock", "revenue", "cost",
-})
-
-
 def _is_proportion_ratio(ws, metric_name: str) -> bool:
     """count/count is not evidence of a part-over-whole bound. Kept as a stub → always False."""
     return False
@@ -1680,7 +1669,15 @@ def _declared_agg_from_knowledge(blob: str, col: str, metric_name: str) -> str |
 
 
 def _measure_aggregation_error(ws, metric_name: str) -> str | None:
-    """Independent aggregation-error evidence (plus transitional role-list — see STOP note above)."""
+    """Independent aggregation-error evidence for ratios_within_bounds (no role/unit/name lists).
+
+    Evidence used here:
+    - sum of a declared source key (summing identifiers);
+    - knowledge/model text declares an agg for the column that disagrees with the measure.
+
+    Runtime segment-vs-total conservation is the existing check segments_add_up_to_total
+    (_reconcile), not re-implemented here as a name-based rule.
+    """
     metric = ws.metrics.get(metric_name) or {}
     mid = metric.get("measure")
     if not mid:
@@ -1692,7 +1689,6 @@ def _measure_aggregation_error(ws, metric_name: str) -> str | None:
     if not agg or not col:
         return None
     keys = _source_key_cols(ws, src)
-    role = str(metric.get("role") or "").lower()
     label = metric.get("label", {})
     if isinstance(label, dict):
         label_s = label.get(ws.lang) or label.get("en") or metric_name
@@ -1715,18 +1711,6 @@ def _measure_aggregation_error(ws, metric_name: str) -> str | None:
         return (
             f"{label_s}: knowledge/model declares {declared}({col}) but the measure uses {agg} — "
             f"aggregation disagrees with the declaration."
-        )
-
-    # Transitional — required today for old_visits; Judge rejects this as name-based.
-    if agg == "count_distinct" and col not in keys and role in _VOLUME_ROLES:
-        if ws.lang == "zh":
-            return (
-                f"{label_s}：度量用 count_distinct 汇总列 {col}，但该列不是来源键"
-                f"（{', '.join(keys) or '无'}），角色是 {role}——这是汇总方式出错，不是合法比率。"
-            )
-        return (
-            f"{label_s}: measure uses count_distinct on column {col}, which is not a source key "
-            f"({', '.join(keys) or 'none'}) while role is {role} — aggregation error, not a legal ratio."
         )
 
     return None
