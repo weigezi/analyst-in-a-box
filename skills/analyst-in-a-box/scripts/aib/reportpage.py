@@ -1004,11 +1004,26 @@ def _summary(ws, s, lang, nums: Nums, out_dir, writes: int) -> str:
     banners = _banners(ws, s, lang, nums, st)
     if banners:
         parts.append('<div class="banners">' + "".join(f'<div class="kv {k}"><div class="v">{v}</div></div>' for k, v in banners) + "</div>")
+    opening = report.new_route_opening_lines(ws, s, lang)
+    if opening:
+        body = []
+        for line in opening:
+            if line.startswith("## "):
+                body.append(f'<h3>{_e(line[3:])}</h3>')
+            elif line.startswith("- "):
+                body.append(f'<li>{_e(line[2:])}</li>')
+        parts.append('<div class="sec">' + "".join(body[:1]) + "<ul>" + "".join(body[1:]) + "</ul></div>")
+    extra = report.new_route_conclusion_lines(ws, s, lang)
+    extra_html = "".join(f"<p>{_e(line)}</p>" for line in extra)
     if not st["base_empty"]:
         head = _headline_html(ws, s, lang, nums)
         if st["hard_block"]:
             head += "<br>" + _inline(t["blocked_head"])
+        if extra_html:
+            head += extra_html
         parts.append(f'<div class="hero"><div class="hk">{_e(ui["headline"])}</div><div class="hv">{head}</div><div class="hn">{_e(ui["num_hint"])}</div></div>')
+    elif extra_html:
+        parts.append(f'<div class="sec">{extra_html}</div>')
 
     # change, levels, unusual
     cards = []

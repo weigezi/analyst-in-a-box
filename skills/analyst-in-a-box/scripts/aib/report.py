@@ -13,7 +13,7 @@ from pathlib import Path
 from .defaults import param
 from . import quality
 from .explain import World, entry_text
-from .workspace import label
+from .workspace import is_new_route, label
 
 T = {
     "zh": {
@@ -1762,6 +1762,200 @@ def _route_sections(ws, s, lang, unit) -> list:
     return L
 
 
+def _quote_present(quote) -> bool:
+    return isinstance(quote, str) and bool(quote.strip())
+
+
+def _item_is_guess(item: dict) -> bool:
+    origin = item.get("origin")
+    if origin in ("guessed", "unconfirmed"):
+        return True
+    if origin == "confirmed_with_quote":
+        return not _quote_present(item.get("quote"))
+    if origin in ("question_stated", "drill_down"):
+        return False
+    return True
+
+
+def has_guessed_items(s: dict) -> bool:
+    for item in s.get("sources_used") or []:
+        if item.get("overridden_by_drill_down"):
+            continue
+        if _item_is_guess(item):
+            return True
+    return False
+
+
+def _fmt_recorded_values(value) -> str:
+    if value is None:
+        return ""
+    if isinstance(value, (list, tuple, set)):
+        return ", ".join(str(v) for v in value)
+    if isinstance(value, dict):
+        return "; ".join(f"{k}={_fmt_recorded_values(v)}" for k, v in value.items())
+    return str(value)
+
+
+def _both(zh: str, en: str, lang: str) -> str:
+    return f"{zh} / {en}" if lang == "zh" else f"{en} / {zh}"
+
+
+def _origin_phrase(item: dict, lang: str) -> str:
+    origin = item.get("origin")
+    quote = item.get("quote")
+    if origin == "confirmed_with_quote" and _quote_present(quote):
+        q = quote.strip()
+        return _both(f"你确认过（AI 记录）：{q}", f"You confirmed this (recorded by AI): {q}", lang)
+    if origin == "question_stated":
+        return _both("题目里写明的", "Stated in the question", lang)
+    if origin == "drill_down":
+        return _both("下钻条件，来自上一轮", "Drill-down condition from the previous run", lang)
+    return _both("AI 猜的", "AI guess", lang)
+
+
+def _source_item_text(item: dict, lang: str) -> str:
+    kind = item.get("item_type")
+    if kind == "scope":
+        bits = []
+        include = item.get("include") or {}
+        exclude = item.get("exclude") or {}
+        if include:
+            bits.append(_fmt_recorded_values(include))
+        if exclude:
+            bits.append(("排除 " if lang == "zh" else "exclude ") + _fmt_recorded_values(exclude))
+        name = item.get("id") or ""
+        body = name
+        if bits:
+            body = f"{name} ({'; '.join(bits)})" if name else "; ".join(bits)
+        label_ = "口径/范围" if lang == "zh" else "Scope"
+        text = f"{label_} {body}".strip()
+    else:
+        dim = item.get("dimension") or ""
+        vals = _fmt_recorded_values(item.get("values"))
+        if kind == "drill_down" or item.get("origin") == "drill_down":
+            label_ = "下钻条件" if lang == "zh" else "Drill-down"
+        else:
+            label_ = "筛选" if lang == "zh" else "Filter"
+        text = f"{label_} {dim}={vals}".strip()
+    phrase = _origin_phrase(item, lang)
+    if item.get("overridden_by_drill_down"):
+        mark = _both("已被下钻条件替代", "Replaced by the drill-down condition", lang)
+        return f"{text}：{mark}" if lang == "zh" else f"{text}: {mark}"
+    return f"{text}：{phrase}" if lang == "zh" else f"{text}: {phrase}"
+
+
+def new_route_opening_lines(ws, s, lang: str) -> list[str]:
+    """Opening list of recorded scopes, filters, and understanding. Reads record fields only."""
+    if not is_new_route(ws.root):
+        return []
+    lines: list[str] = []
+    sources = s.get("sources_used")
+    used = []
+    if isinstance(sources, list):
+        used = [item for item in sources if not item.get("overridden_by_drill_down")]
+        replaced = [item for item in sources if item.get("overridden_by_drill_down")]
+    else:
+        replaced = []
+    understanding_lines = _understanding_lines(ws, lang)
+    if not used and not replaced and not understanding_lines:
+        return []
+    title = "这次用到的口径、范围和筛选" if lang == "zh" else "Definitions, scopes and filters used this time"
+    lines += [f"## {title}", ""]
+    for item in used:
+        lines.append("- " + _source_item_text(item, lang))
+    for item in replaced:
+        lines.append("- " + _source_item_text(item, lang))
+    lines.extend(understanding_lines)
+    if lines[-1] != "":
+        lines.append("")
+    return lines
+
+
+def _understanding_lines(ws, lang: str) -> list[str]:
+    from .understanding import read_records
+
+    rows = read_records(ws.root)
+    if not rows:
+        return []
+    out = []
+    for row in rows:
+        content = str(row.get("content") or "").strip()
+        if not content:
+            continue
+        status = row.get("status")
+        checked = bool(row.get("checked"))
+        if status != "user_confirmed" and not checked:
+            tag = _both("只是从数据推的", "Inferred from the data only", lang)
+            out.append(f"- {content}（{tag}）" if lang == "zh" else f"- {content} ({tag})")
+        else:
+            quote = row.get("quote")
+            if status == "user_confirmed" and _quote_present(quote):
+                prefix = _both("你确认过（AI 记录）", "You confirmed this (recorded by AI)", lang)
+                out.append(f"- {content}（{prefix}：{quote.strip()}）" if lang == "zh" else f"- {content} ({prefix}: {quote.strip()})")
+            else:
+                out.append(f"- {content}")
+    return out
+
+
+def _numbers_clause(numbers: dict | None, empty: bool, lang: str, unit) -> str:
+    if empty:
+        return "基期没有数据" if lang == "zh" else "The base period has no data"
+    numbers = numbers or {}
+    base, cur, change = numbers.get("total_base"), numbers.get("total_cur"), numbers.get("change")
+    if lang == "zh":
+        return f"基期 {fmt(base, unit)}，本期 {fmt(cur, unit)}，变化 {fmt(change, unit, True)}"
+    return f"base {fmt(base, unit)}, current {fmt(cur, unit)}, change {fmt(change, unit, True)}"
+
+
+def new_route_conclusion_lines(ws, s, lang: str) -> list[str]:
+    if not is_new_route(ws.root):
+        return []
+    recalc = s.get("recalc") if isinstance(s.get("recalc"), dict) else None
+    if not recalc:
+        return []
+    unit = None
+    metric = s.get("metric")
+    if metric and metric in (ws.metrics or {}):
+        unit = ws.metrics[metric].get("unit")
+    if recalc.get("status") == "failed":
+        zh = "没能复算，猜的项影响多大不知道。"
+        en = "The second calculation could not be run, so how much the guessed items matter is unknown."
+        return [zh if lang == "zh" else en]
+    if recalc.get("changed") is True:
+        with_txt = _numbers_clause(recalc.get("numbers_with"), bool(recalc.get("with_base_empty")), lang, unit)
+        without_txt = _numbers_clause(recalc.get("numbers_without"), bool(recalc.get("without_base_empty")), lang, unit)
+        if lang == "zh":
+            return [f"按现在的设定：{with_txt}。去掉 AI 猜的项之后：{without_txt}。"]
+        return [f"Under the current settings: {with_txt}. After dropping the AI-guessed items: {without_txt}."]
+    return []
+
+
+def soften_guessed_footnotes(text: str, ws, s, lang: str) -> str:
+    if not is_new_route(ws.root) or not has_guessed_items(s):
+        return text
+    if lang == "zh":
+        repl = (
+            ("都核对过了", "都看过了"),
+            ("核对过了", "看过了"),
+            ("核对过的", "看过的"),
+            ("核对过", "看过"),
+            ("都确认过", "有的已经确认"),
+        )
+    else:
+        repl = (
+            ("were all checked", "were all looked at"),
+            ("all checked", "all looked at"),
+            ("was checked", "was looked at"),
+            ("were checked", "were looked at"),
+            ("Checked outside the network", "Looked at outside the network"),
+            ("checked against this change", "looked at against this change"),
+            ("was checked against", "was looked at against"),
+        )
+    for old, new in repl:
+        text = text.replace(old, new)
+    return text
+
+
 def render(ws, s, lang="zh", out_dir: Path | None = None) -> str:
     t, world, m = T[lang], World(ws), s["metric"]
     unit = ws.metrics[m].get("unit")
@@ -1769,6 +1963,7 @@ def render(ws, s, lang="zh", out_dir: Path | None = None) -> str:
     q = s["qualify"]
     title = label(s["config"].get("question"), lang) if s["config"].get("question") else f"{mlab} {s['current'][0]}~{s['current'][1]}"
     L = [f"# {title}", ""]
+    L += new_route_opening_lines(ws, s, lang)
     hard_block = s["blocked"]
     base_empty = any(c["check"] == "base_has_data" and not c["pass"] for c in s.get("checks", []))
     # Treat empty base like a blocked report for findings (no numbers/causes), but do not show the blocked banner.
@@ -1962,6 +2157,9 @@ def render(ws, s, lang="zh", out_dir: Path | None = None) -> str:
         L.extend(structural_group_lines(ws, s, lang, unit))
         for line in combination_conclusion_lines(ws, s, lang):
             L.append(line)
+    extra = new_route_conclusion_lines(ws, s, lang)
+    if extra:
+        L += [""] + extra
     ro = [] if blocked else _ruled_out(ws, s, n, lang, unit)
     if ro:
         L += ["", t["ruled_out"].format(items=p["semi"].join(ro))]
@@ -2219,4 +2417,4 @@ def render(ws, s, lang="zh", out_dir: Path | None = None) -> str:
     append_card_footer(L, s.get("card"), lang)
     append_suggestion_match_footer(L, ws, lang)
     L.append("")
-    return "\n".join(L)
+    return soften_guessed_footnotes("\n".join(L), ws, s, lang)
