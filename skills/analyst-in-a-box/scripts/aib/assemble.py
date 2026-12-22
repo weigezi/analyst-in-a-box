@@ -81,49 +81,20 @@ def _load_jsonl(path: Path) -> list[dict]:
 
 
 def _copy_source(src: dict) -> dict:
-    """Keep kind and origin fields intact (quote / material+where / probe)."""
-    out = {}
-    kind = src.get("kind")
-    if kind in SOURCE_KINDS:
-        out["kind"] = kind
-    for key in ("quote", "material", "where", "probe", "ref", "note", "date"):
-        if key in src and src[key] is not None:
-            out[key] = deepcopy(src[key])
-    return out
+    """Preserve source labels as written (including unknown / legacy kinds). Do not rewrite."""
+    if not isinstance(src, dict):
+        return {}
+    return deepcopy(src)
 
 
 def _judge_record(row: dict) -> dict:
-    """Normalize one knowledge record. user_confirmed without non-empty quote → data_inferred."""
+    """Normalize list fields only. Source kind/status are presentation labels — keep verbatim."""
     out = dict(row)
     src_in = out.get("source") if isinstance(out.get("source"), dict) else {}
-    src = _copy_source(src_in)
-    kind = src.get("kind")
-    quote = str(src.get("quote") or "").strip()
-    status = out.get("status") if out.get("status") in STATUSES else "inferred"
-
-    if kind == "user_confirmed":
-        if not quote:
-            src = {"kind": "data_inferred"}
-            if src_in.get("probe"):
-                src["probe"] = src_in["probe"]
-            status = "inferred"
-        else:
-            src["quote"] = quote
-    elif kind == "material":
-        # Keep material + where when present.
-        if "material" in src_in:
-            src["material"] = src_in["material"]
-        if "where" in src_in:
-            src["where"] = src_in["where"]
-    elif kind == "data_inferred":
-        if "probe" in src_in:
-            src["probe"] = src_in["probe"]
-    else:
-        src = {"kind": "data_inferred"}
-        status = "inferred"
-
-    out["source"] = src
-    out["status"] = status
+    out["source"] = _copy_source(src_in)
+    # Keep status as written when present; default only when missing entirely.
+    if "status" not in out or out.get("status") in (None, ""):
+        out["status"] = "inferred"
     if "about" in out and not isinstance(out["about"], list):
         out["about"] = [out["about"]] if out["about"] else []
     if "evidence" in out and not isinstance(out["evidence"], list):
@@ -159,17 +130,20 @@ def is_identifier_column(series: pd.Series) -> bool:
 
 
 def dim_value_ok(series: pd.Series, workspace=None) -> bool:
-    """Landing workspaces: no 50-value hard cut. Still require ≥2 values and not an id column."""
+    """Landing: ≥2 values only — no 0.95 / name-based id guess (profiles go to the model).
+
+    Old workspaces (no landing.json): still drop id-like columns and apply the 50-value cap.
+    """
     s = series.dropna()
     if len(s) == 0:
         return False
     nun = int(s.nunique())
     if nun < 2:
         return False
-    if is_identifier_column(series):
-        return False
     if workspace is not None and has_landing(workspace):
         return True
+    if is_identifier_column(series):
+        return False
     return nun <= draft.MAX_DIM_VALUES
 
 

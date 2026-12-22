@@ -494,7 +494,8 @@ def test_order_id_still_excluded_without_50_cap(tmp_path):
     assert "city" in eligible
 
 
-def test_user_confirmed_without_quote_demotes_to_inferred(tmp_path):
+def test_user_confirmed_without_quote_kept_verbatim(tmp_path):
+    """Source labels are presentation-only: do not rewrite kind when quote is blank."""
     from aib import assemble
 
     records = _base_records()
@@ -510,10 +511,9 @@ def test_user_confirmed_without_quote_demotes_to_inferred(tmp_path):
     ws = _landing_ws(tmp_path / "ws", _dual_date_frame(n_cities=8, n_rows=100), records)
     judged = assemble.load_active_records(ws)
     bad = next(r for r in judged if r["id"] == "bad_confirm")
-    assert bad["source"]["kind"] == "data_inferred"
-    assert bad["status"] == "inferred"
-    # Must not keep a blank quote as confirmation.
-    assert not str(bad["source"].get("quote") or "").strip()
+    assert bad["source"]["kind"] == "user_confirmed"
+    assert bad["status"] == "confirmed"
+    assert "quote" in bad["source"]
 
 
 # ---------------------------------------------------------------------------

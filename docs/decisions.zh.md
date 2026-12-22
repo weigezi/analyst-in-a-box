@@ -589,17 +589,3 @@
 3. **本 PR 不带：** A2（主刀选择）。
 
 **文件。** `skills/.../waterfall.py`、`workspace.py`、`tests/test_fix_a1a3.py`、`docs/decisions.*`。
-
-## 2026-12-22：比率阻断要有汇总错误的独立证据；落地装配把列画像交给模型
-
-决策日期：2026-12-22。决定人：维护者（落地 L3 硬化 / 代码审）。
-
-**部分推翻（2026-11-27 §4）。** 旧的 `ratios_within_bounds` 把凡是 count/count 的比率都当成「部分÷整体」、必须落在 [0, 1]。那是按单位猜测。合法比率（例如每人订单数）可以大于 1；只凭这一点阻断是错的。`proportion: true` 也不是门槛。
-
-**决定。**
-
-1. **删掉 count/count 猜测。** `_is_proportion_ratio` 恒为假。比率大于 1 只写入 `notes` 提示，不阻断。
-2. **只有独立的汇总错误证据才阻断**：例如角色是访问量/金额等的度量，对「不是来源键」的列做了 `count_distinct`（旧的访问量当编号 bug）；对来源键做了 sum；或知识写明 `sum(col)` 而度量用了 `count_distinct`。有证据时，细节仍写出观察到的合计（故 `test_old_visits_count_is_blocked` 的 10571% 断言仍成立），但不依赖已删的猜测。
-3. **落地装配不为模型认定编号列或日期列。** 不用 about 列表塞进 `date_columns`。输出 `column_profiles`（样本、去重、字段说明）。日期列不存在 → `AssembleError`。提问中的业务维保留；只去掉已声明的来源键。来源 kind/status 是软标签。`landing.json` 算新路线，写入 `sources_used` / `recalc`。
-
-**文件。** `run.py`、`assemble.py`、`explore.py`、`validate.py`、`workspace.py`、`tests/test_landing_l3_hardening.py`、`docs/decisions.*`。
