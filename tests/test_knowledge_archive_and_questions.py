@@ -505,3 +505,449 @@ def test_without_landing_json_knowledge_not_enabled(tmp_path):
     landed = tmp_path / "landed"
     landed.mkdir()
     assert knowledge.is_enabled(_ws(landed, landing=True)) is True
+
+
+# ---------------------------------------------------------------------------
+# Boundary reverses (material path, supersedes, conflict, where, source, CLI)
+# ---------------------------------------------------------------------------
+
+
+def _confirmed_row(rid: str, **extra) -> dict:
+    row = {
+        "id": rid,
+        "topic": "glossary",
+        "about": ["term-a"],
+        "content": f"meaning of {rid}",
+        "source": {"kind": "user_confirmed", "quote": QUOTE},
+        "evidence": ["probe/001.txt"],
+        "status": "confirmed",
+    }
+    row.update(extra)
+    return row
+
+
+def _set_materials(ws: Path, rows: list[dict]) -> None:
+    (ws / "materials.json").write_text(json.dumps(rows), encoding="utf-8")
+
+
+# --- material path workspace bound ---
+
+
+def test_material_parent_escape_path_is_rejected(tmp_path):
+    ws = _ws(tmp_path)
+    outside = tmp_path / "escaped-note.txt"
+    outside.write_text("not inside\n", encoding="utf-8")
+    _set_materials(
+        ws,
+        [{"id": "escape-mat", "path": "../escaped-note.txt", "received": "2026-12-22"}],
+    )
+    with pytest.raises(knowledge.KnowledgeRejected) as exc:
+        knowledge.record(
+            ws,
+            {
+                "id": "k-mat-escape",
+                "topic": "sql-patterns",
+                "about": ["x"],
+                "content": "should not land as confirmed",
+                "source": {"kind": "material", "material": "escape-mat", "where": "1"},
+                "evidence": ["probe/001.txt"],
+                "status": "confirmed",
+            },
+        )
+    text = str(exc.value).lower()
+    assert "material" in text or "path" in text or "outside" in text or "workspace" in text
+    assert _lines(ws) == []
+
+
+def test_material_absolute_outside_path_is_rejected(tmp_path):
+    ws = _ws(tmp_path)
+    outside = tmp_path / "abs-note.txt"
+    outside.write_text("external\n", encoding="utf-8")
+    _set_materials(
+        ws,
+        [{"id": "abs-mat", "path": str(outside.resolve()), "received": "2026-12-22"}],
+    )
+    with pytest.raises(knowledge.KnowledgeRejected):
+        knowledge.record(
+            ws,
+            {
+                "id": "k-mat-abs",
+                "topic": "sql-patterns",
+                "about": ["x"],
+                "content": "should not land as confirmed",
+                "source": {"kind": "material", "material": "abs-mat", "where": "1"},
+                "evidence": ["probe/001.txt"],
+                "status": "confirmed",
+            },
+        )
+    assert _lines(ws) == []
+
+
+def test_material_symlink_outside_is_rejected(tmp_path):
+    ws = _ws(tmp_path)
+    outside = tmp_path / "ext-note.txt"
+    outside.write_text("external\n", encoding="utf-8")
+    link = ws / "materials" / "sql" / "linked.sql"
+    link.symlink_to(outside)
+    _set_materials(
+        ws,
+        [{"id": "link-mat", "path": "materials/sql/linked.sql", "received": "2026-12-22"}],
+    )
+    with pytest.raises(knowledge.KnowledgeRejected):
+        knowledge.record(
+            ws,
+            {
+                "id": "k-mat-link",
+                "topic": "sql-patterns",
+                "about": ["x"],
+                "content": "should not land as confirmed",
+                "source": {"kind": "material", "material": "link-mat", "where": "1"},
+                "evidence": ["probe/001.txt"],
+                "status": "confirmed",
+            },
+        )
+    assert _lines(ws) == []
+
+
+# --- supersedes graph ---
+
+
+def test_duplicate_id_is_rejected(tmp_path):
+    ws = _ws(tmp_path)
+    knowledge.record(ws, _confirmed_row("k-dup"))
+    with pytest.raises(knowledge.KnowledgeRejected) as exc:
+        knowledge.record(ws, _confirmed_row("k-dup", content="second copy"))
+    assert "duplicate" in str(exc.value).lower() or "id" in str(exc.value).lower()
+    assert [r["id"] for r in _lines(ws)] == ["k-dup"]
+
+
+def test_supersedes_missing_target_is_rejected(tmp_path):
+    ws = _ws(tmp_path)
+    with pytest.raises(knowledge.KnowledgeRejected) as exc:
+        knowledge.record(ws, _confirmed_row("k-orphan", supersedes="k-missing"))
+    text = str(exc.value).lower()
+    assert "supersedes" in text or "not found" in text or "missing" in text
+    assert _lines(ws) == []
+
+
+def test_supersedes_self_is_rejected(tmp_path):
+    ws = _ws(tmp_path)
+    with pytest.raises(knowledge.KnowledgeRejected) as exc:
+        knowledge.record(ws, _confirmed_row("k-self", supersedes="k-self"))
+    text = str(exc.value).lower()
+    assert "self" in text or "supersedes" in text
+    assert _lines(ws) == []
+
+
+def test_supersedes_two_hop_cycle_is_rejected(tmp_path):
+    """B supersedes A; writing A supersedes B (reuse id) must be refused."""
+    ws = _ws(tmp_path)
+    knowledge.record(ws, _confirmed_row("k-a"))
+    knowledge.record(ws, _confirmed_row("k-b", supersedes="k-a", content="b replaces a"))
+    with pytest.raises(knowledge.KnowledgeRejected) as exc:
+        knowledge.record(ws, _confirmed_row("k-a", supersedes="k-b", content="closes A<->B"))
+    text = str(exc.value).lower()
+    assert "cycle" in text or "duplicate" in text or "supersedes" in text
+    assert [r["id"] for r in _lines(ws)] == ["k-a", "k-b"]
+
+
+def test_supersedes_three_hop_cycle_is_rejected(tmp_path):
+    """A->B->C on disk; closing C->A by reusing id A must be refused."""
+    ws = _ws(tmp_path)
+    knowledge.record(ws, _confirmed_row("k-a"))
+    knowledge.record(ws, _confirmed_row("k-b", supersedes="k-a", content="b replaces a"))
+    knowledge.record(ws, _confirmed_row("k-c", supersedes="k-b", content="c replaces b"))
+    with pytest.raises(knowledge.KnowledgeRejected) as exc:
+        knowledge.record(ws, _confirmed_row("k-a", supersedes="k-c", content="closes A->B->C->A"))
+    text = str(exc.value).lower()
+    assert "cycle" in text or "duplicate" in text or "supersedes" in text
+    assert [r["id"] for r in _lines(ws)] == ["k-a", "k-b", "k-c"]
+
+
+def test_supersedes_linear_chain_passes(tmp_path):
+    ws = _ws(tmp_path)
+    knowledge.record(ws, _confirmed_row("k-old", content="old meaning"))
+    knowledge.record(ws, _confirmed_row("k-mid", supersedes="k-old", content="mid meaning"))
+    knowledge.record(ws, _confirmed_row("k-new", supersedes="k-mid", content="new meaning"))
+    assert [r["id"] for r in _lines(ws)] == ["k-old", "k-mid", "k-new"]
+    assert [r["id"] for r in knowledge.active_records(ws)] == ["k-new"]
+
+
+# --- conflict must be boolean True only ---
+
+
+@pytest.mark.parametrize(
+    "conflict",
+    ["false", "true", 1, None],
+    ids=["str_false", "str_true", "int_one", "none"],
+)
+def test_non_boolean_conflict_does_not_bypass_reask_block(tmp_path, conflict):
+    ws = _ws(tmp_path)
+    knowledge.record(
+        ws,
+        _confirmed_row(
+            "k-done",
+            topic="conventions",
+            about=["orders.region"],
+            content="west is the slice",
+        ),
+    )
+    q = {
+        "id": "q-bad-conflict",
+        "question": "Ask again with a non-boolean conflict flag?",
+        "evidence": ["probe/001.txt"],
+        "about_knowledge_ids": ["k-done"],
+    }
+    if conflict is not None:
+        q["conflict"] = conflict
+    result = knowledge.check_questions(ws, [q])
+    assert result["ok"] is False
+    blob = json.dumps(result, ensure_ascii=False).lower()
+    assert "q-bad-conflict" in blob
+
+
+def test_boolean_true_conflict_allows_reask(tmp_path):
+    ws = _ws(tmp_path)
+    knowledge.record(
+        ws,
+        _confirmed_row(
+            "k-done",
+            topic="conventions",
+            about=["orders.region"],
+            content="west is the slice",
+        ),
+    )
+    result = knowledge.check_questions(
+        ws,
+        [
+            {
+                "id": "q-true",
+                "question": "New conflict?",
+                "evidence": ["materials/sql/q1.sql:12-18"],
+                "about_knowledge_ids": ["k-done"],
+                "conflict": True,
+            }
+        ],
+    )
+    assert result["ok"] is True
+
+
+# --- material where line ranges ---
+
+
+@pytest.mark.parametrize(
+    "where",
+    ["900-950", "-1", "0", "0-3", "18-12", "15-5"],
+    ids=["oob", "neg", "zero", "zero_span", "reversed_18_12", "reversed_15_5"],
+)
+def test_material_where_invalid_line_range_is_rejected(tmp_path, where):
+    ws = _ws(tmp_path)
+    with pytest.raises(knowledge.KnowledgeRejected) as exc:
+        knowledge.record(
+            ws,
+            {
+                "id": f"k-where-{where}",
+                "topic": "sql-patterns",
+                "about": ["materials/sql/q1.sql"],
+                "content": "bad where",
+                "source": {"kind": "material", "material": "sql-q1", "where": where},
+                "evidence": ["probe/001.txt"],
+                "status": "confirmed",
+            },
+        )
+    text = str(exc.value).lower()
+    assert "where" in text or "line" in text or "range" in text
+    assert _lines(ws) == []
+
+
+def test_material_where_valid_line_range_passes(tmp_path):
+    ws = _ws(tmp_path)
+    row = knowledge.record(
+        ws,
+        {
+            "id": "k-where-ok",
+            "topic": "sql-patterns",
+            "about": ["materials/sql/q1.sql"],
+            "content": "good where",
+            "source": {"kind": "material", "material": "sql-q1", "where": "12-18"},
+            "evidence": ["probe/001.txt"],
+            "status": "confirmed",
+        },
+    )
+    assert row["source"]["where"] == "12-18"
+    assert _lines(ws)[0]["id"] == "k-where-ok"
+
+
+def test_material_where_non_line_locator_passes(tmp_path):
+    ws = _ws(tmp_path)
+    row = knowledge.record(
+        ws,
+        {
+            "id": "k-where-text",
+            "topic": "sql-patterns",
+            "about": ["materials/sql/q1.sql"],
+            "content": "section locator",
+            "source": {
+                "kind": "material",
+                "material": "sql-q1",
+                "where": "section filter-block",
+            },
+            "evidence": ["probe/001.txt"],
+            "status": "confirmed",
+        },
+    )
+    assert row["source"]["where"] == "section filter-block"
+
+
+# --- source kind enum: strict write, tolerant read ---
+
+
+def test_illegal_source_kind_is_rejected(tmp_path):
+    ws = _ws(tmp_path)
+    with pytest.raises(knowledge.KnowledgeRejected) as exc:
+        knowledge.record(
+            ws,
+            {
+                "id": "k-bad-kind",
+                "topic": "pitfalls",
+                "about": ["x"],
+                "content": "bad kind",
+                "source": {"kind": "document", "quote": "x"},
+                "evidence": ["probe/001.txt"],
+                "status": "inferred",
+            },
+        )
+    assert "kind" in str(exc.value).lower() or "source" in str(exc.value).lower()
+    assert _lines(ws) == []
+
+
+def test_old_source_labels_readable_without_error(tmp_path):
+    """Historical labels in an existing jsonl must load without raising."""
+    ws = _ws(tmp_path)
+    knowledge_dir = ws / "knowledge"
+    knowledge_dir.mkdir(parents=True)
+    legacy = [
+        {
+            "id": "legacy-user",
+            "topic": "conventions",
+            "about": ["orders.region"],
+            "content": "old user label",
+            "source": {"kind": "user", "quote": QUOTE},
+            "evidence": ["probe/001.txt"],
+            "status": "confirmed",
+            "supersedes": None,
+            "recorded": "2026-01-01",
+        },
+        {
+            "id": "legacy-doc",
+            "topic": "sql-patterns",
+            "about": ["q1"],
+            "content": "old document label",
+            "source": {"kind": "document", "material": "sql-q1", "where": "1-2"},
+            "evidence": ["materials/sql/q1.sql:1-2"],
+            "status": "inferred",
+            "supersedes": None,
+            "recorded": "2026-01-01",
+        },
+        {
+            "id": "legacy-inferred",
+            "topic": "metrics",
+            "about": ["amount"],
+            "content": "old inferred label",
+            "source": {"kind": "inferred", "probe": "probe/001.txt"},
+            "evidence": ["probe/001.txt"],
+            "status": "inferred",
+            "supersedes": None,
+            "recorded": "2026-01-01",
+        },
+    ]
+    (knowledge_dir / "records.jsonl").write_text(
+        "\n".join(json.dumps(r, ensure_ascii=False) for r in legacy) + "\n",
+        encoding="utf-8",
+    )
+    rows = knowledge.load_records(ws)
+    assert len(rows) == 3
+    assert {r["id"] for r in rows} == {"legacy-user", "legacy-doc", "legacy-inferred"}
+    active = knowledge.active_records(ws)
+    assert len(active) == 3
+
+
+# --- CLI via aib_cli.py ---
+
+
+def _cli(argv: list[str]):
+    import aib_cli
+
+    return aib_cli.knowledge_cli(argv)
+
+
+def test_cli_knowledge_record_and_list(tmp_path, capsys):
+    ws = _ws(tmp_path)
+    payload = {
+        "id": "k-cli",
+        "topic": "conventions",
+        "about": ["orders.region"],
+        "content": "west is the slice",
+        "source": {"kind": "user_confirmed", "quote": QUOTE},
+        "evidence": ["probe/001.txt"],
+        "status": "confirmed",
+    }
+    rc = _cli(["knowledge-record", "--workspace", str(ws), "--json", json.dumps(payload)])
+    assert rc == 0
+    out = json.loads(capsys.readouterr().out)
+    assert out.get("ok") is True
+    assert out["record"]["id"] == "k-cli"
+
+    rc = _cli(["knowledge-list", "--workspace", str(ws)])
+    assert rc == 0
+    listed = json.loads(capsys.readouterr().out)
+    assert any(r["id"] == "k-cli" for r in listed.get("records", []))
+
+
+def test_cli_knowledge_record_rejects_outside_probe(tmp_path, capsys):
+    ws = _ws(tmp_path)
+    (tmp_path / "outside.txt").write_text("x\n", encoding="utf-8")
+    payload = {
+        "id": "k-cli-bad",
+        "topic": "pitfalls",
+        "about": ["x"],
+        "content": "bad probe",
+        "source": {"kind": "data_inferred", "probe": "../outside.txt"},
+        "evidence": ["../outside.txt"],
+        "status": "inferred",
+    }
+    rc = _cli(["knowledge-record", "--workspace", str(ws), "--json", json.dumps(payload)])
+    assert rc != 0
+    out = json.loads(capsys.readouterr().out)
+    assert out.get("ok") is False
+    assert _lines(ws) == []
+
+
+def test_cli_knowledge_check_questions(tmp_path, capsys):
+    ws = _ws(tmp_path)
+    knowledge.record(
+        ws,
+        _confirmed_row(
+            "k-open",
+            topic="open-questions",
+            about=["amount"],
+            content="is west right?",
+            source={"kind": "data_inferred", "probe": "probe/001.txt"},
+            status="inferred",
+        ),
+    )
+    questions = [
+        {
+            "id": "q-cli",
+            "question": "Does the probe support west?",
+            "evidence": ["probe/001.txt"],
+            "about_knowledge_ids": ["k-open"],
+        }
+    ]
+    qpath = ws / "questions" / "r1.yaml"
+    qpath.parent.mkdir(parents=True)
+    qpath.write_text(yaml.safe_dump(questions), encoding="utf-8")
+    rc = _cli(["knowledge-check-questions", "--workspace", str(ws), "--file", str(qpath)])
+    assert rc == 0
+    out = json.loads(capsys.readouterr().out)
+    assert out.get("ok") is True
