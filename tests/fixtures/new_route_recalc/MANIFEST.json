@@ -1,0 +1,9 @@
+{
+ "base_sha": "1dbea6b42a5b64deeac575efac5bf2da2eb9893f",
+ "normalization": {
+  "report.md": "stored byte-for-byte; tests compare bytes",
+  "report.html": "created_at replaced with CREATED_AT, same as the tests",
+  "record.json": "created_at removed, same as the tests",
+  "followup config": "stored as JSON; tests compare the parsed object"
+ }
+}

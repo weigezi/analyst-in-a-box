@@ -1,0 +1,736 @@
+{
+ "config": {
+  "metric": "amount",
+  "current": [
+   "2026-10-01",
+   "2026-10-30"
+  ],
+  "base": [
+   "2026-09-01",
+   "2026-09-30"
+  ],
+  "scope": "west_only",
+  "filters": {
+   "channel": "app",
+   "region": "west",
+   "kind": "k1"
+  },
+  "parent_run": "old27p",
+  "parent_slot": "kind=k1",
+  "id": "old27p~kind-k1"
+ },
+ "steps": [
+  {
+   "step": "frame",
+   "next": "quality",
+   "phase": "P0"
+  },
+  {
+   "step": "quality",
+   "next": "qualify",
+   "phase": "P1"
+  },
+  {
+   "step": "qualify",
+   "next": "horizontal",
+   "phase": "P2"
+  },
+  {
+   "step": "horizontal",
+   "next": "vertical",
+   "phase": "P2"
+  },
+  {
+   "step": "vertical",
+   "next": "explain",
+   "phase": "P2"
+  },
+  {
+   "step": "explain",
+   "next": "actions",
+   "phase": "P3"
+  },
+  {
+   "step": "actions",
+   "next": "checks",
+   "phase": "P4"
+  },
+  {
+   "step": "checks",
+   "next": "record",
+   "phase": "P5"
+  },
+  {
+   "step": "record",
+   "next": null,
+   "phase": "P5"
+  }
+ ],
+ "decisions": [
+  {
+   "table": "qualify.unusual",
+   "row": 2,
+   "then": {
+    "verdict": "within_usual_range"
+   },
+   "inputs": {
+    "robust_z": null
+   },
+   "fallback": true
+  },
+  {
+   "table": "qualify.market",
+   "row": 2,
+   "then": {
+    "verdict": "no_market_data"
+   },
+   "inputs": {
+    "own_share": null
+   },
+   "fallback": true
+  }
+ ],
+ "horizontal": [],
+ "cuts": [],
+ "slots": [],
+ "gaps": [],
+ "to_confirm": [],
+ "notes": [
+  {
+   "card": "absent",
+   "reason": "no exploration"
+  },
+  {
+   "skipped_dimension": "channel",
+   "reason": "question_scope_filter"
+  },
+  {
+   "skipped_dimension": "kind",
+   "reason": "question_scope_filter"
+  },
+  {
+   "skipped_dimension": "region",
+   "reason": "question_scope_filter"
+  }
+ ],
+ "actions": [],
+ "checks": [
+  {
+   "check": "workspace_valid",
+   "pass": true,
+   "detail": "",
+   "tier": "wrong"
+  },
+  {
+   "check": "data_quality",
+   "pass": true,
+   "detail": "",
+   "tier": "data"
+  },
+  {
+   "check": "windows_same_length",
+   "pass": true,
+   "detail": "current has 30 days, base has 30; a change between windows of different length is not comparable (re-run with per_day: true to compare daily averages)",
+   "tier": "data"
+  },
+  {
+   "check": "base_has_data",
+   "pass": true,
+   "detail": "",
+   "tier": "data"
+  },
+  {
+   "check": "cut_errors",
+   "pass": true,
+   "detail": "",
+   "tier": "data"
+  },
+  {
+   "check": "identities_computable",
+   "pass": true,
+   "detail": "",
+   "tier": "wrong"
+  },
+  {
+   "check": "ratios_within_bounds",
+   "pass": true,
+   "detail": "",
+   "tier": "wrong"
+  },
+  {
+   "check": "segments_add_up_to_total",
+   "pass": true,
+   "detail": "",
+   "tier": "wrong"
+  },
+  {
+   "check": "every_decomposition_closes",
+   "pass": true,
+   "detail": "",
+   "tier": "wrong"
+  },
+  {
+   "check": "contribution_shares_sum_to_100pct",
+   "pass": true,
+   "detail": "",
+   "tier": "wrong"
+  },
+  {
+   "check": "main_chart_adds_up",
+   "pass": true,
+   "detail": "本次没有做切分，没有主图 / no cut was made, so there is no main chart",
+   "tier": "wrong",
+   "status": "skipped"
+  },
+  {
+   "check": "every_slot_explained_or_flagged",
+   "pass": true,
+   "detail": "",
+   "tier": "evidence"
+  },
+  {
+   "check": "explanations_fit_the_change",
+   "pass": true,
+   "detail": "",
+   "tier": "evidence"
+  },
+  {
+   "check": "outside_events_not_stated_as_fact",
+   "pass": true,
+   "detail": "",
+   "tier": "evidence"
+  },
+  {
+   "check": "every_cut_went_through_a_decision_table",
+   "pass": true,
+   "detail": "",
+   "tier": "evidence"
+  }
+ ],
+ "blocked": false,
+ "errors": [],
+ "definitions": {
+  "project.yaml": "963c6658af4b",
+  "model.yaml": "c3512980303d",
+  "rules.yaml": "44ee4913c528",
+  "world.yaml": "11eb84488ee6"
+ },
+ "card": {
+  "state": "absent",
+  "reason": "no exploration",
+  "approved_at": null,
+  "card_hash": null,
+  "data_changed_since_approval": false,
+  "exempt_reason": null
+ },
+ "skipped_sources": [],
+ "metric": "amount",
+ "current": [
+  "2026-10-01",
+  "2026-10-30"
+ ],
+ "base": [
+  "2026-09-01",
+  "2026-09-30"
+ ],
+ "filters": {
+  "region": "west",
+  "channel": "app",
+  "kind": "k1"
+ },
+ "exclude_filters": {},
+ "scope": "west_only",
+ "question_scope": {
+  "region": "west",
+  "channel": "app",
+  "kind": "k1"
+ },
+ "unconfirmed_formulas": [],
+ "order": "first",
+ "problems": [],
+ "window_days": [
+  30,
+  30
+ ],
+ "days_compared": [
+  30,
+  30
+ ],
+ "per_day": false,
+ "history_pairs": [],
+ "history_kind": "month_to_date",
+ "quality": {
+  "status": "ok",
+  "suspect": false,
+  "checks": [
+   {
+    "check": "calendar_complete",
+    "status": "ok",
+    "missing": {
+     "base": [],
+     "current": []
+    },
+    "closed_weekdays": [],
+    "closed_dates": [],
+    "level": "block"
+   },
+   {
+    "check": "key_unique",
+    "status": "ok",
+    "duplicates": [],
+    "sources_without_key": [
+     "orders"
+    ],
+    "level": "block"
+   },
+   {
+    "check": "daily_volume_steady",
+    "status": "ok",
+    "days": [],
+    "thresholds": [
+     0.25,
+     1.8
+    ],
+    "level": "warn"
+   },
+   {
+    "check": "daily_value_steady",
+    "status": "ok",
+    "days": [],
+    "thresholds": [
+     0.2,
+     5.0
+    ],
+    "level": "block"
+   },
+   {
+    "check": "row_ratio",
+    "status": "ok",
+    "sources": [
+     {
+      "source": "orders",
+      "base_rows": 240.0,
+      "current_rows": 240.0,
+      "ratio": 1.0,
+      "unit": "rows",
+      "monthly": false,
+      "whole_months": false
+     }
+    ],
+    "thresholds": [
+     3.0,
+     20.0
+    ],
+    "level": "block"
+   },
+   {
+    "check": "no_single_row_dominates",
+    "status": "ok",
+    "rows": [
+     {
+      "key": "244",
+      "date": "2026-10-01",
+      "effect": 50.0,
+      "share_of_change": 0.041666666666666664,
+      "share_of_scale": 0.041666666666666664,
+      "times_typical": 1.0
+     },
+     {
+      "key": "252",
+      "date": "2026-10-02",
+      "effect": 50.0,
+      "share_of_change": 0.041666666666666664,
+      "share_of_scale": 0.041666666666666664,
+      "times_typical": 1.0
+     },
+     {
+      "key": "260",
+      "date": "2026-10-03",
+      "effect": 50.0,
+      "share_of_change": 0.041666666666666664,
+      "share_of_scale": 0.041666666666666664,
+      "times_typical": 1.0
+     },
+     {
+      "key": "268",
+      "date": "2026-10-04",
+      "effect": 50.0,
+      "share_of_change": 0.041666666666666664,
+      "share_of_scale": 0.041666666666666664,
+      "times_typical": 1.0
+     },
+     {
+      "key": "276",
+      "date": "2026-10-05",
+      "effect": 50.0,
+      "share_of_change": 0.041666666666666664,
+      "share_of_scale": 0.041666666666666664,
+      "times_typical": 1.0
+     }
+    ],
+    "change": 1200.0,
+    "scale": 1200.0,
+    "typical_change": null,
+    "typical_row_effect": 50.0,
+    "level": "warn"
+   },
+   {
+    "check": "dimension_values_stable",
+    "status": "ok",
+    "dimensions": [],
+    "column_source": "orders",
+    "level": "warn"
+   }
+  ],
+  "notes": [],
+  "failed": [],
+  "warned": [],
+  "failed_any": []
+ },
+ "qualify": {
+  "current_change": 4.0,
+  "history_n": 0,
+  "robust_z": null,
+  "percentile": null,
+  "history_median": null,
+  "history_mad": null,
+  "z_method": null,
+  "z_missing_reason": "short_history",
+  "history_basis": {
+   "kind": "month_to_date",
+   "pairs": 0,
+   "newest": null,
+   "left_out_for_holidays": []
+  },
+  "history": [],
+  "usual_range": null,
+  "unusual_below": null,
+  "unusual_above": null,
+  "scale": null,
+  "total_base": 300.0,
+  "total_cur": 1500.0
+ },
+ "verdict_unusual": {
+  "table": "qualify.unusual",
+  "row": 2,
+  "then": {
+   "verdict": "within_usual_range"
+  },
+  "inputs": {
+   "robust_z": null
+  },
+  "fallback": true
+ },
+ "verdict_market": {
+  "table": "qualify.market",
+  "row": 2,
+  "then": {
+   "verdict": "no_market_data"
+  },
+  "inputs": {
+   "own_share": null
+  },
+  "fallback": true
+ },
+ "vertical_mode": "drill",
+ "config_used": {
+  "mode": "drill",
+  "max_depth": 3,
+  "top_k": 3
+ },
+ "coverage": {
+  "explained": 0,
+  "slots": 0,
+  "share": null,
+  "data_suspect": false
+ },
+ "narrative": {
+  "main": null,
+  "secondary": null,
+  "offsets": [],
+  "ruled_out": [],
+  "rest": null,
+  "onset": null,
+  "recent_weeks": [],
+  "estimate_notes": [],
+  "rebound": null,
+  "general_change": false,
+  "explanation": null,
+  "distribution": null,
+  "residual": null,
+  "decomposition_sentence": {
+   "en": "No cut was made in this run, so there is no breakdown.",
+   "zh": "本次没有做切分，所以没有拆解。",
+   "from_chart": null,
+   "no_cut": true
+  },
+  "residual_concentrated_note": false,
+  "combinations": [],
+  "structural_groups": []
+ },
+ "charts": {
+  "waterfall_skip": {
+   "reason": "no_cut"
+  },
+  "daily": {
+   "unit": "currency",
+   "current": [
+    {
+     "day": "2026-10-01",
+     "value": 50.0
+    },
+    {
+     "day": "2026-10-02",
+     "value": 50.0
+    },
+    {
+     "day": "2026-10-03",
+     "value": 50.0
+    },
+    {
+     "day": "2026-10-04",
+     "value": 50.0
+    },
+    {
+     "day": "2026-10-05",
+     "value": 50.0
+    },
+    {
+     "day": "2026-10-06",
+     "value": 50.0
+    },
+    {
+     "day": "2026-10-07",
+     "value": 50.0
+    },
+    {
+     "day": "2026-10-08",
+     "value": 50.0
+    },
+    {
+     "day": "2026-10-09",
+     "value": 50.0
+    },
+    {
+     "day": "2026-10-10",
+     "value": 50.0
+    },
+    {
+     "day": "2026-10-11",
+     "value": 50.0
+    },
+    {
+     "day": "2026-10-12",
+     "value": 50.0
+    },
+    {
+     "day": "2026-10-13",
+     "value": 50.0
+    },
+    {
+     "day": "2026-10-14",
+     "value": 50.0
+    },
+    {
+     "day": "2026-10-15",
+     "value": 50.0
+    },
+    {
+     "day": "2026-10-16",
+     "value": 50.0
+    },
+    {
+     "day": "2026-10-17",
+     "value": 50.0
+    },
+    {
+     "day": "2026-10-18",
+     "value": 50.0
+    },
+    {
+     "day": "2026-10-19",
+     "value": 50.0
+    },
+    {
+     "day": "2026-10-20",
+     "value": 50.0
+    },
+    {
+     "day": "2026-10-21",
+     "value": 50.0
+    },
+    {
+     "day": "2026-10-22",
+     "value": 50.0
+    },
+    {
+     "day": "2026-10-23",
+     "value": 50.0
+    },
+    {
+     "day": "2026-10-24",
+     "value": 50.0
+    },
+    {
+     "day": "2026-10-25",
+     "value": 50.0
+    },
+    {
+     "day": "2026-10-26",
+     "value": 50.0
+    },
+    {
+     "day": "2026-10-27",
+     "value": 50.0
+    },
+    {
+     "day": "2026-10-28",
+     "value": 50.0
+    },
+    {
+     "day": "2026-10-29",
+     "value": 50.0
+    },
+    {
+     "day": "2026-10-30",
+     "value": 50.0
+    }
+   ],
+   "base": [
+    {
+     "day": "2026-09-01",
+     "value": 10.0
+    },
+    {
+     "day": "2026-09-02",
+     "value": 10.0
+    },
+    {
+     "day": "2026-09-03",
+     "value": 10.0
+    },
+    {
+     "day": "2026-09-04",
+     "value": 10.0
+    },
+    {
+     "day": "2026-09-05",
+     "value": 10.0
+    },
+    {
+     "day": "2026-09-06",
+     "value": 10.0
+    },
+    {
+     "day": "2026-09-07",
+     "value": 10.0
+    },
+    {
+     "day": "2026-09-08",
+     "value": 10.0
+    },
+    {
+     "day": "2026-09-09",
+     "value": 10.0
+    },
+    {
+     "day": "2026-09-10",
+     "value": 10.0
+    },
+    {
+     "day": "2026-09-11",
+     "value": 10.0
+    },
+    {
+     "day": "2026-09-12",
+     "value": 10.0
+    },
+    {
+     "day": "2026-09-13",
+     "value": 10.0
+    },
+    {
+     "day": "2026-09-14",
+     "value": 10.0
+    },
+    {
+     "day": "2026-09-15",
+     "value": 10.0
+    },
+    {
+     "day": "2026-09-16",
+     "value": 10.0
+    },
+    {
+     "day": "2026-09-17",
+     "value": 10.0
+    },
+    {
+     "day": "2026-09-18",
+     "value": 10.0
+    },
+    {
+     "day": "2026-09-19",
+     "value": 10.0
+    },
+    {
+     "day": "2026-09-20",
+     "value": 10.0
+    },
+    {
+     "day": "2026-09-21",
+     "value": 10.0
+    },
+    {
+     "day": "2026-09-22",
+     "value": 10.0
+    },
+    {
+     "day": "2026-09-23",
+     "value": 10.0
+    },
+    {
+     "day": "2026-09-24",
+     "value": 10.0
+    },
+    {
+     "day": "2026-09-25",
+     "value": 10.0
+    },
+    {
+     "day": "2026-09-26",
+     "value": 10.0
+    },
+    {
+     "day": "2026-09-27",
+     "value": 10.0
+    },
+    {
+     "day": "2026-09-28",
+     "value": 10.0
+    },
+    {
+     "day": "2026-09-29",
+     "value": 10.0
+    },
+    {
+     "day": "2026-09-30",
+     "value": 10.0
+    }
+   ],
+   "excluded_days": []
+  },
+  "range": {
+   "current_change": 4.0,
+   "usual_range": null,
+   "unusual_below": null,
+   "unusual_above": null,
+   "history": []
+  }
+ },
+ "empty_windows": [],
+ "data_suspect": false,
+ "run_id": "old27p~kind-k1",
+ "fingerprint": "b5295abdba7d",
+ "earlier_findings": []
+}

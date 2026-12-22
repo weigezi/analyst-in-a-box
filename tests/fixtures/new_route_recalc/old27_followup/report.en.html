@@ -1,0 +1,1584 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Amount 2026-10-01~2026-10-30 · Analysis report</title>
+<style>:root{--hh:52px;--r:8px;--gap:12px;--b:#d0d7de;--mut:#57606a;--case:#1f4e79;--st:#0f766e}
+*{box-sizing:border-box}html{-webkit-text-size-adjust:100%}
+body{margin:0;font:14px/1.65 -apple-system,"PingFang SC","Noto Sans CJK SC","Microsoft YaHei",sans-serif;color:#1f2328;background:#f6f8fa}
+header{position:sticky;top:0;z-index:9;background:#fff;border-bottom:1px solid var(--b)}
+.hd{max-width:1200px;margin:0 auto;padding:0 20px;display:flex;align-items:center;gap:16px;min-height:var(--hh)}
+.hd h1{font-size:15px;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;flex:0 1 auto}
+nav.tabs{display:flex;gap:2px;overflow-x:auto;flex:1 1 auto;min-width:0;scrollbar-width:thin}
+nav.tabs button{border:0;background:none;font:inherit;padding:0 12px;height:var(--hh);cursor:pointer;color:var(--mut);white-space:nowrap;border-bottom:3px solid transparent}
+nav.tabs button.on{color:#1f2328;font-weight:600;border-bottom-color:var(--case)}
+nav.tabs .sep{width:1px;background:var(--b);margin:12px 6px;flex:none}
+nav.tabs button.st{color:var(--st)}nav.tabs button.st.on{border-bottom-color:var(--st)}
+main{max-width:1200px;margin:0 auto;padding:16px 20px 64px}
+.meta{font-size:12px;color:var(--mut);margin:0 0 12px;overflow-wrap:anywhere}
+.panel{display:none}.panel.on{display:block}
+.layer{display:inline-block;font-size:12px;font-weight:600;padding:2px 10px;border-radius:10px;margin-bottom:10px;color:#fff}
+.layer.case{background:var(--case)}.layer.struct{background:var(--st)}
+.hero{background:var(--case);color:#fff;border-radius:var(--r);padding:16px 20px}.hk{font-size:12px;opacity:.8}.hv{font-size:18px;font-weight:600;line-height:1.55}.hn{font-size:12px;opacity:.75;margin-top:4px}
+.hero .num{color:#fff;border-bottom-color:rgba(255,255,255,.6)}
+.cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--gap);margin:var(--gap) 0}.cards.c4{grid-template-columns:repeat(4,minmax(0,1fr))}
+.kv{background:#fff;border:1px solid var(--b);border-left:4px solid #1a7f37;border-radius:var(--r);padding:10px 12px;min-width:0}
+.kv .k{font-size:12px;color:var(--mut)}.kv .v{overflow-wrap:anywhere}.kv .v.big{font-size:22px;font-weight:600}
+.kv.bad{border-left-color:#cf222e;background:#fff5f5}.kv.warn{border-left-color:#bf8700;background:#fffbea}.kv.miss{border-left-color:#8c959f}.kv.struct{border-left-color:var(--st);background:#f0fdfa}
+.sec,.stage{background:#fff;border:1px solid var(--b);border-radius:var(--r);padding:14px 18px;margin:var(--gap) 0;min-width:0}
+h3{font-size:16px;margin:0 0 8px}h4{font-size:14px;margin:14px 0 6px}.note{font-size:12px;color:var(--mut);margin:6px 0}
+.sub{font-size:12px;color:var(--mut)}.warn{color:#9a6700}
+.pyr{margin:0;padding-left:20px}.pyr li{margin:4px 0}
+.banner{background:#f0fdfa;border:1px solid #99f6e4;border-radius:var(--r);padding:10px 14px;margin-bottom:var(--gap)}
+.g2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--gap)}.g2>.sec{margin:0}.g2+.g2,.g2+.sec{margin-top:var(--gap)}
+.g3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--gap)}
+figure.chart{margin:0;background:#fafbfc;border:1px solid #eaeef2;border-radius:var(--r);padding:8px;min-width:0}
+figure.chart svg{display:block;width:100%;height:auto}figcaption{font-size:12px;color:var(--mut);margin-top:4px;overflow-wrap:anywhere}
+.tw{overflow-x:auto;margin:6px 0}table{border-collapse:collapse;width:100%;table-layout:fixed;font-size:13px}
+th,td{border:1px solid #e5e8eb;padding:6px 8px;text-align:left;vertical-align:top;overflow-wrap:anywhere}th{background:#f6f8fa;font-weight:600}
+td.r,th.r{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+table.kvt td:first-child{background:#fafbfc}
+code{font:12px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;background:#f3f4f6;padding:0 4px;border-radius:4px}td code,.kv code{white-space:nowrap}code.wrap{white-space:normal;overflow-wrap:anywhere;word-break:break-all}
+.pill{display:inline-block;font-size:12px;line-height:18px;padding:0 8px;border-radius:9px;white-space:nowrap;font-weight:600}
+.pill.ok{background:#dafbe1;color:#1a7f37}.pill.bad{background:#ffebe9;color:#cf222e}.pill.warn{background:#fff8c5;color:#9a6700}.pill.skip{background:#eaeef2;color:#57606a}.pill.struct{background:#ccfbf1;color:var(--st)}
+.num{position:relative;cursor:pointer;border-bottom:1px dashed currentColor;outline:none;white-space:nowrap}
+.num .pop{display:none;position:absolute;left:0;top:calc(100% + 6px);z-index:20;background:#1f2328;color:#fff;font-size:12px;font-weight:400;line-height:1.5;padding:6px 10px;border-radius:6px;width:max-content;max-width:min(420px,80vw);white-space:normal;overflow-wrap:anywhere}
+.num .pop b{display:block;color:#9ecbff}.num .pop code{background:none;color:#fff;padding:0}
+.num:hover .pop,.num:focus .pop{display:block}
+.flow{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;align-items:stretch}
+.cell{overflow-wrap:anywhere;cursor:pointer;display:flex;flex-direction:column;background:#fff;border:2px solid var(--b);border-radius:var(--r);padding:10px;text-decoration:none;color:inherit;font-size:13px;min-width:0}
+.cell:hover{box-shadow:0 2px 8px rgba(0,0,0,.12)}.cell p{margin:6px 0 0}.cell .cg{margin-top:auto;padding-top:6px;color:#9a6700;font-size:12px}.cell .cg.none{visibility:hidden}
+.ch{display:flex;flex-direction:column;align-items:flex-start;gap:4px}.ch b{font-size:14px;line-height:1.35}.cs{font-size:12px;color:var(--mut)}
+.cell.done{border-color:#1a7f37}.cell.part{border-color:#bf8700}.cell.empty{border-style:dashed;background:#fafbfc;color:var(--mut)}.cell.ref{border-color:var(--st);background:#f0fdfa}
+.wsbar{margin-top:10px;border:2px solid var(--st);background:#f0fdfa;border-radius:var(--r);padding:8px 12px;font-size:13px}.wsbar a{color:var(--st);font-weight:600;white-space:nowrap}
+nav.jump{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:13px;margin-bottom:4px}nav.jump a{color:var(--case)}
+.stage{scroll-margin-top:calc(var(--hh) + 10px)}.stage h3{border-left:4px solid var(--case);padding-left:8px}
+.frame{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px}.frame div{background:#f6f8fa;border-radius:6px;padding:8px 10px;min-width:0}.frame span{display:block;font-size:12px;color:var(--mut)}
+.gaps{background:#fffbea;border:1px solid #eac54f;border-radius:var(--r);padding:8px 14px;margin:10px 0;font-size:13px}.gaps ul{margin:4px 0 0;padding-left:18px}
+.empty{background:#f6f8fa;border:2px dashed #afb8c1;border-radius:var(--r);padding:10px 14px;color:#424a53}
+details.trace{margin-top:10px;border-top:1px solid #eaeef2;padding-top:8px}details.trace>summary{cursor:pointer;color:var(--case);font-weight:600}
+details.raw{margin:6px 0}details.raw>summary{cursor:pointer;font-size:12px;color:var(--mut)}
+details.raw pre{margin:4px 0;max-height:320px;overflow:auto;background:#1f2328;color:#e6edf3;padding:10px;border-radius:6px;font-size:11.5px;white-space:pre-wrap;overflow-wrap:anywhere}
+.network-embed{border:1px solid var(--b);border-radius:var(--r);padding:8px;overflow:auto;max-height:720px}
+.full h3{font-size:17px;margin-top:6px}.full h4{font-size:15px}.full h5{font-size:14px;margin:10px 0 4px}
+.banners .kv{margin:0 0 8px;border-left-width:4px}.banners .kv ul{margin:4px 0 0;padding-left:18px}
+.num .pop a{display:inline-block;margin-left:6px;color:#9ecbff}
+tr.hl td{background:#fff8c5}
+.cell.bad{border-color:#cf222e}.cell .cg+.cg{margin-top:0;padding-top:2px}
+.stage .cg{margin:2px 0;color:#9a6700;font-size:13px}.stage h3 .pill{vertical-align:middle;margin-left:6px}
+.kv .v .sub{display:inline}.kv .v.big{line-height:1.3}
+blockquote{margin:8px 0;padding:4px 12px;border-left:3px solid var(--b);color:var(--mut);background:#fafbfc}blockquote p{margin:0}
+.full p{margin:6px 0}.full ul{margin:4px 0;padding-left:22px}.full table{table-layout:auto}
+iframe.network-embed,iframe.network-embed.kg{display:block;width:100%;height:960px;min-height:720px;max-height:none;padding:0;background:#fff}
+th.r,td.r{overflow:visible}
+#t-src table col:last-child{width:9em}
+#t-src th.r,#t-src td.r{white-space:normal}
+.panel{scroll-margin-top:calc(var(--hh) + 8px)}
+.layer{scroll-margin-top:calc(var(--hh) + 8px)}
+
+ul{margin:4px 0;padding-left:20px}.kvt ul{margin:0;padding-left:16px}
+/* structure layer: the same sections knowledge.html shows, in the report's colours */
+.structure h2{font-size:16px;margin:0 0 8px}.st-badge{display:inline-block;padding:0 8px;border-radius:999px;background:var(--st);color:#fff;font-size:11px;line-height:18px;font-weight:500;margin-right:4px;vertical-align:middle}
+.st-lead,.st-note{margin:0 0 8px;font-size:13px;color:var(--mut)}
+.st-writes{margin:0 0 8px;padding:8px 12px;border-radius:var(--r);background:#f0fdfa;border:1px solid #99f6e4;font-size:13px}.st-writes span{color:var(--mut)}
+.st-h{margin:14px 0 8px;font-size:13px;color:var(--mut);font-weight:600}
+.st-cards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--gap)}
+.st-card{display:flex;flex-direction:column;gap:2px;padding:12px 14px;border-radius:var(--r);background:#fff;min-width:0}
+.st-card.fact{background:#eef6ff;border:2px solid var(--case)}.st-card.confirm{border:2px dashed var(--case)}.st-card.none{border:2px dashed #8c959f}
+.st-n{font-size:24px;line-height:1.3;font-weight:600}.st-l{font-weight:600;font-size:13px}.st-card small{font-size:12px;color:var(--mut)}
+.st-chips{margin:4px 0 0;display:flex;flex-wrap:wrap;gap:4px}.st-chips span{padding:0 8px;border-radius:999px;background:#f3f4f6;font-size:11px;line-height:18px;color:#424a53}
+.st-warn{margin:0;color:#9a6700;font-size:13px}
+.st-sec{margin:8px 0 0;border-top:1px solid #eaeef2}.st-sec>summary{cursor:pointer;padding:8px 0;font-weight:600;font-size:13px}
+.st-count{margin-left:4px;padding:0 8px;border-radius:999px;background:#f3f4f6;font-size:11px;font-weight:500;color:var(--mut)}
+.st-scroll{overflow-x:auto}.st-table{border-collapse:collapse;width:100%;table-layout:auto;font-size:13px}
+.st-table th{white-space:nowrap}.st-table.num td+td,.st-table.num th+th{text-align:right}
+.st-star{color:#9a6700;font-size:11px}
+.tier{display:inline-block;padding:0 8px;border-radius:6px;font-size:11px;line-height:18px;background:#fff;white-space:nowrap}
+.tier.fact{background:#eef6ff;border:2px solid var(--case)}.tier.confirm{border:2px dashed var(--case);color:#9a6700}.tier.inference{border:2px dotted #8c959f;color:#424a53}.tier.retired{background:#eaeef2;border:1px solid #afb8c1;color:#6e7781}.tier.none{border:2px dashed #8c959f;color:#424a53}
+.add{font-size:12px}.add.additive{color:var(--st)}.add.distinct_count,.add.non_additive{color:#9a6700}
+.st-tiles{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 8px}.st-tile{min-width:128px;padding:8px 14px;border-radius:var(--r);background:#f6f8fa;display:flex;flex-direction:column}
+.st-tile b{font-size:20px;line-height:1.4}.st-tile span{font-size:12px;color:#424a53}.st-tile small{font-size:11px;color:var(--mut)}
+.st-none{margin:0 0 8px;color:var(--mut)}.changed{color:#9a6700}.same{color:var(--st)}
+@media (max-width:860px){.st-cards{grid-template-columns:repeat(2,minmax(0,1fr))}iframe.network-embed{height:640px}}
+@media print{iframe.network-embed{display:none}}
+@media (max-width:1100px){.cards.c4{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:560px){.cards,.cards.c4{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:860px){.cards{grid-template-columns:repeat(2,minmax(0,1fr))}.g2{grid-template-columns:minmax(0,1fr)}.hd{flex-wrap:wrap;gap:0}.hd h1{width:100%;padding-top:8px}nav.tabs button{height:40px}main{padding:12px}.hv{font-size:16px}}
+@media print{header{position:static}nav.tabs{display:none}.panel{display:block!important;break-before:page}.panel:first-of-type{break-before:auto}
+ details{display:block}details>summary{display:none}details:not(.raw)>*{display:block}details.raw{display:none}
+ .num .pop{display:none!important}.num{border-bottom:0}
+ body{background:#fff;font-size:12px}.sec,.stage,.kv,figure.chart,tr,.cell{break-inside:avoid}.flow{grid-template-columns:repeat(4,1fr)}.g2,.g3{grid-template-columns:1fr 1fr}.tw{overflow:visible}.sec.full,.stage{break-inside:auto}.layer{display:block;width:max-content}.layer,h3,h4{break-after:avoid}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
+</style>
+</head>
+<body>
+<header><div class="hd"><h1>Amount 2026-10-01~2026-10-30</h1>
+<nav class="tabs" aria-label="Analysis report">
+<button data-t="sum" class="on">This conclusion</button>
+<button data-t="full">Full report</button>
+<button data-t="grid">Cells / stages</button>
+<button data-t="trace">Process &amp; trace</button>
+<button data-t="src">Sources</button>
+<span class="sep"></span>
+<button data-t="struct" class="st">Saved in workspace</button>
+</nav></div></header>
+<main>
+<p class="meta">Run old27p~kind-k1 · metric amount · current 2026-10-01~2026-10-30 vs 2026-09-01~2026-09-30 · written CREATED_AT · <a href="report.zh.html">中文</a></p>
+
+<section class="panel on" id="t-sum">
+<div class="layer case">Case layer · this question</div>
+<div class="hero"><div class="hk">In one sentence</div><div class="hv"><b>Amount</b> (2026-10-01~2026-10-30 vs 2026-09-01~2026-09-30) was up 1,200 on the base (<span class="num" tabindex="0">+400.0%<span class="pop"><b>Source</b>record.json · <code>qualify.current_change</code> <a href="#src-6" data-go="src" data-anchor="src-6">see in Sources</a></span></span>, <span class="num" tabindex="0">300.00<span class="pop"><b>Source</b>record.json · <code>qualify.total_base</code> <a href="#src-15" data-go="src" data-anchor="src-15">see in Sources</a></span></span> → <span class="num" tabindex="0">1,500<span class="pop"><b>Source</b>record.json · <code>qualify.total_cur</code> <a href="#src-16" data-go="src" data-anchor="src-16">see in Sources</a></span></span>).</div><div class="hn">Dashed numbers open: they say which file and field they come from.</div></div>
+<div class="cards"><div class="kv miss"><div class="k">Change</div><div class="v big">—</div><div class="sub"><span class="num" tabindex="0">+400.0%<span class="pop"><b>Source</b>record.json · <code>qualify.current_change</code> <a href="#src-6" data-go="src" data-anchor="src-6">see in Sources</a></span></span></div></div><div class="kv miss"><div class="k">Base → current</div><div class="v"><span class="num" tabindex="0">300.00<span class="pop"><b>Source</b>record.json · <code>qualify.total_base</code> <a href="#src-15" data-go="src" data-anchor="src-15">see in Sources</a></span></span> → <span class="num" tabindex="0">1,500<span class="pop"><b>Source</b>record.json · <code>qualify.total_cur</code> <a href="#src-16" data-go="src" data-anchor="src-16">see in Sources</a></span></span></div></div><div class="kv "><div class="k">Is it unusual</div><div class="v"><span class="pill ok">within the usual range</span> History is too short to tell.</div></div></div>
+<div class="cards c4"><div class="kv "><div class="k">Data health</div><div class="v big"><span class="num" tabindex="0">7/7<span class="pop"><b>Source</b>record.json · <code>quality.checks[status==ok]</code> <a href="#src-10" data-go="src" data-anchor="src-10">see in Sources</a></span></span> <span class="sub">all pass</span></div></div><div class="kv "><div class="k">Arithmetic (blocks if failed)</div><div class="v big"><span class="num" tabindex="0">7/7<span class="pop"><b>Source</b>record.json · <code>checks[tier==wrong &amp; pass]</code> <a href="#src-11" data-go="src" data-anchor="src-11">see in Sources</a></span></span> <span class="sub">all pass</span></div></div><div class="kv "><div class="k">Data (marks suspect)</div><div class="v big"><span class="num" tabindex="0">4/4<span class="pop"><b>Source</b>record.json · <code>checks[tier==data &amp; pass]</code> <a href="#src-12" data-go="src" data-anchor="src-12">see in Sources</a></span></span> <span class="sub">all pass</span></div></div><div class="kv "><div class="k">Evidence (reference only)</div><div class="v big"><span class="num" tabindex="0">4/4<span class="pop"><b>Source</b>record.json · <code>checks[tier==evidence &amp; pass]</code> <a href="#src-13" data-go="src" data-anchor="src-13">see in Sources</a></span></span> <span class="sub">all pass</span></div></div></div>
+<div class="cards"><div class="kv warn"><div class="k">Coverage</div><div class="v big"><span class="num" tabindex="0">0.0%<span class="pop"><b>Source</b>record.json · <code>coverage.share</code> <a href="#src-17" data-go="src" data-anchor="src-17">see in Sources</a></span></span></div><div class="sub">Says where it moved, not why</div></div><div class="kv miss"><div class="k">Report fingerprint</div><div class="v"><code>b5295abdba7d</code></div><div class="sub">recomputed: same</div></div><div class="kv struct"><div class="k">Written to the workspace</div><div class="v big"><span class="num" tabindex="0">0<span class="pop"><b>Source</b>record.json · <code>writes</code> <a href="#src-14" data-go="src" data-anchor="src-14">see in Sources</a></span></span></div><div class="sub">A question only reads the workspace; only a correction writes to it.</div></div></div>
+<div class="sec"><h3>Three lines</h3><ol class="pyr"><li><b>Where it moved</b>: No cut was made in this run, so there is no breakdown.<br>No breakdown was computed, so no cause is named.</li><li><b>Is it unusual</b>: Not enough history (0 periods) to say whether this period is unusual.</li><li><b>Clues</b>: none</li></ol></div>
+<div class="sec"><h3>Past periods&#x27; change, and where this one falls</h3><p class="note">History is too short to draw a range.</p></div>
+<div class="sec"><h3>Breakdown charts</h3><div class="g2"><figure class="chart"><svg width="680" height="276" viewBox="0 0 680 276" font-family="sans-serif" font-size="12">
+<text x="10" y="18" font-weight="bold">Day by day</text>
+<polyline points="60.0,210.0 80.7,210.0 101.4,210.0 122.1,210.0 142.8,210.0 163.4,210.0 184.1,210.0 204.8,210.0 225.5,210.0 246.2,210.0 266.9,210.0 287.6,210.0 308.3,210.0 329.0,210.0 349.7,210.0 370.3,210.0 391.0,210.0 411.7,210.0 432.4,210.0 453.1,210.0 473.8,210.0 494.5,210.0 515.2,210.0 535.9,210.0 556.6,210.0 577.2,210.0 597.9,210.0 618.6,210.0 639.3,210.0 660.0,210.0" fill="none" stroke="#999999" stroke-width="2" stroke-dasharray="5,4"/>
+<polyline points="60.0,30.0 80.7,30.0 101.4,30.0 122.1,30.0 142.8,30.0 163.4,30.0 184.1,30.0 204.8,30.0 225.5,30.0 246.2,30.0 266.9,30.0 287.6,30.0 308.3,30.0 329.0,30.0 349.7,30.0 370.3,30.0 391.0,30.0 411.7,30.0 432.4,30.0 453.1,30.0 473.8,30.0 494.5,30.0 515.2,30.0 535.9,30.0 556.6,30.0 577.2,30.0 597.9,30.0 618.6,30.0 639.3,30.0 660.0,30.0" fill="none" stroke="#0072B2" stroke-width="2.5"/>
+<circle cx="60.0" cy="30.0" r="3" fill="#0072B2"/>
+<text x="60.0" y="256" text-anchor="middle" fill="#0072B2">+40.00</text>
+<text x="60.0" y="240" text-anchor="middle">10-01</text>
+<circle cx="80.7" cy="30.0" r="3" fill="#0072B2"/>
+<circle cx="101.4" cy="30.0" r="3" fill="#0072B2"/>
+<circle cx="122.1" cy="30.0" r="3" fill="#0072B2"/>
+<text x="122.1" y="240" text-anchor="middle">10-04</text>
+<circle cx="142.8" cy="30.0" r="3" fill="#0072B2"/>
+<circle cx="163.4" cy="30.0" r="3" fill="#0072B2"/>
+<circle cx="184.1" cy="30.0" r="3" fill="#0072B2"/>
+<text x="184.1" y="240" text-anchor="middle">10-07</text>
+<circle cx="204.8" cy="30.0" r="3" fill="#0072B2"/>
+<circle cx="225.5" cy="30.0" r="3" fill="#0072B2"/>
+<circle cx="246.2" cy="30.0" r="3" fill="#0072B2"/>
+<text x="246.2" y="240" text-anchor="middle">10-10</text>
+<circle cx="266.9" cy="30.0" r="3" fill="#0072B2"/>
+<circle cx="287.6" cy="30.0" r="3" fill="#0072B2"/>
+<circle cx="308.3" cy="30.0" r="3" fill="#0072B2"/>
+<text x="308.3" y="240" text-anchor="middle">10-13</text>
+<circle cx="329.0" cy="30.0" r="3" fill="#0072B2"/>
+<circle cx="349.7" cy="30.0" r="3" fill="#0072B2"/>
+<circle cx="370.3" cy="30.0" r="3" fill="#0072B2"/>
+<text x="370.3" y="240" text-anchor="middle">10-16</text>
+<circle cx="391.0" cy="30.0" r="3" fill="#0072B2"/>
+<circle cx="411.7" cy="30.0" r="3" fill="#0072B2"/>
+<circle cx="432.4" cy="30.0" r="3" fill="#0072B2"/>
+<text x="432.4" y="240" text-anchor="middle">10-19</text>
+<circle cx="453.1" cy="30.0" r="3" fill="#0072B2"/>
+<circle cx="473.8" cy="30.0" r="3" fill="#0072B2"/>
+<circle cx="494.5" cy="30.0" r="3" fill="#0072B2"/>
+<text x="494.5" y="240" text-anchor="middle">10-22</text>
+<circle cx="515.2" cy="30.0" r="3" fill="#0072B2"/>
+<circle cx="535.9" cy="30.0" r="3" fill="#0072B2"/>
+<circle cx="556.6" cy="30.0" r="3" fill="#0072B2"/>
+<text x="556.6" y="240" text-anchor="middle">10-25</text>
+<circle cx="577.2" cy="30.0" r="3" fill="#0072B2"/>
+<circle cx="597.9" cy="30.0" r="3" fill="#0072B2"/>
+<circle cx="618.6" cy="30.0" r="3" fill="#0072B2"/>
+<text x="618.6" y="240" text-anchor="middle">10-28</text>
+<circle cx="639.3" cy="30.0" r="3" fill="#0072B2"/>
+<circle cx="660.0" cy="30.0" r="3" fill="#0072B2"/>
+<text x="54" y="34.0" text-anchor="end">50.00</text>
+<text x="54" y="214.0" text-anchor="end">10.00</text>
+<text x="480" y="18" fill="#0072B2">— Current</text><text x="570" y="18" fill="#424a53">- - Base</text>
+</svg></figure></div></div>
+<div class="sec"><h3>Who does what</h3><p>No actions recorded yet.</p></div>
+</section>
+
+<section class="panel" id="t-full">
+<div class="layer case">Case layer · this question</div>
+<div class="sec full"><p class="note">The full text of report.en.md with the charts in place; same words, laid out as a page.</p><h3>Amount 2026-10-01~2026-10-30</h3>
+<h4>Conclusion</h4>
+<p><b>Amount</b> (2026-10-01~2026-10-30 vs 2026-09-01~2026-09-30) was up 1,200 on the base (+400.0%, 300.00 → 1,500).</p>
+<p>No cut was made in this run, so there is no breakdown.</p>
+<h4>Is it unusual?</h4>
+<p>Not enough history (0 periods) to say whether this period is unusual.</p>
+<h4>Breakdown</h4>
+<figure class="chart"><svg width="680" height="276" viewBox="0 0 680 276" font-family="sans-serif" font-size="12">
+<text x="10" y="18" font-weight="bold">Day by day</text>
+<polyline points="60.0,210.0 80.7,210.0 101.4,210.0 122.1,210.0 142.8,210.0 163.4,210.0 184.1,210.0 204.8,210.0 225.5,210.0 246.2,210.0 266.9,210.0 287.6,210.0 308.3,210.0 329.0,210.0 349.7,210.0 370.3,210.0 391.0,210.0 411.7,210.0 432.4,210.0 453.1,210.0 473.8,210.0 494.5,210.0 515.2,210.0 535.9,210.0 556.6,210.0 577.2,210.0 597.9,210.0 618.6,210.0 639.3,210.0 660.0,210.0" fill="none" stroke="#999999" stroke-width="2" stroke-dasharray="5,4"/>
+<polyline points="60.0,30.0 80.7,30.0 101.4,30.0 122.1,30.0 142.8,30.0 163.4,30.0 184.1,30.0 204.8,30.0 225.5,30.0 246.2,30.0 266.9,30.0 287.6,30.0 308.3,30.0 329.0,30.0 349.7,30.0 370.3,30.0 391.0,30.0 411.7,30.0 432.4,30.0 453.1,30.0 473.8,30.0 494.5,30.0 515.2,30.0 535.9,30.0 556.6,30.0 577.2,30.0 597.9,30.0 618.6,30.0 639.3,30.0 660.0,30.0" fill="none" stroke="#0072B2" stroke-width="2.5"/>
+<circle cx="60.0" cy="30.0" r="3" fill="#0072B2"/>
+<text x="60.0" y="256" text-anchor="middle" fill="#0072B2">+40.00</text>
+<text x="60.0" y="240" text-anchor="middle">10-01</text>
+<circle cx="80.7" cy="30.0" r="3" fill="#0072B2"/>
+<circle cx="101.4" cy="30.0" r="3" fill="#0072B2"/>
+<circle cx="122.1" cy="30.0" r="3" fill="#0072B2"/>
+<text x="122.1" y="240" text-anchor="middle">10-04</text>
+<circle cx="142.8" cy="30.0" r="3" fill="#0072B2"/>
+<circle cx="163.4" cy="30.0" r="3" fill="#0072B2"/>
+<circle cx="184.1" cy="30.0" r="3" fill="#0072B2"/>
+<text x="184.1" y="240" text-anchor="middle">10-07</text>
+<circle cx="204.8" cy="30.0" r="3" fill="#0072B2"/>
+<circle cx="225.5" cy="30.0" r="3" fill="#0072B2"/>
+<circle cx="246.2" cy="30.0" r="3" fill="#0072B2"/>
+<text x="246.2" y="240" text-anchor="middle">10-10</text>
+<circle cx="266.9" cy="30.0" r="3" fill="#0072B2"/>
+<circle cx="287.6" cy="30.0" r="3" fill="#0072B2"/>
+<circle cx="308.3" cy="30.0" r="3" fill="#0072B2"/>
+<text x="308.3" y="240" text-anchor="middle">10-13</text>
+<circle cx="329.0" cy="30.0" r="3" fill="#0072B2"/>
+<circle cx="349.7" cy="30.0" r="3" fill="#0072B2"/>
+<circle cx="370.3" cy="30.0" r="3" fill="#0072B2"/>
+<text x="370.3" y="240" text-anchor="middle">10-16</text>
+<circle cx="391.0" cy="30.0" r="3" fill="#0072B2"/>
+<circle cx="411.7" cy="30.0" r="3" fill="#0072B2"/>
+<circle cx="432.4" cy="30.0" r="3" fill="#0072B2"/>
+<text x="432.4" y="240" text-anchor="middle">10-19</text>
+<circle cx="453.1" cy="30.0" r="3" fill="#0072B2"/>
+<circle cx="473.8" cy="30.0" r="3" fill="#0072B2"/>
+<circle cx="494.5" cy="30.0" r="3" fill="#0072B2"/>
+<text x="494.5" y="240" text-anchor="middle">10-22</text>
+<circle cx="515.2" cy="30.0" r="3" fill="#0072B2"/>
+<circle cx="535.9" cy="30.0" r="3" fill="#0072B2"/>
+<circle cx="556.6" cy="30.0" r="3" fill="#0072B2"/>
+<text x="556.6" y="240" text-anchor="middle">10-25</text>
+<circle cx="577.2" cy="30.0" r="3" fill="#0072B2"/>
+<circle cx="597.9" cy="30.0" r="3" fill="#0072B2"/>
+<circle cx="618.6" cy="30.0" r="3" fill="#0072B2"/>
+<text x="618.6" y="240" text-anchor="middle">10-28</text>
+<circle cx="639.3" cy="30.0" r="3" fill="#0072B2"/>
+<circle cx="660.0" cy="30.0" r="3" fill="#0072B2"/>
+<text x="54" y="34.0" text-anchor="end">50.00</text>
+<text x="54" y="214.0" text-anchor="end">10.00</text>
+<text x="480" y="18" fill="#0072B2">— Current</text><text x="570" y="18" fill="#424a53">- - Base</text>
+</svg><figcaption>Day by day</figcaption></figure>
+<h4>Why</h4>
+<p>No breakdown was computed, so no cause is named.</p>
+<h4>What this report did not check</h4>
+<ul><li>Used: the sum of <code>amount</code> in <code>orders</code> (dated by <code>day</code>).</li><li>The number is those columns taken as they are, so it is gross unless the column itself or a removal rule below already leaves refunds and returns out. The numbers come only from the tables listed above.</li><li>No cut was made.</li><li>Could be cut by but was not: Channel (<code>channel</code>), Kind (<code>kind</code>), Region (<code>region</code>).</li><li>No rule removes cancelled or reversed rows, so any such rows are counted in every number.</li><li>No outside event (a campaign, a holiday, a price change) was checked against this change.</li><li>No market or peer figures were compared.</li><li>11 pre-delivery checks ran; none failed. Data notes raised: 0.</li></ul>
+<h4>Who should act</h4>
+<p>No actions recorded yet.</p>
+<h4>Appendix: what this run used</h4>
+<ul><li>Definitions version: project.yaml <code>963c6658af4b</code>, model.yaml <code>c3512980303d</code>, rules.yaml <code>44ee4913c528</code>, world.yaml <code>11eb84488ee6</code></li><li>Rules that fired: <code>qualify.unusual</code> row 2 → verdict=within usual range; <code>qualify.market</code> row 2 → verdict=no market data</li><li>Pre-delivery checks: The workspace settings load without contradictions pass; Data quality pass; Both periods compared on equal footing pass; The base period has data pass; Every cut by dimension can be computed pass; Every term of the formula can be computed pass; Part-over-whole ratios stay within [0, 1] pass; The groups add up to the total pass; Every breakdown adds up to the total change pass; The shares of each breakdown add up to 100% pass; The main chart steps add up to the net change skipped</li><li>Evidence checks (do not stop the report): Every place the change sits either has a cause or is flagged as not having one pass; Every cited cause can explain this change pass; Outside events are not stated as fact pass; Every decision to go on or stop followed rules written down beforehand pass</li></ul>
+<p>Hypothesis card: no onboarding exploration; the analysis skipped the direction check in Confirm the map.</p></div>
+</section>
+
+<section class="panel" id="t-grid">
+<div class="layer case">Case layer · this question</div>
+<div class="sec"><h3>Every step this question went through</h3><p class="note">Click a cell to jump to that step&#x27;s trace. Green: output; amber: has a gap; red: has a problem; grey dashed: no output; teal: from the structure layer.</p><div class="flow"><div class="cell ref" role="link" tabindex="0" data-go="trace" data-anchor="intake"><div class="ch"><b>Intake</b><span class="pill struct">from structure</span></div><div class="cs">build the workspace (once, reused)</div><p><span class="num" tabindex="0">1<span class="pop"><b>Source</b>project.yaml · <code>sources</code> <a href="#src-1" data-go="src" data-anchor="src-1">see in Sources</a></span></span> data sources · <span class="num" tabindex="0">1<span class="pop"><b>Source</b>model.yaml · <code>metrics</code> <a href="#src-2" data-go="src" data-anchor="src-2">see in Sources</a></span></span> metrics · <span class="num" tabindex="0">3<span class="pop"><b>Source</b>model.yaml · <code>dimensions</code> <a href="#src-3" data-go="src" data-anchor="src-3">see in Sources</a></span></span> dimensions, saved in the workspace; this question did not redo or change them.</p><p class="cg none">&nbsp;</p></div><div class="cell part" role="link" tabindex="0" data-go="trace" data-anchor="p0"><div class="ch"><b>Clarify the question</b><span class="pill warn">has a gap</span></div><div class="cs">what, against what</div><p>Metric Amount, current 2026-10-01~2026-10-30, against 2026-09-01~2026-09-30 (window you gave).</p><p class="cg">The question was not recorded in your words, and nothing records that you confirmed the metric and the comparison.</p></div><div class="cell done" role="link" tabindex="0" data-go="trace" data-anchor="p1"><div class="ch"><b>Data health check</b><span class="pill ok">done</span></div><div class="cs">can the numbers be trusted</div><p><span class="num" tabindex="0">7<span class="pop"><b>Source</b>record.json · <code>quality.checks[status==ok]</code> <a href="#src-4" data-go="src" data-anchor="src-4">see in Sources</a></span></span> of <span class="num" tabindex="0">7<span class="pop"><b>Source</b>record.json · <code>quality.checks</code> <a href="#src-5" data-go="src" data-anchor="src-5">see in Sources</a></span></span> health checks pass.</p><p class="cg none">&nbsp;</p></div><div class="cell part" role="link" tabindex="0" data-go="trace" data-anchor="p2"><div class="ch"><b>Break it down</b><span class="pill warn">has a gap</span></div><div class="cs">which slice moved (by script)</div><p>Change <span class="num" tabindex="0">+400.0%<span class="pop"><b>Source</b>record.json · <code>qualify.current_change</code> <a href="#src-6" data-go="src" data-anchor="src-6">see in Sources</a></span></span>, within the usual range (robust z <span class="num" tabindex="0">—<span class="pop"><b>Source</b>record.json · <code>qualify.robust_z</code> <a href="#src-7" data-go="src" data-anchor="src-7">see in Sources</a></span></span>); <span class="num" tabindex="0">0<span class="pop"><b>Source</b>record.json · <code>horizontal</code> <a href="#src-8" data-go="src" data-anchor="src-8">see in Sources</a></span></span> formula splits, <span class="num" tabindex="0">0<span class="pop"><b>Source</b>record.json · <code>cuts</code> <a href="#src-9" data-go="src" data-anchor="src-9">see in Sources</a></span></span> cuts.</p><p class="cg">No breakdown was computed: none.</p></div><div class="cell empty" role="link" tabindex="0" data-go="trace" data-anchor="p3"><div class="ch"><b>Reality check</b><span class="pill skip">no output</span></div><div class="cs">what happened in reality</div><p>No output: no change was concentrated enough to explain, or the workspace has no cause on record to cite.</p><p class="cg none">&nbsp;</p></div><div class="cell empty" role="link" tabindex="0" data-go="trace" data-anchor="p4"><div class="ch"><b>Actions &amp; owners</b><span class="pill skip">no output</span></div><div class="cs">who does what</div><p>No output: no owner or action is recorded for these places in the workspace.</p><p class="cg none">&nbsp;</p></div><div class="cell done" role="link" tabindex="0" data-go="trace" data-anchor="p5"><div class="ch"><b>Report</b><span class="pill ok">done</span></div><div class="cs">deliver and self-check</div><p>health <span class="num" tabindex="0">7/7<span class="pop"><b>Source</b>record.json · <code>quality.checks[status==ok]</code> <a href="#src-10" data-go="src" data-anchor="src-10">see in Sources</a></span></span> · arithmetic <span class="num" tabindex="0">7/7<span class="pop"><b>Source</b>record.json · <code>checks[tier==wrong &amp; pass]</code> <a href="#src-11" data-go="src" data-anchor="src-11">see in Sources</a></span></span> · data <span class="num" tabindex="0">4/4<span class="pop"><b>Source</b>record.json · <code>checks[tier==data &amp; pass]</code> <a href="#src-12" data-go="src" data-anchor="src-12">see in Sources</a></span></span> · evidence <span class="num" tabindex="0">4/4<span class="pop"><b>Source</b>record.json · <code>checks[tier==evidence &amp; pass]</code> <a href="#src-13" data-go="src" data-anchor="src-13">see in Sources</a></span></span>; written to the workspace: <span class="num" tabindex="0">0<span class="pop"><b>Source</b>record.json · <code>writes</code> <a href="#src-14" data-go="src" data-anchor="src-14">see in Sources</a></span></span>.</p><p class="cg none">&nbsp;</p></div></div><div class="wsbar"><b>Workspace (structure layer)</b> Every step reads it; this question wrote 0 things back. <a href="#t-struct" data-go="struct">See what is saved →</a></div></div>
+<div class="sec"><h3>Gaps</h3><div class="tw"><table><colgroup><col style="width:110px"><col style="width:auto"><col style="width:200px"><col style="width:70px"></colgroup><tr><th>Stage</th><th>Gap</th><th>Recorded in</th><th>Source</th></tr><tr><td>Clarify the question</td><td>The question was not recorded in your words, and nothing records that you confirmed the metric and the comparison.</td><td><code class="wrap">record.json · config, notes, problems</code></td><td>script</td></tr><tr><td>Break it down</td><td>No breakdown was computed: none.</td><td><code class="wrap">record.json · qualify, horizontal, cuts, narrative</code></td><td>script</td></tr></table></div></div>
+</section>
+
+<section class="panel" id="t-trace">
+<div class="layer case">Case layer · this question</div>
+<nav class="jump">
+<a href="#intake" data-go="trace" data-anchor="intake">Intake</a><a href="#p0" data-go="trace" data-anchor="p0">Clarify the question</a><a href="#p1" data-go="trace" data-anchor="p1">Data health check</a>
+<a href="#p2" data-go="trace" data-anchor="p2">Break it down</a><a href="#p3" data-go="trace" data-anchor="p3">Reality check</a><a href="#p4" data-go="trace" data-anchor="p4">Actions &amp; owners</a><a href="#p5" data-go="trace" data-anchor="p5">Report</a>
+</nav>
+<section id="intake" class="stage"><h3>Intake <span class="pill struct">from structure</span></h3><p><span class="num" tabindex="0">1<span class="pop"><b>Source</b>project.yaml · <code>sources</code> <a href="#src-1" data-go="src" data-anchor="src-1">see in Sources</a></span></span> data sources · <span class="num" tabindex="0">1<span class="pop"><b>Source</b>model.yaml · <code>metrics</code> <a href="#src-2" data-go="src" data-anchor="src-2">see in Sources</a></span></span> metrics · <span class="num" tabindex="0">3<span class="pop"><b>Source</b>model.yaml · <code>dimensions</code> <a href="#src-3" data-go="src" data-anchor="src-3">see in Sources</a></span></span> dimensions, saved in the workspace; this question did not redo or change them.</p><details class="trace"><summary>trace: command · inputs · outputs · decisions · checks · sources</summary><div class="tw"><table class="kvt"><colgroup><col style="width:130px"><col style="width:auto"></colgroup><tr><th>Item</th><th>Content</th></tr><tr><td><b>Command</b></td><td><code>aib init / aib confirm (once, builds the workspace)</code></td></tr><tr><td><b>Inputs</b></td><td>workspace files read: <code>project.yaml</code> <code>model.yaml</code> <code>rules.yaml</code> <code>world.yaml</code></td></tr><tr><td><b>Key outputs</b></td><td><span class="num" tabindex="0">1<span class="pop"><b>Source</b>project.yaml · <code>sources</code> <a href="#src-1" data-go="src" data-anchor="src-1">see in Sources</a></span></span> data sources · <span class="num" tabindex="0">1<span class="pop"><b>Source</b>model.yaml · <code>metrics</code> <a href="#src-2" data-go="src" data-anchor="src-2">see in Sources</a></span></span> metrics · <span class="num" tabindex="0">3<span class="pop"><b>Source</b>model.yaml · <code>dimensions</code> <a href="#src-3" data-go="src" data-anchor="src-3">see in Sources</a></span></span> dimensions, saved in the workspace; this question did not redo or change them.</td></tr><tr><td><b>Decisions</b></td><td>No decision table was used in this stage.</td></tr><tr><td><b>Checks</b></td><td><ul><li><span class="pill ok">✓</span> The workspace settings load without contradictions <span class="sub">(wrong; <code>workspace_valid</code>)</span></li></ul></td></tr><tr><td><b>Sources</b></td><td><code>project.yaml 963c6658af4b</code> · <code>model.yaml c3512980303d</code> · <code>rules.yaml 44ee4913c528</code> · <code>world.yaml 11eb84488ee6</code> · <code>record.json · definitions</code></td></tr></table></div><details class="raw"><summary>Raw JSON</summary><pre>{
+ &quot;project.yaml&quot;: &quot;963c6658af4b&quot;,
+ &quot;model.yaml&quot;: &quot;c3512980303d&quot;,
+ &quot;rules.yaml&quot;: &quot;44ee4913c528&quot;,
+ &quot;world.yaml&quot;: &quot;11eb84488ee6&quot;
+}</pre></details></details></section>
+<section id="p0" class="stage"><h3>Clarify the question <span class="pill warn">has a gap</span></h3><p>Metric Amount, current 2026-10-01~2026-10-30, against 2026-09-01~2026-09-30 (window you gave).</p><div class=gaps><p class="cg">The question was not recorded in your words, and nothing records that you confirmed the metric and the comparison.</p></div><details class="trace"><summary>trace: command · inputs · outputs · decisions · checks · sources</summary><div class="tw"><table class="kvt"><colgroup><col style="width:130px"><col style="width:auto"></colgroup><tr><th>Item</th><th>Content</th></tr><tr><td><b>Steps in this stage</b></td><td><code>frame</code></td></tr><tr><td><b>Command</b></td><td><code class="wrap">aib run --workspace &#x27;&lt;workspace&gt;&#x27; --metric amount --current 2026-10-01 2026-10-30 --base 2026-09-01 2026-09-30 --filter channel=app --filter region=west --filter kind=k1</code></td></tr><tr><td><b>Inputs</b></td><td><code class="wrap">{&quot;metric&quot;: &quot;amount&quot;, &quot;current&quot;: [&quot;2026-10-01&quot;, &quot;2026-10-30&quot;], &quot;base&quot;: [&quot;2026-09-01&quot;, &quot;2026-09-30&quot;], &quot;scope&quot;: &quot;west_only&quot;, &quot;filters&quot;: {&quot;channel&quot;: &quot;app&quot;, &quot;region&quot;: &quot;west&quot;, &quot;kind&quot;: &quot;k1&quot;}, &quot;parent_run&quot;: &quot;old27p&quot;, &quot;parent_slot&quot;: &quot;kind=k1&quot;, &quot;id&quot;: &quot;old27p~kind-k1&quot;}</code></td></tr><tr><td><b>Key outputs</b></td><td>2026-10-01~2026-10-30 / 2026-09-01~2026-09-30 · <span class="num" tabindex="0">30<span class="pop"><b>Source</b>record.json · <code>window_days[0]</code> <a href="#src-18" data-go="src" data-anchor="src-18">see in Sources</a></span></span> / <span class="num" tabindex="0">30<span class="pop"><b>Source</b>record.json · <code>window_days[1]</code> <a href="#src-19" data-go="src" data-anchor="src-19">see in Sources</a></span></span> · order=first · per_day=False</td></tr><tr><td><b>Decisions</b></td><td><ul><li><code>card</code> &quot;absent&quot;</li><li><code>reason</code> &quot;no exploration&quot;</li><li><code>skipped_dimension</code> &quot;channel&quot;</li><li><code>reason</code> &quot;question_scope_filter&quot;</li><li><code>skipped_dimension</code> &quot;kind&quot;</li><li><code>reason</code> &quot;question_scope_filter&quot;</li><li><code>skipped_dimension</code> &quot;region&quot;</li><li><code>reason</code> &quot;question_scope_filter&quot;</li></ul></td></tr><tr><td><b>Checks</b></td><td><ul><li><span class="pill ok">✓</span> The workspace settings load without contradictions <span class="sub">(wrong; <code>workspace_valid</code>)</span></li><li><span class="pill ok">✓</span> Both periods compared on equal footing <span class="sub">(data; <code>windows_same_length</code>)</span></li></ul></td></tr><tr><td><b>Sources</b></td><td><code>config</code> · <code>current</code> · <code>base</code> · <code>window_days</code> · <code>notes</code> · <code>problems</code></td></tr></table></div><details class="raw"><summary>Raw JSON</summary><pre>{
+ &quot;config&quot;: {
+  &quot;metric&quot;: &quot;amount&quot;,
+  &quot;current&quot;: [
+   &quot;2026-10-01&quot;,
+   &quot;2026-10-30&quot;
+  ],
+  &quot;base&quot;: [
+   &quot;2026-09-01&quot;,
+   &quot;2026-09-30&quot;
+  ],
+  &quot;scope&quot;: &quot;west_only&quot;,
+  &quot;filters&quot;: {
+   &quot;channel&quot;: &quot;app&quot;,
+   &quot;region&quot;: &quot;west&quot;,
+   &quot;kind&quot;: &quot;k1&quot;
+  },
+  &quot;parent_run&quot;: &quot;old27p&quot;,
+  &quot;parent_slot&quot;: &quot;kind=k1&quot;,
+  &quot;id&quot;: &quot;old27p~kind-k1&quot;
+ },
+ &quot;current&quot;: [
+  &quot;2026-10-01&quot;,
+  &quot;2026-10-30&quot;
+ ],
+ &quot;base&quot;: [
+  &quot;2026-09-01&quot;,
+  &quot;2026-09-30&quot;
+ ],
+ &quot;window_days&quot;: [
+  30,
+  30
+ ],
+ &quot;days_compared&quot;: [
+  30,
+  30
+ ],
+ &quot;per_day&quot;: false,
+ &quot;order&quot;: &quot;first&quot;,
+ &quot;filters&quot;: {
+  &quot;region&quot;: &quot;west&quot;,
+  &quot;channel&quot;: &quot;app&quot;,
+  &quot;kind&quot;: &quot;k1&quot;
+ },
+ &quot;notes&quot;: [
+  {
+   &quot;card&quot;: &quot;absent&quot;,
+   &quot;reason&quot;: &quot;no exploration&quot;
+  },
+  {
+   &quot;skipped_dimension&quot;: &quot;channel&quot;,
+   &quot;reason&quot;: &quot;question_scope_filter&quot;
+  },
+  {
+   &quot;skipped_dimension&quot;: &quot;kind&quot;,
+   &quot;reason&quot;: &quot;question_scope_filter&quot;
+  },
+  {
+   &quot;skipped_dimension&quot;: &quot;region&quot;,
+   &quot;reason&quot;: &quot;question_scope_filter&quot;
+  }
+ ],
+ &quot;problems&quot;: []
+}</pre></details></details></section>
+<section id="p1" class="stage"><h3>Data health check <span class="pill ok">done</span></h3><p><span class="num" tabindex="0">7<span class="pop"><b>Source</b>record.json · <code>quality.checks[status==ok]</code> <a href="#src-4" data-go="src" data-anchor="src-4">see in Sources</a></span></span> of <span class="num" tabindex="0">7<span class="pop"><b>Source</b>record.json · <code>quality.checks</code> <a href="#src-5" data-go="src" data-anchor="src-5">see in Sources</a></span></span> health checks pass.</p><details class="trace"><summary>trace: command · inputs · outputs · decisions · checks · sources</summary><div class="tw"><table class="kvt"><colgroup><col style="width:130px"><col style="width:auto"></colgroup><tr><th>Item</th><th>Content</th></tr><tr><td><b>Steps in this stage</b></td><td><code>quality</code></td></tr><tr><td><b>Command</b></td><td><code>run.step_quality</code></td></tr><tr><td><b>Inputs</b></td><td><code>current</code> · <code>base</code> · <code>filters</code> · <code>history_pairs</code></td></tr><tr><td><b>Key outputs</b></td><td><ul><li>Calendar complete: <span class="pill ok">ok</span> <span class="sub">(block)</span></li><li>Key unique: <span class="pill ok">ok</span> <span class="sub">(block)</span></li><li>Daily volume steady: <span class="pill ok">ok</span> <span class="sub">(warn)</span></li><li>Daily value steady: <span class="pill ok">ok</span> <span class="sub">(block)</span></li><li>Row ratio: <span class="pill ok">ok</span> <span class="sub">(block)</span></li><li>No single row dominates: <span class="pill ok">ok</span> <span class="sub">(warn)</span></li><li>Dimension values stable: <span class="pill ok">ok</span> <span class="sub">(warn)</span></li></ul></td></tr><tr><td><b>Decisions</b></td><td>No decision table was used in this stage.</td></tr><tr><td><b>Checks</b></td><td><ul><li><span class="pill ok">✓</span> Data quality <span class="sub">(data; <code>data_quality</code>)</span></li></ul></td></tr><tr><td><b>Sources</b></td><td><code>quality.checks[*].status</code> · <code>quality.failed</code> · <code>quality.warned</code> · <code>quality.notes</code></td></tr></table></div><details class="raw"><summary>Raw JSON</summary><pre>{
+ &quot;status&quot;: &quot;ok&quot;,
+ &quot;suspect&quot;: false,
+ &quot;failed&quot;: [],
+ &quot;warned&quot;: [],
+ &quot;notes&quot;: [],
+ &quot;checks&quot;: [
+  {
+   &quot;check&quot;: &quot;calendar_complete&quot;,
+   &quot;status&quot;: &quot;ok&quot;,
+   &quot;level&quot;: &quot;block&quot;
+  },
+  {
+   &quot;check&quot;: &quot;key_unique&quot;,
+   &quot;status&quot;: &quot;ok&quot;,
+   &quot;level&quot;: &quot;block&quot;
+  },
+  {
+   &quot;check&quot;: &quot;daily_volume_steady&quot;,
+   &quot;status&quot;: &quot;ok&quot;,
+   &quot;level&quot;: &quot;warn&quot;
+  },
+  {
+   &quot;check&quot;: &quot;daily_value_steady&quot;,
+   &quot;status&quot;: &quot;ok&quot;,
+   &quot;level&quot;: &quot;block&quot;
+  },
+  {
+   &quot;check&quot;: &quot;row_ratio&quot;,
+   &quot;status&quot;: &quot;ok&quot;,
+   &quot;level&quot;: &quot;block&quot;
+  },
+  {
+   &quot;check&quot;: &quot;no_single_row_dominates&quot;,
+   &quot;status&quot;: &quot;ok&quot;,
+   &quot;level&quot;: &quot;warn&quot;
+  },
+  {
+   &quot;check&quot;: &quot;dimension_values_stable&quot;,
+   &quot;status&quot;: &quot;ok&quot;,
+   &quot;level&quot;: &quot;warn&quot;
+  }
+ ]
+}</pre></details></details></section>
+<section id="p2" class="stage"><h3>Break it down <span class="pill warn">has a gap</span></h3><p>Change <span class="num" tabindex="0">+400.0%<span class="pop"><b>Source</b>record.json · <code>qualify.current_change</code> <a href="#src-6" data-go="src" data-anchor="src-6">see in Sources</a></span></span>, within the usual range (robust z <span class="num" tabindex="0">—<span class="pop"><b>Source</b>record.json · <code>qualify.robust_z</code> <a href="#src-7" data-go="src" data-anchor="src-7">see in Sources</a></span></span>); <span class="num" tabindex="0">0<span class="pop"><b>Source</b>record.json · <code>horizontal</code> <a href="#src-8" data-go="src" data-anchor="src-8">see in Sources</a></span></span> formula splits, <span class="num" tabindex="0">0<span class="pop"><b>Source</b>record.json · <code>cuts</code> <a href="#src-9" data-go="src" data-anchor="src-9">see in Sources</a></span></span> cuts.</p><div class=gaps><p class="cg">No breakdown was computed: none.</p></div><details class="trace"><summary>trace: command · inputs · outputs · decisions · checks · sources</summary><div class="tw"><table class="kvt"><colgroup><col style="width:130px"><col style="width:auto"></colgroup><tr><th>Item</th><th>Content</th></tr><tr><td><b>Steps in this stage</b></td><td><code>qualify</code> → <code>horizontal</code> → <code>vertical</code></td></tr><tr><td><b>Command</b></td><td><code>run.step_qualify · step_horizontal · step_vertical</code></td></tr><tr><td><b>Inputs</b></td><td><code>current</code> · <code>base</code> · <code>history_pairs</code> · <code>model.yaml identities</code> · <code>model.yaml priorities</code> · <code>rules.yaml params</code></td></tr><tr><td><b>Key outputs</b></td><td><ul><li>base / current: <span class="num" tabindex="0">300.00<span class="pop"><b>Source</b>record.json · <code>qualify.total_base</code> <a href="#src-15" data-go="src" data-anchor="src-15">see in Sources</a></span></span> / <span class="num" tabindex="0">1,500<span class="pop"><b>Source</b>record.json · <code>qualify.total_cur</code> <a href="#src-16" data-go="src" data-anchor="src-16">see in Sources</a></span></span></li><li>verdict: within the usual range · z <span class="num" tabindex="0">—<span class="pop"><b>Source</b>record.json · <code>qualify.robust_z</code> <a href="#src-7" data-go="src" data-anchor="src-7">see in Sources</a></span></span> · n <span class="num" tabindex="0">0<span class="pop"><b>Source</b>record.json · <code>qualify.history_n</code> <a href="#src-20" data-go="src" data-anchor="src-20">see in Sources</a></span></span></li></ul></td></tr><tr><td><b>Decisions</b></td><td><ul><li><code>qualify.unusual</code> row 2 → verdict=within usual range</li><li><code>qualify.market</code> row 2 → verdict=no market data</li></ul></td></tr><tr><td><b>Checks</b></td><td><ul><li><span class="pill ok">✓</span> Every term of the formula can be computed <span class="sub">(wrong; <code>identities_computable</code>)</span></li><li><span class="pill ok">✓</span> Part-over-whole ratios stay within [0, 1] <span class="sub">(wrong; <code>ratios_within_bounds</code>)</span></li><li><span class="pill ok">✓</span> The groups add up to the total <span class="sub">(wrong; <code>segments_add_up_to_total</code>)</span></li><li><span class="pill ok">✓</span> Every breakdown adds up to the total change <span class="sub">(wrong; <code>every_decomposition_closes</code>)</span></li><li><span class="pill ok">✓</span> The shares of each breakdown add up to 100% <span class="sub">(wrong; <code>contribution_shares_sum_to_100pct</code>)</span></li><li><span class="pill warn">skipped</span> The main chart steps add up to the net change <span class="sub">(wrong; <code>main_chart_adds_up</code>)</span></li></ul></td></tr><tr><td><b>Sources</b></td><td><code>qualify</code> · <code>horizontal[*].factors</code> · <code>cuts[*].result.segments</code> · <code>verdict_unusual</code> · <code>verdict_market</code> · <code>decisions</code></td></tr></table></div><details class="raw"><summary>Raw JSON</summary><pre>{
+ &quot;qualify&quot;: {
+  &quot;current_change&quot;: 4.0,
+  &quot;history_n&quot;: 0,
+  &quot;robust_z&quot;: null,
+  &quot;percentile&quot;: null,
+  &quot;history_median&quot;: null,
+  &quot;history_mad&quot;: null,
+  &quot;z_method&quot;: null,
+  &quot;z_missing_reason&quot;: &quot;short_history&quot;,
+  &quot;usual_range&quot;: null,
+  &quot;unusual_below&quot;: null,
+  &quot;unusual_above&quot;: null,
+  &quot;scale&quot;: null,
+  &quot;total_base&quot;: 300.0,
+  &quot;total_cur&quot;: 1500.0
+ },
+ &quot;horizontal&quot;: [],
+ &quot;cuts&quot;: []
+}</pre></details></details></section>
+<section id="p3" class="stage"><h3>Reality check <span class="pill skip">no output</span></h3><p>No output: no change was concentrated enough to explain, or the workspace has no cause on record to cite.</p><details class="trace"><summary>trace: command · inputs · outputs · decisions · checks · sources</summary><div class="tw"><table class="kvt"><colgroup><col style="width:130px"><col style="width:auto"></colgroup><tr><th>Item</th><th>Content</th></tr><tr><td><b>Steps in this stage</b></td><td><code>explain</code></td></tr><tr><td><b>Command</b></td><td><code>run.step_explain</code></td></tr><tr><td><b>Inputs</b></td><td><code>slots[*].path</code> · <code>world.yaml mechanisms · events</code> · <code>external data (three checks)</code></td></tr><tr><td><b>Key outputs</b></td><td>(none)<p>Coverage: <span class="num" tabindex="0">0.0%<span class="pop"><b>Source</b>record.json · <code>coverage.share</code> <a href="#src-17" data-go="src" data-anchor="src-17">see in Sources</a></span></span> · Says where it moved, not why</p></td></tr><tr><td><b>Decisions</b></td><td>No decision table was used in this stage.</td></tr><tr><td><b>Checks</b></td><td><ul><li><span class="pill ok">✓</span> Every place the change sits either has a cause or is flagged as not having one <span class="sub">(evidence; <code>every_slot_explained_or_flagged</code>)</span></li><li><span class="pill ok">✓</span> Every cited cause can explain this change <span class="sub">(evidence; <code>explanations_fit_the_change</code>)</span></li><li><span class="pill ok">✓</span> Outside events are not stated as fact <span class="sub">(evidence; <code>outside_events_not_stated_as_fact</code>)</span></li></ul></td></tr><tr><td><b>Sources</b></td><td><code>slots[*].citations</code> · <code>coverage</code> · <code>narrative.ruled_out</code> · <code>to_confirm</code> · <code>gaps</code></td></tr></table></div><details class="raw"><summary>Raw JSON</summary><pre>{
+ &quot;slots&quot;: [],
+ &quot;coverage&quot;: {
+  &quot;explained&quot;: 0,
+  &quot;slots&quot;: 0,
+  &quot;share&quot;: null,
+  &quot;data_suspect&quot;: false
+ },
+ &quot;ruled_out&quot;: []
+}</pre></details></details></section>
+<section id="p4" class="stage"><h3>Actions &amp; owners <span class="pill skip">no output</span></h3><p>No output: no owner or action is recorded for these places in the workspace.</p><details class="trace"><summary>trace: command · inputs · outputs · decisions · checks · sources</summary><div class="tw"><table class="kvt"><colgroup><col style="width:130px"><col style="width:auto"></colgroup><tr><th>Item</th><th>Content</th></tr><tr><td><b>Steps in this stage</b></td><td><code>actions</code></td></tr><tr><td><b>Command</b></td><td><code>run.step_actions</code></td></tr><tr><td><b>Inputs</b></td><td><code>slots[*].actions</code> · <code>world.yaml actions</code></td></tr><tr><td><b>Key outputs</b></td><td>(none)</td></tr><tr><td><b>Decisions</b></td><td>No decision table was used in this stage.</td></tr><tr><td><b>Checks</b></td><td>—</td></tr><tr><td><b>Sources</b></td><td><code>actions</code> · <code>world.yaml actions[*]</code></td></tr></table></div><details class="raw"><summary>Raw JSON</summary><pre>{
+ &quot;actions&quot;: []
+}</pre></details></details></section>
+<section id="p5" class="stage"><h3>Report <span class="pill ok">done</span></h3><p>health <span class="num" tabindex="0">7/7<span class="pop"><b>Source</b>record.json · <code>quality.checks[status==ok]</code> <a href="#src-10" data-go="src" data-anchor="src-10">see in Sources</a></span></span> · arithmetic <span class="num" tabindex="0">7/7<span class="pop"><b>Source</b>record.json · <code>checks[tier==wrong &amp; pass]</code> <a href="#src-11" data-go="src" data-anchor="src-11">see in Sources</a></span></span> · data <span class="num" tabindex="0">4/4<span class="pop"><b>Source</b>record.json · <code>checks[tier==data &amp; pass]</code> <a href="#src-12" data-go="src" data-anchor="src-12">see in Sources</a></span></span> · evidence <span class="num" tabindex="0">4/4<span class="pop"><b>Source</b>record.json · <code>checks[tier==evidence &amp; pass]</code> <a href="#src-13" data-go="src" data-anchor="src-13">see in Sources</a></span></span>; written to the workspace: <span class="num" tabindex="0">0<span class="pop"><b>Source</b>record.json · <code>writes</code> <a href="#src-14" data-go="src" data-anchor="src-14">see in Sources</a></span></span>.</p><details class="trace"><summary>trace: command · inputs · outputs · decisions · checks · sources</summary><div class="tw"><table class="kvt"><colgroup><col style="width:130px"><col style="width:auto"></colgroup><tr><th>Item</th><th>Content</th></tr><tr><td><b>Steps in this stage</b></td><td><code>checks</code> → <code>record</code></td></tr><tr><td><b>Command</b></td><td><code>run.step_checks</code> · <code>run.run</code> From Clarify the question to Report are six segments of the one run command.</td></tr><tr><td><b>Inputs</b></td><td><code>everything above</code></td></tr><tr><td><b>Key outputs</b></td><td>health <span class="num" tabindex="0">7/7<span class="pop"><b>Source</b>record.json · <code>quality.checks[status==ok]</code> <a href="#src-10" data-go="src" data-anchor="src-10">see in Sources</a></span></span> · arithmetic <span class="num" tabindex="0">7/7<span class="pop"><b>Source</b>record.json · <code>checks[tier==wrong &amp; pass]</code> <a href="#src-11" data-go="src" data-anchor="src-11">see in Sources</a></span></span> · data <span class="num" tabindex="0">4/4<span class="pop"><b>Source</b>record.json · <code>checks[tier==data &amp; pass]</code> <a href="#src-12" data-go="src" data-anchor="src-12">see in Sources</a></span></span> · evidence <span class="num" tabindex="0">4/4<span class="pop"><b>Source</b>record.json · <code>checks[tier==evidence &amp; pass]</code> <a href="#src-13" data-go="src" data-anchor="src-13">see in Sources</a></span></span>; written to the workspace: <span class="num" tabindex="0">0<span class="pop"><b>Source</b>record.json · <code>writes</code> <a href="#src-14" data-go="src" data-anchor="src-14">see in Sources</a></span></span>.<p><code>b5295abdba7d</code> · recomputed: same</p><p><code>record.json</code> <code>report.en.md</code> <code>report.en.html</code></p></td></tr><tr><td><b>Decisions</b></td><td>No decision table was used in this stage.</td></tr><tr><td><b>Checks</b></td><td><ul><li><span class="pill ok">✓</span> The workspace settings load without contradictions <span class="sub">(wrong; <code>workspace_valid</code>)</span></li><li><span class="pill ok">✓</span> Data quality <span class="sub">(data; <code>data_quality</code>)</span></li><li><span class="pill ok">✓</span> Both periods compared on equal footing <span class="sub">(data; <code>windows_same_length</code>)</span></li><li><span class="pill ok">✓</span> The base period has data <span class="sub">(data; <code>base_has_data</code>)</span></li><li><span class="pill ok">✓</span> Every cut by dimension can be computed <span class="sub">(data; <code>cut_errors</code>)</span></li><li><span class="pill ok">✓</span> Every term of the formula can be computed <span class="sub">(wrong; <code>identities_computable</code>)</span></li><li><span class="pill ok">✓</span> Part-over-whole ratios stay within [0, 1] <span class="sub">(wrong; <code>ratios_within_bounds</code>)</span></li><li><span class="pill ok">✓</span> The groups add up to the total <span class="sub">(wrong; <code>segments_add_up_to_total</code>)</span></li><li><span class="pill ok">✓</span> Every breakdown adds up to the total change <span class="sub">(wrong; <code>every_decomposition_closes</code>)</span></li><li><span class="pill ok">✓</span> The shares of each breakdown add up to 100% <span class="sub">(wrong; <code>contribution_shares_sum_to_100pct</code>)</span></li><li><span class="pill warn">skipped</span> The main chart steps add up to the net change <span class="sub">(wrong; <code>main_chart_adds_up</code>)</span></li><li><span class="pill ok">✓</span> Every place the change sits either has a cause or is flagged as not having one <span class="sub">(evidence; <code>every_slot_explained_or_flagged</code>)</span></li><li><span class="pill ok">✓</span> Every cited cause can explain this change <span class="sub">(evidence; <code>explanations_fit_the_change</code>)</span></li><li><span class="pill ok">✓</span> Outside events are not stated as fact <span class="sub">(evidence; <code>outside_events_not_stated_as_fact</code>)</span></li><li><span class="pill ok">✓</span> Every decision to go on or stop followed rules written down beforehand <span class="sub">(evidence; <code>every_cut_went_through_a_decision_table</code>)</span></li></ul></td></tr><tr><td><b>Sources</b></td><td><code>checks</code> · <code>blocked</code> · <code>data_suspect</code> · <code>fingerprint</code> · <code>definitions</code></td></tr></table></div><details class="raw"><summary>Raw JSON</summary><pre>{
+ &quot;checks&quot;: [
+  {
+   &quot;check&quot;: &quot;workspace_valid&quot;,
+   &quot;pass&quot;: true,
+   &quot;detail&quot;: &quot;&quot;,
+   &quot;tier&quot;: &quot;wrong&quot;
+  },
+  {
+   &quot;check&quot;: &quot;data_quality&quot;,
+   &quot;pass&quot;: true,
+   &quot;detail&quot;: &quot;&quot;,
+   &quot;tier&quot;: &quot;data&quot;
+  },
+  {
+   &quot;check&quot;: &quot;windows_same_length&quot;,
+   &quot;pass&quot;: true,
+   &quot;detail&quot;: &quot;current has 30 days, base has 30; a change between windows of different length is not comparable (re-run with per_day: true to compare daily averages)&quot;,
+   &quot;tier&quot;: &quot;data&quot;
+  },
+  {
+   &quot;check&quot;: &quot;base_has_data&quot;,
+   &quot;pass&quot;: true,
+   &quot;detail&quot;: &quot;&quot;,
+   &quot;tier&quot;: &quot;data&quot;
+  },
+  {
+   &quot;check&quot;: &quot;cut_errors&quot;,
+   &quot;pass&quot;: true,
+   &quot;detail&quot;: &quot;&quot;,
+   &quot;tier&quot;: &quot;data&quot;
+  },
+  {
+   &quot;check&quot;: &quot;identities_computable&quot;,
+   &quot;pass&quot;: true,
+   &quot;detail&quot;: &quot;&quot;,
+   &quot;tier&quot;: &quot;wrong&quot;
+  },
+  {
+   &quot;check&quot;: &quot;ratios_within_bounds&quot;,
+   &quot;pass&quot;: true,
+   &quot;detail&quot;: &quot;&quot;,
+   &quot;tier&quot;: &quot;wrong&quot;
+  },
+  {
+   &quot;check&quot;: &quot;segments_add_up_to_total&quot;,
+   &quot;pass&quot;: true,
+   &quot;detail&quot;: &quot;&quot;,
+   &quot;tier&quot;: &quot;wrong&quot;
+  },
+  {
+   &quot;check&quot;: &quot;every_decomposition_closes&quot;,
+   &quot;pass&quot;: true,
+   &quot;detail&quot;: &quot;&quot;,
+   &quot;tier&quot;: &quot;wrong&quot;
+  },
+  {
+   &quot;check&quot;: &quot;contribution_shares_sum_to_100pct&quot;,
+   &quot;pass&quot;: true,
+   &quot;detail&quot;: &quot;&quot;,
+   &quot;tier&quot;: &quot;wrong&quot;
+  },
+  {
+   &quot;check&quot;: &quot;main_chart_adds_up&quot;,
+   &quot;pass&quot;: true,
+   &quot;detail&quot;: &quot;本次没有做切分，没有主图 / no cut was made, so there is no main chart&quot;,
+   &quot;tier&quot;: &quot;wrong&quot;,
+   &quot;status&quot;: &quot;skipped&quot;
+  },
+  {
+   &quot;check&quot;: &quot;every_slot_explained_or_flagged&quot;,
+   &quot;pass&quot;: true,
+   &quot;detail&quot;: &quot;&quot;,
+   &quot;tier&quot;: &quot;evidence&quot;
+  },
+  {
+   &quot;check&quot;: &quot;explanations_fit_the_change&quot;,
+   &quot;pass&quot;: true,
+   &quot;detail&quot;: &quot;&quot;,
+   &quot;tier&quot;: &quot;evidence&quot;
+  },
+  {
+   &quot;check&quot;: &quot;outside_events_not_stated_as_fact&quot;,
+   &quot;pass&quot;: true,
+   &quot;detail&quot;: &quot;&quot;,
+   &quot;tier&quot;: &quot;evidence&quot;
+  },
+  {
+   &quot;check&quot;: &quot;every_cut_went_through_a_decision_table&quot;,
+   &quot;pass&quot;: true,
+   &quot;detail&quot;: &quot;&quot;,
+   &quot;tier&quot;: &quot;evidence&quot;
+  }
+ ],
+ &quot;blocked&quot;: false,
+ &quot;data_suspect&quot;: false,
+ &quot;fingerprint&quot;: &quot;b5295abdba7d&quot;,
+ &quot;created_at&quot;: &quot;CREATED_AT&quot;,
+ &quot;definitions&quot;: {
+  &quot;project.yaml&quot;: &quot;963c6658af4b&quot;,
+  &quot;model.yaml&quot;: &quot;c3512980303d&quot;,
+  &quot;rules.yaml&quot;: &quot;44ee4913c528&quot;,
+  &quot;world.yaml&quot;: &quot;11eb84488ee6&quot;
+ },
+ &quot;writes&quot;: 0
+}</pre></details></details></section>
+</section>
+
+<section class="panel" id="t-src">
+<div class="layer case">Case layer · this question</div><div class="sec"><h3>Where each number comes from</h3><p class="note">Every dashed number on the page is listed here: the value shown, the file and field path it came from, and whether it matched record.json when the page was written.</p><div class="tw"><table><colgroup><col style="width:110px"><col style="width:120px"><col style="width:auto"><col style="width:260px"><col style="width:96px"></colgroup><tr><th class="r">Value shown</th><th>File</th><th>Field path</th><th>Check</th><th class="r">Times shown</th></tr><tr id="src-1"><td class="r">1</td><td><code>project.yaml</code></td><td><code class="wrap">sources</code></td><td><span class="pill skip">counted</span> <span class="sub">counted: count of keys under sources in project.yaml</span></td><td class="r">1</td></tr><tr id="src-2"><td class="r">1</td><td><code>model.yaml</code></td><td><code class="wrap">metrics</code></td><td><span class="pill skip">counted</span> <span class="sub">counted: count of keys under metrics in model.yaml</span></td><td class="r">1</td></tr><tr id="src-3"><td class="r">3</td><td><code>model.yaml</code></td><td><code class="wrap">dimensions</code></td><td><span class="pill skip">counted</span> <span class="sub">counted: count of keys under dimensions in model.yaml</span></td><td class="r">1</td></tr><tr id="src-4"><td class="r">7</td><td><code>record.json</code></td><td><code class="wrap">quality.checks[status==ok]</code></td><td><span class="pill skip">counted</span> <span class="sub">counted: quality.checks with status ok</span></td><td class="r">1</td></tr><tr id="src-5"><td class="r">7</td><td><code>record.json</code></td><td><code class="wrap">quality.checks</code></td><td><span class="pill skip">counted</span> <span class="sub">counted: number of quality.checks</span></td><td class="r">1</td></tr><tr id="src-6"><td class="r">+400.0%</td><td><code>record.json</code></td><td><code class="wrap">qualify.current_change</code></td><td><span class="pill ok">matches record.json</span></td><td class="r">3</td></tr><tr id="src-7"><td class="r">—</td><td><code>record.json</code></td><td><code class="wrap">qualify.robust_z</code></td><td><span class="pill ok">matches record.json</span></td><td class="r">2</td></tr><tr id="src-8"><td class="r">0</td><td><code>record.json</code></td><td><code class="wrap">horizontal</code></td><td><span class="pill skip">counted</span> <span class="sub">counted: number of formula splits</span></td><td class="r">1</td></tr><tr id="src-9"><td class="r">0</td><td><code>record.json</code></td><td><code class="wrap">cuts</code></td><td><span class="pill skip">counted</span> <span class="sub">counted: number of cuts</span></td><td class="r">1</td></tr><tr id="src-10"><td class="r">7/7</td><td><code>record.json</code></td><td><code class="wrap">quality.checks[status==ok]</code></td><td><span class="pill skip">counted</span> <span class="sub">counted: quality.checks with status ok</span></td><td class="r">2</td></tr><tr id="src-11"><td class="r">7/7</td><td><code>record.json</code></td><td><code class="wrap">checks[tier==wrong &amp; pass]</code></td><td><span class="pill skip">counted</span> <span class="sub">counted: checks with tier=wrong that pass</span></td><td class="r">2</td></tr><tr id="src-12"><td class="r">4/4</td><td><code>record.json</code></td><td><code class="wrap">checks[tier==data &amp; pass]</code></td><td><span class="pill skip">counted</span> <span class="sub">counted: checks with tier=data that pass</span></td><td class="r">2</td></tr><tr id="src-13"><td class="r">4/4</td><td><code>record.json</code></td><td><code class="wrap">checks[tier==evidence &amp; pass]</code></td><td><span class="pill skip">counted</span> <span class="sub">counted: checks with tier=evidence that pass</span></td><td class="r">2</td></tr><tr id="src-14"><td class="r">0</td><td><code>record.json</code></td><td><code class="wrap">writes</code></td><td><span class="pill skip">counted</span> <span class="sub">counted: rows this question wrote into the workspace (none)</span></td><td class="r">2</td></tr><tr id="src-15"><td class="r">300.00</td><td><code>record.json</code></td><td><code class="wrap">qualify.total_base</code></td><td><span class="pill ok">matches record.json</span></td><td class="r">3</td></tr><tr id="src-16"><td class="r">1,500</td><td><code>record.json</code></td><td><code class="wrap">qualify.total_cur</code></td><td><span class="pill ok">matches record.json</span></td><td class="r">3</td></tr><tr id="src-17"><td class="r">0.0%</td><td><code>record.json</code></td><td><code class="wrap">coverage.share</code></td><td><span class="pill skip">counted</span> <span class="sub">counted: coverage.share is null in the record; shown as 0%</span></td><td class="r">2</td></tr><tr id="src-18"><td class="r">30</td><td><code>record.json</code></td><td><code class="wrap">window_days[0]</code></td><td><span class="pill ok">matches record.json</span></td><td class="r">1</td></tr><tr id="src-19"><td class="r">30</td><td><code>record.json</code></td><td><code class="wrap">window_days[1]</code></td><td><span class="pill ok">matches record.json</span></td><td class="r">1</td></tr><tr id="src-20"><td class="r">0</td><td><code>record.json</code></td><td><code class="wrap">qualify.history_n</code></td><td><span class="pill ok">matches record.json</span></td><td class="r">1</td></tr></table></div></div><div class="sec"><h3>Files this run left</h3><p><code>record.json</code> <code>report.zh.md</code> <code>report.en.md</code> <code>report.zh.html</code> <code>report.en.html</code></p><h4>Definition versions</h4><p><code>project.yaml 963c6658af4b</code> <code>model.yaml c3512980303d</code> <code>rules.yaml 44ee4913c528</code> <code>world.yaml 11eb84488ee6</code></p></div>
+</section>
+
+<section class="panel" id="t-struct">
+<div class="layer struct">Structure layer · saved in the workspace, reused every time</div>
+<section class="structure" id="structure"><h2><span class="st-badge">Structure layer</span> Saved in the workspace</h2><p class="st-lead">What the workspace has already saved and every question reuses. None of it changes with one question, and every item can be found in a workspace file.</p><p class="st-writes"><b>Written to the workspace by this question: 0</b> <span>A question only reads the workspace. To change it, make a correction; that leaves a record with its source.</span></p><h3 class="st-h">Where this workspace came from</h3><div class="st-cards"><div class="st-card fact"><b class="st-n">0</b><span class="st-l">From the data</span><small>Read by the machine from the shape of the tables: dates, keys, amounts, how tables point at each other.</small></div><div class="st-card fact"><b class="st-n">1</b><span class="st-l">You confirmed</span><small>Answered by you in the multiple-choice questions, or recorded in your own words.</small></div><div class="st-card confirm"><b class="st-n">0</b><span class="st-l">From documents</span><small>Candidates an AI tool proposed after reading a document. Only to confirm until you confirm them.</small></div><div class="st-card none"><b class="st-n">5</b><span class="st-l">Only a person can add</span><small>What the tables cannot show and only a person knows. Not added yet.</small><p class="st-chips"><span>mechanisms</span><span>actions and owners</span><span>cut order</span><span>volume, mix, price</span><span>readable names</span></p></div></div><details class="st-sec" open><summary>Measures and additivity <span class="st-count">1</span></summary><div class="st-scroll"><table class="st-table "><thead><tr><th>Measure</th><th>Source table</th><th>Aggregation</th><th>Additivity</th><th>Cuts</th></tr></thead><tbody><tr><td><code>amount_m</code></td><td>orders</td><td>sum</td><td><span class="add additive">adds up</span></td><td>3</td></tr></tbody></table></div></details><details class="st-sec" open><summary>Metrics <span class="st-count">1</span></summary><div class="st-scroll"><table class="st-table "><thead><tr><th>Metric</th><th>Made of</th><th>Unit</th><th>How far to trust</th></tr></thead><tbody><tr><td>Amount <span class="st-star">★ north star</span><br><code>amount</code></td><td>from measure amount_m</td><td>currency</td><td><span class="tier none">No source recorded</span></td></tr></tbody></table></div></details><details class="st-sec"><summary>Cut order and rules</summary><div class="st-tiles"><div class="st-tile"><b>0</b><span>Cut orders</span><small>0 confirmed · 0 to confirm</small></div><div class="st-tile"><b>1</b><span>Comparisons</span></div><div class="st-tile"><b>0</b><span>Formulas (identities)</span></div><div class="st-tile"><b>63</b><span>Named parameters</span></div><div class="st-tile"><b>3</b><span>Decision tables</span></div></div></details><details class="st-sec"><summary>Business world description <span class="st-count">0</span></summary><div class="st-scroll"><table class="st-table num"><thead><tr><th>Kind</th><th>Total</th><th>Fact</th><th>To confirm</th><th>AI inference</th><th>Retired</th><th>No source</th></tr></thead><tbody><tr><td>Entities</td><td><b>0</b></td><td>0</td><td>0</td><td>0</td><td>0</td><td>0</td></tr><tr><td>Relations</td><td><b>0</b></td><td>0</td><td>0</td><td>0</td><td>0</td><td>0</td></tr><tr><td>Mechanisms</td><td><b>0</b></td><td>0</td><td>0</td><td>0</td><td>0</td><td>0</td></tr><tr><td>Events</td><td><b>0</b></td><td>0</td><td>0</td><td>0</td><td>0</td><td>0</td></tr><tr><td>Actions and owners</td><td><b>0</b></td><td>0</td><td>0</td><td>0</td><td>0</td><td>0</td></tr><tr><td>Outside candidates</td><td><b>0</b></td><td>0</td><td>0</td><td>0</td><td>0</td><td>0</td></tr><tr><td>Findings</td><td><b>0</b></td><td>0</td><td>0</td><td>0</td><td>0</td><td>0</td></tr></tbody></table></div></details><details class="st-sec"><summary>Corrections and regression checks</summary><div class="st-tiles"><div class="st-tile"><b>0</b><span>Corrections</span></div><div class="st-tile"><b>0</b><span>Regression cases</span></div></div><p class="st-note">Files are only counted here; nothing was run again.</p></details><details class="st-sec"><summary>Definition versions</summary><div class="st-scroll"><table class="st-table "><thead><tr><th>File</th><th>now</th><th>at run</th><th></th></tr></thead><tbody><tr><td><code>project.yaml</code></td><td><code>963c6658af4b</code></td><td><code>963c6658af4b</code></td><td><span class="same">same as when this was run</span></td></tr><tr><td><code>model.yaml</code></td><td><code>c3512980303d</code></td><td><code>c3512980303d</code></td><td><span class="same">same as when this was run</span></td></tr><tr><td><code>rules.yaml</code></td><td><code>44ee4913c528</code></td><td><code>44ee4913c528</code></td><td><span class="same">same as when this was run</span></td></tr><tr><td><code>world.yaml</code></td><td><code>11eb84488ee6</code></td><td><code>11eb84488ee6</code></td><td><span class="same">same as when this was run</span></td></tr></tbody></table></div></details></section>
+<div class="sec"><h3>Business knowledge graph</h3><p class="note">Drag, click for sources; the same graph as knowledge.html.</p><iframe class="network-embed kg" title="Business knowledge graph" sandbox="allow-scripts" srcdoc="&lt;!doctype html&gt;
+&lt;html lang=&quot;en&quot;&gt;
+&lt;head&gt;
+&lt;meta charset=&quot;utf-8&quot;&gt;
+&lt;meta name=&quot;viewport&quot; content=&quot;width=device-width, initial-scale=1&quot;&gt;
+&lt;title&gt;neutral-orders · Business knowledge graph&lt;/title&gt;
+&lt;style&gt;:root {
+  --ground: #F7F6F2; --card: #FFFFFF; --ink: #1D3D63; --ink-2: #426591; --ink-3: #5B6B7D; --line: #D9DEE3;
+  --accent: #007DA0; --fact-fill: #E4ECF5; --warn: #8A5A12;
+  --sans: -apple-system, BlinkMacSystemFont, &quot;Segoe UI&quot;, &quot;PingFang SC&quot;, &quot;Hiragino Sans GB&quot;, &quot;Microsoft YaHei&quot;, &quot;Noto Sans SC&quot;, Roboto, &quot;Helvetica Neue&quot;, Arial, sans-serif;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { display: flex; flex-direction: column; background: var(--ground); color: var(--ink); font: 14px/24px var(--sans); -webkit-font-smoothing: antialiased; }
+button, input { font: inherit; color: inherit; }
+[hidden] { display: none !important; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 24px; padding: 16px 24px 8px; }
+.title h1 { margin: 0; font-size: 20px; line-height: 32px; font-weight: 600; }
+.proj { margin: 0; font-size: 13px; line-height: 16px; color: var(--ink-3); }
+.tabs { display: inline-flex; padding: 4px; border-radius: 999px; background: var(--card); box-shadow: 0 0 0 1px var(--line); }
+.tabs button { border: 0; background: none; height: 32px; padding: 0 16px; border-radius: 999px; cursor: pointer; font-weight: 500; color: var(--ink-2); white-space: nowrap; }
+.tabs button[aria-selected=&quot;true&quot;] { background: var(--ink); color: #fff; }
+.filter { margin-left: auto; display: inline-flex; align-items: center; gap: 8px; cursor: pointer; color: var(--ink-2); }
+.filter input { width: 16px; height: 16px; accent-color: var(--accent); }
+
+.legend { margin: 0 24px 8px; padding: 0 16px; border-radius: 8px; background: var(--card); box-shadow: 0 0 0 1px var(--line); }
+.legend summary { cursor: pointer; padding: 8px 0; font-weight: 600; font-size: 13px; line-height: 16px; list-style: none; }
+.legend summary::-webkit-details-marker { display: none; }
+.legend summary::before { content: &quot;▸&quot;; display: inline-block; width: 16px; color: var(--ink-3); }
+.legend[open] summary::before { content: &quot;▾&quot;; }
+.legend ul { list-style: none; margin: 0; padding: 0 0 8px; display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 8px 24px; }
+.legend li { display: flex; gap: 8px; align-items: flex-start; font-size: 13px; line-height: 20px; color: var(--ink-3); }
+.legend li svg { flex: none; margin-top: -2px; }
+.legend li b { color: var(--ink); font-weight: 600; margin-right: 4px; }
+
+.stage { position: relative; flex: 1; min-height: max(320px, 60vh); margin: 0 24px; border-radius: 12px; background: var(--card); box-shadow: 0 0 0 1px var(--line); overflow: hidden; touch-action: none; }
+#canvas { width: 100%; height: 100%; display: block; cursor: grab; }
+#canvas.panning { cursor: grabbing; }
+.empty { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; color: var(--ink-3); }
+.zoom { position: absolute; left: 8px; top: 8px; display: flex; flex-direction: column; gap: 4px; }
+.zoom button { width: 32px; height: 32px; border: 0; border-radius: 8px; background: var(--card); box-shadow: 0 0 0 1px var(--line); cursor: pointer; font-size: 16px; line-height: 1; color: var(--ink-2); }
+.zoom button:hover { color: var(--ink); background: var(--ground); }
+.hint { margin: 8px 24px 0; font-size: 12px; line-height: 16px; color: var(--ink-3); }
+.foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 24px; padding: 8px 24px 16px; font-size: 12px; line-height: 16px; color: var(--ink-3); }
+
+/* ---- cards: shape says what kind of thing it is, outline and fill say how far to trust it ---- */
+.node { cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.node .card { stroke-width: 1.5; transition: stroke .15s, fill .15s; }
+.node text { pointer-events: none; fill: var(--ink); font-family: var(--sans); font-size: 13px; }
+.node .tag { font-size: 10px; fill: var(--ink-3); letter-spacing: .02em; }
+.node .badge-bg { fill: #fff; stroke: currentColor; stroke-width: 1; }
+.node .badge { font-size: 10px; fill: currentColor; }
+.node .ring { fill: none; stroke: var(--accent); stroke-width: 2; opacity: 0; }
+.node:hover .ring, .node:focus .ring, .node.sel .ring { opacity: 1; }
+.node:focus { outline: none; }
+.node .bar { fill: var(--accent); }
+
+.fact .card, .sw.fact { fill: var(--fact-fill); stroke: var(--ink); stroke-width: 1.5; }
+.confirm .card, .sw.confirm { fill: #fff; stroke: var(--ink-2); stroke-width: 1.5; stroke-dasharray: 6 4; }
+.inference .card, .sw.inference { fill: #FAF9F5; stroke: #7C8EA5; stroke-width: 1.5; stroke-dasharray: 1.5 4; stroke-linecap: round; }
+.inference text { fill: var(--ink-2); }
+.none .card, .sw.none { fill: #fff; stroke: #8A9096; stroke-width: 1.5; stroke-dasharray: 10 3 2 3; }
+.none text { fill: #4F565C; }
+.none .badge-bg, .none .badge { color: #4F565C; }
+.retired .card, .sw.retired { fill: #EFEFED; stroke: #B8BEC2; stroke-width: 1; }
+.retired text { fill: #8A9096; text-decoration: line-through; }
+.confirm .badge-bg, .confirm .badge { color: var(--warn); }
+.inference .badge-bg, .inference .badge { color: var(--ink-2); }
+.retired .badge-bg, .retired .badge { color: #8A9096; }
+.badge-line { text-decoration: none !important; }
+
+/* ---- links: same three line styles as the cards ---- */
+.edge { fill: none; stroke: #8FA2B8; stroke-width: 1.2; transition: opacity .15s; }
+.edge.confirm { stroke-dasharray: 6 4; }
+.edge.inference { stroke: #A9B6C6; stroke-dasharray: 1.5 4; stroke-linecap: round; }
+.edge.retired { stroke: #C9CED2; }
+.edge.none { stroke: #8A9096; }
+.edge-g.k-cut .edge { opacity: .75; }
+/* In the metric tree the cut links show only for the card that is hovered, focused or selected. */
+.view[data-view=&quot;tree&quot;] .edge-g.k-cut { visibility: hidden; }
+.view[data-view=&quot;tree&quot;] .edge-g.k-cut.on { visibility: visible; }
+.edge-hit { fill: none; stroke: transparent; stroke-width: 12; cursor: pointer; }
+.edge-glyph { font-size: 12px; fill: var(--ink-2); text-anchor: middle; dominant-baseline: central; pointer-events: none; }
+.edge-glyph-bg { fill: #fff; stroke: var(--line); }
+.edge-text { font-size: 11px; fill: var(--ink-3); text-anchor: middle; pointer-events: none; paint-order: stroke; stroke: #fff; stroke-width: 4px; opacity: 0; }
+.edge-g.on .edge-text, .edge-g.sel .edge-text { opacity: 1; }
+.edge-g.on .edge, .edge-g.sel .edge { stroke: var(--accent); stroke-width: 1.8; }
+.dim .node, .dim .edge-g { opacity: .22; }
+.dim .node.on, .dim .edge-g.on { opacity: 1; }
+.axis line { stroke: var(--line); }
+.axis text { font-size: 11px; fill: var(--ink-3); text-anchor: middle; }
+
+/* ---- detail panel: a column on the right, a sheet at the bottom on a phone ---- */
+.panel { position: absolute; top: 8px; right: 8px; bottom: 8px; width: 360px; max-width: calc(100% - 16px); overflow-y: auto; padding: 16px 24px 24px; border-radius: 12px; background: var(--card); box-shadow: 0 0 0 1px var(--line), 0 12px 32px -12px rgba(16, 24, 40, .22); }
+.panel[hidden] { display: none; }
+.close { position: absolute; top: 8px; right: 8px; width: 32px; height: 32px; border: 0; border-radius: 8px; background: none; font-size: 22px; line-height: 1; cursor: pointer; color: var(--ink-3); }
+.close:hover { background: var(--ground); }
+.p-tag { margin: 0 32px 0 0; font-size: 12px; line-height: 16px; color: var(--ink-3); letter-spacing: .02em; }
+.panel h2 { margin: 4px 0 16px; font-size: 17px; line-height: 24px; font-weight: 600; }
+.p-banner { margin: 0 0 16px; padding: 8px 16px; border-radius: 8px; font-size: 13px; line-height: 20px; }
+.p-banner.fact { background: var(--fact-fill); border: 1.5px solid var(--ink); }
+.p-banner.confirm { background: #fff; border: 1.5px dashed var(--ink-2); color: var(--warn); }
+.p-banner.inference { background: #FAF9F5; border: 1.5px dotted #7C8EA5; color: var(--ink-2); }
+.p-banner.none { background: #fff; border: 1.5px dashed #8A9096; color: #4F565C; }
+.p-banner.retired { background: #EFEFED; border: 1px solid #B8BEC2; color: #6B7178; }
+.sec { margin: 0 0 16px; }
+.sec h3 { margin: 0 0 4px; font-size: 12px; line-height: 16px; font-weight: 600; color: var(--ink-3); letter-spacing: .02em; }
+.sec p, .sec li { margin: 0; font-size: 14px; line-height: 22px; overflow-wrap: anywhere; }
+.sec ul { list-style: none; margin: 0; padding: 0; }
+.quote { margin: 4px 0; padding: 0 0 0 12px; border-left: 3px solid var(--line); color: var(--ink-2); }
+.src { margin: 0 0 8px; }
+.src small { display: block; color: var(--ink-3); font-size: 12px; line-height: 16px; }
+.kv { display: grid; grid-template-columns: 96px 1fr; gap: 4px 12px; margin: 0; }
+.kv dt { color: var(--ink-3); font-size: 13px; }
+.kv dd { margin: 0; overflow-wrap: anywhere; }
+.links button { display: block; width: 100%; margin: 0 0 4px; padding: 4px 8px; border: 0; border-radius: 6px; background: var(--ground); text-align: left; cursor: pointer; font-size: 13px; line-height: 20px; }
+.links button:hover { background: var(--fact-fill); }
+.links small { color: var(--ink-3); }
+
+/* ---- structure layer: what the workspace has already saved ---- */
+.structure { margin: 0 24px 8px; padding: 0 16px; border-radius: 8px; background: var(--card); box-shadow: 0 0 0 1px var(--line); flex: none; }
+.structure &gt; summary { cursor: pointer; padding: 8px 0; font-weight: 600; font-size: 13px; line-height: 16px; list-style: none; }
+.structure &gt; summary::-webkit-details-marker { display: none; }
+.structure &gt; summary::before { content: &quot;▸&quot;; display: inline-block; width: 16px; color: var(--ink-3); }
+.structure[open] &gt; summary::before { content: &quot;▾&quot;; }
+.st-badge { display: inline-block; padding: 0 8px; border-radius: 999px; background: #0f766e; color: #fff; font-size: 11px; line-height: 18px; font-weight: 500; margin-right: 4px; }
+.st-body { padding: 0 0 16px; }
+.st-lead, .st-note { margin: 0 0 8px; font-size: 13px; line-height: 20px; color: var(--ink-3); }
+.st-writes { margin: 0 0 8px; padding: 8px 12px; border-radius: 8px; background: #e6f2f1; font-size: 13px; line-height: 20px; }
+.st-h { margin: 16px 0 8px; font-size: 13px; line-height: 16px; color: var(--ink-3); letter-spacing: .02em; }
+.st-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 8px; }
+.st-card { display: flex; flex-direction: column; gap: 2px; padding: 12px 16px; border-radius: 8px; background: #fff; }
+.st-card.fact { background: var(--fact-fill); border: 1.5px solid var(--ink); }
+.st-card.confirm { border: 1.5px dashed var(--ink-2); }
+.st-card.none { border: 1.5px dashed #8A9096; }
+.st-n { font-size: 24px; line-height: 32px; font-weight: 600; }
+.st-l { font-weight: 600; font-size: 13px; line-height: 20px; }
+.st-card small { font-size: 12px; line-height: 16px; color: var(--ink-3); }
+.st-chips { margin: 4px 0 0; display: flex; flex-wrap: wrap; gap: 4px; }
+.st-chips span { padding: 0 8px; border-radius: 999px; background: var(--ground); font-size: 11px; line-height: 18px; color: var(--ink-2); }
+.st-warn { margin: 0; color: var(--warn); font-size: 13px; }
+.st-sec { margin: 8px 0 0; border-top: 1px solid var(--line); }
+.st-sec &gt; summary { cursor: pointer; padding: 8px 0; font-weight: 600; font-size: 13px; line-height: 20px; }
+.st-count { margin-left: 4px; padding: 0 8px; border-radius: 999px; background: var(--ground); font-size: 11px; font-weight: 500; color: var(--ink-3); }
+.st-scroll { overflow-x: auto; }
+.st-table { border-collapse: collapse; width: 100%; font-size: 13px; line-height: 20px; }
+.st-table th { text-align: left; padding: 4px 12px 4px 0; font-size: 12px; color: var(--ink-3); font-weight: 600; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.st-table td { padding: 4px 12px 4px 0; border-bottom: 1px solid #eceef0; vertical-align: top; }
+.st-table.num td + td, .st-table.num th + th { text-align: right; }
+.st-table code, .st-body code { font-size: 12px; color: var(--ink-2); }
+.st-star { color: var(--warn); font-size: 11px; }
+.tier { display: inline-block; padding: 0 8px; border-radius: 6px; font-size: 11px; line-height: 18px; background: #fff; }
+.tier.fact { background: var(--fact-fill); border: 1.5px solid var(--ink); }
+.tier.confirm { border: 1.5px dashed var(--ink-2); color: var(--warn); }
+.tier.inference { border: 1.5px dotted #7C8EA5; color: var(--ink-2); }
+.tier.retired { background: #EFEFED; border: 1px solid #B8BEC2; color: #8A9096; }
+.tier.none { border: 1.5px dashed #8A9096; color: #4F565C; }
+.add { font-size: 12px; }
+.add.additive { color: #0f766e; }
+.add.distinct_count, .add.non_additive { color: var(--warn); }
+.st-tiles { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 8px; }
+.st-tile { min-width: 128px; padding: 8px 16px; border-radius: 8px; background: var(--ground); display: flex; flex-direction: column; }
+.st-tile b { font-size: 20px; line-height: 28px; }
+.st-tile span { font-size: 12px; line-height: 16px; color: var(--ink-2); }
+.st-tile small { font-size: 11px; line-height: 16px; color: var(--ink-3); }
+.st-none { margin: 0 0 8px; color: var(--ink-3); }
+.changed { color: var(--warn); }
+.same { color: #0f766e; }
+
+@media (max-width: 720px) {
+  .structure { margin-left: 16px; margin-right: 16px; }
+  .top { padding: 16px 16px 8px; gap: 8px 16px; }
+  .filter { margin-left: 0; }
+  .legend, .stage { margin-left: 16px; margin-right: 16px; }
+  .hint { margin: 8px 16px 0; }
+  .foot { padding: 8px 16px 16px; }
+  .panel { top: auto; left: 8px; right: 8px; width: auto; max-width: none; max-height: 62%; }
+}
+.struct-layer { margin: 0 24px 12px; padding: 12px 14px; background: #f0fdfa; border: 1px solid #99f6e4; border-radius: 8px; }
+.struct-banner { margin: 0 0 10px; font-size: 13px; color: #0f766e; font-weight: 600; }
+.struct-cards { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-bottom: 10px; }
+.struct-card { background: #fff; border: 1px solid #d0d7de; border-radius: 8px; padding: 8px 10px; }
+.struct-card .k { font-size: 12px; color: #57606a; }.struct-card .v { font-size: 20px; font-weight: 600; }
+.struct-block { margin: 8px 0; background: #fff; border: 1px solid #d0d7de; border-radius: 8px; padding: 8px 10px; }
+.struct-block summary { cursor: pointer; font-weight: 600; }
+.struct-table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 12px; }
+.struct-table th, .struct-table td { border: 1px solid #e5e8eb; padding: 4px 6px; overflow-wrap: anywhere; }
+.struct-note { font-size: 12px; color: #57606a; overflow-wrap: anywhere; }
+@media (max-width: 720px) { .struct-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } .struct-layer { margin-left: 16px; margin-right: 16px; } }
+
+.knowledge-panel { margin: 0 24px 12px; padding: 12px 16px 4px; border-radius: 12px; background: var(--card); box-shadow: 0 0 0 1px var(--line); }
+.kn-title { margin: 0 0 8px; font-size: 16px; line-height: 28px; }
+.kn-badge { display: inline-block; padding: 0 8px; border-radius: 999px; background: var(--accent); color: #fff; font-size: 12px; line-height: 20px; margin-right: 8px; vertical-align: middle; }
+.kn-sec { margin: 0 0 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--ground); }
+.kn-sec &gt; summary { cursor: pointer; padding: 8px 12px; font-weight: 600; list-style: none; }
+.kn-sec &gt; summary::-webkit-details-marker { display: none; }
+.kn-body { padding: 0 12px 10px; }
+.kn-pre { margin: 0; font-size: 12px; line-height: 18px; white-space: pre-wrap; word-break: break-word; overflow-wrap: anywhere; }
+.kn-none, .kn-meta { margin: 0; font-size: 12px; color: var(--ink-3); }
+@media (max-width: 720px) { .knowledge-panel { margin-left: 16px; margin-right: 16px; } }
+
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+&lt;/style&gt;
+&lt;/head&gt;
+&lt;body&gt;
+&lt;header class=&quot;top&quot;&gt;
+  &lt;div class=&quot;title&quot;&gt;
+    &lt;h1&gt;Business knowledge graph&lt;/h1&gt;
+    &lt;p class=&quot;proj&quot;&gt;neutral-orders&lt;/p&gt;
+  &lt;/div&gt;
+  &lt;div class=&quot;tabs&quot; role=&quot;tablist&quot; aria-label=&quot;Views&quot;&gt;
+    &lt;button role=&quot;tab&quot; id=&quot;tab-tree&quot; data-view=&quot;tree&quot; aria-selected=&quot;true&quot;&gt;Metric tree&lt;/button&gt;
+    &lt;button role=&quot;tab&quot; id=&quot;tab-world&quot; data-view=&quot;world&quot; aria-selected=&quot;false&quot;&gt;Business world description&lt;/button&gt;
+  &lt;/div&gt;
+  &lt;label class=&quot;filter&quot;&gt;&lt;input type=&quot;checkbox&quot; id=&quot;hide-inference&quot;&gt; &lt;span&gt;Hide AI inference&lt;/span&gt;&lt;/label&gt;
+&lt;/header&gt;
+&lt;details class=&quot;legend&quot; id=&quot;legend&quot; open&gt;
+  &lt;summary&gt;How far to trust it&lt;/summary&gt;
+  &lt;ul&gt;
+    &lt;li&gt;&lt;svg width=&quot;40&quot; height=&quot;24&quot; aria-hidden=&quot;true&quot;&gt;&lt;rect x=&quot;2&quot; y=&quot;2&quot; width=&quot;36&quot; height=&quot;20&quot; rx=&quot;6&quot; class=&quot;sw fact&quot;/&gt;&lt;/svg&gt;&lt;span&gt;&lt;b&gt;Fact&lt;/b&gt; A person said it, or it comes from a system record, the data or arithmetic, and it is confirmed.&lt;/span&gt;&lt;/li&gt;
+    &lt;li&gt;&lt;svg width=&quot;40&quot; height=&quot;24&quot; aria-hidden=&quot;true&quot;&gt;&lt;rect x=&quot;2&quot; y=&quot;2&quot; width=&quot;36&quot; height=&quot;20&quot; rx=&quot;6&quot; class=&quot;sw confirm&quot;/&gt;&lt;/svg&gt;&lt;span&gt;&lt;b&gt;To confirm&lt;/b&gt; Proposed, or taken from a document. Nobody has confirmed it yet.&lt;/span&gt;&lt;/li&gt;
+    &lt;li&gt;&lt;svg width=&quot;40&quot; height=&quot;24&quot; aria-hidden=&quot;true&quot;&gt;&lt;rect x=&quot;2&quot; y=&quot;2&quot; width=&quot;36&quot; height=&quot;20&quot; rx=&quot;6&quot; class=&quot;sw inference&quot;/&gt;&lt;/svg&gt;&lt;span&gt;&lt;b&gt;AI inference&lt;/b&gt; General knowledge or a setting of the demo. A draft until a person confirms it.&lt;/span&gt;&lt;/li&gt;
+    &lt;li&gt;&lt;svg width=&quot;40&quot; height=&quot;24&quot; aria-hidden=&quot;true&quot;&gt;&lt;rect x=&quot;2&quot; y=&quot;2&quot; width=&quot;36&quot; height=&quot;20&quot; rx=&quot;6&quot; class=&quot;sw retired&quot;/&gt;&lt;/svg&gt;&lt;span&gt;&lt;b&gt;Retired&lt;/b&gt; Kept for history. Never used in an analysis.&lt;/span&gt;&lt;/li&gt;
+    &lt;li&gt;&lt;svg width=&quot;40&quot; height=&quot;24&quot; aria-hidden=&quot;true&quot;&gt;&lt;rect x=&quot;2&quot; y=&quot;2&quot; width=&quot;36&quot; height=&quot;20&quot; rx=&quot;6&quot; class=&quot;sw none&quot;/&gt;&lt;/svg&gt;&lt;span&gt;&lt;b&gt;No source recorded&lt;/b&gt; The model uses it, but no record says where it came from.&lt;/span&gt;&lt;/li&gt;
+  &lt;/ul&gt;
+&lt;/details&gt;
+
+
+&lt;main class=&quot;stage&quot; id=&quot;stage&quot;&gt;
+  &lt;svg id=&quot;canvas&quot; role=&quot;group&quot; aria-label=&quot;Business knowledge graph&quot;&gt;&lt;/svg&gt;
+  &lt;p class=&quot;empty&quot; id=&quot;empty&quot; hidden&gt;&lt;/p&gt;
+  &lt;div class=&quot;zoom&quot; role=&quot;group&quot;&gt;
+    &lt;button id=&quot;zin&quot; aria-label=&quot;Zoom in&quot; title=&quot;Zoom in&quot;&gt;+&lt;/button&gt;
+    &lt;button id=&quot;zout&quot; aria-label=&quot;Zoom out&quot; title=&quot;Zoom out&quot;&gt;−&lt;/button&gt;
+    &lt;button id=&quot;zfit&quot; aria-label=&quot;Fit to screen&quot; title=&quot;Fit to screen&quot;&gt;⤢&lt;/button&gt;
+  &lt;/div&gt;
+  &lt;aside class=&quot;panel&quot; id=&quot;panel&quot; role=&quot;dialog&quot; aria-modal=&quot;false&quot; aria-labelledby=&quot;p-title&quot; hidden&gt;
+    &lt;button class=&quot;close&quot; id=&quot;p-close&quot; aria-label=&quot;Close&quot;&gt;×&lt;/button&gt;
+    &lt;p class=&quot;p-tag&quot; id=&quot;p-tag&quot;&gt;&lt;/p&gt;
+    &lt;h2 id=&quot;p-title&quot;&gt;&lt;/h2&gt;
+    &lt;p class=&quot;p-banner&quot; id=&quot;p-banner&quot;&gt;&lt;/p&gt;
+    &lt;div id=&quot;p-body&quot;&gt;&lt;/div&gt;
+  &lt;/aside&gt;
+&lt;/main&gt;
+&lt;p class=&quot;hint&quot; id=&quot;hint&quot;&gt;Drag a card to move it. Click or press Enter for details. Drag the background to pan. &lt;span id=&quot;hint-tree&quot;&gt;Hover a card to see how it is cut (tap it on a touch screen).&lt;/span&gt;&lt;/p&gt;
+&lt;footer class=&quot;foot&quot;&gt;&lt;span id=&quot;counts&quot;&gt;&lt;/span&gt;&lt;span&gt;Drawn only from model.yaml and world.yaml in this workspace. The page adds nothing of its own.&lt;/span&gt;&lt;/footer&gt;
+&lt;script type=&quot;application/json&quot; id=&quot;aib-data&quot;&gt;{&quot;lang&quot;:&quot;en&quot;,&quot;name&quot;:&quot;neutral-orders&quot;,&quot;ui&quot;:{&quot;page_title&quot;:&quot;Business knowledge graph&quot;,&quot;tab_tree&quot;:&quot;Metric tree&quot;,&quot;tab_world&quot;:&quot;Business world description&quot;,&quot;tabs_label&quot;:&quot;Views&quot;,&quot;legend&quot;:&quot;How far to trust it&quot;,&quot;legend_more&quot;:&quot;What the outlines mean&quot;,&quot;tier_fact&quot;:&quot;Fact&quot;,&quot;tier_confirm&quot;:&quot;To confirm&quot;,&quot;tier_inference&quot;:&quot;AI inference&quot;,&quot;tier_retired&quot;:&quot;Retired&quot;,&quot;text_fact&quot;:&quot;A person said it, or it comes from a system record, the data or arithmetic, and it is confirmed.&quot;,&quot;text_confirm&quot;:&quot;Proposed, or taken from a document. Nobody has confirmed it yet.&quot;,&quot;text_inference&quot;:&quot;General knowledge or a setting of the demo. A draft until a person confirms it.&quot;,&quot;text_retired&quot;:&quot;Kept for history. Never used in an analysis.&quot;,&quot;tier_none&quot;:&quot;No source recorded&quot;,&quot;text_none&quot;:&quot;The model uses it, but no record says where it came from.&quot;,&quot;badge_none&quot;:&quot;no source&quot;,&quot;banner_none&quot;:&quot;no source recorded&quot;,&quot;no_record_metric&quot;:&quot;This metric appears in the model but no record says where it came from.&quot;,&quot;badge_confirm&quot;:&quot;to confirm&quot;,&quot;badge_inference&quot;:&quot;inference&quot;,&quot;badge_retired&quot;:&quot;retired&quot;,&quot;banner_inference&quot;:&quot;inference: a draft until a person confirms it&quot;,&quot;banner_confirm&quot;:&quot;to confirm: nobody has confirmed this yet&quot;,&quot;banner_fact&quot;:&quot;fact: confirmed, from a person, a record, the data or arithmetic&quot;,&quot;banner_retired&quot;:&quot;retired: kept for history, not used&quot;,&quot;filter_inference&quot;:&quot;Hide AI inference&quot;,&quot;cards&quot;:&quot;cards&quot;,&quot;links&quot;:&quot;links&quot;,&quot;hint_tree&quot;:&quot;Hover a card to see how it is cut (tap it on a touch screen).&quot;,&quot;hint&quot;:&quot;Drag a card to move it. Click or press Enter for details. Drag the background to pan.&quot;,&quot;close&quot;:&quot;Close&quot;,&quot;source&quot;:&quot;Source&quot;,&quot;said&quot;:&quot;Quoted&quot;,&quot;date&quot;:&quot;Date&quot;,&quot;note&quot;:&quot;Note&quot;,&quot;status&quot;:&quot;Status&quot;,&quot;refuted&quot;:&quot;What data would refute it&quot;,&quot;connected&quot;:&quot;Connected to&quot;,&quot;trust&quot;:&quot;Trust&quot;,&quot;no_source&quot;:&quot;The file records no source and no status for this entry.&quot;,&quot;zoom_in&quot;:&quot;Zoom in&quot;,&quot;zoom_out&quot;:&quot;Zoom out&quot;,&quot;zoom_fit&quot;:&quot;Fit to screen&quot;,&quot;kind_metric&quot;:&quot;Metric&quot;,&quot;kind_north&quot;:&quot;North star&quot;,&quot;kind_dimension&quot;:&quot;Cut&quot;,&quot;kind_entity&quot;:&quot;Entity&quot;,&quot;kind_outside&quot;:&quot;Outside party&quot;,&quot;kind_mechanism&quot;:&quot;Mechanism&quot;,&quot;kind_event&quot;:&quot;Event&quot;,&quot;kind_action&quot;:&quot;Action&quot;,&quot;kind_finding&quot;:&quot;Finding&quot;,&quot;kind_candidate&quot;:&quot;Outside candidate&quot;,&quot;edge_formula&quot;:&quot;Formula&quot;,&quot;edge_cut&quot;:&quot;Cut order&quot;,&quot;edge_relation&quot;:&quot;Relation&quot;,&quot;edge_about&quot;:&quot;Link&quot;,&quot;empty_tree&quot;:&quot;model.yaml has no metrics to draw yet.&quot;,&quot;empty_world&quot;:&quot;world.yaml has no entries yet.&quot;,&quot;footer&quot;:&quot;Drawn only from model.yaml and world.yaml in this workspace. The page adds nothing of its own.&quot;,&quot;time&quot;:&quot;time&quot;,&quot;from&quot;:&quot;from&quot;,&quot;to&quot;:&quot;to&quot;,&quot;also_called&quot;:&quot;Also called&quot;,&quot;value_in_data&quot;:&quot;Value in the data&quot;,&quot;dimension&quot;:&quot;Dimension&quot;,&quot;owner&quot;:&quot;Owner&quot;,&quot;direction&quot;:&quot;Direction&quot;,&quot;metrics&quot;:&quot;Metrics&quot;,&quot;evidence&quot;:&quot;Checked against&quot;,&quot;formula&quot;:&quot;Formula&quot;,&quot;breaks_into&quot;:&quot;Breaks into&quot;,&quot;computed_from&quot;:&quot;Computed from&quot;,&quot;cut_by&quot;:&quot;Can be cut by&quot;,&quot;cut_order&quot;:&quot;Cut order&quot;,&quot;unordered&quot;:&quot;no order recorded&quot;,&quot;used_in&quot;:&quot;Cuts these metrics (its position in their cut order)&quot;,&quot;defined_by&quot;:&quot;Defined by&quot;,&quot;weakest&quot;:&quot;Takes the weakest tier of the records it rests on.&quot;,&quot;no_own_record&quot;:&quot;No record of its own; takes the weakest tier of the cut orders that name it.&quot;,&quot;status_confirmed&quot;:&quot;confirmed&quot;,&quot;status_proposed&quot;:&quot;to confirm&quot;,&quot;status_retired&quot;:&quot;retired&quot;,&quot;dir_lower&quot;:&quot;lowers it&quot;,&quot;dir_higher&quot;:&quot;raises it&quot;,&quot;dir_sensitive&quot;:&quot;moves it either way&quot;,&quot;of&quot;:&quot;of&quot;,&quot;column&quot;:&quot;column&quot;,&quot;table&quot;:&quot;table&quot;,&quot;scatter&quot;:&quot;Scatter again&quot;},&quot;views&quot;:{&quot;tree&quot;:{&quot;nodes&quot;:[{&quot;id&quot;:&quot;metric:amount&quot;,&quot;kind&quot;:&quot;metric&quot;,&quot;north&quot;:true,&quot;depth&quot;:0,&quot;label&quot;:&quot;Amount&quot;,&quot;full&quot;:&quot;Amount&quot;,&quot;tag&quot;:&quot;North star&quot;,&quot;tier&quot;:&quot;none&quot;,&quot;status&quot;:&quot;&quot;,&quot;sources&quot;:[],&quot;no_source&quot;:false,&quot;note&quot;:&quot;This metric appears in the model but no record says where it came from.&quot;,&quot;refuted_by&quot;:&quot;&quot;,&quot;facts&quot;:[[&quot;Computed from&quot;,&quot;table orders · sum of column amount&quot;],[&quot;Can be cut by&quot;,&quot;Channel, Kind, Region (no order recorded)&quot;]]}],&quot;edges&quot;:[],&quot;counts&quot;:{&quot;fact&quot;:0,&quot;confirm&quot;:0,&quot;inference&quot;:0,&quot;retired&quot;:0,&quot;none&quot;:1}},&quot;world&quot;:{&quot;nodes&quot;:[],&quot;edges&quot;:[],&quot;axis&quot;:null,&quot;counts&quot;:{&quot;fact&quot;:0,&quot;confirm&quot;:0,&quot;inference&quot;:0,&quot;retired&quot;:0,&quot;none&quot;:0}}}}&lt;/script&gt;
+&lt;script&gt;&quot;use strict&quot;;
+(() =&gt; {
+const D = JSON.parse(document.getElementById(&quot;aib-data&quot;).textContent);
+const UI = D.ui;
+const $ = (id) =&gt; document.getElementById(id);
+const svg = $(&quot;canvas&quot;);
+const stage = $(&quot;stage&quot;);
+const panel = $(&quot;panel&quot;);
+const NS = svg.namespaceURI;
+const reduce = matchMedia(&quot;(prefers-reduced-motion: reduce)&quot;).matches;
+const clamp = (v, a, b) =&gt; Math.max(a, Math.min(b, v));
+const up8 = (v) =&gt; Math.ceil(v / 8) * 8;
+const tierName = (t) =&gt; UI[&quot;tier_&quot; + t];
+
+function make(tag, attrs, parent, text) {
+  const n = document.createElementNS(NS, tag);
+  for (const k in attrs || {}) n.setAttribute(k, attrs[k]);
+  if (text != null) n.textContent = text;
+  if (parent) parent.appendChild(n);
+  return n;
+}
+function h(tag, cls, text, parent) {
+  const n = document.createElement(tag);
+  if (cls) n.className = cls;
+  if (text != null) n.textContent = text;
+  if (parent) parent.appendChild(n);
+  return n;
+}
+function seeded(seed) {
+  return () =&gt; {
+    seed = (seed + 0x6D2B79F5) | 0;
+    let t = Math.imul(seed ^ (seed &gt;&gt;&gt; 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t &gt;&gt;&gt; 7), 61 | t)) ^ t;
+    return ((t ^ (t &gt;&gt;&gt; 14)) &gt;&gt;&gt; 0) / 4294967296;
+  };
+}
+
+/* Physics, written from the public parameters of d3-force (ISC licence; documentation at d3js.org/d3-force).
+   Its documented defaults: alpha 1, alphaMin 0.001, alphaDecay 1 - alphaMin^(1/300) (about 0.0228),
+   alphaTarget 0, velocityDecay 0.4, link distance 30, link strength 1 / min(degree of its two ends),
+   many-body strength -30, centre strength 1, positional force strength 0.1. */
+/* Our own choices, with what we measured (headless Chrome, 1440x900, both demo workspaces, both views):
+   - 160 ticks to alphaMin instead of 300: a tick is 1/60 s, so the layout is still for good after 160/60 = 2.67 s.
+     Measured from the first frame to &quot;settled&quot;: 2686 to 2696 ms. With 300 ticks it would take about 5 s.
+   - the cards are about 100 x 60 px, far bigger than d3&#x27;s unit-size nodes, so link distances are 144 to 184 px and the
+     many-body strength is -900 (reach 700 px) instead of -30.
+   - velocity is kept at 0.6 per tick, d3&#x27;s 1 - velocityDecay (0.4).
+   - rectangle collision runs every tick at half strength, then 40 full passes once the layout stops, so no two cards overlap.
+   - reduced motion runs the same ticks in a loop before the first paint: 2 to 4 ms measured. */
+const STEP_MS = 1000 / 60;
+const ALPHA_MIN = 0.001;
+const SETTLE_TICKS = 160;
+const ALPHA_DECAY = 1 - Math.pow(ALPHA_MIN, 1 / SETTLE_TICKS);
+const VELOCITY_KEEP = 0.6;
+const DRAG_TARGET = 0.12;
+const P = { charge: -900, reach: 700, centre: 0.08, row: 0.22, level: 0.22, cross: 0.2, time: 0.12, pad: 16, speed: 48, spread: 2.6, kMin: 0.7 };
+const LINK_DIST = { formula: 144, cut: 184, relation: 152, about: 160 };
+
+/* ---------- text and card size ---------- */
+const FONT = getComputedStyle(document.body).fontFamily;
+const ctx = document.createElement(&quot;canvas&quot;).getContext(&quot;2d&quot;);
+const textW = (s, px) =&gt; { ctx.font = px + &quot;px &quot; + FONT; return ctx.measureText(s).width; };
+const CJK = /[\u2E80-\u9FFF\uF900-\uFAFF\uFF00-\uFFEF]/;
+const NO_LINE_START = /^[，。、；：！？）》」』”’,.;:!?)\]%]/;
+
+function tokens(s) {
+  const out = [];
+  let word = &quot;&quot;;
+  for (const ch of s) {
+    if (CJK.test(ch)) { if (word) out.push(word); word = &quot;&quot;; out.push(ch); }
+    else if (ch === &quot; &quot;) { if (word) out.push(word); word = &quot;&quot;; out.push(&quot; &quot;); }
+    else word += ch;
+  }
+  if (word) out.push(word);
+  return out;
+}
+function wrap(s, px, maxW, maxLines) {
+  const lines = [];
+  let cur = &quot;&quot;;
+  const toks = tokens(s);
+  for (let i = 0; i &lt; toks.length; i++) {
+    let t = toks[i];
+    if (t === &quot; &quot; &amp;&amp; !cur) continue;
+    if (textW(cur + t, px) &lt;= maxW || (NO_LINE_START.test(t) &amp;&amp; cur)) { cur += t; continue; }
+    if (cur.trim()) { lines.push(cur.trim()); cur = &quot;&quot;; if (lines.length === maxLines) break; }
+    while (t !== &quot; &quot; &amp;&amp; textW(t, px) &gt; maxW) {
+      let cut = t.length - 1;
+      while (cut &gt; 1 &amp;&amp; textW(t.slice(0, cut), px) &gt; maxW) cut--;
+      lines.push(t.slice(0, cut)); t = t.slice(cut);
+      if (lines.length === maxLines) break;
+    }
+    if (lines.length === maxLines) break;
+    cur = t === &quot; &quot; ? &quot;&quot; : t;
+  }
+  if (cur.trim() &amp;&amp; lines.length &lt; maxLines) lines.push(cur.trim());
+  if (lines.length &gt; maxLines) lines.length = maxLines;
+  const used = lines.join(&quot;&quot;).replace(/\s/g, &quot;&quot;).length;
+  if (used &lt; s.replace(/\s/g, &quot;&quot;).length) {
+    let last = lines[lines.length - 1];
+    while (last.length &gt; 1 &amp;&amp; textW(last + &quot;…&quot;, px) &gt; maxW) last = last.slice(0, -1);
+    lines[lines.length - 1] = last.replace(/[，。、；：,.;:\s]+$/, &quot;&quot;) + &quot;…&quot;;
+  }
+  return lines.length ? lines : [&quot;&quot;];
+}
+
+const RADIUS = { entity: 28, dimension: 28, metric: 8, mechanism: 4, event: 14, action: 8 };
+function measure(d) {
+  const compact = d.kind === &quot;entity&quot; || d.kind === &quot;dimension&quot;;
+  const lines = wrap(d.label, 13, compact ? 144 : 200, 2);
+  const badge = d.tier === &quot;fact&quot; ? &quot;&quot; : UI[&quot;badge_&quot; + d.tier];
+  const badgeW = badge ? textW(badge, 10) + 12 : 0;
+  const tagW = textW(d.tag, 10) + (badge ? badgeW + 8 : d.tier === &quot;fact&quot; ? 16 : 0);
+  const body = Math.max(tagW, ...lines.map((l) =&gt; textW(l, 13)));
+  return { lines, badge, badgeW, w: Math.max(96, up8(body + 32)), h: lines.length &gt; 1 ? 72 : 56 };
+}
+
+function cardDom(n, parent) {
+  const d = n.d;
+  const g = make(&quot;g&quot;, {
+    &quot;class&quot;: `node ${d.tier} k-${d.kind}`, tabindex: 0, role: &quot;button&quot;,
+    &quot;aria-label&quot;: `${d.tag}: ${d.full}. ${tierName(d.tier)}`, &quot;data-id&quot;: d.id, &quot;data-tier&quot;: d.tier, &quot;data-kind&quot;: d.kind,
+  }, parent);
+  make(&quot;title&quot;, {}, g, `${d.full} (${tierName(d.tier)})`);
+  const r = RADIUS[d.kind] || 8;
+  make(&quot;rect&quot;, { &quot;class&quot;: &quot;ring&quot;, x: -3, y: -3, width: n.w + 6, height: n.h + 6, rx: r + 3 }, g);
+  make(&quot;rect&quot;, { &quot;class&quot;: &quot;card&quot;, width: n.w, height: n.h, rx: r }, g);
+  if (d.north) make(&quot;rect&quot;, { &quot;class&quot;: &quot;bar&quot;, x: 0, y: 12, width: 4, height: n.h - 24, rx: 2 }, g);
+  make(&quot;text&quot;, { &quot;class&quot;: &quot;tag&quot;, x: 16, y: 20 }, g, d.tag);
+  if (n.badge) {
+    const bx = n.w - 16 - n.badgeW;
+    make(&quot;rect&quot;, { &quot;class&quot;: &quot;badge-bg&quot;, x: bx, y: 8, width: n.badgeW, height: 16, rx: 8 }, g);
+    make(&quot;text&quot;, { &quot;class&quot;: &quot;badge badge-line&quot;, x: bx + n.badgeW / 2, y: 20, &quot;text-anchor&quot;: &quot;middle&quot; }, g, n.badge);
+  } else if (d.tier === &quot;fact&quot;) {
+    make(&quot;path&quot;, { d: `M${n.w - 25} 14 l3 3 l6 -7`, fill: &quot;none&quot;, stroke: &quot;#1D3D63&quot;, &quot;stroke-width&quot;: 1.6, &quot;stroke-linecap&quot;: &quot;round&quot;, &quot;stroke-linejoin&quot;: &quot;round&quot; }, g);
+  }
+  n.lines.forEach((l, i) =&gt; make(&quot;text&quot;, { x: 16, y: 40 + i * 18 }, g, l));
+  return g;
+}
+
+/* ---------- one view: nodes, links, world size ---------- */
+const defs = make(&quot;defs&quot;, {}, svg);
+const arrow = make(&quot;marker&quot;, { id: &quot;arr&quot;, viewBox: &quot;0 0 10 10&quot;, refX: 9, refY: 5, markerWidth: 8, markerHeight: 8, orient: &quot;auto&quot; }, defs);
+make(&quot;path&quot;, { d: &quot;M1 1 L9 5 L1 9&quot;, fill: &quot;none&quot;, stroke: &quot;#8FA2B8&quot;, &quot;stroke-width&quot;: 1.4 }, arrow);
+const vp = make(&quot;g&quot;, { id: &quot;vp&quot; }, svg);
+const views = {};
+let cur = null;
+const stageBox = () =&gt; { const b = stage.getBoundingClientRect(); return { w: b.width, h: b.height }; };
+
+/* ---------- the tree: one level per formula depth, the cut dimensions last ---------- */
+/* Levels are columns on a landscape stage and rows on a portrait one. Cards of one level are ordered by the mean
+   position of their neighbours in the level before and after (a few barycentre sweeps, which removes most crossings),
+   then given an even slot. A level too crowded for the stage is split into staggered sub-rows. */
+function treeSize(v, sz) {
+  const land = sz.w &gt;= sz.h;
+  const kMin = sz.w &lt; 560 ? 0.55 : P.kMin;
+  const M = 48, gap = P.pad + 8, gapSub = 24, gapLevel = 88;
+  const metrics = v.nodes.filter((n) =&gt; n.d.kind !== &quot;dimension&quot;);
+  const levels = [...new Set(metrics.map((n) =&gt; n.d.depth))].sort((a, b) =&gt; a - b).map((d) =&gt; metrics.filter((n) =&gt; n.d.depth === d));
+  const nMetric = levels.length;
+  const dims = v.nodes.filter((n) =&gt; n.d.kind === &quot;dimension&quot;);
+  if (dims.length) levels.push(dims);
+  const rank = new Map();
+  const setRank = (lv) =&gt; lv.forEach((n, i) =&gt; rank.set(n, (i + 0.5) / lv.length));
+  levels.forEach(setRank);
+  const mean = (n, from) =&gt; {
+    const r = from.map((m) =&gt; rank.get(m));
+    return r.length ? r.reduce((a, b) =&gt; a + b, 0) / r.length : rank.get(n);
+  };
+  const parents = (n) =&gt; v.links.filter((l) =&gt; l.d.kind === &quot;formula&quot; &amp;&amp; l.t === n).map((l) =&gt; l.s);
+  const children = (n) =&gt; v.links.filter((l) =&gt; l.d.kind === &quot;formula&quot; &amp;&amp; l.s === n).map((l) =&gt; l.t);
+  const sortBy = (lv, f) =&gt; { const k = new Map(lv.map((n) =&gt; [n, f(n)])); lv.sort((a, b) =&gt; k.get(a) - k.get(b)); setRank(lv); };
+  for (let pass = 0; pass &lt; 4; pass++) {
+    for (let i = 1; i &lt; nMetric; i++) sortBy(levels[i], (n) =&gt; mean(n, parents(n)));
+    for (let i = nMetric - 2; i &gt;= 0; i--) sortBy(levels[i], (n) =&gt; mean(n, children(n)));
+  }
+  if (dims.length) sortBy(dims, (n) =&gt; mean(n, v.links.filter((l) =&gt; l.d.kind === &quot;cut&quot; &amp;&amp; l.t === n).map((l) =&gt; l.s)));
+
+  const cs = (n) =&gt; (land ? n.h : n.w), th = (n) =&gt; (land ? n.w : n.h);
+  /* On a wide stage the cut cards form a row along the bottom edge when the row fits, so their links drop down instead of
+     running through every metric column. */
+  let band = false;
+  const dh = dims.length ? Math.max(...dims.map((n) =&gt; n.h)) + 72 : 0;
+  if (land &amp;&amp; dims.length) {
+    const metricLen = 2 * M + (levels.length - 2) * gapLevel + levels.slice(0, -1).reduce((a, lv) =&gt; a + Math.max(...lv.map(th)), 0);
+    band = dims.length * (Math.max(...dims.map((n) =&gt; n.w)) + gap) - gap + 2 * M &lt;= metricLen;
+  }
+  const avail = (land ? sz.h : sz.w) / kMin - 2 * M - (band ? dh : 0);
+  let L = 2 * M + (levels.length - 1 - (band ? 1 : 0)) * gapLevel, C = 0;
+  for (const lv of band ? levels.slice(0, -1) : levels) {
+    const maxC = Math.max(...lv.map(cs)), maxT = Math.max(...lv.map(th));
+    const cap = Math.max(1, Math.floor((avail + gap) / (maxC + gap)));
+    lv.sub = Math.ceil(lv.length / cap);
+    const per = Math.ceil(lv.length / lv.sub);
+    L += lv.sub * maxT + (lv.sub - 1) * gapSub;
+    C = Math.max(C, per * maxC + (per - 1) * gap);
+  }
+  v.tl = { levels, land, M, gapSub, band };
+  C += 2 * M + (band ? dh : 0);
+  return land ? { W: L, H: C } : { W: C, H: L };
+}
+
+function crossCount(v) {
+  const o = (a, b, c) =&gt; (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+  const seg = v.links.map((l) =&gt; ({ f: l.d.kind === &quot;formula&quot;, s: l.s, t: l.t, a: [l.s.gx, l.s.gy], b: [l.t.gx, l.t.gy] }));
+  let n = 0;
+  for (let i = 0; i &lt; seg.length; i++) {
+    for (let j = i + 1; j &lt; seg.length; j++) {
+      const p = seg[i], q = seg[j];
+      if (p.s === q.s || p.s === q.t || p.t === q.s || p.t === q.t) continue;
+      if (o(p.a, p.b, q.a) * o(p.a, p.b, q.b) &lt; 0 &amp;&amp; o(q.a, q.b, p.a) * o(q.a, q.b, p.b) &lt; 0) n += p.f &amp;&amp; q.f ? 1000 : 1;
+    }
+  }
+  return n;
+}
+
+function treePlace(v) {
+  const { levels: all, land, M, gapSub, band } = v.tl;
+  const levels = band ? all.slice(0, -1) : all;
+  const bandLv = band ? all[all.length - 1] : null;
+  const Lt = land ? v.W : v.H;
+  const Ct = (land ? v.H : v.W) - (band ? Math.max(...bandLv.map((n) =&gt; n.h)) + 72 : 0);
+  const th = levels.map((lv) =&gt; Math.max(...lv.map((n) =&gt; (land ? n.w : n.h))));
+  const used = levels.reduce((a, lv, i) =&gt; a + lv.sub * th[i] + (lv.sub - 1) * gapSub, 0);
+  const gapLevel = levels.length &gt; 1 ? (Lt - 2 * M - used) / (levels.length - 1) : 0;
+  const start = [];
+  let pos = M;
+  levels.forEach((lv, i) =&gt; { start[i] = pos; pos += lv.sub * th[i] + (lv.sub - 1) * gapSub + gapLevel; });
+  const put = (n, i, j, lv) =&gt; {
+    if (lv === bandLv) { n.gx = M + (j + 0.5) * (Lt - 2 * M) / lv.length; n.gy = v.H - M - n.h / 2; return; }
+    const r = j % lv.sub, c = Math.floor(j / lv.sub), count = Math.ceil((lv.length - r) / lv.sub);
+    const along = start[i] + r * (th[i] + gapSub) + th[i] / 2;
+    const across = M + (c + 0.5) * (Ct - 2 * M) / count;
+    n.gx = land ? along : across; n.gy = land ? across : along;
+  };
+  all.forEach((lv, i) =&gt; lv.forEach((n, j) =&gt; put(n, i, j, lv)));
+
+  /* Order inside each level decides most crossings, above all through the many cut links. Start from the barycentre
+     order, then for each level in turn try every order (up to 7 cards; beyond that keep swapping neighbours while it
+     helps) and keep the one with fewest crossings. Repeat until a whole round changes nothing. */
+  let total = crossCount(v);
+  for (let round = 0; round &lt; 4; round++) {
+    let improved = false;
+    all.forEach((lv, li) =&gt; {
+      if (lv.length &lt; 2) return;
+      const apply = (order) =&gt; order.forEach((n, j) =&gt; put(n, li, j, lv));
+      let best = lv.slice();
+      const tryOrder = (order) =&gt; { apply(order); const c = crossCount(v); if (c &lt; total) { total = c; best = order.slice(); improved = true; } };
+      if (lv.length &lt;= 7) {
+        const rec = (rest, acc) =&gt; { if (!rest.length) return tryOrder(acc); rest.forEach((n, k) =&gt; rec(rest.filter((_, m) =&gt; m !== k), [...acc, n])); };
+        rec(lv, []);
+      } else {
+        for (let again = true, guard = 0; again &amp;&amp; guard &lt; 20; guard++) {
+          again = false;
+          for (let k = 0; k + 1 &lt; best.length; k++) {
+            const o = best.slice(); [o[k], o[k + 1]] = [o[k + 1], o[k]];
+            const before = total; tryOrder(o); if (total &lt; before) again = true;
+          }
+        }
+      }
+      lv.splice(0, lv.length, ...best);
+      apply(best);
+    });
+    if (!improved) break;
+  }
+  for (const l of v.links) l.dist = Math.hypot(l.s.gx - l.t.gx, l.s.gy - l.t.gy);
+}
+
+function createView(key) {
+  const data = D.views[key];
+  const v = { key, data, nodes: [], links: [], byId: new Map(), alpha: 1, target: 0, started: false, settled: false,
+              ticks: 0, hover: null, sel: null, moved: false, rnd: seeded(key === &quot;tree&quot; ? 7 : 11) };
+  const order = key === &quot;tree&quot; ? [...data.nodes].sort((a, b) =&gt; a.depth - b.depth) : data.nodes;
+  for (const d of order) {
+    const n = { d, id: d.id, x: 0, y: 0, vx: 0, vy: 0, fx: null, fy: null, live: true, nb: new Set(), inc: [], deg: 0, ...measure(d) };
+    v.nodes.push(n);
+    v.byId.set(d.id, n);
+  }
+  const pairs = new Map();
+  for (const e of data.edges) {
+    const s = v.byId.get(e.s), t = v.byId.get(e.t);
+    if (!s || !t) continue;
+    const l = { d: e, s, t, live: true, bend: 0 };
+    const pk = s.id &lt; t.id ? s.id + &quot;|&quot; + t.id : t.id + &quot;|&quot; + s.id;
+    const list = pairs.get(pk) || [];
+    list.push(l);
+    pairs.set(pk, list);
+    v.links.push(l);
+    s.inc.push(l); t.inc.push(l); s.nb.add(t); t.nb.add(s);
+  }
+  for (const list of pairs.values()) list.forEach((l, i) =&gt; { l.bend = 0.14 + 0.12 * (i - (list.length - 1) / 2) * 2; });
+
+  const sz = stageBox();
+  const area = v.nodes.reduce((a, n) =&gt; a + (n.w + P.pad) * (n.h + P.pad), 0) * P.spread;
+  let W = Math.sqrt(area * sz.w / sz.h), H = area / W;
+  if (key === &quot;tree&quot;) { const need = treeSize(v, sz); W = need.W; H = need.H; }
+  const kMin = sz.w &lt; 560 ? 0.55 : P.kMin;
+  v.k = clamp(Math.min(sz.w / W, sz.h / H), kMin, 1.2);
+  W = Math.max(W, sz.w / v.k); H = Math.max(H, sz.h / v.k);
+  v.W = W; v.H = H;
+  v.fitK = Math.min(sz.w / W, sz.h / H);
+  v.tx = (sz.w - W * v.k) / 2; v.ty = (sz.h - H * v.k) / 2;
+
+  const mx = 120, ax = data.axis;
+  for (const n of v.nodes) {
+    n.x = 48 + v.rnd() * (W - 96);
+    n.y = 48 + v.rnd() * (H - 96);
+    if (key === &quot;tree&quot;) {
+      continue;
+    } else if (n.d.kind === &quot;event&quot;) {
+      n.ty = H - 128; n.rowK = P.row * 2;
+      if (ax &amp;&amp; n.d.t != null) { n.tx = ax.max &gt; ax.min ? mx + (n.d.t - ax.min) / (ax.max - ax.min) * (W - 2 * mx) : W / 2; }
+    } else if (n.d.kind === &quot;mechanism&quot; || n.d.kind === &quot;action&quot;) {
+      n.ty = H * 0.16; n.rowK = P.row / 3;
+    }
+  }
+
+  if (key === &quot;tree&quot;) treePlace(v);
+  v.g = make(&quot;g&quot;, { &quot;class&quot;: &quot;view&quot;, &quot;data-view&quot;: key }, vp);
+  v.gAxis = make(&quot;g&quot;, { &quot;class&quot;: &quot;axis&quot; }, v.g);
+  v.gEdges = make(&quot;g&quot;, {}, v.g);
+  v.gNodes = make(&quot;g&quot;, {}, v.g);
+  if (ax) {
+    const y = H - 44;
+    make(&quot;line&quot;, { x1: mx - 48, x2: W - mx + 48, y1: y, y2: y }, v.gAxis);
+    for (const n of v.nodes) if (n.tx != null) make(&quot;line&quot;, { x1: n.tx, x2: n.tx, y1: y - 4, y2: y + 4 }, v.gAxis);
+    make(&quot;text&quot;, { x: mx, y: y + 20 }, v.gAxis, ax.from);
+    if (ax.to !== ax.from) make(&quot;text&quot;, { x: W - mx, y: y + 20 }, v.gAxis, ax.to);
+  }
+  for (const l of v.links) l.el = linkDom(l, v.gEdges);
+  for (const n of v.nodes) n.el = cardDom(n, v.gNodes);
+  wireNodes(v);
+  return v;
+}
+
+/* ---------- links ---------- */
+function linkDom(l, parent) {
+  const e = l.d;
+  const g = make(&quot;g&quot;, { &quot;class&quot;: `edge-g k-${e.kind}`, &quot;data-id&quot;: e.id, &quot;data-s&quot;: e.s, &quot;data-t&quot;: e.t }, parent);
+  l.hit = make(&quot;path&quot;, { &quot;class&quot;: &quot;edge-hit&quot; }, g);
+  l.path = make(&quot;path&quot;, { &quot;class&quot;: `edge ${e.tier}` }, g);
+  if (e.kind === &quot;relation&quot;) l.path.setAttribute(&quot;marker-end&quot;, &quot;url(#arr)&quot;);
+  make(&quot;title&quot;, {}, l.hit, `${e.full} (${tierName(e.tier)})`);
+  if (e.kind === &quot;formula&quot; || e.kind === &quot;cut&quot;) {
+    if (e.glyph) {
+      l.gbg = make(&quot;circle&quot;, { &quot;class&quot;: &quot;edge-glyph-bg&quot;, r: 9 }, g);
+      l.gtx = make(&quot;text&quot;, { &quot;class&quot;: &quot;edge-glyph&quot; }, g, e.glyph);
+    }
+  } else if (e.glyph) {
+    l.txt = make(&quot;text&quot;, { &quot;class&quot;: &quot;edge-text&quot; }, g, e.glyph);
+  }
+  return g;
+}
+
+function edgePoint(n, tx, ty) {
+  const cx = n.x + n.w / 2, cy = n.y + n.h / 2, dx = tx - cx, dy = ty - cy;
+  if (!dx &amp;&amp; !dy) return [cx, cy];
+  const s = Math.min(dx ? (n.w / 2 + 2) / Math.abs(dx) : Infinity, dy ? (n.h / 2 + 2) / Math.abs(dy) : Infinity);
+  return [cx + dx * s, cy + dy * s];
+}
+
+function drawLink(l) {
+  if (!l.live) return;
+  const sc = [l.s.x + l.s.w / 2, l.s.y + l.s.h / 2], tc = [l.t.x + l.t.w / 2, l.t.y + l.t.h / 2];
+  const bend = l.bend * Math.hypot(tc[0] - sc[0], tc[1] - sc[1]) * 0.25;
+  const mid = [(sc[0] + tc[0]) / 2, (sc[1] + tc[1]) / 2];
+  const len = Math.hypot(tc[0] - sc[0], tc[1] - sc[1]) || 1;
+  const ctl = [mid[0] - (tc[1] - sc[1]) / len * bend, mid[1] + (tc[0] - sc[0]) / len * bend];
+  const a = edgePoint(l.s, ctl[0], ctl[1]), b = edgePoint(l.t, ctl[0], ctl[1]);
+  const d = `M${a[0].toFixed(1)} ${a[1].toFixed(1)} Q${ctl[0].toFixed(1)} ${ctl[1].toFixed(1)} ${b[0].toFixed(1)} ${b[1].toFixed(1)}`;
+  l.path.setAttribute(&quot;d&quot;, d); l.hit.setAttribute(&quot;d&quot;, d);
+  const u = l.d.kind === &quot;cut&quot; ? 0.72 : 0.5;
+  const m = [(1 - u) * (1 - u) * a[0] + 2 * (1 - u) * u * ctl[0] + u * u * b[0], (1 - u) * (1 - u) * a[1] + 2 * (1 - u) * u * ctl[1] + u * u * b[1]];
+  if (l.gbg) { l.gbg.setAttribute(&quot;cx&quot;, m[0]); l.gbg.setAttribute(&quot;cy&quot;, m[1]); l.gtx.setAttribute(&quot;x&quot;, m[0]); l.gtx.setAttribute(&quot;y&quot;, m[1]); }
+  if (l.txt) { l.txt.setAttribute(&quot;x&quot;, m[0]); l.txt.setAttribute(&quot;y&quot;, m[1] - 6); }
+}
+
+function paint(v) {
+  for (const n of v.nodes) if (n.live) n.el.setAttribute(&quot;transform&quot;, `translate(${n.x.toFixed(1)} ${n.y.toFixed(1)})`);
+  for (const l of v.links) drawLink(l);
+}
+
+/* ---------- forces ---------- */
+const cx = (n) =&gt; n.x + n.w / 2;
+const cy = (n) =&gt; n.y + n.h / 2;
+
+function collide(v, strength) {
+  const live = v.nodes.filter((n) =&gt; n.live);
+  for (let i = 0; i &lt; live.length; i++) {
+    for (let j = i + 1; j &lt; live.length; j++) {
+      const a = live[i], b = live[j];
+      const ox = (a.w + b.w) / 2 + P.pad - Math.abs(cx(a) - cx(b));
+      const oy = (a.h + b.h) / 2 + P.pad - Math.abs(cy(a) - cy(b));
+      if (ox &lt;= 0 || oy &lt;= 0) continue;
+      const wa = a.fx != null ? 0 : 1, wb = b.fx != null ? 0 : 1;
+      if (wa + wb === 0) continue;
+      const share = strength / (wa + wb);
+      if (ox &lt; oy) {
+        const dir = cx(a) === cx(b) ? (i % 2 ? 1 : -1) : Math.sign(cx(b) - cx(a));
+        a.x -= dir * ox * share * wa; b.x += dir * ox * share * wb;
+      } else {
+        const dir = cy(a) === cy(b) ? (j % 2 ? 1 : -1) : Math.sign(cy(b) - cy(a));
+        a.y -= dir * oy * share * wa; b.y += dir * oy * share * wb;
+      }
+    }
+  }
+}
+
+function keepInside(v) {
+  for (const n of v.nodes) {
+    if (!n.live || n.fx != null) continue;
+    n.x = clamp(n.x, 8, v.W - n.w - 8);
+    n.y = clamp(n.y, 8, v.H - n.h - (v.data.axis ? 72 : 8));
+  }
+}
+
+function tick(v) {
+  v.alpha += (v.target - v.alpha) * ALPHA_DECAY;
+  const a = v.alpha;
+  const live = v.nodes.filter((n) =&gt; n.live);
+  for (const l of v.links) {
+    if (!l.live) continue;
+    const s = l.s, t = l.t;
+    let dx = cx(t) + t.vx - cx(s) - s.vx, dy = cy(t) + t.vy - cy(s) - s.vy;
+    const len = Math.hypot(dx, dy) || 1e-6;
+    const k = (len - (l.dist || LINK_DIST[l.d.kind])) / len * a / Math.min(s.deg, t.deg) * (l.d.kind === &quot;cut&quot; ? 0.4 : 1);
+    dx *= k; dy *= k;
+    const bias = s.deg / (s.deg + t.deg);
+    t.vx -= dx * bias; t.vy -= dy * bias; s.vx += dx * (1 - bias); s.vy += dy * (1 - bias);
+  }
+  for (let i = 0; i &lt; live.length; i++) {
+    for (let j = i + 1; j &lt; live.length; j++) {
+      const p = live[i], q = live[j];
+      const dx = cx(q) - cx(p), dy = cy(q) - cy(p);
+      const d2 = dx * dx + dy * dy + 1;
+      if (d2 &gt; P.reach * P.reach) continue;
+      const w = P.charge * a / d2;
+      p.vx += dx * w; p.vy += dy * w; q.vx -= dx * w; q.vy -= dy * w;
+    }
+  }
+  for (const n of live) {
+    if (n.gx != null) {
+      const along = Math.max(a, 0.3) * 4 * P.level, across = a * 4 * P.cross;
+      n.vx += (n.gx - cx(n)) * (v.tl.land ? along : across);
+      n.vy += (n.gy - cy(n)) * (v.tl.land ? across : along);
+      continue;
+    }
+    n.vx += (v.W / 2 - cx(n)) * P.centre * a;
+    n.vy += (v.H / 2 - cy(n)) * P.centre * a;
+    if (n.ty != null) n.vy += (n.ty - cy(n)) * n.rowK * a * 4;
+    if (n.tx != null) n.vx += (n.tx - cx(n)) * P.time * a * 4;
+  }
+  for (const n of live) {
+    if (n.fx != null) { n.x = n.fx; n.y = n.fy; n.vx = n.vy = 0; continue; }
+    n.vx *= VELOCITY_KEEP; n.vy *= VELOCITY_KEEP;
+    const sp = Math.hypot(n.vx, n.vy);
+    if (sp &gt; P.speed) { n.vx *= P.speed / sp; n.vy *= P.speed / sp; }
+    n.x += n.vx; n.y += n.vy;
+  }
+  collide(v, 0.5);
+  keepInside(v);
+  v.ticks++;
+}
+
+function finish(v) {
+  for (let i = 0; i &lt; 40; i++) { collide(v, 1); keepInside(v); }
+  v.alpha = 0; v.settled = true;
+  paint(v);
+  if (v.t0 != null &amp;&amp; v.msToSettle == null) v.msToSettle = Math.round(performance.now() - v.t0);
+  if (cur === v) document.body.dataset.settled = &quot;1&quot;;
+  if (cur === v &amp;&amp; v.msToSettle != null) document.body.dataset.msToSettle = String(v.msToSettle);
+}
+
+let raf = 0, last = 0, acc = 0;
+function frame(now) {
+  raf = 0;
+  const v = cur;
+  if (!v) return;
+  acc += Math.min(now - last, 100); last = now;
+  let steps = 0;
+  while (acc &gt;= STEP_MS &amp;&amp; steps &lt; 4) { tick(v); acc -= STEP_MS; steps++; }
+  paint(v);
+  if (v.alpha &lt; ALPHA_MIN &amp;&amp; v.target === 0) finish(v); else raf = requestAnimationFrame(frame);
+}
+function heat(v, a, target) {
+  v.alpha = Math.max(v.alpha, a);
+  if (target != null) v.target = target;
+  v.settled = false;
+  delete document.body.dataset.settled;
+  if (reduce) { runToEnd(v); return; }
+  if (!raf &amp;&amp; cur === v) { last = performance.now(); acc = 0; raf = requestAnimationFrame(frame); }
+}
+function runToEnd(v) {
+  v.target = 0;
+  for (let i = 0; i &lt; 2000 &amp;&amp; v.alpha &gt;= ALPHA_MIN; i++) tick(v);
+  finish(v);
+}
+
+/* ---------- highlight, drag, pan, zoom ---------- */
+function applyTransform(v) { vp.setAttribute(&quot;transform&quot;, `translate(${v.tx.toFixed(1)} ${v.ty.toFixed(1)}) scale(${v.k.toFixed(4)})`); }
+
+function highlight(v) {
+  const focus = v.hover || v.sel;
+  v.g.classList.toggle(&quot;dim&quot;, !!focus);
+  const nodes = new Set(), links = new Set();
+  if (focus) {
+    if (focus.nb) { nodes.add(focus); focus.nb.forEach((m) =&gt; nodes.add(m)); focus.inc.forEach((l) =&gt; links.add(l)); }
+    else { links.add(focus); nodes.add(focus.s); nodes.add(focus.t); }
+  }
+  for (const n of v.nodes) n.el.classList.toggle(&quot;on&quot;, nodes.has(n));
+  for (const l of v.links) l.el.classList.toggle(&quot;on&quot;, links.has(l));
+}
+
+function toWorld(v, ev) {
+  const b = svg.getBoundingClientRect();
+  return [(ev.clientX - b.left - v.tx) / v.k, (ev.clientY - b.top - v.ty) / v.k];
+}
+
+function wireNodes(v) {
+  for (const n of v.nodes) {
+    const el = n.el;
+    el.addEventListener(&quot;pointerenter&quot;, (e) =&gt; { if (e.pointerType === &quot;mouse&quot; &amp;&amp; !drag) { v.hover = n; highlight(v); } });
+    el.addEventListener(&quot;pointerleave&quot;, () =&gt; { if (v.hover === n) { v.hover = null; highlight(v); } });
+    el.addEventListener(&quot;focus&quot;, () =&gt; { v.hover = n; highlight(v); });
+    el.addEventListener(&quot;blur&quot;, () =&gt; { if (v.hover === n) { v.hover = null; highlight(v); } });
+    el.addEventListener(&quot;keydown&quot;, (e) =&gt; { if (e.key === &quot;Enter&quot; || e.key === &quot; &quot;) { e.preventDefault(); select(v, n, true); } });
+    el.addEventListener(&quot;pointerdown&quot;, (e) =&gt; {
+      if (e.button !== 0) return;
+      e.stopPropagation();
+      const [wx, wy] = toWorld(v, e);
+      drag = { v, n, ox: wx - n.x, oy: wy - n.y, sx: e.clientX, sy: e.clientY, on: false, id: e.pointerId };
+      el.setPointerCapture(e.pointerId);
+    });
+  }
+  for (const l of v.links) {
+    l.hit.addEventListener(&quot;click&quot;, () =&gt; select(v, l, false));
+    l.hit.addEventListener(&quot;pointerenter&quot;, () =&gt; { if (!drag) { v.hover = l; highlight(v); } });
+    l.hit.addEventListener(&quot;pointerleave&quot;, () =&gt; { if (v.hover === l) { v.hover = null; highlight(v); } });
+  }
+}
+
+let drag = null, pan = null;
+const pointers = new Map();
+let pinch = null;
+
+svg.addEventListener(&quot;pointermove&quot;, (e) =&gt; {
+  const v = cur;
+  if (!v) return;
+  if (pointers.has(e.pointerId)) pointers.set(e.pointerId, [e.clientX, e.clientY]);
+  if (drag &amp;&amp; e.pointerId === drag.id) {
+    if (!drag.on &amp;&amp; Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) &gt; 4) {
+      drag.on = true; drag.n.fx = drag.n.x; drag.n.fy = drag.n.y; v.hover = null; highlight(v);
+      heat(v, DRAG_TARGET, DRAG_TARGET);
+    }
+    if (drag.on) {
+      const [wx, wy] = toWorld(v, e);
+      drag.n.fx = clamp(wx - drag.ox, 8, v.W - drag.n.w - 8); drag.n.fy = clamp(wy - drag.oy, 8, v.H - drag.n.h - (v.data.axis ? 72 : 8));
+      if (reduce) { drag.n.x = drag.n.fx; drag.n.y = drag.n.fy; paint(v); }
+    }
+  } else if (pinch &amp;&amp; pointers.size === 2) {
+    const [a, b] = [...pointers.values()];
+    const dist = Math.hypot(a[0] - b[0], a[1] - b[1]);
+    zoomAt(v, v.k * dist / pinch.dist, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2);
+    pinch.dist = dist;
+  } else if (pan) {
+    v.tx += e.clientX - pan.x; v.ty += e.clientY - pan.y; pan.x = e.clientX; pan.y = e.clientY;
+    v.moved = true; applyTransform(v);
+  }
+});
+svg.addEventListener(&quot;pointerdown&quot;, (e) =&gt; {
+  if (!cur || (e.target.closest &amp;&amp; e.target.closest(&quot;.node&quot;))) return;
+  pointers.set(e.pointerId, [e.clientX, e.clientY]);
+  if (pointers.size === 2) { const [a, b] = [...pointers.values()]; pinch = { dist: Math.hypot(a[0] - b[0], a[1] - b[1]) }; pan = null; return; }
+  pan = { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY };
+  svg.classList.add(&quot;panning&quot;);
+});
+function endPointer(e) {
+  const v = cur;
+  pointers.delete(e.pointerId);
+  if (pointers.size &lt; 2) pinch = null;
+  if (drag &amp;&amp; e.pointerId === drag.id) {
+    const d = drag; drag = null;
+    if (d.on) { d.n.fx = d.n.fy = null; heat(d.v, 0.06, 0); }
+    else select(d.v, d.n, false);
+  }
+  if (pan) {
+    const moved = Math.hypot(e.clientX - pan.sx, e.clientY - pan.sy) &gt; 4;
+    pan = null; svg.classList.remove(&quot;panning&quot;);
+    if (!moved &amp;&amp; v &amp;&amp; v.sel &amp;&amp; e.type === &quot;pointerup&quot;) closePanel(false);
+  }
+}
+svg.addEventListener(&quot;pointerup&quot;, endPointer);
+svg.addEventListener(&quot;pointercancel&quot;, endPointer);
+
+function zoomAt(v, k, px, py) {
+  const b = svg.getBoundingClientRect();
+  const nk = clamp(k, Math.min(0.3, v.fitK), 2.4);
+  const x = px - b.left, y = py - b.top;
+  v.tx = x - (x - v.tx) * nk / v.k; v.ty = y - (y - v.ty) * nk / v.k; v.k = nk; v.moved = true;
+  applyTransform(v);
+}
+function zoomBy(f) { const b = stage.getBoundingClientRect(); if (cur) zoomAt(cur, cur.k * f, b.left + b.width / 2, b.top + b.height / 2); }
+svg.addEventListener(&quot;wheel&quot;, (e) =&gt; { if (!cur) return; e.preventDefault(); zoomAt(cur, cur.k * Math.exp(-e.deltaY * 0.0015), e.clientX, e.clientY); }, { passive: false });
+$(&quot;zin&quot;).onclick = () =&gt; zoomBy(1.25);
+$(&quot;zout&quot;).onclick = () =&gt; zoomBy(0.8);
+$(&quot;zfit&quot;).onclick = () =&gt; {
+  const v = cur; if (!v) return;
+  const sz = stageBox();
+  v.k = v.fitK; v.tx = (sz.w - v.W * v.k) / 2; v.ty = (sz.h - v.H * v.k) / 2; v.moved = false; applyTransform(v);
+};
+
+/* ---------- detail panel ---------- */
+let opener = null;
+function section(parent, title) { const s = h(&quot;div&quot;, &quot;sec&quot;, null, parent); h(&quot;h3&quot;, null, title, s); return s; }
+
+function openPanel(v, item, byKeyboard) {
+  const d = item.d;
+  const isNode = !!item.nb;
+  $(&quot;p-tag&quot;).textContent = d.tag;
+  $(&quot;p-title&quot;).textContent = d.full;
+  const ban = $(&quot;p-banner&quot;);
+  ban.className = &quot;p-banner &quot; + d.tier;
+  ban.textContent = UI[&quot;banner_&quot; + d.tier];
+  const body = $(&quot;p-body&quot;);
+  body.textContent = &quot;&quot;;
+  if (d.status) {
+    const s = section(body, UI.status);
+    h(&quot;p&quot;, null, UI[&quot;status_&quot; + d.status] || d.status, s);
+  }
+  if (d.facts &amp;&amp; d.facts.length) {
+    const s = h(&quot;div&quot;, &quot;sec&quot;, null, body);
+    const dl = h(&quot;dl&quot;, &quot;kv&quot;, null, s);
+    for (const [k, val] of d.facts) { h(&quot;dt&quot;, null, k, dl); h(&quot;dd&quot;, null, val, dl); }
+  }
+  const s = section(body, UI.source);
+  if (d.sources &amp;&amp; d.sources.length) {
+    for (const src of d.sources) {
+      const box = h(&quot;div&quot;, &quot;src&quot;, null, s);
+      h(&quot;p&quot;, null, [src.kind_text, src.name].filter(Boolean).join(&quot; · &quot;) + (src.date ? ` · ${src.date}` : &quot;&quot;), box);
+      if (src.what) h(&quot;small&quot;, null, src.what, box);
+      if (src.quote) h(&quot;p&quot;, &quot;quote&quot;, src.quote, box);
+      if (src.note) h(&quot;small&quot;, null, src.note, box);
+    }
+  } else if (d.no_source) {
+    h(&quot;p&quot;, null, UI.no_source, s);
+  }
+  if (d.note) h(&quot;p&quot;, null, d.note, s);
+  if (!s.querySelector(&quot;p, small&quot;)) s.remove();
+  if (d.refuted_by) h(&quot;p&quot;, null, d.refuted_by, section(body, UI.refuted));
+  const links = isNode ? item.inc : [];
+  const rel = isNode ? links.map((l) =&gt; [l.s === item ? l.t : l.s, l]) : [[item.s, item], [item.t, item]];
+  if (rel.length) {
+    const box = h(&quot;div&quot;, &quot;links&quot;, null, section(body, UI.connected));
+    for (const [other, l] of rel.filter(([o, l]) =&gt; o.live &amp;&amp; l.live)) {
+      const b = h(&quot;button&quot;, null, other.d.full, box);
+      b.type = &quot;button&quot;;
+      h(&quot;small&quot;, null, `  ${other.d.tag} · ${tierName(other.d.tier)}`, b);
+      b.onclick = () =&gt; select(v, other, false);
+    }
+  }
+  panel.hidden = false;
+  panel.dataset.tier = d.tier;
+  if (byKeyboard) { opener = item.el; $(&quot;p-title&quot;).tabIndex = -1; $(&quot;p-title&quot;).focus(); }
+}
+
+function select(v, item, byKeyboard) {
+  if (v.sel &amp;&amp; v.sel.el) v.sel.el.classList.remove(&quot;sel&quot;);
+  v.sel = item;
+  if (item.nb) item.el.classList.add(&quot;sel&quot;); else item.el.classList.add(&quot;sel&quot;);
+  openPanel(v, item, byKeyboard);
+  highlight(v);
+  if (item.nb) reveal(v, item);
+}
+function closePanel(restore) {
+  const v = cur;
+  panel.hidden = true;
+  if (v &amp;&amp; v.sel) { v.sel.el.classList.remove(&quot;sel&quot;); v.sel = null; highlight(v); }
+  if (restore &amp;&amp; opener) opener.focus();
+  opener = null;
+}
+$(&quot;p-close&quot;).onclick = () =&gt; closePanel(true);
+document.addEventListener(&quot;keydown&quot;, (e) =&gt; { if (e.key === &quot;Escape&quot; &amp;&amp; !panel.hidden) closePanel(true); });
+
+function reveal(v, n) {
+  const sz = stageBox();
+  const pw = panel.offsetWidth, ph = panel.offsetHeight, phone = sz.w &lt;= 720;
+  const free = phone ? { l: 0, t: 0, r: sz.w, b: sz.h - ph - 8 } : { l: 0, t: 0, r: sz.w - pw - 16, b: sz.h };
+  const x = (n.x + n.w / 2) * v.k + v.tx, y = (n.y + n.h / 2) * v.k + v.ty;
+  const mx = n.w / 2 * v.k + 16, my = n.h / 2 * v.k + 16;
+  const dx = x &lt; free.l + mx ? free.l + mx - x : x &gt; free.r - mx ? free.r - mx - x : 0;
+  const dy = y &lt; free.t + my ? free.t + my - y : y &gt; free.b - my ? free.b - my - y : 0;
+  if (dx || dy) { v.tx += dx; v.ty += dy; v.moved = true; applyTransform(v); }
+}
+
+/* ---------- filter, counts, tabs ---------- */
+const hideBox = $(&quot;hide-inference&quot;);
+function applyFilter(v) {
+  const hide = hideBox.checked;
+  for (const n of v.nodes) {
+    n.live = !(hide &amp;&amp; n.d.tier === &quot;inference&quot;);
+    n.el.style.display = n.live ? &quot;&quot; : &quot;none&quot;;
+  }
+  for (const l of v.links) {
+    l.live = l.s.live &amp;&amp; l.t.live &amp;&amp; !(hide &amp;&amp; l.d.tier === &quot;inference&quot;);
+    l.el.style.display = l.live ? &quot;&quot; : &quot;none&quot;;
+  }
+  for (const n of v.nodes) n.deg = 0;
+  for (const l of v.links) if (l.live) { l.s.deg++; l.t.deg++; }
+  for (const n of v.nodes) n.deg = Math.max(n.deg, 1);
+  if (v.sel &amp;&amp; !(v.sel.nb ? v.sel.live : v.sel.live)) closePanel(false);
+}
+function counts(v) {
+  const c = { fact: 0, confirm: 0, inference: 0, retired: 0, none: 0 };
+  for (const n of v.nodes) if (n.live) c[n.d.tier]++;
+  const nl = v.links.filter((l) =&gt; l.live).length;
+  $(&quot;counts&quot;).textContent = `${v.nodes.filter((n) =&gt; n.live).length} ${UI.cards} · ${nl} ${UI.links} · ` +
+    [&quot;fact&quot;, &quot;confirm&quot;, &quot;inference&quot;, &quot;retired&quot;, &quot;none&quot;].filter((t) =&gt; c[t]).map((t) =&gt; `${tierName(t)} ${c[t]}`).join(&quot; · &quot;);
+}
+
+hideBox.addEventListener(&quot;change&quot;, () =&gt; {
+  for (const key in views) applyFilter(views[key]);
+  if (cur) { counts(cur); highlight(cur); paint(cur); heat(cur, 0.5); }
+});
+
+function setView(key) {
+  if (cur) { cur.g.style.display = &quot;none&quot;; if (raf) { cancelAnimationFrame(raf); raf = 0; } }
+  document.querySelectorAll(&quot;.tabs button&quot;).forEach((b) =&gt; b.setAttribute(&quot;aria-selected&quot;, String(b.dataset.view === key)));
+  const empty = $(&quot;empty&quot;);
+  if (!D.views[key].nodes.length) {
+    cur = null; vp.style.display = &quot;none&quot;; empty.hidden = false; empty.textContent = UI[&quot;empty_&quot; + key]; $(&quot;counts&quot;).textContent = &quot;&quot;;
+    document.body.dataset.settled = &quot;1&quot;;
+    return;
+  }
+  empty.hidden = true; vp.style.display = &quot;&quot;;
+  const first = !views[key];
+  if (first) views[key] = createView(key);
+  const v = cur = views[key];
+  v.g.style.display = &quot;&quot;;
+  closePanel(false);
+  applyFilter(v);
+  counts(v);
+  applyTransform(v);
+  document.body.dataset.view = key;
+  $(&quot;hint-tree&quot;).hidden = key !== &quot;tree&quot;;
+  if (first) {
+    v.started = true; v.t0 = performance.now();
+    paint(v);
+    heat(v, 1);
+  } else {
+    highlight(v); paint(v);
+    if (v.alpha &gt;= ALPHA_MIN || v.target) heat(v, v.alpha); else document.body.dataset.settled = &quot;1&quot;;
+  }
+}
+document.querySelectorAll(&quot;.tabs button&quot;).forEach((b) =&gt; {
+  b.addEventListener(&quot;click&quot;, () =&gt; { setView(b.dataset.view); history.replaceState(null, &quot;&quot;, &quot;#&quot; + b.dataset.view); });
+  b.addEventListener(&quot;keydown&quot;, (e) =&gt; {
+    if (e.key !== &quot;ArrowLeft&quot; &amp;&amp; e.key !== &quot;ArrowRight&quot;) return;
+    const tabs = [...document.querySelectorAll(&quot;.tabs button&quot;)], i = tabs.indexOf(b);
+    tabs[(i + (e.key === &quot;ArrowRight&quot; ? 1 : tabs.length - 1)) % tabs.length].focus();
+  });
+});
+let rz = 0;
+addEventListener(&quot;resize&quot;, () =&gt; {
+  clearTimeout(rz);
+  rz = setTimeout(() =&gt; {
+    const v = cur; if (!v || v.moved) return;
+    const sz = stageBox();
+    v.tx = (sz.w - v.W * v.k) / 2; v.ty = (sz.h - v.H * v.k) / 2; applyTransform(v);
+  }, 150);
+});
+if (matchMedia(&quot;(max-width: 720px)&quot;).matches) $(&quot;legend&quot;).open = false;
+setView(location.hash === &quot;#world&quot; ? &quot;world&quot; : &quot;tree&quot;);
+})();
+&lt;/script&gt;
+&lt;/body&gt;
+&lt;/html&gt;
+"></iframe></div>
+</section>
+</main>
+<script type="application/json" id="aib-data">{"lang":"en","run_id":"old27p~kind-k1","fingerprint":"b5295abdba7d","stages":[{"id":"intake","status":"ref"},{"id":"p0","status":"part"},{"id":"p1","status":"done"},{"id":"p2","status":"part"},{"id":"p3","status":"empty"},{"id":"p4","status":"empty"},{"id":"p5","status":"done"}],"sources":[{"id":"src-1","value":"1","file":"project.yaml","path":"sources","check":"count"},{"id":"src-2","value":"1","file":"model.yaml","path":"metrics","check":"count"},{"id":"src-3","value":"3","file":"model.yaml","path":"dimensions","check":"count"},{"id":"src-4","value":"7","file":"record.json","path":"quality.checks[status==ok]","check":"count"},{"id":"src-5","value":"7","file":"record.json","path":"quality.checks","check":"count"},{"id":"src-6","value":"+400.0%","file":"record.json","path":"qualify.current_change","check":"match"},{"id":"src-7","value":"—","file":"record.json","path":"qualify.robust_z","check":"match"},{"id":"src-8","value":"0","file":"record.json","path":"horizontal","check":"count"},{"id":"src-9","value":"0","file":"record.json","path":"cuts","check":"count"},{"id":"src-10","value":"7/7","file":"record.json","path":"quality.checks[status==ok]","check":"count"},{"id":"src-11","value":"7/7","file":"record.json","path":"checks[tier==wrong \u0026 pass]","check":"count"},{"id":"src-12","value":"4/4","file":"record.json","path":"checks[tier==data \u0026 pass]","check":"count"},{"id":"src-13","value":"4/4","file":"record.json","path":"checks[tier==evidence \u0026 pass]","check":"count"},{"id":"src-14","value":"0","file":"record.json","path":"writes","check":"count"},{"id":"src-15","value":"300.00","file":"record.json","path":"qualify.total_base","check":"match"},{"id":"src-16","value":"1,500","file":"record.json","path":"qualify.total_cur","check":"match"},{"id":"src-17","value":"0.0%","file":"record.json","path":"coverage.share","check":"count"},{"id":"src-18","value":"30","file":"record.json","path":"window_days[0]","check":"match"},{"id":"src-19","value":"30","file":"record.json","path":"window_days[1]","check":"match"},{"id":"src-20","value":"0","file":"record.json","path":"qualify.history_n","check":"match"}]}</script>
+<script>const tabs=[...document.querySelectorAll('nav.tabs button')],panels=[...document.querySelectorAll('.panel')];
+function go(id,anchor){
+ tabs.forEach(b=>b.classList.toggle('on',b.dataset.t===id));
+ panels.forEach(p=>p.classList.toggle('on',p.id==='t-'+id));
+ document.querySelectorAll('tr.hl').forEach(r=>r.classList.remove('hl'));
+ if(anchor){const el=document.getElementById(anchor);
+  if(el){const d=el.querySelector('details.trace');if(d)d.open=true;if(el.tagName==='TR')el.classList.add('hl');el.scrollIntoView({block:'center'});return}}
+ window.scrollTo(0,0)}
+tabs.forEach(b=>b.onclick=()=>{go(b.dataset.t);history.replaceState(null,'','#t-'+b.dataset.t)});
+document.querySelectorAll('[data-go]').forEach(a=>a.onclick=e=>{
+ // Stage cells: clicking a dashed number should not jump; the "see in Sources" link inside the pop must.
+ if(a.classList.contains('cell')&&e.target.closest('.num')&&!e.target.closest('a[data-go]'))return;
+ e.preventDefault();
+ e.stopPropagation();
+ go(a.dataset.go,a.dataset.anchor);
+ history.replaceState(null,'','#t-'+a.dataset.go+(a.dataset.anchor?'&'+a.dataset.anchor:''));
+});
+document.querySelectorAll('.cell[data-go]').forEach(a=>a.onkeydown=e=>{
+ if(e.key==='Enter'&&!(e.target.closest('.num')&&!e.target.closest('a[data-go]'))){e.preventDefault();go(a.dataset.go,a.dataset.anchor)}
+});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&document.activeElement&&document.activeElement.classList.contains('num'))document.activeElement.blur()});
+const h=location.hash.replace('#t-','').split('&');if(h[0]&&document.getElementById('t-'+h[0]))go(h[0],h[1]||null);
+if(location.hash.includes('open'))document.querySelectorAll('details').forEach(d=>d.open=true);
+</script>
+</body>
+</html>

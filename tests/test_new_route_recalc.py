@@ -6,12 +6,7 @@ Neutral tables only: orders with day, region, channel, kind, amount.
 from __future__ import annotations
 
 import datetime as dt
-import hashlib
 import json
-import os
-import shutil
-import subprocess
-import sys
 from pathlib import Path
 
 import pandas as pd
@@ -26,8 +21,7 @@ from aib.workspace import InferredNotADefinition, Workspace
 TODAY = dt.date(2026, 12, 22)
 QUOTE = "keep the west region only"
 CONFIRM_QUOTE = "west only, confirmed in these words"
-REPO = Path(__file__).resolve().parents[1]
-BASE_SHA = "1dbea6b42a5b64deeac575efac5bf2da2eb9893f"
+FIXTURES = Path(__file__).resolve().parent / "fixtures" / "new_route_recalc"
 CUR = ["2026-10-01", "2026-10-30"]
 BASE = ["2026-09-01", "2026-09-30"]
 CUR7 = ["2026-10-01", "2026-10-07"]
@@ -248,46 +242,10 @@ def _record_without_created(path: Path) -> dict:
     return rec
 
 
-def _baseline_env(tmp: Path) -> dict:
-    dest = tmp / "baseline_pkg"
-    dest.mkdir(parents=True, exist_ok=True)
-    archive = subprocess.check_output(
-        ["git", "archive", BASE_SHA, "skills/analyst-in-a-box"],
-        cwd=REPO,
-    )
-    subprocess.run(["tar", "-x", "-C", str(dest)], input=archive, check=True)
-    env = os.environ.copy()
-    env["PYTHONPATH"] = str(dest / "skills/analyst-in-a-box/scripts")
-    return env
-
-
-def _run_baseline(env: dict, ws: Path, out: Path, config: dict) -> None:
-    payload = json.dumps({"ws": str(ws), "out": str(out), "config": config})
-    script = (
-        "import json,sys\n"
-        "from aib.run import run\n"
-        "p=json.loads(sys.argv[1])\n"
-        "run(p['ws'], p['config'], out_dir=p['out'])\n"
-    )
-    subprocess.check_call([sys.executable, "-c", script, payload], env=env, cwd=str(REPO))
-
-
-def _followup_baseline(env: dict, ws: Path, parent: Path, out: Path, slot: str | None, dimensions: list | None) -> dict:
-    payload = json.dumps({
-        "ws": str(ws), "parent": str(parent), "out": str(out),
-        "slot": slot, "dimensions": dimensions,
-    })
-    script = (
-        "import json,sys\n"
-        "from aib.followup import config\n"
-        "from aib.run import run\n"
-        "p=json.loads(sys.argv[1])\n"
-        "cfg=config(p['parent'], p['slot'], p['dimensions'])\n"
-        "run(p['ws'], cfg, out_dir=p['out'])\n"
-        "print(json.dumps(cfg, default=str))\n"
-    )
-    raw = subprocess.check_output([sys.executable, "-c", script, payload], env=env, cwd=str(REPO))
-    return json.loads(raw.decode("utf-8"))
+def _fixture_dir(name: str) -> Path:
+    path = FIXTURES / name
+    assert path.is_dir(), path
+    return path
 
 
 def _strip_html_created(text: str, created: str | None) -> str:
@@ -865,10 +823,8 @@ def test_27_old_workspace_outputs_match_baseline(tmp_path, capsys):
         "status": "confirmed",
     })
     cfg = _cfg(scope="west_only", filters={"channel": "app"}, question="amount", id="old27")
-    env = _baseline_env(tmp_path)
-    base_out = tmp_path / "base"
+    base_out = _fixture_dir("old27")
     new_out = tmp_path / "new"
-    _run_baseline(env, root, base_out, cfg)
     run(root, cfg, out_dir=new_out)
     for name in ("report.zh.md", "report.en.md"):
         assert (new_out / name).read_bytes() == (base_out / name).read_bytes(), name
@@ -876,32 +832,32 @@ def test_27_old_workspace_outputs_match_baseline(tmp_path, capsys):
     new_rec = json.loads((new_out / "record.json").read_text(encoding="utf-8"))
     for name in ("report.zh.html", "report.en.html"):
         left = _strip_html_created((new_out / name).read_text(encoding="utf-8"), new_rec.get("created_at"))
-        right = _strip_html_created((base_out / name).read_text(encoding="utf-8"), base_rec.get("created_at"))
+        right = (base_out / name).read_text(encoding="utf-8")
         assert left == right, name
-    assert _record_without_created(new_out / "record.json") == _record_without_created(base_out / "record.json")
+    assert _record_without_created(new_out / "record.json") == base_rec
     for key in NEW_KEYS:
         assert key not in new_rec
 
     parent_cfg = _cfg(scope="west_only", filters={"channel": "app"}, id="old27p")
-    parent_base = tmp_path / "pbase"
     parent_new = tmp_path / "pnew"
-    _run_baseline(env, root, parent_base, parent_cfg)
     parent = run(root, parent_cfg, out_dir=parent_new)
     slot = _slot_id(parent, "kind")
-    base_cfg = _followup_baseline(env, root, parent_base, tmp_path / "fbase", slot, None)
+    follow_fix = _fixture_dir("old27_followup")
+    base_cfg = json.loads((follow_fix / "config.json").read_text(encoding="utf-8"))
     rc, payload, err, rec, cfg_now = _cli_followup(capsys, root, parent_new, tmp_path / "fnew", slot)
     assert rc in (0, 1), err
     assert cfg_now == base_cfg
     assert payload["filters"] == base_cfg["filters"]
     for name in ("report.zh.md", "report.en.md"):
-        assert (tmp_path / "fnew" / name).read_bytes() == (tmp_path / "fbase" / name).read_bytes(), name
-    base_f = json.loads((tmp_path / "fbase" / "record.json").read_text(encoding="utf-8"))
+        assert (tmp_path / "fnew" / name).read_bytes() == (follow_fix / name).read_bytes(), name
     new_f = json.loads((tmp_path / "fnew" / "record.json").read_text(encoding="utf-8"))
     for name in ("report.zh.html", "report.en.html"):
         left = _strip_html_created((tmp_path / "fnew" / name).read_text(encoding="utf-8"), new_f.get("created_at"))
-        right = _strip_html_created((tmp_path / "fbase" / name).read_text(encoding="utf-8"), base_f.get("created_at"))
+        right = (follow_fix / name).read_text(encoding="utf-8")
         assert left == right, name
-    assert _record_without_created(tmp_path / "fnew" / "record.json") == _record_without_created(tmp_path / "fbase" / "record.json")
+    assert _record_without_created(tmp_path / "fnew" / "record.json") == json.loads(
+        (follow_fix / "record.json").read_text(encoding="utf-8")
+    )
     for key in NEW_KEYS:
         assert key not in rec
 
@@ -916,15 +872,14 @@ def test_27_old_workspace_outputs_match_baseline(tmp_path, capsys):
 
 def test_28_new_route_without_scope_or_filter(tmp_path):
     root = _write_ws(tmp_path / "ws", new_route=True)
-    env = _baseline_env(tmp_path)
+    base_out = _fixture_dir("s28")
     cfg = _cfg(id="s28")
-    _run_baseline(env, root, tmp_path / "base", cfg)
     rec = run(root, cfg, out_dir=tmp_path / "new")
     _assert_new_fields(rec)
     assert rec["sources_used"] == []
     assert rec["recalc"]["status"] == "not_needed"
     for name in ("report.zh.md", "report.en.md"):
-        assert (tmp_path / "new" / name).read_bytes() == (tmp_path / "base" / name).read_bytes(), name
+        assert (tmp_path / "new" / name).read_bytes() == (base_out / name).read_bytes(), name
 
 
 def test_29_filter_equal_to_confirmed_scope_is_not_washed(tmp_path, capsys):
