@@ -431,18 +431,27 @@ def test_legal_amount_count_over_one_hint_not_block(tmp_path):
     assert s["qualify"]["total_cur"] > 1.0
 
 
-def test_aggregation_error_on_denominator_still_blocks(tmp_path):
+def test_aggregation_error_on_denominator_hints_not_blocked(tmp_path):
+    """Role-only visits count_distinct: ratios_within_bounds passes; conversion >100% is hint-only.
+
+    Fixture data unchanged. Other checks (workspace_valid / segments) may still fail for
+    unrelated reasons; this test locks the ratios path only.
+    """
     root = _agg_error_ratio_ws(tmp_path)
     s = run(Workspace(root), {
         "metric": "conversion", "current": CUR, "base": BASE, "dimensions": ["region"],
     }, write=False)
-    assert s.get("blocked") is True
-    failed = [c["check"] for c in s["checks"] if not c["pass"]]
-    assert "ratios_within_bounds" in failed
-    detail = next(c["detail"] for c in s["checks"] if c["check"] == "ratios_within_bounds")
-    low = detail.lower()
-    assert ("count_distinct" in low or "aggregat" in low or "identifier" in low
-            or "编号" in detail or "汇总" in detail)
+    check = next(c for c in s["checks"] if c["check"] == "ratios_within_bounds")
+    assert check["pass"] is True
+    assert "ratios_within_bounds" not in [c["check"] for c in s["checks"] if not c["pass"]]
+    # Ratio above 100% appears only as a hint.
+    hints = [
+        n for n in (s.get("notes") or [])
+        if isinstance(n, dict) and n.get("ratio_hint") == "conversion"
+    ]
+    assert hints, s.get("notes")
+    detail = hints[0].get("detail", "")
+    assert "100%" in detail or "1400" in detail
 
 
 def test_count_count_guess_is_gone(tmp_path):

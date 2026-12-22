@@ -328,6 +328,19 @@ def _ratio_ws(tmp_path, *, visits_agg, visits_col, key, role, knowledge_content=
     return root
 
 
+def test_role_list_not_used_for_nonkey_count_distinct_without_knowledge(tmp_path):
+    """Without knowledge / sum-of-key / conservation evidence, role=visits alone must not block ratios."""
+    root = _ratio_ws(
+        tmp_path, visits_agg="count_distinct", visits_col="visits", key="order_id",
+        role="visits", knowledge_content=None,
+    )
+    s = run(Workspace(root), {
+        "metric": "conversion", "current": CUR, "base": BASE, "dimensions": ["region"],
+    }, write=False)
+    check = next(c for c in s["checks"] if c["check"] == "ratios_within_bounds")
+    assert check["pass"] is True
+
+
 def test_knowledge_sum_vs_count_distinct_blocks(tmp_path):
     """Model/knowledge says sum(visits) but measure uses count_distinct → block."""
     root = _ratio_ws(

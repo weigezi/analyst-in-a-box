@@ -265,7 +265,7 @@ def formed_intake(tmp_path_factory):
 
 
 class TestOldBugFixes:
-    """Acceptance: formed demo is a real rate; old visits-as-ids workspace is blocked by ratios_within_bounds only."""
+    """Acceptance: formed demo is a real rate; old visits-as-ids workspace hints when conversion >100%, not blocked by ratios."""
 
     def test_formed_demo_conversion_is_a_rate(self, formed_intake):
         from aib.run import run
@@ -278,10 +278,11 @@ class TestOldBugFixes:
         cr = ws.total("conversion", (s["current"][0], s["current"][1]))
         assert 0 < cr < 0.5, f"conversion {cr:.2%} looks wrong (visits as ids?)"
 
-    def test_old_visits_count_is_blocked(self, tmp_path):
-        """Recreate the b9d60f8 bug: visits aggregated as count_distinct → conversion >> 100% → blocked.
+    def test_old_visits_count_hints_not_blocked(self, tmp_path):
+        """Recreate the b9d60f8 model: visits as count_distinct → conversion >> 100% → hint only, not blocked.
 
         Uses the committed b9d60f8 model.yaml fixture so CI shallow clones do not need that commit.
+        Without knowledge / sum-of-key evidence, ratios_within_bounds must pass; over-100% is a note.
         """
         import shutil
         import sys
@@ -303,12 +304,17 @@ class TestOldBugFixes:
         ws = Workspace(ws_path)
         assert not all_problems(ws), all_problems(ws)
         s = run(ws, {"metric": "revenue", "current": ["2026-10-19", "2026-10-25"], "base": "yoy"}, write=False)
-        assert s.get("blocked") is True
-        failed = [c["check"] for c in s["checks"] if not c["pass"]]
-        assert failed == ["ratios_within_bounds"], failed
-        # Same numbers the old report printed when visits were counted as ids.
-        detail = next(c["detail"] for c in s["checks"] if c["check"] == "ratios_within_bounds")
-        assert "10571.43%" in detail or "10571" in detail
+        assert s.get("blocked") is not True
+        check = next(c for c in s["checks"] if c["check"] == "ratios_within_bounds")
+        assert check["pass"] is True
+        # Conversion above 100% appears only as a hint, not as a ratios failure.
+        hints = [
+            n for n in (s.get("notes") or [])
+            if isinstance(n, dict) and n.get("ratio_hint") == "conversion"
+        ]
+        assert hints, s.get("notes")
+        detail = hints[0].get("detail", "")
+        assert "10571.43%" in detail or "10571" in detail or "100%" in detail
 
 
 class TestAggFollowUp:
