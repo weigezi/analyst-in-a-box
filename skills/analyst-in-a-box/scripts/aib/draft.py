@@ -1543,11 +1543,16 @@ def confirm(workspace, answers: dict, today: dt.date | None = None) -> dict:
     problems = keep_later_confirm_records(ws, old_four, raw_answers, last_answers, comparable, lang)
     write_confirm_input(ws, raw_answers, last_answers)
     from . import explore
+<<<<<<< HEAD
     out = {"north_star": north, "metrics": list(metrics), "dimensions": dims, "first_run": first_run(ws, north),
            "next": explore.next_after_intake_confirm(lang)}
     if problems:
         out["problems"] = problems
     return out
+=======
+    return {"north_star": north, "metrics": list(metrics), "dimensions": dims, "first_run": first_run(ws, north),
+            "next": explore.next_after_intake_confirm(lang, ws)}
+>>>>>>> 1dbea6b4
 
 
 def first_run(workspace, metric) -> dict:
