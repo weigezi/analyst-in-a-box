@@ -960,7 +960,7 @@ def test_conflict_solution_mentions_reapproval_when_card_approval_dropped(path, 
     detail = " ".join(str(c.get("detail") or "") for c in failed)
     assert "app_only" in detail or "channel" in detail
     # Follow the conflict solution already written in the confirm return.
-    assert "confirm" in solution.lower()
+    assert "run confirm again" in solution.lower()
     restored = _confirm(fn, ws, answers)
     restored_text = _solution_text(restored)
     if "card_approval" not in _read_yaml(ws / "model.yaml"):
@@ -1000,3 +1000,103 @@ def test_retiring_conflict_scope_does_not_unblock_default_question(path, tmp_pat
     scopes = _read_yaml(ws / "model.yaml").get("scopes") or {}
     assert scopes["app_only"]["include"] == {"channel": ["app"]}
     assert scopes["app_only"]["status"] == "retired"
+
+
+def _intake_record(ws: Path) -> dict:
+    return json.loads((ws / "intake.json").read_text(encoding="utf-8"))
+
+
+def _stored_measure_roles(ws: Path) -> dict:
+    rec = _intake_record(ws)
+    answers = rec.get("answers") or {}
+    last = rec.get("last_answers") or {}
+    roles = answers.get("measure_roles")
+    if not isinstance(roles, dict):
+        roles = last.get("measure_roles")
+    assert isinstance(roles, dict), rec
+    return roles
+
+
+def _orders_with_qty_frame():
+    frame = _orders_frame()
+    frame["qty"] = [1 + (i % 4) for i in range(len(frame))]
+    return frame
+
+
+def _setup_two_measures(path: str, tmp_path: Path):
+    paths_dir = tmp_path / "tables"
+    paths_dir.mkdir(parents=True, exist_ok=True)
+    orders = paths_dir / "orders.csv"
+    _orders_with_qty_frame().to_csv(orders, index=False)
+    ws = tmp_path / "ws"
+    extra = {
+        "measure_columns": ["amount", "qty"],
+        "measure_roles": {"amount": "amount", "qty": "quantity"},
+    }
+    if path == "multi":
+        regions = paths_dir / "regions.csv"
+        pd.DataFrame({"region": ["east", "west"], "zone": ["coast", "inland"]}).to_csv(regions, index=False)
+        intake.init([orders, regions], ws, lang="en")
+        answers = _intake_answers(extra={
+            **extra,
+            "kind:regions": "lookup",
+            "link:orders.region>regions.region": "yes",
+        })
+    else:
+        intake.init([orders], ws, lang="en")
+        answers = _intake_answers(extra=extra)
+    return ws, answers, intake.confirm
+
+
+@pytest.mark.parametrize("path", ["multi", "single_new"])
+def test_reconfirm_without_measure_roles_keeps_stored_roles(path, tmp_path):
+    ws, answers, fn = SETUPS[path](tmp_path)
+    first = _confirm(fn, ws, answers)
+    _record_later(ws)
+    before_model = _read_yaml(ws / "model.yaml")
+    omitted = dict(answers)
+    omitted.pop("measure_roles")
+    out = _confirm(fn, ws, omitted)
+    rec = _intake_record(ws)
+    assert (rec.get("answers") or {}).get("measure_roles", {}).get("amount") == "amount"
+    assert _stored_measure_roles(ws).get("amount") == "amount"
+    assert _read_yaml(ws / "model.yaml") == before_model
+    summary = run(Workspace(ws), out["first_run"], out_dir=tmp_path / "run_keep_roles")
+    assert not summary.get("blocked"), [c for c in summary.get("checks") or [] if not c.get("pass")]
+    assert first["first_run"]["metric"]
+
+
+@pytest.mark.parametrize("path", ["multi", "single_new"])
+def test_reconfirm_explicit_measure_role_replaces_stored_role(path, tmp_path):
+    ws, answers, fn = SETUPS[path](tmp_path)
+    _confirm(fn, ws, answers)
+    _record_later(ws)
+    changed = dict(answers)
+    changed["measure_roles"] = {"amount": "quantity"}
+    _confirm(fn, ws, changed)
+    rec = _intake_record(ws)
+    assert (rec.get("answers") or {}).get("measure_roles", {}).get("amount") == "quantity"
+    assert _stored_measure_roles(ws).get("amount") == "quantity"
+
+
+@pytest.mark.parametrize("path", ["multi", "single_new"])
+def test_reconfirm_partial_measure_roles_keeps_unanswered_and_drops_unselected(path, tmp_path):
+    ws, answers, fn = _setup_two_measures(path, tmp_path)
+    _confirm(fn, ws, answers)
+    _record_later(ws)
+    partial = dict(answers)
+    partial["measure_roles"] = {"qty": "amount"}
+    _confirm(fn, ws, partial)
+    rec = _intake_record(ws)
+    stored = (rec.get("answers") or {}).get("measure_roles")
+    assert stored == {"amount": "amount", "qty": "amount"}
+    assert _stored_measure_roles(ws) == {"amount": "amount", "qty": "amount"}
+    dropped = dict(answers)
+    dropped["measure_columns"] = ["amount"]
+    dropped.pop("measure_roles")
+    _confirm(fn, ws, dropped)
+    rec = _intake_record(ws)
+    stored = (rec.get("answers") or {}).get("measure_roles")
+    assert stored == {"amount": "amount"}
+    assert "qty" not in _stored_measure_roles(ws)
+    assert (rec.get("last_answers") or {}).get("measure_roles") == {"amount": "amount"}
