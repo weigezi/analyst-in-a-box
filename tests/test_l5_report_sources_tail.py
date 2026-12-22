@@ -25,7 +25,7 @@ QUOTE_WITH_CHECKED = "please keep west; I already 核对过 the extract"
 CUR = ["2026-10-01", "2026-10-07"]
 BASE = ["2026-09-01", "2026-09-07"]
 
-ZH_CONFIRMED = "你确认过（AI 记录）"
+ZH_CONFIRMED = "你确认过，AI 记录"
 EN_CONFIRMED = "You confirmed this (recorded by AI)"
 ZH_GUESS = "AI 猜的"
 EN_GUESS = "AI guess"
@@ -200,6 +200,24 @@ def _opening(md: str) -> str:
     return parts[1] if len(parts) > 1 else md[:800]
 
 
+def _footnote(text: str, lang: str) -> str:
+    heading = "这份报告没有检查什么" if lang == "zh" else "What this report did not check"
+    parts = text.split(heading, 1)
+    assert len(parts) == 2, heading
+    rest = parts[1]
+    nxt = re.search(r"(?:^## |<h[1-4]\b)", rest, flags=re.M)
+    return rest[:nxt.start()] if nxt else rest
+
+
+def _assert_conclusion_open(zh: str, en: str) -> None:
+    assert "## 结论" in zh
+    assert "## Conclusion" in en
+    assert "交付前自检没通过" not in zh
+    assert "不下结论" not in zh
+    assert "Pre-delivery checks failed" not in en
+    assert "Not a finding yet" not in en
+
+
 def _md_tables(text: str) -> list[list[list[str]]]:
     tables, i, lines = [], 0, text.splitlines()
     while i < len(lines):
@@ -239,6 +257,18 @@ def _slot_id(rec: dict, dimension: str, value: str | None = None) -> str:
 
 def _rerender(root: Path, out: Path, rec: dict) -> None:
     write_run_outputs(Workspace(root), rec, out)
+
+
+def _inject_external_event(rec: dict) -> None:
+    rec["slots"] = [{
+        "id": "channel=app", "dimension": "channel", "value": "app",
+        "path": [], "filters": {}, "cut": 0, "extra": [], "leaf": True,
+        "status": "gap",
+        "citations": [{
+            "id": "ev_note", "external": True, "kind": "event",
+            "status": "proposed", "checks": {"status": "timing_only"},
+        }],
+    }]
 
 
 def _write_knowledge(root: Path, rows: list[dict]) -> None:
@@ -447,8 +477,6 @@ def test_guessed_items_soften_footnote_but_keep_quote_checked_word(tmp_path):
         root, tmp_path / "out", scope="west_only",
         filters={"channel": "app"}, question="amount this week", dimensions=["region"],
     )
-    if rec.get("slots"):
-        rec["slots"][0].setdefault("citations", []).append({"id": "ev_note", "external": True})
     rec["outside_network"] = {"status": "ok", "columns": [{"dimension": "channel"}], "top": [], "skipped": []}
     rec["network_coverage"] = rec.get("network_coverage") or {
         "family_order": [], "family_order_source": "default",
@@ -461,14 +489,55 @@ def test_guessed_items_soften_footnote_but_keep_quote_checked_word(tmp_path):
     assert ZH_CHECKED in QUOTE_WITH_CHECKED
     # Footnote source uses 看过 / looked at; the quote still holds 核对过.
     assert ZH_LOOKED in zh and ZH_LOOKED in html_zh
-    footnote_zh = zh.replace(QUOTE_WITH_CHECKED, "")
-    footnote_html = html_zh.replace(QUOTE_WITH_CHECKED, "")
-    assert ZH_CHECKED not in footnote_zh
-    assert ZH_CHECKED not in footnote_html
-    assert EN_LOOKED in en or "Looked at outside the network" in en or "looked at" in en.lower()
-    assert EN_CHECKED not in en.replace(QUOTE_WITH_CHECKED, "")
+    footnote_zh = _footnote(zh, "zh").replace(QUOTE_WITH_CHECKED, "")
+    footnote_html = _footnote(html_zh, "zh").replace(QUOTE_WITH_CHECKED, "")
+    footnote_en = _footnote(en, "en").replace(QUOTE_WITH_CHECKED, "")
+    assert ZH_CHECKED in QUOTE_WITH_CHECKED and QUOTE_WITH_CHECKED in zh
+    assert "核对" not in footnote_zh and "核对" not in footnote_html
+    assert "checked" not in footnote_en.lower()
+    assert ZH_LOOKED in footnote_zh
+    assert EN_LOOKED in footnote_en.lower() or "looked at" in footnote_en.lower()
     _assert_monolingual(zh, en)
     _assert_monolingual(html_zh, html_en)
+
+
+def test_guessed_items_without_external_events_footnote_avoids_checked_word(tmp_path):
+    root = _write_ws(tmp_path / "ws", marker="new_route")
+    _add_scope(root, {"id": "west_guess", "include": {"region": "west"}})
+    rec = _run(root, tmp_path / "out", scope="west_guess", dimensions=["channel"])
+    assert any(x.get("origin") in ("guessed", "unconfirmed") for x in rec["sources_used"])
+    zh, en = _read(tmp_path / "out", "zh", "md"), _read(tmp_path / "out", "en", "md")
+    html_zh, html_en = _read(tmp_path / "out", "zh", "html"), _read(tmp_path / "out", "en", "html")
+    fn_zh, fn_en = _footnote(zh, "zh"), _footnote(en, "en")
+    html_fn_zh, html_fn_en = _footnote(html_zh, "zh"), _footnote(html_en, "en")
+    assert "没有把任何外部事件" in fn_zh
+    assert "was looked at alongside this move" in fn_en
+    assert "核对" not in fn_zh and "核对" not in html_fn_zh
+    assert "checked" not in fn_en.lower() and "checked" not in html_fn_en.lower()
+    _assert_monolingual(zh, en)
+    _assert_monolingual(html_zh, html_en)
+
+
+def test_guessed_items_with_external_events_footnote_uses_looked_at(tmp_path):
+    root = _write_ws(tmp_path / "ws", marker="new_route")
+    _add_scope(root, {"id": "west_guess", "include": {"region": "west"}})
+    rec = _run(root, tmp_path / "out", scope="west_guess", dimensions=["channel"])
+    _inject_external_event(rec)
+    rec["outside_network"] = {"status": "ok", "columns": [{"dimension": "channel"}], "top": [], "skipped": []}
+    rec["network_coverage"] = rec.get("network_coverage") or {
+        "family_order": [], "family_order_source": "default",
+        "in_network_dimensions": [], "drilled": [], "in_network_share": None,
+    }
+    _rerender(root, tmp_path / "out", rec)
+    zh, en = _read(tmp_path / "out", "zh", "md"), _read(tmp_path / "out", "en", "md")
+    html_zh = _read(tmp_path / "out", "zh", "html")
+    fn_zh, fn_en = _footnote(zh, "zh"), _footnote(en, "en")
+    assert "ev_note" in fn_zh and "ev_note" in fn_en
+    assert "看过" in fn_zh
+    assert "looked at" in fn_en.lower()
+    assert "核对" not in fn_zh and "核对" not in _footnote(html_zh, "zh")
+    assert "checked" not in fn_en.lower()
+    _assert_monolingual(zh, en)
 
 
 def test_no_guessed_items_keeps_checked_footnote(tmp_path):
@@ -567,9 +636,10 @@ def test_knowledge_records_jsonl_exact_fields_and_supersedes(tmp_path):
     assert EN_MATERIAL in en and "sql1" in en
     assert "material without ref" in zh
     assert "probe inferred amount" in zh and ZH_INFERRED in zh
-    # open records are not shown as confirmed
-    if "still open question" in zh:
-        assert ZH_CONFIRMED not in zh.split("still open question", 1)[1][:80]
+    assert "still open question" not in zh
+    assert "still open question" not in en
+    assert "still open question" not in html_zh
+    assert "still open question" not in html_en
     assert ZH_CHECKED not in zh and ZH_CHECKED not in html_zh
     assert "核对过" not in en
     _assert_monolingual(zh, en)
@@ -591,6 +661,121 @@ def test_landing_json_counts_as_new_route_for_knowledge(tmp_path):
     assert "sources_used" not in rec or rec.get("sources_used") in (None, [])
 
 
+def test_knowledge_records_jsonl_skips_three_bad_line_kinds_and_says_so(tmp_path):
+    root = _write_ws(tmp_path / "ws", marker="new_route")
+    path = root / "knowledge"
+    path.mkdir(parents=True, exist_ok=True)
+    good = _knowledge_row(
+        id="k_ok", content="kept west note", status="confirmed",
+        source={"kind": "user_confirmed", "quote": "keep west"},
+    )
+    (path / "records.jsonl").write_text(
+        json.dumps(good, ensure_ascii=False) + "\n"
+        + '{"id": "cut off"\n'
+        + "not json at all\n"
+        + "[]\n"
+        + "123\n"
+        + "null\n"
+        + '"str"\n',
+        encoding="utf-8",
+    )
+    rec = _run(root, tmp_path / "out", dimensions=["region"])
+    zh, en = _read(tmp_path / "out", "zh", "md"), _read(tmp_path / "out", "en", "md")
+    html_zh, html_en = _read(tmp_path / "out", "zh", "html"), _read(tmp_path / "out", "en", "html")
+    assert rec["blocked"] is False
+    assert "kept west note" in zh and "kept west note" in en
+    assert "kept west note" in html_zh and "kept west note" in html_en
+    assert "知识档案有 6 条坏记录已跳过" in zh and "知识档案有 6 条坏记录已跳过" in html_zh
+    assert "6 unreadable knowledge-archive records skipped" in en
+    assert "6 unreadable knowledge-archive records skipped" in html_en
+    _assert_conclusion_open(zh, en)
+    _assert_monolingual(zh, en)
+    _assert_monolingual(html_zh, html_en)
+
+
+def test_three_standard_source_enums_render_and_unknown_label_still_concludes(tmp_path):
+    root = _write_ws(tmp_path / "ws", marker="new_route")
+    (root / "materials.json").write_text(json.dumps([
+        {"id": "sql1", "path": "extract.sql", "received": TODAY},
+    ]), encoding="utf-8")
+    (root / "extract.sql").write_text("select 1;\n", encoding="utf-8")
+    _write_knowledge(root, [
+        _knowledge_row(id="k_user", content="enum confirmed note", status="confirmed",
+                       source={"kind": "user_confirmed", "quote": "keep west"}),
+        _knowledge_row(id="k_mat", content="enum material note", status="inferred",
+                       source={"kind": "material", "material": "sql1", "where": "extract.sql:1"}),
+        _knowledge_row(id="k_data", content="enum inferred note", status="inferred",
+                       source={"kind": "data_inferred", "probe": "probe/xxx.txt"}),
+        _knowledge_row(id="k_hist", content="historical user note", status="confirmed",
+                       source={"kind": "user", "quote": "legacy keep west"}),
+        _knowledge_row(id="k_unknown", content="unknown tag note", status="inferred",
+                       source={"kind": "mystery_tag", "note": "not a core enum"}),
+    ])
+    rec = _run(root, tmp_path / "out", dimensions=["region"])
+    rec["sources_used"] = list(rec.get("sources_used") or []) + [{
+        "item_type": "filter", "dimension": "channel", "values": "app",
+        "origin": "mystery_origin", "quote": "",
+    }]
+    rec["meta_label"] = "not_a_core_enum"
+    _rerender(root, tmp_path / "out", rec)
+    zh, en = _read(tmp_path / "out", "zh", "md"), _read(tmp_path / "out", "en", "md")
+    html_zh = _read(tmp_path / "out", "zh", "html")
+    assert rec["blocked"] is False
+    assert "enum confirmed note" in zh and ZH_CONFIRMED in zh and "keep west" in zh
+    assert "enum material note" in zh and ZH_MATERIAL in zh and "sql1" in zh
+    assert "enum inferred note" in zh and ZH_INFERRED in zh
+    assert "historical user note" in zh and "legacy keep west" in zh
+    assert "unknown tag note" in zh and ZH_INFERRED in zh
+    assert "mystery_origin" not in zh
+    assert EN_CONFIRMED in en and EN_MATERIAL in en and EN_INFERRED in en
+    assert ZH_CONFIRMED in html_zh
+    _assert_conclusion_open(zh, en)
+    _assert_monolingual(zh, en)
+
+
+def test_old_workspace_historical_source_labels_keep_conclusion(tmp_path):
+    root = _write_ws(tmp_path / "ws", marker=None)
+    world = yaml.safe_load((root / "world.yaml").read_text(encoding="utf-8"))
+    world["events"] = [{
+        "id": "ev_note",
+        "kind": "external",
+        "text": "a recorded campaign window",
+        "start": "2026-10-02",
+        "end": "2026-10-03",
+        "source": {"kind": "user", "quote": "campaign ran those days"},
+        "status": "confirmed",
+    }]
+    _dump(root / "world.yaml", world)
+    rec = _run(root, tmp_path / "out", dimensions=["region"])
+    zh, en = _read(tmp_path / "out", "zh", "md"), _read(tmp_path / "out", "en", "md")
+    assert rec["blocked"] is False
+    assert report.source_text({"source": {"kind": "user", "quote": "campaign ran those days"}}, "zh").startswith("用户原话")
+    assert report.source_text({"source": {"kind": "document", "ref": "notes.txt"}}, "en").startswith("document")
+    assert report.source_text({"source": {"kind": "mystery_tag"}}, "zh")
+    _assert_conclusion_open(zh, en)
+    for label in ZH_LABELS + EN_LABELS:
+        assert label not in zh and label not in en
+    assert ZH_OTHER not in zh
+
+
+def test_math_self_check_failure_still_blocks_conclusion(tmp_path):
+    root = _write_ws(tmp_path / "ws", marker="new_route")
+    rec = _run(root, tmp_path / "out", dimensions=["region"])
+    rec["blocked"] = True
+    for check in rec.get("checks") or []:
+        if check.get("check") == "segments_add_up_to_total":
+            check["pass"] = False
+            check["tier"] = "wrong"
+            check["detail"] = "groups do not add up to the total"
+    _rerender(root, tmp_path / "out", rec)
+    zh, en = _read(tmp_path / "out", "zh", "md"), _read(tmp_path / "out", "en", "md")
+    html_zh = _read(tmp_path / "out", "zh", "html")
+    assert "交付前自检没通过" in zh and "不下结论" in zh
+    assert "交付前自检没通过" in html_zh
+    assert "Pre-delivery checks failed" in en
+    assert "Not a finding yet" in en
+
+
 def test_old_workspace_report_has_no_new_source_labels(tmp_path):
     root = _write_ws(tmp_path / "ws", marker=None)
     rec = _run(root, tmp_path / "out", dimensions=["region"])
@@ -602,6 +787,10 @@ def test_old_workspace_report_has_no_new_source_labels(tmp_path):
         assert label not in html_zh
     assert "sources_used" not in rec
     assert ZH_OTHER not in zh and EN_OTHER not in en
+    _assert_conclusion_open(zh, en)
+    first = zh
+    _rerender(root, tmp_path / "out", rec)
+    assert _read(tmp_path / "out", "zh", "md") == first
 
 
 # ---------- high cardinality display merge ----------
@@ -730,17 +919,17 @@ def test_ratio_other_row_uses_pooled_rate_not_sum_of_rates(tmp_path):
     shown_structure = _parse_num(other[3])
     shown_rate = _parse_num(other[4])
     shown_inter = _parse_num(other[5])
-    if None not in (shown_structure, shown_rate, shown_inter):
-        merged_change = shown_structure + shown_rate + shown_inter
-        assert abs(merged_change - tail_total) < 0.05
+    assert None not in (shown_structure, shown_rate, shown_inter)
+    merged_change = shown_structure + shown_rate + shown_inter
+    assert abs(merged_change - tail_total) < 0.05
     visible = [row for row in table if "其他（合并" not in row[0]]
     parts = []
     for row in visible + [other]:
         s, r, ix = _parse_num(row[3]), _parse_num(row[4]), _parse_num(row[5])
-        if None not in (s, r, ix):
-            parts.append(s + r + ix)
-    if parts:
-        assert abs(math.fsum(parts) - (cut["result"]["rate_cur"] - cut["result"]["rate_base"])) < 0.1
+        assert None not in (s, r, ix)
+        parts.append(s + r + ix)
+    assert parts
+    assert abs(math.fsum(parts) - (cut["result"]["rate_cur"] - cut["result"]["rate_base"])) < 0.1
     svg = (tmp_path / "out" / "charts" / "cut1.en.svg").read_text(encoding="utf-8")
     assert "Other (" in svg and "items merged)" in svg
     assert svg.count("<rect") <= KEEP_N + 1
