@@ -658,6 +658,8 @@ def _headline(t, p, mlab, period, unit, ratio, base, cur):
     """The first sentence of the conclusion. The direction word follows the sign of the unrounded change; when the two
     values are written the same at the precision shown, nothing is called a rise or a fall."""
     per = f"{p['open']}{period}{p['close']}"
+    if base is None or cur is None:
+        return t["flat_head"].format(m=mlab, p=per, b=fmt(base, unit), c=fmt(cur, unit))
     d = cur - base
     if fmt(base, unit) == fmt(cur, unit):
         b, c = (fmt(base, unit),) * 2 if base == cur else _distinct(base, cur)
@@ -1126,19 +1128,26 @@ def _cut_table(ws, world, cut, unit, lang):
     sl = lambda k: seg_label(ws, world, d, k, lang)  # noqa: E731
     if op == "additive":
         # one number format per table: once any value reaches thousands, decimals are noise
-        if unit not in ("ratio", "count") and any(abs(x[k]) >= 1000 for x in r["segments"] for k in ("base", "cur", "delta")):
+        # None appears after non-finite scrubbing on a blocked run; skip those cells for abs().
+        if unit not in ("ratio", "count") and any(
+                isinstance(x.get(k), (int, float)) and abs(x[k]) >= 1000
+                for x in r["segments"] for k in ("base", "cur", "delta")):
             unit = "count"
         # share of all movement (|change| / sum of |change|): always 0..100%, the sign is in the change column
-        tot = math.fsum(abs(x["delta"]) for x in r["segments"]) or None
+        tot = math.fsum(abs(x["delta"]) for x in r["segments"]
+                        if isinstance(x.get("delta"), (int, float))) or None
         return _table([t["segment"], t["base"], t["cur"], t["delta"], t["share_abs"]],
                       [[sl(x["key"]), fmt(x["base"], unit), fmt(x["cur"], unit), fmt(x["delta"], unit, True),
-                        pct(abs(x["delta"]) / tot if tot else None, False)] for x in r["segments"]])
+                        pct(abs(x["delta"]) / tot if tot and isinstance(x.get("delta"), (int, float)) else None, False)]
+                       for x in r["segments"]])
     if op == "divisive":
-        tot = math.fsum(abs(x["total"]) for x in r["segments"]) or None
+        tot = math.fsum(abs(x["total"]) for x in r["segments"]
+                        if isinstance(x.get("total"), (int, float))) or None
         return _table([t["segment"], t["base"], t["cur"], t["structure"], t["rate"], t["interaction"], t["share_abs"]],
                       [[sl(x["key"]), f'{fmt(x["rate_base"], unit)} ({x["weight_base"]:.0%})', f'{fmt(x["rate_cur"], unit)} ({x["weight_cur"]:.0%})',
                         fmt(x["structure"], unit, True), fmt(x["rate"], unit, True), fmt(x["interaction"], unit, True),
-                        pct(abs(x["total"]) / tot if tot else None, False)] for x in r["segments"]])
+                        pct(abs(x["total"]) / tot if tot and isinstance(x.get("total"), (int, float)) else None, False)]
+                       for x in r["segments"]])
     if op == "second_order_sides":
         a, b = (seg_label(ws, world, cut["side_dimension"], v, lang) for v in cut["sides"])
         # Signed share of net change: same idea as share_abs, not the ambiguous "share of change" label.
@@ -1168,7 +1177,9 @@ def _value_text(cut, unit):
     """The signed change of a segment, written the way the table beside the chart writes it."""
     r = cut["result"]
     if r["operator"] == "additive":
-        if unit not in ("ratio", "count") and any(abs(x[k]) >= 1000 for x in r["segments"] for k in ("base", "cur", "delta")):
+        if unit not in ("ratio", "count") and any(
+                isinstance(x.get(k), (int, float)) and abs(x[k]) >= 1000
+                for x in r["segments"] for k in ("base", "cur", "delta")):
             unit = "count"
         return lambda v: fmt(v, unit, True)
     if r["operator"] == "divisive":
@@ -1263,19 +1274,30 @@ def _data_notes(s, lang) -> str:
         d = dict(n)
         share_raw = d.get("share_of_change")
         for k in ("share", "base_share", "share_of_change"):
-            if d.get(k) is not None:
+            if isinstance(d.get(k), (int, float)):
                 d["share" if k == "share_of_change" else k] = f"{d[k]:.1%}"
-        if "share_constant" in d:
+            elif k in d and d[k] is None:
+                d["share" if k == "share_of_change" else k] = "—"
+        if "share_constant" in d and isinstance(d.get("share_constant"), (int, float)):
             d["pct"] = f"{d['share_constant']:.0%}"
+        elif "share_constant" in d and d.get("share_constant") is None:
+            d["pct"] = "—"
         for k in ("min", "max"):
-            if k in d:
+            if k in d and isinstance(d[k], (int, float)):
                 d[k] = f"{d[k]:.3g}"
+            elif k in d and d[k] is None:
+                d[k] = "—"
         for k in ("current_sum", "base_sum", "change", "diff"):
             if k in d and isinstance(d[k], (int, float)):
                 d[k] = fmt(d[k], None)
+            elif k in d and d[k] is None:
+                d[k] = "—"
         key = f"note_{n['note']}"
-        if n.get("note") == "top_rows_concentrated" and share_raw is not None and share_raw > 1:
+        if n.get("note") == "top_rows_concentrated" and isinstance(share_raw, (int, float)) and share_raw > 1:
             key = "note_top_rows_concentrated_over"
+        # Templates expect share/change keys; after scrubbing they may be absent — fill dashes.
+        for need in ("share", "change", "pct", "min", "max", "current_sum", "base_sum", "diff", "base_share"):
+            d.setdefault(need, "—")
         out.append(t[key].format(**d))
     return p["semi"].join(out)
 
@@ -1523,7 +1545,9 @@ def _no_owner_stop(ws, world, s, unit, lang):
     if (s.get("narrative") or {}).get("general_change"):
         return t["no_owner_general"].format(lead=lead)
     vf, show = _cut_value(cut), _value_text(cut, unit)
-    movers = [x for x in sorted(cut["result"]["segments"], key=lambda x: -abs(x[vf])) if x[vf]][:2]
+    movers = [x for x in sorted(
+        (s for s in cut["result"]["segments"] if isinstance(s.get(vf), (int, float)) and s.get(vf)),
+        key=lambda x: -abs(x[vf]))][:2]
     if not movers:
         return t["no_action"]
     items = [f"{slot_label(ws, world, {'path': [], 'dimension': cut['dimension'], 'value': x['key']}, lang)} {show(x[vf])}" for x in movers]
@@ -1830,7 +1854,9 @@ def render(ws, s, lang="zh", out_dir: Path | None = None) -> str:
     n = {} if blocked else (s.get("narrative") or {})
     mark = t["in_doubt_mark"] if (data_suspect or quality_suspect) and not hard_block else ""
     ratio = ws.metrics[m].get("kind") == "ratio"
-    d_all = q["total_cur"] - q["total_base"]
+    # After non-finite scrubbing, totals may be None on a blocked run; do not subtract.
+    _tb, _tc = q.get("total_base"), q.get("total_cur")
+    d_all = None if _tb is None or _tc is None else _tc - _tb
     if not base_empty:
         if s["order"] == "second_sides" and first and first_cut.get("reach") != "outside_network":
             a, b = (seg_label(ws, world, s["cuts"][0]["side_dimension"], v, lang) for v in s["cuts"][0]["sides"])
@@ -2031,11 +2057,13 @@ def render(ws, s, lang="zh", out_dir: Path | None = None) -> str:
         formula = f"{label(ws.metrics[ident['left']].get('label'), lang)} = " + \
                   " × ".join(label(ws.metrics[f].get("label"), lang) for f in ident["factors"])
         L += [f"**{t['horizontal']}**{p['colon']}{formula}", ""]
-        tot = math.fsum(abs(f["contribution"]) for f in h["factors"]) or None
+        tot = math.fsum(abs(f["contribution"]) for f in h["factors"]
+                        if isinstance(f.get("contribution"), (int, float))) or None
         L += _table([t["factor"], t["base"], t["cur"], t["contribution"], t["share_abs"]],
                     [[label(ws.metrics[f["factor"]].get("label", f["factor"]), lang), fmt(f["base"], ws.metrics[f["factor"]].get("unit")),
                       fmt(f["cur"], ws.metrics[f["factor"]].get("unit")), fmt(f["contribution"], unit, True),
-                      pct(abs(f["contribution"]) / tot if tot else None, False)] for f in h["factors"]])
+                      pct(abs(f["contribution"]) / tot if tot and isinstance(f.get("contribution"), (int, float)) else None, False)]
+                     for f in h["factors"]])
         L.append("")
     for i, cut in enumerate(shown_cuts(ws, s)):
         dl = label(ws.dimensions[cut["dimension"]].get("label", cut["dimension"]), lang)
@@ -2050,9 +2078,14 @@ def render(ws, s, lang="zh", out_dir: Path | None = None) -> str:
             L += _cut_verdict(ws, world, s, cut, lang)
         if out_dir is not None:
             vf = _cut_value(cut)
-            tot_abs = math.fsum(abs(x[vf]) for x in cut["result"]["segments"]) or None
-            rows = [(seg_label(ws, world, cut["dimension"], x["key"], lang), x[vf], abs(x[vf]) / tot_abs if tot_abs else None)
-                    for x in cut["result"]["segments"]]
+            segs = cut["result"]["segments"]
+            tot_abs = math.fsum(abs(x[vf]) for x in segs if isinstance(x.get(vf), (int, float))) or None
+            rows = [
+                (seg_label(ws, world, cut["dimension"], x["key"], lang),
+                 x[vf] if isinstance(x.get(vf), (int, float)) else 0.0,
+                 abs(x[vf]) / tot_abs if tot_abs and isinstance(x.get(vf), (int, float)) else None)
+                for x in segs
+            ]
             charts = Path(out_dir) / "charts"
             charts.mkdir(parents=True, exist_ok=True)
             name = f"cut{i + 1}.{lang}.svg"
