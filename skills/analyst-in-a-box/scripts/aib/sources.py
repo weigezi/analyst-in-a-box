@@ -95,57 +95,41 @@ def _looks_leading_zero_id(series: pd.Series) -> bool:
     return bool(sample.map(lambda v: bool(LEADING_ZERO_ID.match(v))).any())
 
 
-def coerce_numeric_column(series: pd.Series, *, source: str, column: str) -> tuple[pd.Series, dict | None]:
-    """When remaining values are mostly numbers, coerce; never force leading-zero ids or pure text."""
+def hint_numeric_mix(series: pd.Series, *, source: str, column: str) -> dict | None:
+    """Optional pitfall hint when non-placeholder values look partly numeric.
+
+    Never replaces the series and never decides the column's type for the caller.
+    Leading-zero id-shaped values are skipped (they are text identifiers).
+    """
     if pd.api.types.is_numeric_dtype(series) and not pd.api.types.is_bool_dtype(series):
-        return series, None
+        return None
     if not (series.dtype == object or pd.api.types.is_string_dtype(series)):
-        return series, None
-    placeholders = _placeholder_mask(series)
+        return None
     if _looks_leading_zero_id(series):
-        out = series.where(~placeholders, other=pd.NA)
-        n_ph = int(placeholders.sum())
-        if not n_ph:
-            return series, None
-        return out, {
-            "source": source, "column": column, "column_type": "text",
-            "placeholder_count": n_ph, "dirty_count": 0,
-            "valid_count": int(out.notna().sum()),
-        }
+        return None
+    placeholders = _placeholder_mask(series)
     work = series.where(~placeholders, other=pd.NA)
-    as_text = work.astype(str).str.strip().str.replace(r"[$€£¥,\s]", "", regex=True)
-    as_text = as_text.where(work.notna(), other=pd.NA)
-    parsed = pd.to_numeric(as_text, errors="coerce")
     non_ph = work.notna()
     n_non_ph = int(non_ph.sum())
     if n_non_ph == 0:
-        n_ph = int(placeholders.sum())
-        if not n_ph:
-            return series, None
-        return work, {
-            "source": source, "column": column, "column_type": "number",
-            "placeholder_count": n_ph, "dirty_count": 0, "valid_count": 0,
-        }
+        return None
+    as_text = work.astype(str).str.strip().str.replace(r"[$€£¥,\s]", "", regex=True)
+    as_text = as_text.where(work.notna(), other=pd.NA)
+    parsed = pd.to_numeric(as_text, errors="coerce")
     n_ok = int((parsed.notna() & non_ph).sum())
-    if n_ok / n_non_ph < 0.5:
-        # Mostly non-numeric text: keep as text, only fold placeholders.
-        out = series.where(~placeholders, other=pd.NA)
-        n_ph = int(placeholders.sum())
-        if not n_ph:
-            return series, None
-        return out, {
-            "source": source, "column": column, "column_type": "text",
-            "placeholder_count": n_ph, "dirty_count": 0,
-            "valid_count": int(out.notna().sum()),
-        }
-    dirty = non_ph & parsed.isna()
-    pitfall = {
-        "source": source, "column": column, "column_type": "number",
+    n_bad = int((parsed.isna() & non_ph).sum())
+    if n_ok == 0:
+        return None
+    return {
+        "source": source,
+        "column": column,
+        "column_type": "text",
+        "hint": "some values parse as numbers; column left as text for the caller to decide",
         "placeholder_count": int(placeholders.sum()),
-        "dirty_count": int(dirty.sum()),
-        "valid_count": int(parsed.notna().sum()),
+        "dirty_count": n_bad,
+        "parseable_count": n_ok,
+        "valid_count": int(work.notna().sum()),
     }
-    return parsed, pitfall
 
 
 def coerce_text_placeholders(series: pd.Series, *, source: str, column: str) -> tuple[pd.Series, dict | None]:
@@ -181,9 +165,11 @@ def write_pitfalls(workspace, pitfalls: list[dict]) -> Path:
 
 def sanitize_frame(df: pd.DataFrame, *, source: str, date_columns: list | None = None,
                    null_placeholders: bool = False) -> tuple[pd.DataFrame, list[dict]]:
-    """Parse date columns; fold warehouse placeholders on number/text only when null_placeholders is on.
+    """Parse caller-named date columns; fold warehouse null tokens when null_placeholders is on.
 
+    Date columns are only those the caller listed — this does not scan or invent date columns.
     Without null_placeholders (legacy workspaces), dirty date strings keep raising ValueError.
+    Non-date columns are never force-cast to numbers; at most a pitfall hint is recorded.
     """
     out = df.copy()
     pitfalls: list[dict] = []
@@ -204,22 +190,22 @@ def sanitize_frame(df: pd.DataFrame, *, source: str, date_columns: list | None =
             continue
         if pd.api.types.is_datetime64_any_dtype(out[col]):
             continue
-        # Prefer numeric coercion when the column looks numeric; otherwise fold text placeholders only.
-        num_out, num_pit = coerce_numeric_column(out[col], source=source, column=col)
-        if num_pit is not None and num_pit.get("column_type") == "number":
-            out[col] = num_out
-            pitfalls.append(num_pit)
-            continue
-        text_out, text_pit = coerce_text_placeholders(
-            num_out if num_pit is not None else out[col], source=source, column=col
-        )
+        text_out, text_pit = coerce_text_placeholders(out[col], source=source, column=col)
         if text_pit is not None:
             out[col] = text_out
-            # Prefer the numeric helper's text pitfall (already counted) when present.
-            pitfalls.append(num_pit if num_pit is not None else text_pit)
-        elif num_pit is not None:
-            out[col] = num_out
-            pitfalls.append(num_pit)
+            pitfalls.append(text_pit)
+            series_for_hint = text_out
+        else:
+            series_for_hint = out[col]
+        hint = hint_numeric_mix(series_for_hint, source=source, column=col)
+        if hint is not None:
+            # Merge into the text pitfall when present; keep placeholder_count from folding.
+            if text_pit is not None and pitfalls and pitfalls[-1] is text_pit:
+                pitfalls[-1]["hint"] = hint.get("hint")
+                pitfalls[-1]["dirty_count"] = hint.get("dirty_count", 0)
+                pitfalls[-1]["parseable_count"] = hint.get("parseable_count")
+            else:
+                pitfalls.append(hint)
     return out, pitfalls
 
 
@@ -536,16 +522,8 @@ class Sources:
             self.pitfalls.extend(pits)
             if use_placeholders:
                 # Landing / explicit: pitfalls must be observable on disk, not only in memory.
+                # all_invalid date columns are recorded clearly; they do not block loading the frame.
                 write_pitfalls(self.root, self.pitfalls)
-                bad = [p for p in pits if p.get("all_invalid") or (
-                    p.get("column_type") == "date" and p.get("valid_count") == 0
-                )]
-                if bad:
-                    cols = ", ".join(sorted({str(p.get("column") or p.get("field")) for p in bad}))
-                    raise ValueError(
-                        f"source '{name}': date column(s) {cols} have no valid dates "
-                        f"(all invalid after null/dirty coerce); see pitfalls.json"
-                    )
             self._cache[name] = df
         return self._cache[name]
 

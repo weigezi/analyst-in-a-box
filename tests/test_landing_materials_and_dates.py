@@ -275,7 +275,7 @@ def test_dirty_book_date_coerced_counted_and_persisted(ws_cleanup):
     assert any(p.get("column") == "book_date" and p.get("placeholder_count") == 5 and p.get("dirty_count") == 1 for p in disk)
 
 
-def test_all_unparseable_dates_persist_and_raise(ws_cleanup):
+def test_all_unparseable_dates_persist_without_blocking(ws_cleanup):
     tmp_path = ws_cleanup
     root = tmp_path / "data"
     root.mkdir()
@@ -285,17 +285,16 @@ def test_all_unparseable_dates_persist_and_raise(ws_cleanup):
     )
     specs = {"orders": {"type": "csv", "path": "orders.csv", "date_columns": ["book_date"]}}
     src = _landing_sources(root, specs)
-    with pytest.raises((ValueError, RuntimeError)) as exc:
-        src.frame("orders")
-    msg = str(exc.value).lower()
-    assert "date" in msg or "invalid" in msg or "valid" in msg
+    frame = src.frame("orders")
+    assert int(frame["book_date"].notna().sum()) == 0
     hit = next(p for p in src.pitfalls if p.get("column") == "book_date")
-    assert hit.get("all_invalid") is True or hit.get("valid_count") == 0
+    assert hit.get("all_invalid") is True
+    assert hit.get("valid_count") == 0
     disk = json.loads((root / "pitfalls.json").read_text(encoding="utf-8"))
-    assert any(p.get("all_invalid") is True or p.get("valid_count") == 0 for p in disk)
+    assert any(p.get("all_invalid") is True and p.get("valid_count") == 0 for p in disk)
 
 
-def test_dirty_numeric_coerced_and_counted(ws_cleanup):
+def test_dirty_numeric_keeps_original_with_pitfall_hint(ws_cleanup):
     tmp_path = ws_cleanup
     root = tmp_path / "data"
     root.mkdir()
@@ -312,14 +311,16 @@ def test_dirty_numeric_coerced_and_counted(ws_cleanup):
     specs = {"orders": {"type": "csv", "path": "orders.csv", "date_columns": ["book_date"]}}
     src = _landing_sources(root, specs)
     frame = src.frame("orders")
-    assert pd.api.types.is_numeric_dtype(frame["net_sales"])
-    valid = frame["net_sales"].notna()
-    assert int(valid.sum()) == 2
-    assert sorted(frame.loc[valid, "net_sales"].tolist()) == pytest.approx([80.0, 120.5])
+    # Script must not decide the column is numeric or drop original non-placeholder values.
+    assert not pd.api.types.is_numeric_dtype(frame["net_sales"])
+    kept = set(frame["net_sales"].dropna().astype(str))
+    assert kept == {"120.5", "80", "bad-num"}
+    assert int(frame["net_sales"].isna().sum()) == 3
     hit = next(p for p in src.pitfalls if p.get("column") == "net_sales")
-    assert hit["column_type"] == "number"
+    assert hit["column_type"] == "text"
     assert hit["placeholder_count"] == 3
-    assert hit["dirty_count"] == 1
+    assert hit.get("dirty_count") == 1
+    assert "hint" in hit
 
 
 def test_leading_zero_ids_and_pure_text_not_forced_numeric(ws_cleanup):
