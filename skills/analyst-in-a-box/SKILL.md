@@ -80,6 +80,11 @@ user's own folder, never inside this skill; ask where if it is not obvious, defa
 
 Goal: within one conversation the user sees an attribution that is correct and tells them something new.
 
+**Routing:** if the workspace already has `landing.json`, follow continuous landing —
+research materials first, ask only with evidence, write a sourced dossier — see
+[references/landing.md](references/landing.md). Workspaces **without** `landing.json`
+keep the intake steps below unchanged.
+
 1. `init <data-file> --workspace <dir> --lang zh|en` reads the table and returns questions. When the user has
    several tables (orders, products, a campaign calendar, a price log, traffic, weather...), give a folder or
    several files. The script finds the main table, the lookups, the links between tables (with coverage), the
@@ -207,7 +212,8 @@ see [references/workspace.md](references/workspace.md).
 
 | File | Read when |
 |---|---|
-| [references/intake.md](references/intake.md) | the user gives several tables or documents; asking intake questions, recording `propose` |
+| [references/landing.md](references/landing.md) | workspace has `landing.json`: continuous landing (research-first reading guide) |
+| [references/intake.md](references/intake.md) | workspace has no `landing.json`: several tables or documents; asking intake questions, recording `propose` |
 | [references/workspace.md](references/workspace.md) | writing or reading any workspace file |
 | [references/questions.md](references/questions.md) | turning an unusual question into a run |
 | [references/operators.md](references/operators.md) | the user asks how a number was computed, or which method is used |
