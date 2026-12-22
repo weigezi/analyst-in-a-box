@@ -1040,9 +1040,409 @@ def _additive_dims(df, id_col, dims):
     return [d for d in dims if df.groupby(id_col)[d].nunique().max() <= 1]
 
 
+# Confirm itself writes these keys. Anything else on the four files was recorded later.
+_CONFIRM_PROJECT_KEYS = {"name", "language", "sources", "quality", "columns", "external"}
+_CONFIRM_MODEL_KEYS = {"north_star", "measures", "metrics", "identities", "dimensions", "priorities", "comparisons"}
+_CONFIRM_WORLD_KEYS = {"entities", "relations", "mechanisms", "events", "actions"}
+_CONFIRM_WORLD_LISTS = ("mechanisms", "events", "actions", "findings", "candidates")
+_NO_FILL_FROM_LAST = {"derived_dimensions", "conversion_denominator", "order_id", "_via"}
+_DEFINITION_ANSWER_KEYS = (
+    "north_star", "dimensions", "measure_columns", "measure_roles", "date_column",
+    "order_id", "template", "main_table",
+)
+
+
+def _read_yaml_file(path: Path):
+    if not path.is_file():
+        return None
+    return yaml.safe_load(path.read_text(encoding="utf-8"))
+
+
+def snapshot_four(ws) -> dict | None:
+    """The four workspace files as they stand, or None when confirm has never written them."""
+    ws = Path(ws)
+    paths = {name: ws / name for name in ("project.yaml", "model.yaml", "rules.yaml", "world.yaml")}
+    if not all(p.is_file() for p in paths.values()):
+        return None
+    return {name: _read_yaml_file(path) or {} for name, path in paths.items()}
+
+
+def _answer_present(answers: dict | None, key: str) -> bool:
+    if not isinstance(answers, dict) or key not in answers:
+        return False
+    val = answers[key]
+    return val not in (None, "")
+
+
+def load_last_confirm_answers(ws, *, old_route: bool) -> tuple[dict | None, bool]:
+    """Last answered confirm input, and whether this workspace can be compared with it.
+
+    Multi-table and the single-table new route read intake.json. The old single-table route
+    reads confirm_input.json. A missing record means the workspace cannot be compared.
+    """
+    ws = Path(ws)
+    if old_route:
+        path = ws / "confirm_input.json"
+        if not path.is_file():
+            return None, False
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError, TypeError):
+            return None, False
+        if isinstance(data, dict) and isinstance(data.get("answers"), dict):
+            return data["answers"], True
+        if isinstance(data, dict):
+            return data, True
+        return None, False
+    path = ws / "intake.json"
+    if not path.is_file():
+        return None, False
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError, TypeError):
+        return None, False
+    if not isinstance(data, dict):
+        return None, False
+    if isinstance(data.get("last_answers"), dict):
+        return data["last_answers"], True
+    if isinstance(data.get("answers"), dict):
+        return data["answers"], True
+    return None, False
+
+
+def merge_last_answers(prev: dict | None, this: dict) -> dict:
+    """Keep the last explicit answer for every item; this confirm only replaces items it answered."""
+    out = dict(prev or {})
+    for key, val in (this or {}).items():
+        if key == "_via":
+            out[key] = val
+            continue
+        if val in (None, ""):
+            continue
+        out[key] = val
+    return out
+
+
+def fill_unanswered_from_last(this: dict, last: dict | None, comparable: bool, old_four: dict | None) -> dict:
+    """Unanswered items keep the last answer (or, when nothing can be compared, the current value)."""
+    gen = dict(this or {})
+    if last and comparable:
+        for key, val in last.items():
+            if key in _NO_FILL_FROM_LAST or str(key).startswith("role:"):
+                continue
+            if key not in gen or gen[key] in (None, ""):
+                gen[key] = val
+        return gen
+    if old_four and not comparable:
+        model = old_four.get("model.yaml") or {}
+        if ("dimensions" not in gen or gen.get("dimensions") in (None, "")) and model.get("dimensions"):
+            gen["dimensions"] = list(model["dimensions"])
+        if ("north_star" not in gen or gen.get("north_star") in (None, "")) and model.get("north_star"):
+            gen["north_star"] = model["north_star"]
+    return gen
+
+
+def _note(problems, lang, zh, en):
+    problems.append(zh if lang == "zh" else en)
+
+
+def _later_confirmed(entry) -> bool:
+    if not isinstance(entry, dict):
+        return False
+    src = entry.get("source") or {}
+    if entry.get("history"):
+        return True
+    if entry.get("status") == "confirmed" and src.get("kind") == "user" and src.get("quote"):
+        return True
+    return False
+
+
+def _ids_of(items) -> set:
+    out = set()
+    for item in items or []:
+        if isinstance(item, dict) and item.get("id"):
+            out.add(item["id"])
+    return out
+
+
+def _bring_list(new_items, old_items):
+    """Keep every later list entry; refresh confirm-generated ones, keep later confirmation on the same id."""
+    new_items = list(new_items or [])
+    old_items = list(old_items or [])
+    by_id = {x.get("id"): i for i, x in enumerate(new_items) if isinstance(x, dict) and x.get("id")}
+    seen = set(by_id)
+    for old in old_items:
+        if not isinstance(old, dict) or not old.get("id"):
+            if old not in new_items:
+                new_items.append(old)
+            continue
+        oid = old["id"]
+        if oid not in seen:
+            new_items.append(old)
+            seen.add(oid)
+        elif _later_confirmed(old):
+            new_items[by_id[oid]] = old
+    return new_items
+
+
+def _mentioned_dims(obj, dims: set, columns: set) -> set:
+    found = set()
+
+    def walk(x):
+        if isinstance(x, dict):
+            for k, v in x.items():
+                if k in dims or k in columns:
+                    found.add(k)
+                walk(v)
+        elif isinstance(x, list):
+            for v in x:
+                walk(v)
+        elif isinstance(x, str):
+            if ":" in x:
+                head = x.split(":", 1)[0]
+                if head in dims or head in columns:
+                    found.add(head)
+            elif x in dims or x in columns:
+                found.add(x)
+
+    walk(obj)
+    return found
+
+
+def keep_later_confirm_records(ws, old_four, this_answers, last_answers, comparable, lang) -> list[str]:
+    """After confirm rewrites the four files, put back what confirm itself did not generate.
+
+    Confirm-generated items follow the answer comparison: a different answer this time wins;
+    the same answer keeps a later-changed current value; an unanswered item keeps the old value.
+    When the last answers cannot be compared, items present in this input win and the rest stay.
+    """
+    ws = Path(ws)
+    problems: list[str] = []
+    if not old_four:
+        return problems
+
+    project = _read_yaml_file(ws / "project.yaml") or {}
+    model = _read_yaml_file(ws / "model.yaml") or {}
+    rules = _read_yaml_file(ws / "rules.yaml") or {}
+    world = _read_yaml_file(ws / "world.yaml") or {}
+    old_project = old_four.get("project.yaml") or {}
+    old_model = old_four.get("model.yaml") or {}
+    old_rules = old_four.get("rules.yaml") or {}
+    old_world = old_four.get("world.yaml") or {}
+
+    this_answers = this_answers or {}
+    last_answers = last_answers or {}
+
+    def this_has(key):
+        return _answer_present(this_answers, key)
+
+    def last_has(key):
+        return comparable and _answer_present(last_answers, key)
+
+    def same_as_last(key):
+        return last_has(key) and this_has(key) and this_answers.get(key) == last_answers.get(key)
+
+    def this_changed(key):
+        if not this_has(key):
+            return False
+        if not comparable:
+            return True
+        if not last_has(key):
+            return True
+        return this_answers.get(key) != last_answers.get(key)
+
+    # --- project: keys confirm does not write ---
+    for key, val in old_project.items():
+        if key not in _CONFIRM_PROJECT_KEYS:
+            project[key] = val
+
+    # --- model: later keys, then confirm-generated records that were confirmed later ---
+    for key, val in old_model.items():
+        if key not in _CONFIRM_MODEL_KEYS and key != "card_approval":
+            model[key] = val
+
+    measures_same = (not this_changed("measure_columns") and not this_changed("measure_roles")
+                     and not any(this_changed(k) for k in this_answers if str(k).startswith("role:")))
+    dims_same = not this_changed("dimensions")
+    north_same = not this_changed("north_star")
+
+    if measures_same:
+        old_metrics = old_model.get("metrics") or {}
+        new_metrics = model.get("metrics") or {}
+        for name, old_m in old_metrics.items():
+            if name in new_metrics and _later_confirmed(old_m):
+                new_metrics[name] = old_m
+        model["metrics"] = new_metrics
+        if old_model.get("identities") and measures_same and dims_same:
+            # identities confirmed with a metric stay with that confirmation
+            old_ids = {x.get("id"): x for x in (old_model.get("identities") or []) if isinstance(x, dict)}
+            merged_ids = []
+            for ident in model.get("identities") or []:
+                prev = old_ids.get(ident.get("id")) if isinstance(ident, dict) else None
+                merged_ids.append(prev if prev and _later_confirmed(prev) else ident)
+            model["identities"] = merged_ids
+
+    if dims_same:
+        old_pri = old_model.get("priorities") or {}
+        new_pri = model.get("priorities") or {}
+        for metric, old_p in old_pri.items():
+            if metric in new_pri and _later_confirmed(old_p):
+                new_pri[metric] = old_p
+        model["priorities"] = new_pri
+        if old_model.get("dimensions") and not this_has("dimensions"):
+            model["dimensions"] = old_model["dimensions"]
+
+    if north_same and not this_has("north_star") and old_model.get("north_star"):
+        model["north_star"] = old_model["north_star"]
+    elif (not comparable) and this_has("north_star") and old_model.get("north_star") not in (None, model.get("north_star")):
+        if old_model.get("north_star") != model.get("north_star"):
+            _note(problems, lang,
+                  f"北极星按本次答案写成『{model.get('north_star')}』，原先工作区里是『{old_model.get('north_star')}』。",
+                  f"north_star was written from this answer as '{model.get('north_star')}'; the workspace had '{old_model.get('north_star')}'.")
+
+    # card_approval: keep only when the approved definition answers did not change
+    approval = old_model.get("card_approval")
+    definition_changed = any(this_changed(k) for k in _DEFINITION_ANSWER_KEYS) or any(
+        this_changed(k) for k in this_answers if str(k).startswith("role:") or str(k).startswith("kind:")
+    )
+    if approval:
+        if definition_changed:
+            model.pop("card_approval", None)
+            _note(problems, lang,
+                  "这次 confirm 改了已批准的内容，原先的 card_approval 已作废，不能挂到新内容上。",
+                  "This confirm changed the approved content, so the previous card_approval was dropped and is not attached to the new content.")
+        else:
+            model["card_approval"] = approval
+
+    # --- rules: threshold comparison, and any later-changed param confirm does not ask ---
+    new_params = (rules.get("params") or {})
+    old_params = (old_rules.get("params") or {})
+    thr_name = "single_point_min_share"
+    old_thr = old_params.get(thr_name)
+    new_thr = new_params.get(thr_name)
+    if old_thr is not None:
+        if not comparable:
+            if this_has("single_point_share"):
+                if old_thr != new_thr:
+                    _note(problems, lang,
+                          f"没有上次 confirm 的输入记录，阈值 single_point_min_share 按本次答案写成 {new_thr.get('value') if isinstance(new_thr, dict) else new_thr}，原先现值是 {old_thr.get('value') if isinstance(old_thr, dict) else old_thr}。",
+                          f"No previous confirm input is recorded, so single_point_min_share was written from this answer as {new_thr.get('value') if isinstance(new_thr, dict) else new_thr}; the current value was {old_thr.get('value') if isinstance(old_thr, dict) else old_thr}.")
+            else:
+                new_params[thr_name] = old_thr
+                _note(problems, lang,
+                      f"没有上次 confirm 的输入记录，本次没有回答阈值，保留现值 single_point_min_share={old_thr.get('value') if isinstance(old_thr, dict) else old_thr}。",
+                      f"No previous confirm input is recorded and this confirm did not answer the threshold, so the current single_point_min_share={old_thr.get('value') if isinstance(old_thr, dict) else old_thr} was kept.")
+        elif not this_has("single_point_share"):
+            new_params[thr_name] = old_thr
+        elif not last_has("single_point_share"):
+            pass  # last unanswered, this explicit answer (even the default) is a this-time change
+        elif this_changed("single_point_share"):
+            pass
+        elif old_thr != new_thr:
+            new_params[thr_name] = old_thr
+            _note(problems, lang,
+                  f"本次阈值答案与上次相同，但工作区现值后来改过，保留 single_point_min_share={old_thr.get('value') if isinstance(old_thr, dict) else old_thr}，没有盖回这次答案。",
+                  f"The threshold answer is the same as last time, but the workspace value was changed later, so single_point_min_share={old_thr.get('value') if isinstance(old_thr, dict) else old_thr} was kept and not overwritten.")
+    for name, old_p in old_params.items():
+        if name == thr_name:
+            continue
+        if name not in new_params or old_p != new_params.get(name):
+            # confirm rewrites defaults; a later correction of another param stays
+            if old_p != defaults.rules()["params"].get(name):
+                new_params[name] = old_p
+    rules["params"] = new_params
+    for key, val in old_rules.items():
+        if key not in rules:
+            rules[key] = val
+
+    # --- world: later lists, aliases, extra keys ---
+    for bucket in _CONFIRM_WORLD_LISTS:
+        world[bucket] = _bring_list(world.get(bucket), old_world.get(bucket))
+    world["relations"] = _bring_list(world.get("relations"), old_world.get("relations"))
+    old_ents = {e.get("id"): e for e in (old_world.get("entities") or []) if isinstance(e, dict)}
+    merged_ents = []
+    for ent in world.get("entities") or []:
+        prev = old_ents.get(ent.get("id")) if isinstance(ent, dict) else None
+        if prev:
+            kept = dict(ent)
+            for extra in ("aliases", "alias_sources", "history"):
+                if extra in prev:
+                    kept[extra] = prev[extra]
+            merged_ents.append(kept)
+        else:
+            merged_ents.append(ent)
+    # entities confirm no longer generates (a dropped dimension) stay only if they carry later records
+    new_ent_ids = {e.get("id") for e in merged_ents if isinstance(e, dict)}
+    for eid, prev in old_ents.items():
+        if eid not in new_ent_ids and (prev.get("aliases") or prev.get("history") or _later_confirmed(prev)):
+            merged_ents.append(prev)
+    world["entities"] = merged_ents
+    for key, val in old_world.items():
+        if key not in world:
+            world[key] = val
+
+    # --- items this input did not name, when last answers cannot be compared ---
+    if not comparable:
+        for key, val in old_model.items():
+            if key not in _CONFIRM_MODEL_KEYS and key in model:
+                _note(problems, lang,
+                      f"没有上次 confirm 的输入记录，本次输入没有『{key}』，保留了工作区现值。",
+                      f"No previous confirm input is recorded and this input did not name '{key}', so the current value was kept.")
+        if old_model.get("scopes") and "scopes" not in (this_answers or {}):
+            if not any("scopes" in p or "范围" in p for p in problems):
+                _note(problems, lang,
+                      "没有上次 confirm 的输入记录，本次输入没有范围，保留了工作区里的 scopes。",
+                      "No previous confirm input is recorded and this input did not name scopes, so the current scopes were kept.")
+
+    # --- conflicts: brought-back records that name a dimension or column this confirm dropped ---
+    current_dims = set((model.get("dimensions") or {}).keys())
+    current_cols = set(current_dims)
+    for spec in (model.get("measures") or {}).values():
+        if isinstance(spec, dict) and spec.get("column"):
+            current_cols.add(spec["column"])
+    universe = current_dims | current_cols | set((old_model.get("dimensions") or {}).keys())
+
+    def flag_conflict(label, obj):
+        refs = _mentioned_dims(obj, universe, universe)
+        missing = sorted(x for x in refs if x not in current_dims and x not in current_cols)
+        if missing:
+            _note(problems, lang,
+                  f"带回的『{label}』引用了这次没有的列或维度：{', '.join(missing)}。条目原样保留。",
+                  f"Brought-back '{label}' refers to a column or dimension that this confirm dropped: {', '.join(missing)}. The entry was kept as it was.")
+
+    for sid, scope in (model.get("scopes") or {}).items():
+        flag_conflict(f"scope:{sid}", scope)
+    for fid, fam in (model.get("families") or {}).items():
+        flag_conflict(f"family:{fid}", fam)
+    for col in (model.get("dimension_fields") or {}):
+        if col not in current_dims and col not in current_cols:
+            flag_conflict(f"dimension_fields:{col}", {"column": col})
+    for bucket in ("mechanisms", "events", "actions", "findings", "candidates"):
+        for item in world.get(bucket) or []:
+            if isinstance(item, dict):
+                flag_conflict(f"{bucket}:{item.get('id')}", item)
+
+    _dump(ws / "project.yaml", project)
+    _dump(ws / "model.yaml", model)
+    _dump(ws / "rules.yaml", rules)
+    _dump(ws / "world.yaml", world)
+    return problems
+
+
+def write_confirm_input(ws, answers: dict, last: dict | None) -> None:
+    """Old single-table route: store the merged last answers after a successful confirm."""
+    payload = {"answers": merge_last_answers(last, answers)}
+    (Path(ws) / "confirm_input.json").write_text(
+        json.dumps(payload, ensure_ascii=False, indent=1, default=str), encoding="utf-8")
+
+
 def confirm(workspace, answers: dict, today: dt.date | None = None) -> dict:
     """Turn the user's answers into project.yaml, model.yaml, rules.yaml and world.yaml."""
     ws = Path(workspace)
+    old_four = snapshot_four(ws)
+    last_answers, comparable = load_last_confirm_answers(ws, old_route=True)
+    raw_answers = dict(answers)
+    answers = fill_unanswered_from_last(raw_answers, last_answers, comparable, old_four)
     draft = json.loads((ws / "draft.json").read_text(encoding="utf-8"))
     lang = draft["language"]
     today = (today or dt.date.today()).isoformat()
@@ -1140,9 +1540,14 @@ def confirm(workspace, answers: dict, today: dt.date | None = None) -> dict:
                 relations.append({"id": f"rel:{a}>{b}", "subject": a, "predicate": "belongs_to", "object": b,
                                   "source": {"kind": "data", "note": rel_note}, "status": rel_status})
     _dump(ws / "world.yaml", {"entities": entities, "relations": relations, "mechanisms": [], "events": [], "actions": []})
+    problems = keep_later_confirm_records(ws, old_four, raw_answers, last_answers, comparable, lang)
+    write_confirm_input(ws, raw_answers, last_answers)
     from . import explore
-    return {"north_star": north, "metrics": list(metrics), "dimensions": dims, "first_run": first_run(ws, north),
-            "next": explore.next_after_intake_confirm(lang)}
+    out = {"north_star": north, "metrics": list(metrics), "dimensions": dims, "first_run": first_run(ws, north),
+           "next": explore.next_after_intake_confirm(lang)}
+    if problems:
+        out["problems"] = problems
+    return out
 
 
 def first_run(workspace, metric) -> dict:
