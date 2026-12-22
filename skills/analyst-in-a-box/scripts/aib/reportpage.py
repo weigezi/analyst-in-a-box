@@ -885,8 +885,9 @@ def _three_lines(ws, s, lang, nums: Nums) -> dict:
             where.append(_say(nums, t["main_rate"], [(fmt(val, unit, True), val, vpath)], seg=segname, v=fmt(val, unit, True)))
         else:
             sh = r.get("top1_abs_share")
-            where.append(_say(nums, t["main_abs"], [(pp(val), val, vpath), (pct(sh, False), sh, f"cuts[{top['cut']}].result.top1_abs_share")],
-                              seg=segname, v=pp(val), p=pct(sh, False)))
+            shown = report._delta_text(val, unit) if ratio and r["operator"] != "second_order_sides" else pp(val)
+            where.append(_say(nums, t["main_abs"], [(shown, val, vpath), (pct(sh, False), sh, f"cuts[{top['cut']}].result.top1_abs_share")],
+                              seg=segname, v=shown, p=pct(sh, False)))
         if n.get("offsets"):
             items = p["comma"].join(f"{report.seg_label(ws, world, o['dimension'], o['key'], lang)} {fmt(o['value'], unit, True)}" for o in n["offsets"])
             where.append(_say(nums, t["offsets"], [(fmt(o["value"], unit, True), o["value"], f"narrative.offsets[{i}].value") for i, o in enumerate(n["offsets"])],
