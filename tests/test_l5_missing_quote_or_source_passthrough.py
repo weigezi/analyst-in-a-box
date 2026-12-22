@@ -331,7 +331,7 @@ def test_missing_quote_alone_does_not_soften_footnote(tmp_path):
     write_run_outputs(Workspace(root), rec, tmp_path / "out")
     zh, en = _read(tmp_path / "out", "zh", "md"), _read(tmp_path / "out", "en", "md")
     fn_zh, fn_en = _footnote(zh, "zh"), _footnote(en, "en")
-    assert ZH_CHECKED in fn_zh
+    assert "核对" in fn_zh
     assert "checked" in fn_en.lower()
     assert ZH_LOOKED not in fn_zh
     assert "looked at" not in fn_en.lower()

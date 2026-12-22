@@ -1186,18 +1186,26 @@ def _fmt_recorded_values(value) -> str:
 
 
 def _origin_phrase(item: dict, lang: str) -> str:
-    origin = item.get("origin")
+    """Show the origin the record wrote. Do not rewrite it as a guess."""
+    raw = item.get("origin")
+    origin = raw.strip() if isinstance(raw, str) else ""
     quote = item.get("quote")
-    if origin == "confirmed_with_quote" and _quote_present(quote):
+    if origin in ("guessed", "unconfirmed"):
+        return "AI 猜的" if lang == "zh" else "AI guess"
+    if origin in ("confirmed_with_quote", "user_confirmed") and _quote_present(quote):
         q = quote.strip()
         return f"你确认过，AI 记录：{q}" if lang == "zh" else f"You confirmed this (recorded by AI): {q}"
     if origin == "confirmed_with_quote":
         return "来源标签：confirmed_with_quote，没有原话" if lang == "zh" else "source label: confirmed_with_quote, no quote"
+    if origin == "user_confirmed":
+        return "来源标签：user_confirmed，没有原话" if lang == "zh" else "source label: user_confirmed, no quote"
     if origin == "question_stated":
         return "题目里写明的" if lang == "zh" else "Stated in the question"
     if origin == "drill_down":
         return "下钻条件，来自上一轮" if lang == "zh" else "Drill-down condition from the previous run"
-    return "AI 猜的" if lang == "zh" else "AI guess"
+    if not origin:
+        return "来源未标注" if lang == "zh" else "Source not labelled"
+    return f"来源标签：{origin}" if lang == "zh" else f"source label: {origin}"
 
 
 def _source_item_text(item: dict, lang: str) -> str:
@@ -1249,21 +1257,24 @@ def _load_jsonl(path: Path) -> tuple[list[dict], int]:
     return rows, skipped
 
 
-def _knowledge_archive_rows(ws) -> tuple[list[dict], int]:
+def _knowledge_archive_rows(ws) -> tuple[list[dict], int, int]:
     """Compatible read of understanding records and knowledge/records.jsonl.
 
     Understanding rows are read as written. The report does not rewrite their status.
+    Skip counts stay separate: understanding bad lines are not mixed into the
+    knowledge-archive count.
     """
     rows = []
-    skipped = 0
+    skipped_knowledge = 0
+    skipped_understanding = 0
     understanding_path = Path(ws.root) / "understanding.jsonl"
     if understanding_path.is_file() and understanding_path.stat().st_size > 0:
-        loaded, _skipped_u = _load_jsonl(understanding_path)
+        loaded, skipped_understanding = _load_jsonl(understanding_path)
         for row in loaded:
             rows.append({"_kind": "understanding", **row})
     archive = Path(ws.root) / "knowledge" / "records.jsonl"
     if archive.is_file() and archive.stat().st_size > 0:
-        loaded, skipped = _load_jsonl(archive)
+        loaded, skipped_knowledge = _load_jsonl(archive)
         superseded = {str(r.get("supersedes")) for r in loaded if r.get("supersedes")}
         for row in loaded:
             if str(row.get("id")) in superseded:
@@ -1271,7 +1282,7 @@ def _knowledge_archive_rows(ws) -> tuple[list[dict], int]:
             if row.get("status") == "open":
                 continue
             rows.append({"_kind": "knowledge", **row})
-    return rows, skipped
+    return rows, skipped_knowledge, skipped_understanding
 
 
 def _recorded_label_phrase(label: str, lang: str, missing: str | None = None) -> str:
@@ -1354,9 +1365,21 @@ def _knowledge_source_phrase(row: dict, lang: str) -> str:
     return f"来源标签：{kind}" if lang == "zh" else f"source label: {kind}"
 
 
+def _skip_sentence(kind: str, skipped: int, lang: str) -> str:
+    if kind == "understanding":
+        if lang == "zh":
+            return f"- 理解记录有 {skipped} 条坏记录已跳过。"
+        noun = "record" if skipped == 1 else "records"
+        return f"- {skipped} unreadable understanding {noun} skipped."
+    if lang == "zh":
+        return f"- 知识档案有 {skipped} 条坏记录已跳过。"
+    noun = "record" if skipped == 1 else "records"
+    return f"- {skipped} unreadable knowledge-archive {noun} skipped."
+
+
 def _knowledge_lines(ws, lang: str) -> list[str]:
     out = []
-    rows, skipped = _knowledge_archive_rows(ws)
+    rows, skipped_knowledge, skipped_understanding = _knowledge_archive_rows(ws)
     for row in rows:
         content = str(row.get("content") or "").strip()
         if not content:
@@ -1366,12 +1389,10 @@ def _knowledge_lines(ws, lang: str) -> list[str]:
         else:
             phrase = _understanding_source_phrase(row, lang)
         out.append(f"- {content}（{phrase}）" if lang == "zh" else f"- {content} ({phrase})")
-    if skipped:
-        if lang == "zh":
-            out.append(f"- 知识档案有 {skipped} 条坏记录已跳过。")
-        else:
-            noun = "record" if skipped == 1 else "records"
-            out.append(f"- {skipped} unreadable knowledge-archive {noun} skipped.")
+    if skipped_understanding:
+        out.append(_skip_sentence("understanding", skipped_understanding, lang))
+    if skipped_knowledge:
+        out.append(_skip_sentence("knowledge", skipped_knowledge, lang))
     return out
 
 

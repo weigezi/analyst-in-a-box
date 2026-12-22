@@ -748,7 +748,12 @@ def test_three_standard_source_enums_render_and_unknown_label_still_concludes(tm
     assert "enum inferred note" in zh and ZH_INFERRED in zh
     assert "historical user note" in zh and "legacy keep west" in zh
     assert "unknown tag note" in zh and ZH_INFERRED in zh
-    assert "mystery_origin" not in zh
+    mystery_zh = _line_with(zh, "mystery_origin")
+    mystery_en = _line_with(en, "mystery_origin")
+    assert "来源标签：mystery_origin" in mystery_zh
+    assert "source label: mystery_origin" in mystery_en
+    assert ZH_GUESS not in mystery_zh
+    assert EN_GUESS not in mystery_en
     assert EN_CONFIRMED in en and EN_MATERIAL in en and EN_INFERRED in en
     assert ZH_CONFIRMED in html_zh
     _assert_conclusion_open(zh, en)
