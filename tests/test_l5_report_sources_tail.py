@@ -326,8 +326,12 @@ def test_confirmed_without_quote_is_labelled_guess(tmp_path):
     item = next(x for x in rec["sources_used"] if x.get("id") == "no_quote")
     assert item["origin"] != "confirmed_with_quote" or not str(item.get("quote") or "").strip()
     zh, en = _read(tmp_path / "out", "zh", "md"), _read(tmp_path / "out", "en", "md")
-    assert ZH_GUESS in zh and EN_GUESS in en
-    assert ZH_CONFIRMED not in zh and EN_CONFIRMED not in en
+    line_zh, line_en = _line_with(zh, "no_quote"), _line_with(en, "no_quote")
+    assert "来源标签：user，状态：confirmed，没有原话" in line_zh
+    assert "source label: user, status: confirmed, no quote" in line_en
+    assert ZH_GUESS not in line_zh and "你确认过" not in line_zh
+    assert EN_GUESS not in line_en and "You confirmed" not in line_en
+    assert ZH_CONFIRMED not in line_zh and EN_CONFIRMED not in line_en
     _assert_monolingual(zh, en)
 
 

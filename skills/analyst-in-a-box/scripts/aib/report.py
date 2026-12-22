@@ -1185,16 +1185,33 @@ def _fmt_recorded_values(value) -> str:
     return str(value)
 
 
+def _written_field(item: dict, key: str) -> str:
+    raw = item.get(key)
+    return raw.strip() if isinstance(raw, str) else ""
+
+
+def _confirmed_without_quote_phrase(source_kind: str, status: str, lang: str) -> str:
+    if lang == "zh":
+        return f"来源标签：{source_kind}，状态：{status}，没有原话"
+    return f"source label: {source_kind}, status: {status}, no quote"
+
+
 def _origin_phrase(item: dict, lang: str) -> str:
     """Show the origin the record wrote. Do not rewrite it as a guess."""
-    raw = item.get("origin")
-    origin = raw.strip() if isinstance(raw, str) else ""
+    origin = _written_field(item, "origin")
+    source_kind = _written_field(item, "source_kind")
+    status = _written_field(item, "status")
     quote = item.get("quote")
-    if origin in ("guessed", "unconfirmed"):
-        return "AI 猜的" if lang == "zh" else "AI guess"
-    if origin in ("confirmed_with_quote", "user_confirmed") and _quote_present(quote):
+    if _quote_present(quote) and (
+        origin in ("confirmed_with_quote", "user_confirmed")
+        or source_kind in ("user", "user_confirmed")
+    ):
         q = quote.strip()
         return f"你确认过，AI 记录：{q}" if lang == "zh" else f"You confirmed this (recorded by AI): {q}"
+    if not _quote_present(quote) and status == "confirmed" and source_kind in ("user", "user_confirmed"):
+        return _confirmed_without_quote_phrase(source_kind, status, lang)
+    if origin in ("guessed", "unconfirmed"):
+        return "AI 猜的" if lang == "zh" else "AI guess"
     if origin == "confirmed_with_quote":
         return "来源标签：confirmed_with_quote，没有原话" if lang == "zh" else "source label: confirmed_with_quote, no quote"
     if origin == "user_confirmed":
@@ -1322,13 +1339,11 @@ def _understanding_source_phrase(row: dict, lang: str) -> str:
         return _recorded_label_phrase("user_confirmed", lang, missing="quote")
     if status_s == "inferred":
         return "数据推断（待确认）" if lang == "zh" else "Inferred from data (unconfirmed)"
-    recorded = basis_type or status_s
-    if not recorded:
-        return "来源未标注" if lang == "zh" else "Source not labelled"
-    missing = None
-    if recorded == "user_confirmed" or status_s == "user_confirmed":
-        missing = "quote"
-    return _recorded_label_phrase(recorded, lang, missing=missing)
+    if status_s:
+        return _recorded_label_phrase(status_s, lang)
+    if basis_type:
+        return _recorded_label_phrase(basis_type, lang)
+    return "来源未标注" if lang == "zh" else "Source not labelled"
 
 
 def _knowledge_source_phrase(row: dict, lang: str) -> str:
