@@ -58,6 +58,8 @@ th,td{border:1px solid #d0d7de;padding:6px 8px;text-align:left;vertical-align:to
 th{background:#f6f8fa}
 td.r,th.r{text-align:right}
 figure.chart{margin:12px 0}
+figure.chart svg{max-width:100%;height:auto}
+.tw{overflow-x:auto}
 figcaption{color:#57606a;font-size:13px}
 blockquote{margin:12px 0;padding:4px 12px;border-left:4px solid #d0d7de;color:#57606a}
 code{font-family:ui-monospace,monospace;background:#f6f8fa;padding:1px 4px}
