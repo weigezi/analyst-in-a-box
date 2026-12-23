@@ -193,7 +193,7 @@ def test_a_check_that_does_not_match_is_shown_as_it_is(full):
     _, out, _ = full
     md, html = read(out / "report.zh.md"), read(out / "report.zh.html")
     assert "渠道占比加总" in md and "渠道占比加总" in html
-    assert "差值=-0.0123457" in md and "是否对上=False" in md
+    assert "gap=-0.0123457" in md and "closed=False" in md
     assert "-0.0123457" in html and "不一致" in html
     for text in (md, html):
         assert not any(word in text for word in BANNER_WORDS)
@@ -460,6 +460,7 @@ def test_main_chart_and_segments_add_up_rows_keep_their_extra_keys(tmp_path, mon
     checks = [c for c in seen if c]  # the call that carries the checks
     assert checks and checks[0][0]["labels"] == ["华东", "华南"] and checks[0][0]["sum_base"] == 1200000.0
     assert checks[0][1]["closed_base"] is True
+    assert "sum_base=1200000.0" in md and "closed_base=True" in md  # shown as written, in card 7 output
 
 
 def test_each_of_the_five_check_fields_is_listed_when_missing(tmp_path):
@@ -481,6 +482,6 @@ def test_nan_is_read_and_shown_as_NaN_and_is_not_a_missing_field(tmp_path):
     result = reportpage.draw(ws, "zh", out)
     assert result["problems"] == []
     md, html = read(out / "report.zh.md"), read(out / "report.zh.html")
-    assert "实算值=NaN" in md and "差值=NaN" in md and "期望值=5.0" in md
+    assert "got=NaN" in md and "gap=NaN" in md and "want=5.0" in md
     assert html.count('<td class="r">NaN</td>') == 2
     assert not re.search(r"\bnan\b", md) and not re.search(r"\bnan\b", html)  # never the lower-case Python spelling
