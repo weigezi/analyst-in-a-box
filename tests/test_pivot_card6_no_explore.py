@@ -9,7 +9,7 @@ import pytest
 import yaml
 
 from aib import confirm_card, draft, explore
-from aib.understanding import apply_relation_data_checks, mix_composition_shifts
+from aib.understanding import apply_relation_data_checks, exploration_data_checks, mix_composition_shifts
 from aib.workspace import Workspace
 
 
@@ -513,3 +513,150 @@ def test_mix_composition_shifts_zero_when_shares_unchanged():
     by_key = {row["key"]: row for row in ev["segments"]}
     assert by_key["north"]["base_share"] == pytest.approx(0.4)
     assert by_key["north"]["cur_share"] == pytest.approx(0.4)
+
+
+# --- added with the implementation: format-only errors, evidence in the explore result, archive-only confirm ---
+
+
+def test_missing_column_error_names_the_column(tmp_path):
+    ws = _shop_ws(tmp_path, _base_shop_df())
+    payload = _minimal_exploration(families={"custom_x": {"columns": ["region", "no_such_col"]}})
+    exp = _write_exploration(tmp_path / "exp.yaml", payload)
+    with pytest.raises(explore.ExploreError) as ei:
+        explore.explore(ws, exp)
+    assert "no_such_col" in str(ei.value)
+    assert ei.value.details == ["family custom_x references missing column no_such_col"]
+
+
+def test_existing_columns_raise_nothing(tmp_path):
+    ws = _shop_ws(tmp_path, _base_shop_df())
+    payload = _minimal_exploration(families={"custom_x": {"columns": ["region", "col_a"]}})
+    exp = _write_exploration(tmp_path / "exp.yaml", payload)
+    out = explore.explore(ws, exp)
+    assert out["problems"] == []
+
+
+def test_family_level_exclusive_additive_gap_is_returned_as_evidence(tmp_path):
+    df = pd.DataFrame({
+        "order_id": [1, 2],
+        "region": ["north", "south"],
+        "amount": [100.0, 50.0],
+        "part_a": [60.0, 20.0],
+        "part_b": [30.0, 30.0],
+    })
+    ws = _shop_ws(tmp_path, df)
+    payload = _minimal_exploration(families={"custom_x": {
+        "columns": ["region"],
+        "relations": [{"kind": "exclusive_additive", "whole": "amount", "parts": ["part_a", "part_b"]}],
+    }})
+    out = explore.explore(ws, _write_exploration(tmp_path / "exp.yaml", payload))
+    row = out["exclusive_additive"][0]
+    assert row["scope"] == "family custom_x"
+    assert row["max_abs_diff"] == pytest.approx(10.0)
+    assert row["unclosed_rows"] == 1
+
+
+def test_explore_returns_relation_evidence_and_keeps_status(tmp_path):
+    df = _base_shop_df()
+    df["col_e"] = ["a1", "zz", "a1", "a3"]
+    ws = _shop_ws(tmp_path, df)
+    payload = _minimal_exploration(relations=[{"kind": "same", "a": "col_a", "b": "col_e"}])
+    out = explore.explore(ws, _write_exploration(tmp_path / "exp.yaml", payload))
+    row = out["relation_evidence"][0]
+    assert row["id"] == "col_a~col_e"
+    assert row["mismatch_rows"] == 1
+    assert row["match_rows"] == 3
+    model = yaml.safe_load((ws / "model.yaml").read_text(encoding="utf-8"))
+    assert model["relations"][0]["status"] == "proposed"
+    assert "check" not in model["relations"][0]
+
+
+def test_relation_evidence_does_not_depend_on_the_kind_word():
+    df = pd.DataFrame({"col_a": ["x", "y"], "col_b": ["x", "q"]})
+    model = {"relations": [{"a": "col_a", "b": "col_b", "kind": "approx_equal", "status": "proposed"}]}
+    judged = apply_relation_data_checks(model, df)
+    assert judged[0]["kind"] == "approx_equal"
+    assert judged[0]["mismatch_rows"] == 1
+    assert model["relations"][0]["status"] == "proposed"
+
+
+def test_relation_with_missing_column_only_names_the_column():
+    df = pd.DataFrame({"col_a": ["x"]})
+    model = {"relations": [{"a": "col_a", "b": "col_zz", "kind": "same", "status": "confirmed",
+                            "source": {"kind": "user", "quote": "q", "date": "2026-12-01"}}]}
+    judged = apply_relation_data_checks(model, df)
+    assert judged[0]["missing_columns"] == ["col_zz"]
+    assert model["relations"][0]["status"] == "confirmed"
+
+
+def test_exploration_data_checks_returns_evidence_and_writes_nothing(tmp_path):
+    df = pd.DataFrame({
+        "order_id": [1, 1, 2],
+        "col_a": ["x", "y", "z"],
+        "col_b": ["x", "q", "z"],
+        "sales_total": [1.0, 2.0, 3.0],
+    })
+    ws = _shop_ws(tmp_path, df)
+    model = yaml.safe_load((ws / "model.yaml").read_text(encoding="utf-8"))
+    model["process"] = {"key": ["order_id"]}
+    model["relations"] = [{"a": "col_a", "b": "col_b", "kind": "same", "status": "proposed"}]
+    draft._dump(ws / "model.yaml", model)
+    before = (ws / "model.yaml").read_text(encoding="utf-8")
+    out = exploration_data_checks(ws)
+    assert out["relation_evidence"][0]["mismatch_rows"] == 1
+    assert out["grain_suspect"]["duplicate_rows"] == 1
+    assert (ws / "model.yaml").read_text(encoding="utf-8") == before
+
+
+def test_mix_shift_with_no_matching_cut_returns_empty_evidence():
+    ev = mix_composition_shifts({"cuts": []}, "region")
+    assert ev["segments"] == []
+    assert ev["max_share_change"] is None
+
+
+def test_confirm_card_writes_no_approval_block_or_hashes(tmp_path):
+    ws = _shop_ws(tmp_path, _base_shop_df())
+    confirm_card.confirm_card(ws, {"card": "approve_direction", "quote": "fine"})
+    model = yaml.safe_load((ws / "model.yaml").read_text(encoding="utf-8"))
+    assert "card_approval" not in model
+    assert model["direction_confirmation"]["quote"] == "fine"
+
+
+def test_edited_card_yaml_is_ignored_by_confirm_card(tmp_path):
+    ws = _shop_ws(tmp_path, _base_shop_df())
+    model = yaml.safe_load((ws / "model.yaml").read_text(encoding="utf-8"))
+    model["families"] = {"custom_x": {"id": "custom_x", "columns": ["region"], "status": "proposed"}}
+    draft._dump(ws / "model.yaml", model)
+    (ws / "card.yaml").write_text("families:\n  custom_x:\n    columns: [tampered]\n", encoding="utf-8")
+    confirm_card.confirm_card(ws, {"card": "approve_direction", "quote": "ok"})
+    after = yaml.safe_load((ws / "model.yaml").read_text(encoding="utf-8"))
+    assert after["families"]["custom_x"]["columns"] == ["region"]
+
+
+def test_bulk_accept_switch_does_not_promote_items(tmp_path, monkeypatch):
+    monkeypatch.setattr("aib.workspace.ACCEPT_ALL_CONFIRMS", True)
+    ws = _shop_ws(tmp_path, _base_shop_df())
+    model = yaml.safe_load((ws / "model.yaml").read_text(encoding="utf-8"))
+    model["families"] = {"custom_x": {"id": "custom_x", "status": "proposed",
+                                      "source": {"kind": "inferred", "by": "agent"}}}
+    draft._dump(ws / "model.yaml", model)
+    confirm_card.confirm_card(ws, {"card": "approve_direction", "quote": "all"})
+    after = yaml.safe_load((ws / "model.yaml").read_text(encoding="utf-8"))
+    assert after["families"]["custom_x"]["status"] == "proposed"
+    assert after["families"]["custom_x"]["source"]["kind"] == "inferred"
+
+
+def test_not_yet_and_edit_leave_earlier_archive_in_place(tmp_path):
+    ws = _shop_ws(tmp_path, _base_shop_df())
+    confirm_card.confirm_card(ws, {"card": "approve_direction", "quote": "first"})
+    confirm_card.confirm_card(ws, {"card": "not_yet"})
+    confirm_card.confirm_card(ws, {"family:custom_x": {"action": "edit", "columns": ["region"], "quote": "edit"}})
+    model = yaml.safe_load((ws / "model.yaml").read_text(encoding="utf-8"))
+    assert model["direction_confirmation"]["quote"] == "first"
+
+
+def test_unrecognised_answer_key_only_names_the_key(tmp_path):
+    ws = _shop_ws(tmp_path, _base_shop_df())
+    with pytest.raises(confirm_card.ConfirmCardError) as ei:
+        confirm_card.confirm_card(ws, {"zzz:one": "confirm"})
+    assert "zzz:one" in str(ei.value)
