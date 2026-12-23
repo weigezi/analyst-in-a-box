@@ -14,6 +14,20 @@ from aib.run import run
 from aib.workspace import Workspace, window
 
 
+def _confirm(ws, ans, **kw):
+    """intake.confirm, with main_table named when the folder has only one table (the caller names it; nothing is picked)."""
+    import json as _json
+    from pathlib import Path as _Path
+    ans = dict(ans)
+    if "main_table" not in ans:
+        tabs = _json.loads((_Path(ws) / "draft.json").read_text(encoding="utf-8"))["tables"]
+        if len(tabs) == 1:
+            ans["main_table"] = next(iter(tabs))
+    return intake.confirm(ws, ans, **kw)
+
+
+
+
 def _rng():
     return np.random.default_rng(7)
 
@@ -179,7 +193,7 @@ COMPOSITES = {"monthly_activity": _monthly_activity, "bookings": _bookings}
 def _confirmed(tmp_path, case):
     d = _init(tmp_path, {"t": case["table"]})
     answers = _answers(d, case["roles"], date_column=f"composite:{case['composite']['name']}")
-    intake.confirm(tmp_path / "ws", answers)
+    _confirm(tmp_path / "ws", answers)
     return d, Workspace(tmp_path / "ws")
 
 
@@ -327,7 +341,7 @@ def test_dollar_strings_reach_the_workspace_as_floats(tmp_path):
     _write_sales(tmp_path, price=text, units=_rng().integers(1, 6, 200))
     d = intake.init([tmp_path / "sales.csv"], tmp_path / "ws", lang="en")
     assert "price" in d["tables"]["sales"]["number_columns"]
-    intake.confirm(tmp_path / "ws", _answers(d, {"price": "amount", "units": "quantity"}))
+    _confirm(tmp_path / "ws", _answers(d, {"price": "amount", "units": "quantity"}))
     ws = Workspace(tmp_path / "ws")
     assert ws.total("price", window("2025-01-01", "2025-12-31")) == pytest.approx(values.sum())
 
@@ -392,7 +406,7 @@ def test_a_second_table_dated_only_by_a_composite_can_be_confirmed(tmp_path):
     assert d["main"] == "sales"
     answers = {"kind:visits": "business", "date_column": "day", "role:amount": "amount", "order_id": "order_id",
                "dimensions": ["channel"], "role:visits.visits": "visits"}
-    intake.confirm(ws, answers)   # used to raise IndexError (no ordinary date column)
+    _confirm(ws, answers)   # used to raise IndexError (no ordinary date column)
     assert Workspace(ws).sources.specs["visits"]["derive_dates"][0]["kind"] == "year_month"
 
 
@@ -436,7 +450,7 @@ def test_the_average_per_order_ignores_orders_that_have_no_amount(tmp_path):
     ws = tmp_path / "ws"
     df.to_csv(tmp_path / "b.csv", index=False)
     intake.init([tmp_path / "b.csv"], ws, lang="en")
-    intake.confirm(ws, {"date_column": "day", "role:amount": "amount", "order_id": "order_id", "dimensions": []})
+    _confirm(ws, {"date_column": "day", "role:amount": "amount", "order_id": "order_id", "dimensions": []})
     W = Workspace(ws)
     w = (df.day.min().date(), df.day.max().date())
     assert W.total("per_id", w) == pytest.approx(df.amount.dropna().mean(), rel=1e-9)      # was 0.7x of it
@@ -457,7 +471,7 @@ def test_a_column_that_could_mark_reversals_is_asked_about_with_its_values(tmp_p
     assert "state" in opts and "none" in opts
     assert "reversal_values:state" not in q                          # asked after the column is picked, for that column only
     with pytest.raises(intake.NeedsAnswers) as need:
-        intake.confirm(tmp_path / "ws", {"date_column": "day", "role:amount": "amount", "order_id": "order_id",
+        _confirm(tmp_path / "ws", {"date_column": "day", "role:amount": "amount", "order_id": "order_id",
                                          "dimensions": [], "reversal_column": "state"})
     v = need.value.questions[0]
     assert v["id"] == "reversal_values:state"
@@ -471,7 +485,7 @@ def test_rows_the_user_marks_as_reversed_are_left_out_everywhere(tmp_path):
     ws = tmp_path / "ws"
     df.to_csv(tmp_path / "s.csv", index=False)
     intake.init([tmp_path / "s.csv"], ws, lang="en")
-    intake.confirm(ws, {"date_column": "day", "role:amount": "amount", "order_id": "order_id", "dimensions": ["state"],
+    _confirm(ws, {"date_column": "day", "role:amount": "amount", "order_id": "order_id", "dimensions": ["state"],
                         "reversal_column": "state", "reversal_values:state": ["cancelled", "refunded"]})
     W = Workspace(ws)
     kept = df[df.state == "paid"]
@@ -487,7 +501,7 @@ def test_leaving_the_reversal_question_unanswered_changes_nothing(tmp_path):
     ws = tmp_path / "ws"
     df.to_csv(tmp_path / "s.csv", index=False)
     intake.init([tmp_path / "s.csv"], ws, lang="en")
-    intake.confirm(ws, {"date_column": "day", "role:amount": "amount", "order_id": "order_id", "dimensions": []})
+    _confirm(ws, {"date_column": "day", "role:amount": "amount", "order_id": "order_id", "dimensions": []})
     assert len(Workspace(ws).sources.frame("s")) == len(df)
 
 
@@ -513,7 +527,7 @@ def test_the_answer_about_exact_copies_decides_how_rows_are_counted_and_no_row_i
     for choice, rows in (("once", 150), ("every_row", 170), ("unknown", 170)):
         ws = tmp_path / f"ws_{choice}"
         intake.init([tmp_path / "l.csv"], ws, lang="en")
-        intake.confirm(ws, {"date_column": "day", "role:amount": "amount", "order_id": "none", "dimensions": [],
+        _confirm(ws, {"date_column": "day", "role:amount": "amount", "order_id": "none", "dimensions": [],
                             "exact_copies": choice})
         W = Workspace(ws)
         assert len(W.sources.frame("l")) == 170                    # nothing is removed at import
@@ -529,7 +543,7 @@ def test_a_zero_one_flag_column_is_offered_as_a_reversal_marker(tmp_path):
     q = {x["id"]: x for x in d["questions"]}
     assert "is_cancelled" in [o if isinstance(o, str) else o["value"] for o in q["reversal_column"]["options"]]
     with pytest.raises(intake.NeedsAnswers) as need:
-        intake.confirm(tmp_path / "ws", {"date_column": "day", "role:amount": "amount", "order_id": "order_id",
+        _confirm(tmp_path / "ws", {"date_column": "day", "role:amount": "amount", "order_id": "order_id",
                                          "dimensions": [], "reversal_column": "is_cancelled"})
     assert sorted(o["value"] for o in need.value.questions[0]["options"]) == ["0", "1"]
 
@@ -600,7 +614,7 @@ def test_revenue_can_be_cut_by_a_channel_that_lives_in_the_sessions_table(tmp_pa
            "order_id": "order_id", "dimensions": ["channel"]}
     ans.update({"measure_columns": ["amount"], "measure_roles": {"amount": "amount"}})
     ws = tmp_path / "ws"
-    intake.confirm(ws, ans)
+    _confirm(ws, ans)
     W = Workspace(ws)
     m = orders.merge(sessions, on="session_id")
     w = (orders.placed_at.min().date(), orders.placed_at.max().date())

@@ -15,6 +15,20 @@ from aib import cli, intake
 from aib.workspace import Workspace
 
 
+def _confirm(ws, ans, **kw):
+    """intake.confirm, with main_table named when the folder has only one table (the caller names it; nothing is picked)."""
+    import json as _json
+    from pathlib import Path as _Path
+    ans = dict(ans)
+    if "main_table" not in ans:
+        tabs = _json.loads((_Path(ws) / "draft.json").read_text(encoding="utf-8"))["tables"]
+        if len(tabs) == 1:
+            ans["main_table"] = next(iter(tabs))
+    return intake.confirm(ws, ans, **kw)
+
+
+
+
 def _rng():
     return np.random.default_rng(21)
 
@@ -55,7 +69,7 @@ def test_the_values_are_asked_once_the_column_is_picked_and_only_for_that_column
     base = {"date_column": "day", "role:amount": "amount", "order_id": "order_id", "dimensions": [],
             "reversal_column": "status"}
     with pytest.raises(intake.NeedsAnswers) as e:
-        intake.confirm(ws, base)
+        _confirm(ws, base)
     assert e.value.ids == ["reversal_values:status"]
     q = e.value.questions[0]
     assert sorted(o["value"] for o in q["options"]) == ["cancelled", "paid", "refunded"] and q["multi"] is True
@@ -71,8 +85,8 @@ def test_the_full_path_reaches_the_same_numbers_as_asking_every_column(tmp_path)
     base = {"date_column": "day", "role:amount": "amount", "order_id": "order_id", "dimensions": ["channel"],
             "reversal_column": "status"}
     with pytest.raises(intake.NeedsAnswers):
-        intake.confirm(ws, base)
-    intake.confirm(ws, {**base, "reversal_values:status": ["cancelled", "refunded"]})
+        _confirm(ws, base)
+    _confirm(ws, {**base, "reversal_values:status": ["cancelled", "refunded"]})
     kept = frame[frame.status == "paid"]
     W = Workspace(ws)
     w = (frame.day.min().date(), frame.day.max().date())
@@ -83,7 +97,7 @@ def test_the_full_path_reaches_the_same_numbers_as_asking_every_column(tmp_path)
 def test_choosing_none_or_nothing_needs_no_values(tmp_path):
     d = _init(tmp_path, _bookings())
     for i, extra in enumerate(({"reversal_column": "none"}, {})):
-        r = intake.confirm(tmp_path / "ws", {"date_column": "day", "role:amount": "amount", "order_id": "order_id",
+        r = _confirm(tmp_path / "ws", {"date_column": "day", "role:amount": "amount", "order_id": "order_id",
                                              "dimensions": [], **extra})
         assert r["problems"] == []
 
@@ -142,12 +156,12 @@ def test_the_role_follow_up_is_asked_for_the_selected_columns_only(tmp_path):
     ws = tmp_path / "ws"
     base = {"date_column": "day", "order_id": "order_id", "dimensions": ["channel"], "measure_columns": ["revenue", "pieces"]}
     with pytest.raises(intake.NeedsAnswers) as e:
-        intake.confirm(ws, base)
+        _confirm(ws, base)
     q = e.value.questions[0]
     assert e.value.ids == ["measure_roles"] and q["columns"] == ["revenue", "pieces"]
     assert {"amount", "quantity", "cost", "skip"} <= set(_plain_options(q))
     assert "measure_roles" in [x["id"] for x in json.loads((ws / "draft.json").read_text(encoding="utf-8"))["questions"]]
-    intake.confirm(ws, {**base, "measure_roles": {"revenue": "amount", "pieces": "quantity"}})
+    _confirm(ws, {**base, "measure_roles": {"revenue": "amount", "pieces": "quantity"}})
     W = Workspace(ws)
     assert set(W.metrics) >= {"revenue", "pieces", "id_count", "per_id"} and "cost" not in W.metrics
     assert W.metrics["pieces"]["role"] == "quantity" and W.metrics["revenue"]["role"] == "amount"
@@ -159,7 +173,7 @@ def test_the_old_per_column_answers_still_write_the_same_model(tmp_path):
     frame = _shop_like()
     _init(tmp_path, frame, name="shop")
     ws = tmp_path / "ws"
-    intake.confirm(ws, {"date_column": "day", "order_id": "order_id", "dimensions": [],
+    _confirm(ws, {"date_column": "day", "order_id": "order_id", "dimensions": [],
                         "role:revenue": "amount", "role:cost": "cost", "role:pieces": "skip",
                         "role:user_ref": "skip", "role:is_gift": "skip"})
     W = Workspace(ws)
@@ -174,7 +188,7 @@ def test_a_unit_price_and_the_parts_of_a_sum_need_no_role_question(tmp_path):
     d = _init(tmp_path, df, name="stays")
     assert "unit_price_times" not in _ids(d)                                     # asked only once a unit price is picked
     ws = tmp_path / "ws"
-    r = intake.confirm(ws, {"date_column": "day", "order_id": "none", "dimensions": [], "unit_price": "rate",
+    r = _confirm(ws, {"date_column": "day", "order_id": "none", "dimensions": [], "unit_price": "rate",
                             "sum_columns": ["wk_nights", "we_nights"], "unit_price_times": "sum_columns",
                             "measure_columns": ["rate", "wk_nights", "we_nights"]})
     assert r["problems"] == []
@@ -189,7 +203,7 @@ def test_a_unit_price_without_the_column_it_multiplies_is_asked_not_refused(tmp_
                        "nights": rng.integers(0, 6, n)})
     _init(tmp_path, df, name="stays")
     with pytest.raises(intake.NeedsAnswers) as e:
-        intake.confirm(tmp_path / "ws", {"date_column": "day", "order_id": "none", "dimensions": [], "unit_price": "rate"})
+        _confirm(tmp_path / "ws", {"date_column": "day", "order_id": "none", "dimensions": [], "unit_price": "rate"})
     assert e.value.ids == ["unit_price_times"] and "nights" in _plain_options(e.value.questions[0])
 
 
@@ -252,7 +266,7 @@ def test_a_rejected_link_can_still_be_confirmed_by_naming_it(tmp_path):
     for n, f in (("orders", orders), ("sessions", sessions), ("products", products)):
         f.to_csv(folder / f"{n}.csv", index=False)
     intake.init([folder], tmp_path / "ws", lang="en")
-    r = intake.confirm(tmp_path / "ws", {"kind:sessions": "lookup", "kind:products": "lookup",
+    r = _confirm(tmp_path / "ws", {"kind:sessions": "lookup", "kind:products": "lookup",
                                          "link:orders.session_id>sessions.session_id": "yes",
                                          "link:orders.product_id>products.product_id": "yes",
                                          "date_column": "placed_at", "order_id": "order_id", "dimensions": ["channel", "product_name"],
@@ -308,13 +322,13 @@ def test_the_follow_ups_come_back_in_one_round_and_the_answers_give_the_same_wor
     ws = tmp_path / "ws"
     intake.init([tables], ws, lang="zh")
     with pytest.raises(intake.NeedsAnswers) as e:
-        intake.confirm(ws, first, today=__import__("datetime").date(2026, 10, 31))
+        _confirm(ws, first, today=__import__("datetime").date(2026, 10, 31))
     assert "role:traffic.visits" in e.value.ids and "market_compares:market" in e.value.ids and "belongs:city>region" in e.value.ids
     assert all(i in follow for i in e.value.ids)                              # nothing is asked that the demo did not answer
     ws2 = tmp_path / "ws2"
     intake.init([tables], ws2, lang="zh")
-    intake.confirm(ws, full, today=__import__("datetime").date(2026, 10, 31))
-    intake.confirm(ws2, full, today=__import__("datetime").date(2026, 10, 31))
+    _confirm(ws, full, today=__import__("datetime").date(2026, 10, 31))
+    _confirm(ws2, full, today=__import__("datetime").date(2026, 10, 31))
     for f in ("model.yaml", "world.yaml", "project.yaml"):
         assert (ws / f).read_text(encoding="utf-8") == (ws2 / f).read_text(encoding="utf-8")
 
@@ -336,7 +350,7 @@ def _confirm_stays(tmp_path, frame, **extra):
     ans = {"date_column": "day", "order_id": "none", "dimensions": ["market"], "unit_price": "adr",
            "sum_columns": ["stays_in_weekend_nights", "stays_in_week_nights"], "unit_price_times": "sum_columns",
            "measure_columns": [], "exact_copies": "unknown", **extra}
-    intake.confirm(tmp_path / "ws", ans)
+    _confirm(tmp_path / "ws", ans)
     return Workspace(tmp_path / "ws")
 
 
@@ -369,7 +383,7 @@ def test_the_old_long_ids_are_the_fallback_when_the_short_one_is_taken_or_the_co
                        "adults": rng.integers(1, 4, n), "kids": rng.integers(0, 3, n)})
     df.to_csv(other / "g.csv", index=False)
     intake.init([other / "g.csv"], other / "ws", lang="en")
-    intake.confirm(other / "ws", {"date_column": "day", "order_id": "none", "dimensions": [], "unit_price": "price",
+    _confirm(other / "ws", {"date_column": "day", "order_id": "none", "dimensions": [], "unit_price": "price",
                                   "sum_columns": ["adults", "kids"], "unit_price_times": "sum_columns", "measure_columns": []})
     m = Workspace(other / "ws").metrics
     assert "adults_plus_kids" in m and "price_x_adults_plus_kids" in m
