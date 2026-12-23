@@ -139,3 +139,51 @@ def test_a_member_moving_against_the_total_has_a_negative_value_and_share_and_sh
     assert math.fsum(st["share_of_net"] for st in wf["steps"]) == pytest.approx(1.0)
     sent = waterfall.decomposition_sentence_payload(wf)
     assert "\u221243%" in sent["en"] and "+143%" in sent["en"]
+
+
+def _negative_net_cells():
+    return [
+        {"region": "alpha", "channel": "x", "amount_base": 100, "amount_cur": 20},
+        {"region": "alpha", "channel": "y", "amount_base": 50, "amount_cur": 45},
+        {"region": "beta", "channel": "x", "amount_base": 40, "amount_cur": 40},
+        {"region": "beta", "channel": "y", "amount_base": 10, "amount_cur": 15},
+    ]
+
+
+def _small_residual_cells():
+    # Channel x moves by +99.5; the only rest-of-total movement is +0.5 in channel y.
+    return [
+        {"region": "alpha", "channel": "x", "amount_base": 100, "amount_cur": 199.5},
+        {"region": "alpha", "channel": "y", "amount_base": 50, "amount_cur": 50.5},
+        {"region": "beta", "channel": "x", "amount_base": 40, "amount_cur": 40},
+        {"region": "beta", "channel": "y", "amount_base": 10, "amount_cur": 10},
+    ]
+
+
+def test_a_falling_total_gives_positive_shares_to_the_fall_and_negative_to_the_rise(tmp_path):
+    ws = _ws(tmp_path, "falling", _negative_net_cells())
+    wf = _wf(ws, [_member(ws, "region", "alpha"), _member(ws, "region", "beta")])
+    by_key = {st["label_key"]: st for st in wf["steps"]}
+    assert wf["net_change"] == pytest.approx(-80.0)
+    assert by_key["alpha"]["value"] == pytest.approx(-85.0)
+    assert by_key["beta"]["value"] == pytest.approx(5.0)
+    # share_of_net = value / net_change, signed: the part that falls with the total is positive.
+    assert by_key["alpha"]["share_of_net"] == pytest.approx(85 / 80)
+    assert by_key["beta"]["share_of_net"] == pytest.approx(-5 / 80)
+    assert by_key[None]["share_of_net"] == pytest.approx(0.0)
+    assert math.fsum(st["share_of_net"] for st in wf["steps"]) == pytest.approx(1.0)
+    assert waterfall.moves_against_total(by_key["beta"]) is True
+    assert waterfall.moves_against_total(by_key["alpha"]) is False
+
+
+def test_a_small_residual_is_kept_as_its_own_share_not_rounded_to_zero(tmp_path):
+    ws = _ws(tmp_path, "small_rest", _small_residual_cells())
+    wf = _wf(ws, [_member(ws, "channel", "x")])
+    by_key = {st["label_key"]: st for st in wf["steps"]}
+    assert wf["net_change"] == pytest.approx(100.0)
+    assert by_key["x"]["value"] == pytest.approx(99.5)
+    assert by_key[None]["residual"] is True
+    assert by_key[None]["value"] == pytest.approx(0.5)
+    assert by_key[None]["share_of_net"] == pytest.approx(0.005)
+    assert by_key["x"]["share_of_net"] == pytest.approx(0.995)
+    assert math.fsum(st["share_of_net"] for st in wf["steps"]) == pytest.approx(1.0)
