@@ -338,7 +338,8 @@ def render_daily_svg(series, *, title, unit=None, lang="zh", label_days=None):
     - ``series`` must be exactly 'current' or 'base'. Other names are listed in ``unknown_series``.
     - A (day, series) pair given more than once is listed in ``duplicate_days``. The last row with a finite
       number is the one drawn; each earlier finite row is listed in ``overwritten`` with its value and the
-      ``kept_value``. An empty row (value None) never replaces a real value; it is listed in ``empty_rows``.
+      ``kept_value``. An empty row (value None) never replaces a real value; it is listed in ``empty_rows``, each with
+      ``kept_value``: the number drawn for the same day and series (None when there is none).
     - A NaN or inf value is never drawn or written into the svg; it is listed in ``non_finite`` with the value
       as text ('NaN', 'Infinity', '-Infinity').
     - A finite value too large to scale (its size is more than a quarter of the biggest float, about 4.5e307)
@@ -407,6 +408,8 @@ def render_daily_svg(series, *, title, unit=None, lang="zh", label_days=None):
             last_finite[key] = len(finite_rows)
             finite_rows.append((day, name, value))
             (current_map if name == "current" else base_map)[day] = value
+    for item in empty_rows:
+        item["kept_value"] = (current_map if item["series"] == "current" else base_map).get(item["day"])
     overwritten = [
         {"day": day, "series": name, "value": value,
          "kept_value": (current_map if name == "current" else base_map)[day]}
