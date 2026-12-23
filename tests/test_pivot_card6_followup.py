@@ -316,3 +316,16 @@ def test_eval_understanding_tool_runs_on_one_fictional_table_and_gives_numbers_o
     ev = by_id["booking_id~ticket_id"]
     assert ev["match_rows"] + ev["mismatch_rows"] + ev["null_rows"] == 660
     assert row["relations_judged"] == len(row["relation_evidence"])
+
+
+# --- the options list shown on the card still exists (it replaces the deleted travel-options assertion) ---
+
+
+def test_card_lists_the_industry_options_and_suggests_nothing_unless_the_file_did(tmp_path):
+    ws = _explore_ws(tmp_path, _df())
+    explore.explore(ws, _write(tmp_path / "e.yaml", {"families": {"custom_x": {"columns": ["region"]}}}))
+    card = yaml.safe_load((ws / "card.yaml").read_text(encoding="utf-8"))
+    body = next(s for s in card["sections"] if s["id"] == "industry_prior")["body"]
+    assert body["options"] == explore.INDUSTRY_CARD_OPTIONS
+    assert "travel" in body["options"]
+    assert body["suggested"] is None
