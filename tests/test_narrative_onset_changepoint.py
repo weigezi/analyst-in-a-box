@@ -126,11 +126,6 @@ def test_output_keys_are_exactly_the_fixed_header():
     assert set(out) == OUTPUT_KEYS
 
 
-def test_alias_calc_onset_changepoint_matches_onset():
-    rows = _clear_up_rows()
-    assert narrative.calc_onset_changepoint(rows) == narrative.onset(rows)
-
-
 def test_extra_columns_are_ignored():
     plain = narrative.onset(_clear_up_rows())
     extra = narrative.onset(_rows_from_gaps(
@@ -230,6 +225,7 @@ def test_n_days_is_passed_through_for_any_length():
 
 def test_no_fourteen_day_constant_and_no_window_default():
     assert not hasattr(narrative, "MIN_VALID_DAYS")
+    assert not hasattr(narrative, "calc_onset_changepoint")  # synonym alias removed; onset is the one name
     params = inspect.signature(narrative.onset).parameters
     assert list(params) == ["rows"]
     assert all(p.default is inspect.Parameter.empty for p in params.values())
@@ -424,8 +420,3 @@ def test_null_base_rows_are_not_valid_days():
     assert out["n_days"] == 10
     assert out["candidate_day"] is not None
     assert out["mean_after"] == pytest.approx(0.0)  # the null-base days never entered the series
-
-
-def test_alias_missing_column_matches_onset():
-    rows = [{"day": _day(0), "cur_value": 1.0}]
-    assert narrative.calc_onset_changepoint(rows) == narrative.onset(rows)
