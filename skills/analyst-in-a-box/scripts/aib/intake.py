@@ -34,7 +34,13 @@ TABLE_SUFFIXES = (".csv", ".csv.gz", ".xlsx", ".xls")
 
 
 class NoTimeAxis(ValueError):
-    """No table has dates together with an amount to add up, so there is no 'this period against that one'."""
+    """No table has dates together with an amount to add up, so there is no 'this period against that one'.
+    `evidence`: {"empty_columns": columns with no value at all, "unparsed_dates": the unparsed-date entries}; it is also
+    said in the message. Evidence only: nothing here decides anything."""
+
+    def __init__(self, message, evidence=None):
+        super().__init__(message)
+        self.evidence = evidence or {"empty_columns": [], "unparsed_dates": []}
 
 
 class NeedsAnswers(ValueError):
@@ -396,17 +402,32 @@ def _main_evidence(tables, grain, main, lang):
     return text.strip()
 
 
-def _no_time_axis(tables, lang) -> str:
+def _no_time_axis_evidence(tables, frames) -> dict:
+    """Columns that hold no value at all (a date column that came out empty looks like this) and the unparsed-date entries."""
+    empty = [{"table": n, "column": c, "rows": int(len(frames[n]))} for n in tables for c in frames[n].columns
+             if len(frames[n]) and frames[n][c].isna().all()]
+    unparsed = [e for t in tables.values() for e in unparsed_dates(frames[t["name"]], t["name"], t["date_columns"])]
+    return {"empty_columns": empty, "unparsed_dates": unparsed}
+
+
+def _no_time_axis(tables, lang, evidence=None) -> str:
     """Plain words for data that cannot answer 'why did this number change': no dates, or dates with nothing to add up."""
     dated = [n for n, t in tables.items() if t["date_columns"] or t["composite_dates"]]
+    extra = ""
+    if evidence and (evidence["empty_columns"] or evidence["unparsed_dates"]):
+        empties = ", ".join(f"{e['table']}.{e['column']}" for e in evidence["empty_columns"])
+        bad = ", ".join(f"{e['table']}.{e['column']} ({e['unparsed_count']} unreadable of {e['of_rows']})" for e in evidence["unparsed_dates"])
+        parts = ([("没有任何值的列：" if lang == "zh" else "Columns with no value at all: ") + empties] if empties else []) + \
+                ([("有读不出的日期值的列：" if lang == "zh" else "Date columns with unreadable values: ") + bad] if bad else [])
+        extra = (" " if lang != "zh" else "") + ("；" if lang == "zh" else "; ").join(parts) + ("。" if lang == "zh" else ".")
     if lang == "zh":
         why = ("这些表里没有日期列" if not dated else f"有日期的表（{'、'.join(dated)}）里既没有可以加总的数（金额、数量），也没有能数个数的编号列")
         return (f"这份数据回答不了「这个数为什么变了」：{why}，没法把这一期和另一期放在一起比。"
-                "如果你有按天、按周或按月的记录，请把它们一起给我。")
+                "如果你有按天、按周或按月的记录，请把它们一起给我。" + extra)
     why = ("none of the tables has a date column" if not dated else
            f"the tables with dates ({', '.join(dated)}) have no amount to add up and no identifier column to count")
     return (f"This data cannot answer \"why did this number change\": {why}, so there is no period to set against another. "
-            "If you have records by day, week or month, give them to me as well.")
+            "If you have records by day, week or month, give them to me as well." + extra)
 
 
 def _rn(col, lang):
@@ -1815,7 +1836,8 @@ def _derive(paths, workspace, lang="zh", main=None) -> dict:
     given = main is not None
     if main is None:
         if not facts:
-            raise NoTimeAxis(_no_time_axis(tables, lang))
+            ev = _no_time_axis_evidence(tables, frames)
+            raise NoTimeAxis(_no_time_axis(tables, lang, ev), ev)
         # amounts first, size second: an event log of keys only (page views) is a main table only when nothing has amounts
         main = max(facts, key=lambda t: (bool(t["measure_columns"]), t["rows"]))["name"]
     elif main not in tables:

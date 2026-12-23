@@ -15,6 +15,7 @@ import pandas as pd
 LOADERS = {}
 
 ISO_DATE = r"^\d{4}-\d{1,2}-\d{1,2}([ T].*)?$"
+DAY_OR_MONTH_FIRST = r"^\s*\d{1,2}[/. -]\d{1,2}[/. -]\d{2,4}"
 
 def to_dates(s: pd.Series) -> pd.Series:
     """A column read as dates. Values that are not dates become NaT (they stay in their rows); `unparsed_dates` says
@@ -56,7 +57,9 @@ def ambiguous_dates(df: pd.DataFrame, table: str, columns, examples: int = 5) ->
         if pd.api.types.is_datetime64_any_dtype(s):
             continue
         present = s.dropna().astype(str)
-        other = present[~present.str.match(ISO_DATE)]
+        # only values that start with day-or-month first (03/04/2026, 3.4.26): a year-first value (2026/03/04) is Y/M/D
+        other = present[present.str.match(DAY_OR_MONTH_FIRST)]
+        other = other[~other.str.match(ISO_DATE)]
         if other.empty:
             continue
         counts = other.value_counts()
