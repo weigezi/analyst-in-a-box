@@ -406,17 +406,21 @@ _DRAW_WATERFALL_COLS = {"标签": "label", "数值": "value", "是否余差": "i
 _DRAW_DAILY_COLS = {"日期": "day", "序列": "series", "数值": "value"}
 _DRAW_HISTORY_COLS = {"期标签": "period_label", "变化": "change"}
 _DRAW_SERIES_VALUES = {"当期": "current", "基期": "base"}
-# Check-evidence keys in one place (pending the lead's decision on the final key names):
-# the block's Chinese key -> the name the layout functions take. Change names only here.
+# Check-evidence names, all in this one place (lead's decision: the card 2 check output
+# names got / want / gap / closed). The block's Chinese key -> the underlying field.
+# "核对项" -> check_name is still waiting for the lead's answer.
 _DRAW_CHECK_COLS = {
     "核对项": "check_name",
-    "期望值": "expected",
-    "实算值": "actual",
-    "差值": "diff",
-    "是否对上": "matched",
+    "期望值": "want",
+    "实算值": "got",
+    "差值": "gap",
+    "是否对上": "closed",
 }
-_DRAW_CHECK_REQUIRED = ("check_name", "matched")  # English names from _DRAW_CHECK_COLS
-_DRAW_CHECK_NUMBERS = ("expected", "actual", "diff")
+_DRAW_CHECK_REQUIRED = ("check_name", "closed")
+_DRAW_CHECK_NUMBERS = ("want", "got", "gap")
+# The layout functions (render_report_md, render_report_html) still read these names, so
+# the fields are renamed once, right before they are called.
+_DRAW_LAYOUT_CHECK_NAMES = {"got": "actual", "want": "expected", "gap": "diff", "closed": "matched"}
 
 
 def _draw_problem(lang, file, block, field) -> dict:
@@ -595,6 +599,13 @@ def _draw_checks(raw, lang: str, file: str, problems: list):
     return checks or None
 
 
+def _draw_to_layout(checks):
+    """Rename the check fields to the names the layout functions read. Values are untouched."""
+    if checks is None:
+        return None
+    return [{_DRAW_LAYOUT_CHECK_NAMES.get(key, key): value for key, value in row.items()} for row in checks]
+
+
 def _draw_as_text(checks):
     """Numbers become their own text so the page shows the digits that were written."""
     if checks is None:
@@ -643,13 +654,13 @@ def _draw_one_language(workspace: _Path, out: _Path, lang: str, problems: list, 
         chart_count += drawn
     checks = _draw_checks(data.get("核对证据"), lang, file, problems)
 
-    md = _report.render_report_md(sections, title=title, checks=checks, lang=lang)
+    md = _report.render_report_md(sections, title=title, checks=_draw_to_layout(checks), lang=lang)
     plain = _report.render_report_md(sections, title=title, checks=None, lang=lang)
     for col in md["missing_columns"]:
         problems.append(_draw_problem(lang, file, "报告", "排版." + col))
     _title, _gap, body = plain["markdown"].partition("\n\n")
     page = render_report_html(
-        title=title, markdown=body, svg_assets=assets, checks=_draw_as_text(checks), lang=lang
+        title=title, markdown=body, svg_assets=assets, checks=_draw_to_layout(_draw_as_text(checks)), lang=lang
     )
     for col in page["missing_columns"]:
         problems.append(_draw_problem(lang, file, "报告", "网页." + col))
