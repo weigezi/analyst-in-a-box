@@ -22,7 +22,7 @@ from .common import closure_gap, is_closed, safe_div, share
 
 OUTPUT_FIELDS = (
     "y_base", "y_cur", "y_delta", "y_growth", "method",
-    "dominant_factor", "dominant_share", "closure_gap", "closed",
+    "closure_gap", "closed",
 )
 
 
@@ -97,8 +97,6 @@ def decompose(base: dict, cur: dict, label: str = "", method: str = "auto") -> d
         "y_delta": dy,
         "y_growth": safe_div(dy, y0),
         "factors": factors,
-        "dominant_factor": factors[0]["factor"] if factors else None,
-        "dominant_share": factors[0]["share"] if factors else None,
         "closure_gap": closure_gap(dy, contrib.values()),
         "closed": is_closed(dy, contrib.values()),
     }

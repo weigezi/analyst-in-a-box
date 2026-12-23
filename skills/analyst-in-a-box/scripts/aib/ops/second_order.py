@@ -20,14 +20,12 @@ from __future__ import annotations
 
 import math
 
-from .common import closure_gap, is_closed, key_str, safe_div, share, top_fields
+from .common import closure_gap, is_closed, key_str, safe_div, share
 
-OUTPUT_FIELDS_TIME = ("growth_w1", "growth_w2", "growth_change", "top1_key", "top1_share",
-                      "top1_abs_share", "top2_cum_abs_share", "closure_gap", "closed")
+OUTPUT_FIELDS_TIME = ("growth_w1", "growth_w2", "growth_change", "closure_gap", "closed")
 OUTPUT_FIELDS_SIDES = (
-    "top1_key", "top1_abs_share", "top2_cum_abs_share",
     "growth_a", "growth_b", "gap", "mix_total", "performance_total", "unmatched_total",
-    "mix_share", "performance_share", "larger_effect", "closure_gap", "closed",
+    "mix_share", "performance_share", "closure_gap", "closed",
 )
 
 
@@ -50,15 +48,12 @@ def across_time(window1: dict, window2: dict, label: str = "") -> dict:
         rows.append({"key": k, "contrib_w1": a, "contrib_w2": b, "change": b - a, "share": share(b - a, dg)})
     rows.sort(key=lambda r: abs(r["change"]), reverse=True)
     return {
-        **top_fields(rows, "change"),
         "operator": "second_order_time",
         "label": label,
         "growth_w1": g1,
         "growth_w2": g2,
         "growth_change": dg,
         "segments": rows,
-        "top1_key": rows[0]["key"] if rows else None,
-        "top1_share": rows[0]["share"] if rows else None,
         "closure_gap": closure_gap(dg, (r["change"] for r in rows)),
         "closed": is_closed(dg, (r["change"] for r in rows)),
     }
@@ -84,7 +79,6 @@ def across_time_rate(window1: dict, window2: dict, label: str = "", mode: str = 
         rows.append(row)
     rows.sort(key=lambda r: abs(r["change"]), reverse=True)
     return {
-        **top_fields(rows, "change"),
         "operator": "second_order_time",
         "label": label,
         "growth_w1": d1["rate_delta"],
@@ -93,7 +87,6 @@ def across_time_rate(window1: dict, window2: dict, label: str = "", mode: str = 
         "structure_change": d2["structure_total"] - d1["structure_total"],
         "rate_change": d2["rate_total"] - d1["rate_total"],
         "segments": rows,
-        "top1_share": rows[0]["share"] if rows else None,
         "closure_gap": closure_gap(dg, (r["change"] for r in rows)),
         "closed": is_closed(dg, (r["change"] for r in rows)),
     }
@@ -127,10 +120,8 @@ def across_sides(side_a: dict, side_b: dict, label: str = "", names: tuple = ("A
         rows.append({"key": k, "weight_a": wa, "weight_b": wb, "growth_a": gsa, "growth_b": gsb,
                      "mix": m, "performance": p, "unmatched": u, "total": m + p + u, "share": share(m + p + u, gap)})
     rows.sort(key=lambda r: abs(r["total"]), reverse=True)
-    larger = "mix" if abs(mix) > abs(perf) else "performance" if abs(perf) > abs(mix) else "tie"
     terms = [mix, perf, unmatched]
     return {
-        **top_fields(rows, "total"),
         "operator": "second_order_sides",
         "label": label,
         "sides": list(names),
@@ -143,7 +134,6 @@ def across_sides(side_a: dict, side_b: dict, label: str = "", names: tuple = ("A
         "unmatched_total": unmatched,
         "mix_share": share(mix, gap),
         "performance_share": share(perf, gap),
-        "larger_effect": larger,
         "closure_gap": closure_gap(gap, terms),
         "closed": is_closed(gap, terms),
     }

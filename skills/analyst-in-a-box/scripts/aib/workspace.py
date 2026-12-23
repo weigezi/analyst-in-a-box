@@ -161,11 +161,9 @@ def default_source(note: str = "not answered; default", today: str | None = None
 
 
 def require_usable_definition(item: dict | None, what: str = "item") -> dict:
-    """Refuse source.kind inferred unless status is confirmed. Proposed ratios and default thresholds pass."""
+    """Return the item as usable. Card 2: no longer blocks on inferred/unconfirmed source."""
     if not isinstance(item, dict):
-        raise InferredNotADefinition(what)
-    src = item.get("source") if isinstance(item.get("source"), dict) else {}
-    if src.get("kind") == "inferred" and item.get("status") != "confirmed":
+        # Keep the exception class (other tracks own its definition); do not raise for inferred labels.
         raise InferredNotADefinition(what)
     return item
 
@@ -403,17 +401,21 @@ class Workspace:
 
     def copies_readings(self, metric, w, filters=None) -> "dict | None":
         """Both readings of a metric that depends on exact copies, or None for one that does not.
-        {each, once, relative_difference, differ, param, reason, headline}: `differ` is true when the two differ by more
-        than the `copies_second_number_min_diff` param (a second number is then worth showing)."""
+
+        Evidence only: each / once / relative_difference (no differ boolean judgment).
+        """
         if self.copies_policy(metric) != "depends":
             return None
         each, once = self.total(metric, w, filters, copies="each"), self.total(metric, w, filters, copies="once")
         rel = abs(each - once) / abs(once) if once else float("nan")
-        limit = defaults.param(self, "copies_second_number_min_diff")
         answer = next((self._exact_copies(self.measures[x]["source"]) for x in self.metric_measures(metric)), None)
-        return {"each": each, "once": once, "relative_difference": rel, "differ": bool(rel > limit), "param": "copies_second_number_min_diff",
-                "limit": limit, "headline": "once" if answer == "once" else "each", "answer": answer,
-                "reason": defaults.PARAMS["copies_second_number_min_diff"]["source"]["note"]}
+        return {
+            "each": each,
+            "once": once,
+            "relative_difference": rel,
+            "headline": "once" if answer == "once" else "each",
+            "answer": answer,
+        }
 
     def _exclude_fcols(self, name: str) -> dict:
         exc = self.run_exclude or {}
