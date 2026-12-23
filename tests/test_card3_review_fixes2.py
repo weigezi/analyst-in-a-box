@@ -144,7 +144,7 @@ def test_confirm_metric_with_denominator_does_not_invent_a_confirm_formula_answe
         return {"metric": metric, "denominator": answers.get(f"metric:{metric}:denominator"), "numerator": None}
 
     monkeypatch.setattr("aib.metric_def.apply_metric_definition", _fake_apply)
-    evolve.apply(tmp_path, {"type": "confirm_metric", "metric": "rate", "denominator": "orders"})
+    evolve.apply(tmp_path, {"type": "confirm_metric", "metric": "rate", "answers": {"metric:rate:denominator": "orders"}})
     assert seen["answers"] == {"metric:rate:denominator": "orders"}
     assert not any(k.endswith(":confirm_formula") or k.endswith(":confirm_definition") for k in seen["answers"])
     assert "yes" not in seen["answers"].values()

@@ -181,3 +181,54 @@ def test_regress_output_lists_pending_checks_apart_from_the_regression_rows(tmp_
     assert out["pending_checks"] == 1 and out["pending"] == listed
     assert out["total"] == 1 and len(out["rows"]) == 1  # the pending item is not a regression row
     assert rc == 0
+
+
+# ---------- confirm_metric: only an explicit human answer confirms ----------
+
+def _ratio_ws(tmp_path):
+    ws = _make_ws(tmp_path, _one_row())
+    model = yaml.safe_load((tmp_path / "model.yaml").read_text(encoding="utf-8"))
+    model["metrics"]["heads"] = {"measure": "rev", "kind": "amount", "unit": "count", "role": "quantity", "status": "confirmed"}
+    model["metrics"]["rate_x"] = {"kind": "ratio", "numerator": "revenue", "denominator": "heads", "unit": "currency",
+                                  "source": {"kind": "formula"}, "status": "proposed"}
+    (tmp_path / "model.yaml").write_text(yaml.safe_dump(model, allow_unicode=True, sort_keys=False), encoding="utf-8")
+    return ws
+
+
+def _status(tmp_path, metric="rate_x"):
+    return yaml.safe_load((tmp_path / "model.yaml").read_text(encoding="utf-8"))["metrics"][metric]["status"]
+
+
+@pytest.mark.parametrize("extra", [
+    {}, {"answers": {}}, {"answers": None}, {"answers": {"metric:rate_x:confirm_formula": ""}},
+    {"answers": {"metric:rate_x:confirm_formula": "   ", "metric:rate_x:confirm_definition": None}},
+], ids=["no_answers", "empty_answers", "answers_none", "blank_answer", "blank_and_none"])
+def test_confirm_metric_called_with_no_explicit_answer_leaves_the_metric_unconfirmed(tmp_path, extra):
+    _ratio_ws(tmp_path)
+    r = evolve.apply(tmp_path, {"type": "confirm_metric", "metric": "rate_x", "quote": "denominator is heads",
+                                "denominator": "heads", **extra})
+    assert _status(tmp_path) == "proposed"
+    assert r["metric_confirmed"] is False and r["reason"].startswith("not confirmed")
+    assert r["correction"]["metric_confirmed"] is False
+    assert _case(r)["expect"] == [] and evolve.regress(tmp_path) == []
+
+
+def test_confirm_metric_with_no_answer_does_not_even_call_the_definition_writer(tmp_path, monkeypatch):
+    _make_ws(tmp_path, _one_row())
+    called = []
+    monkeypatch.setattr("aib.metric_def.apply_metric_definition", lambda *a, **k: called.append(1) or {})
+    evolve.apply(tmp_path, {"type": "confirm_metric", "metric": "rate", "denominator": "orders"})
+    assert called == []
+
+
+def test_confirm_metric_with_an_explicit_answer_still_confirms_and_writes_a_biting_expectation(tmp_path):
+    _ratio_ws(tmp_path)
+    r = evolve.apply(tmp_path, {"type": "confirm_metric", "metric": "rate_x", "quote": "denominator is heads",
+                                "denominator": "heads", "answers": {"metric:rate_x:confirm_formula": "yes"}})
+    assert _status(tmp_path) == "confirmed" and "metric_confirmed" not in r
+    assert {"status_of": "rate_x", "equals": "confirmed"} in _case(r)["expect"]
+    assert [x["pass"] for x in evolve.regress(tmp_path)] == [True, True]
+    model = yaml.safe_load((tmp_path / "model.yaml").read_text(encoding="utf-8"))
+    model["metrics"]["rate_x"]["status"] = "proposed"
+    (tmp_path / "model.yaml").write_text(yaml.safe_dump(model, allow_unicode=True, sort_keys=False), encoding="utf-8")
+    assert not all(x["pass"] for x in evolve.regress(tmp_path))

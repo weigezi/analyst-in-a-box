@@ -92,7 +92,7 @@ def formed(shop, name, a):
         if isinstance(spec, dict) and spec.get("status") == "proposed" and spec.get("kind") == "ratio":
             evolve_apply(ws, {
                 "type": "confirm_metric", "metric": mid, "quote": f"confirm {mid} for test",
-                "denominator": spec.get("denominator"),
+                "denominator": spec.get("denominator"), "answers": {f"metric:{mid}:confirm_formula": "yes"},
             })
     return ws, out
 

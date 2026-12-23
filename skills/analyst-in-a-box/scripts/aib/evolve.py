@@ -89,6 +89,13 @@ NO_METHOD_RUN_STATE = "needs a check method: this check was bound to the retired
 NO_METHOD_SCOPE_RUN = "needs a check method: the correction carried no run (metric, current and base windows) to replay the scope on"
 
 
+def _has_explicit_answer(answers) -> bool:
+    """True when a human gave at least one answer that is not None or blank. The words of the answer are not judged here."""
+    if not isinstance(answers, dict):
+        return False
+    return any(v is not None and not (isinstance(v, str) and not v.strip()) for v in answers.values())
+
+
 def _pending(wanted: dict, why: str) -> dict:
     """A check the user's correction calls for but regress cannot run. Written beside the expectations, not in them:
     it is not a regression and never passes or fails; it waits until a check method exists for it."""
@@ -103,6 +110,7 @@ def apply(ws_root, correction: dict, today: dt.date | None = None) -> dict:
     quote = _quote_or_empty(correction)
     source = {"kind": "user", "date": today.isoformat(), "quote": quote}
     world_p, model_p, rules_p = root / "world.yaml", root / "model.yaml", root / "rules.yaml"
+    unanswered = None  # set when a confirm_metric came with no explicit human answer
     expect = []
     pending = []  # wanted checks that regress has no method to run; kept apart from expect, never counted as a regression
 
@@ -206,21 +214,29 @@ def apply(ws_root, correction: dict, today: dt.date | None = None) -> dict:
         from .metric_def import apply_metric_definition
         metric = correction["metric"]
         answers = correction.get("answers") or {}
-        if correction.get("denominator") and f"metric:{metric}:denominator" not in answers:
-            # Only what the caller gave. No confirmation answer is invented here: empty means not confirmed.
-            answers = {**answers, f"metric:{metric}:denominator": correction["denominator"]}
-        applied = apply_metric_definition(root, metric, answers, quote, today=today.isoformat())
         target = metric
-        expected_status = correction.get("status") if "status" in correction else applied.get("status")
-        if expected_status is not None:  # no status given: nothing to replay, so no expectation is written
-            expect.append({"status_of": metric, "equals": expected_status})
-        if applied.get("denominator"):
-            expect.append({"metric_denominator": {"metric": metric, "equals": applied["denominator"]}})
+        if not _has_explicit_answer(answers):
+            # Calling confirm_metric is not a confirmation. Without a human's non-blank answer the metric stays as it was
+            # (not confirmed), nothing is applied, not even a denominator the caller passed, and no expectation is written.
+            unanswered = {"metric_confirmed": False,
+                          "reason": "not confirmed: no explicit answer was given, the metric definition is unchanged"}
+        else:
+            if correction.get("denominator") and f"metric:{metric}:denominator" not in answers:
+                # Only what the caller gave. No confirmation answer is invented here: empty means not confirmed.
+                answers = {**answers, f"metric:{metric}:denominator": correction["denominator"]}
+            applied = apply_metric_definition(root, metric, answers, quote, today=today.isoformat())
+            expected_status = correction.get("status") if "status" in correction else applied.get("status")
+            if expected_status is not None:  # no status given: nothing to replay, so no expectation is written
+                expect.append({"status_of": metric, "equals": expected_status})
+            if applied.get("denominator"):
+                expect.append({"metric_denominator": {"metric": metric, "equals": applied["denominator"]}})
     else:
         raise ValueError(f"unknown correction type {kind}")
 
     record = {"at": dt.datetime.now().isoformat(timespec="seconds"), "date": today.isoformat(), "type": kind,
               "target": target, "quote": correction.get("quote", ""), "run": correction.get("run")}
+    if unanswered:
+        record["metric_confirmed"] = False
     with open(root / "corrections.jsonl", "a", encoding="utf-8") as f:
         f.write(json.dumps(record, ensure_ascii=False, default=str) + "\n")
 
@@ -233,7 +249,7 @@ def apply(ws_root, correction: dict, today: dt.date | None = None) -> dict:
         case["pending_checks"] = pending
     path = reg_dir / f"{case_id}.yaml"
     _dump(path, case)
-    return {"correction": record, "regression": str(path), "target": target, "pending_checks": pending}
+    return {"correction": record, "regression": str(path), "target": target, "pending_checks": pending, **(unanswered or {})}
 
 
 def check(ws: Workspace, state: dict | None, expectation: dict) -> tuple[bool | None, str]:
