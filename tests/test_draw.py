@@ -485,3 +485,22 @@ def test_nan_is_read_and_shown_as_NaN_and_is_not_a_missing_field(tmp_path):
     assert "got=NaN" in md and "gap=NaN" in md and "want=5.0" in md
     assert html.count('<td class="r">NaN</td>') == 2
     assert not re.search(r"\bnan\b", md) and not re.search(r"\bnan\b", html)  # never the lower-case Python spelling
+
+
+def test_html_check_table_shows_extra_keys_as_written_and_no_old_field_names(tmp_path):
+    rows = [
+        {"核对项": "main-chart", "期望值": -65500.0, "实算值": -65500.0, "差值": 0.0, "是否对上": True,
+         "labels": "华东|华南", "sum_base": 1200000.0},
+        {"核对项": "segments-add-up", "期望值": 1.0, "实算值": 0.9876543, "差值": -0.0123457, "是否对上": False,
+         "closed_base": True},
+    ]
+    ws = make_ws(tmp_path, zh=with_checks(rows))
+    out = tmp_path / "o"
+    result = reportpage.draw(ws, "zh", out)
+    assert result["problems"] == []
+    html = read(out / "report.zh.html")
+    assert html.count('<section class="checks">') == 1
+    for shown in ("main-chart", "segments-add-up", "labels=华东|华南", "sum_base=1200000.0", "closed_base=True",
+                  "-0.0123457", "0.9876543"):
+        assert shown in html, shown
+    assert not re.search(r"\b(expected|actual|diff|matched|check_name)\b", html)
