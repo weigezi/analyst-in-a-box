@@ -200,6 +200,17 @@ def test_last_single_day_can_be_the_after_segment():
     assert out["mean_after"] == pytest.approx(7.0)
 
 
+def test_candidate_day_is_a_real_date_and_absent_calendar_days_are_just_not_counted():
+    days = ["2024-02-26", "2024-02-27", "2024-02-28", "2024-03-01", "2024-03-02", "2024-03-04"]
+    gaps = [0.0, 0.0, 0.0, 5.0, 5.0, 5.0]  # 02-29 and 03-03 are absent from the rows
+    rows = [{"day": d, "cur_value": 10.0 + g, "base_value": 10.0} for d, g in zip(days, gaps)]
+    out = narrative.onset(rows)
+    assert out["candidate_day"] == "2024-03-01"
+    assert out["n_days"] == 6
+    assert out["mean_before"] == pytest.approx(0.0)
+    assert out["mean_after"] == pytest.approx(5.0)
+
+
 def test_n_days_is_passed_through_for_any_length():
     for n in (2, 5, 13, 14, 15, 40):
         out = narrative.onset(_rows_from_gaps([float(i % 3) for i in range(n)]))
