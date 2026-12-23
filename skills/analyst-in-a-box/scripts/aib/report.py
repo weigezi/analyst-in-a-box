@@ -174,6 +174,12 @@ def _check_unit(unit, lang: str = "zh") -> None:
         raise UnitFormatError(unit, lang)
 
 
+def _unit_format(unit) -> str:
+    """Which format the unit used: 'ratio', 'count', 'currency', 'text' (any other text) or 'none'. A description
+    for the caller, nothing is judged."""
+    return "none" if unit is None else unit if unit in _KNOWN_UNITS else "text"
+
+
 def _with_unit(text: str, unit) -> str:
     """Put a free text unit after a formatted number, one space between, exactly as written. Known units, None
     and a missing number ('—') get nothing added."""
@@ -266,6 +272,9 @@ def render_bar_svg(rows, *, title, lang="zh", top_k=None):
 def render_waterfall_svg(steps, *, base, current, title, unit=None, lang="zh"):
     """Draw base, signed steps, and current. Always returns the add-up difference.
 
+    The result has ``unit_format``: 'ratio', 'count', 'currency', 'text' (any other text, for example 'percent')
+    or 'none'. It only describes how the unit was read; nothing is judged or warned.
+
     ``unit`` is None or any non-empty text. 'ratio', 'count' and 'currency' keep their own number formats; any
     other text is printed after each number, one space between, exactly as written (not translated, not converted).
     A unit that is not text, or is empty, only whitespace, or holds a character XML does not allow (such as \\x08),
@@ -352,6 +361,7 @@ def render_waterfall_svg(steps, *, base, current, title, unit=None, lang="zh"):
         "steps_sum": steps_sum,
         "net_change": net_change,
         "diff": diff,
+        "unit_format": _unit_format(unit),
         "missing_columns": [],
     }
 
@@ -381,6 +391,8 @@ def render_daily_svg(series, *, title, unit=None, lang="zh", label_days=None):
     - ``gaps`` is the table [{day, current, base, gap}] for every day that has both values.
     - A gap is written on the chart only for the days named in ``label_days`` (None: no day is marked).
       Named days without a gap are listed in ``label_days_without_gap``.
+    ``unit_format`` says how the unit was read: 'ratio', 'count', 'currency', 'text' (any other text, for example
+    'percent') or 'none'. It only describes; nothing is judged or warned.
     ``point_count`` is the number of rows received; ``drawn_count`` is the number of points on the chart.
     ``unit`` is None or any non-empty text: 'ratio', 'count' and 'currency' keep their own number formats; any
     other text is printed after each number (gap labels and the two axis numbers), one space between, as written.
@@ -461,6 +473,7 @@ def render_daily_svg(series, *, title, unit=None, lang="zh", label_days=None):
             bucket.append(day)
     result_extra = {
         "point_count": len(series),
+        "unit_format": _unit_format(unit),
         "drawn_count": sum(v is not None for v in current_vals + base_vals),
         "unknown_series": unknown_series,
         "unknown_rows": unknown_rows,
