@@ -1972,6 +1972,7 @@ def _derive(paths, workspace, lang="zh", main=None) -> dict:
     unparsed = [e for t in tables.values() for e in unparsed_dates(frames[t["name"]], t["name"], t["date_columns"])]
     out = {"kind": "tables", "language": lang, "main": main, "tables": tables, "links": links, "joins": joins, "grain": grain,
            "unparsed_dates": unparsed,
+           "constant_columns": [e for t in tables.values() for e in draft.constant_columns(frames[t["name"]], t["name"])],
            "belongs_to": fds, "quiet_weekdays": quiet, "joined_profile": prof, "questions": qs}
     if missing_detail:
         out["missing_detail"] = list(missing_detail)

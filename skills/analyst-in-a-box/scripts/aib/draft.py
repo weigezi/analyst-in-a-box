@@ -353,13 +353,33 @@ def profile(df: pd.DataFrame) -> list[dict]:
                 "nulls": int(s.isna().sum()), "filled": int(s.notna().sum()), "examples": [str(x) for x in s.dropna().unique()[:5]]}
         if k == "number":
             item["min"], item["max"] = float(s.min()), float(s.max())
+        if is_constant(s):
+            item["constant"] = True      # exactly one distinct non-null value: a fact of the column, see is_constant
         out.append(item)
     return out
 
 
-def belongs_to_candidates(df: pd.DataFrame, cols: list[str]) -> list[dict]:
-    """child -> parent when every child value sits under exactly one parent value and the parent is coarser."""
+def is_constant(s: pd.Series) -> bool:
+    """Exactly one distinct non-null value, on at least two filled rows. Arithmetic, not a judgement: such a column splits
+    nothing, and every other column trivially "belongs to" it."""
+    return int(s.notna().sum()) >= 2 and int(s.nunique(dropna=True)) == 1
+
+
+def constant_columns(df: pd.DataFrame, table: str) -> list[dict]:
+    """Evidence: the constant columns of a table, with their one value and how many rows hold it."""
     out = []
+    for c in df.columns:
+        if is_constant(df[c]):
+            v = df[c].dropna().iloc[0]
+            out.append({"table": table, "column": c, "value": v.item() if hasattr(v, "item") else v, "rows": int(df[c].notna().sum())})
+    return out
+
+
+def belongs_to_candidates(df: pd.DataFrame, cols: list[str]) -> list[dict]:
+    """child -> parent when every child value sits under exactly one parent value and the parent is coarser.
+    A constant column is neither: it has no groups to belong to or to hold (see is_constant)."""
+    out = []
+    cols = [c for c in cols if not is_constant(df[c])]
     for c in cols:
         for p in cols:
             if c == p:
