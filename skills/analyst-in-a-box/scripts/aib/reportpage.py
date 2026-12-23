@@ -408,19 +408,21 @@ _DRAW_HISTORY_COLS = {"期标签": "period_label", "变化": "change"}
 _DRAW_SERIES_VALUES = {"当期": "current", "基期": "base"}
 # Check-evidence names, all in this one place (lead's decision: the card 2 check output
 # names got / want / gap / closed). The block's Chinese key -> the underlying field.
-# "核对项" -> check_name is still waiting for the lead's answer.
+# Optional keys (labels, sum_base, closed_base, ...) are passed on as written.
 _DRAW_CHECK_COLS = {
-    "核对项": "check_name",
+    "核对项": "check",
     "期望值": "want",
     "实算值": "got",
     "差值": "gap",
     "是否对上": "closed",
 }
-_DRAW_CHECK_REQUIRED = ("check_name", "closed")
+_DRAW_CHECK_REQUIRED = ("check", "want", "got", "gap", "closed")
 _DRAW_CHECK_NUMBERS = ("want", "got", "gap")
 # The layout functions (render_report_md, render_report_html) still read these names, so
 # the fields are renamed once, right before they are called.
-_DRAW_LAYOUT_CHECK_NAMES = {"got": "actual", "want": "expected", "gap": "diff", "closed": "matched"}
+_DRAW_LAYOUT_CHECK_NAMES = {"check": "check_name", "got": "actual", "want": "expected", "gap": "diff", "closed": "matched"}
+# json.load reads NaN as a float; it is written out as NaN, never as a missing value.
+_DRAW_NONFINITE = {"nan": "NaN", "inf": "Infinity", "-inf": "-Infinity"}
 
 
 def _draw_problem(lang, file, block, field) -> dict:
@@ -595,6 +597,9 @@ def _draw_checks(raw, lang: str, file: str, problems: list):
             elif english in _DRAW_CHECK_REQUIRED:
                 problems.append(_draw_problem(lang, file, block, chinese))
                 item[english] = _DRAW_BLANK
+        for key, value in row.items():
+            if key not in _DRAW_CHECK_COLS:
+                item[key] = value
         checks.append(item)
     return checks or None
 
@@ -616,7 +621,8 @@ def _draw_as_text(checks):
         for key in _DRAW_CHECK_NUMBERS:
             value = item.get(key)
             if isinstance(value, (int, float)) and not isinstance(value, bool):
-                item[key] = str(value)
+                text = str(value)
+                item[key] = _DRAW_NONFINITE.get(text, text)
         shown.append(item)
     return shown
 
@@ -654,13 +660,14 @@ def _draw_one_language(workspace: _Path, out: _Path, lang: str, problems: list, 
         chart_count += drawn
     checks = _draw_checks(data.get("核对证据"), lang, file, problems)
 
-    md = _report.render_report_md(sections, title=title, checks=_draw_to_layout(checks), lang=lang)
+    shown = _draw_to_layout(_draw_as_text(checks))
+    md = _report.render_report_md(sections, title=title, checks=shown, lang=lang)
     plain = _report.render_report_md(sections, title=title, checks=None, lang=lang)
     for col in md["missing_columns"]:
         problems.append(_draw_problem(lang, file, "报告", "排版." + col))
     _title, _gap, body = plain["markdown"].partition("\n\n")
     page = render_report_html(
-        title=title, markdown=body, svg_assets=assets, checks=_draw_to_layout(_draw_as_text(checks)), lang=lang
+        title=title, markdown=body, svg_assets=assets, checks=shown, lang=lang
     )
     for col in page["missing_columns"]:
         problems.append(_draw_problem(lang, file, "报告", "网页." + col))
