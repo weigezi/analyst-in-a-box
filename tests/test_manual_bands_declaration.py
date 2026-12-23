@@ -94,7 +94,7 @@ def test_the_same_works_on_a_workspace_that_intake_wrote(tmp_path):
     f.to_csv(tmp_path / "t" / "sales.csv", index=False)
     d = intake.init([tmp_path / "t" / "sales.csv"], tmp_path / "ws", lang="en")
     ans = {q["id"]: q["suggested"] for q in d["questions"] if q.get("suggested") is not None}
-    ans.update(date_column="dt", order_id="ref_k", template="orders", measure_columns=["amt_b"], measure_roles={"amt_b": "amount"},
+    ans.update(main_table="sales", date_column="dt", order_id="ref_k", template="orders", measure_columns=["amt_b"], measure_roles={"amt_b": "amount"},
                dimensions=["grp_c"], single_point_share=0.5)
     out = intake.confirm(tmp_path / "ws", ans)
     root = tmp_path / "ws"

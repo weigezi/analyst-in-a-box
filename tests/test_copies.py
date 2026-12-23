@@ -8,6 +8,7 @@ Every table is invented here (seed 3); nothing is read from outside tmp_path.
 import numpy as np
 import pandas as pd
 import pytest
+import yaml
 
 from aib import intake
 from aib.workspace import Workspace
@@ -33,10 +34,17 @@ def _ws(tmp_path, frame, copies, name="ws"):
     frame.to_csv(f, index=False)
     ws = tmp_path / name
     d = intake.init([f], ws, lang="en")
-    ans = {"measure_columns": []}
-    ans.update(date_column="day", dimensions=["site"], order_id="none", unit_price="rate", unit_price_times="nights",
+    ans = {"measure_columns": ["nights"]}
+    ans.update(main_table="b", date_column="day", dimensions=["site"], order_id="none", unit_price="rate", unit_price_times="nights",
                **({"exact_copies": copies} if copies else {}))
     intake.confirm(ws, ans)
+    # ratios are written by the caller; intake adds none
+    mp = ws / "model.yaml"
+    model = yaml.safe_load(mp.read_text(encoding="utf-8"))
+    for mid, num, den, unit in (("per_id", "rate_x_nights", "id_count", "currency"), ("per_unit", "rate_x_nights", "nights", "currency")):
+        model["metrics"][mid] = {"label": {"en": mid}, "kind": "ratio", "numerator": num, "denominator": den, "unit": unit,
+                                 "source": {"kind": "user", "date": "2026-12-23"}, "status": "confirmed"}
+    mp.write_text(yaml.safe_dump(model, allow_unicode=True, sort_keys=False), encoding="utf-8")
     return Workspace(ws)
 
 
