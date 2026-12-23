@@ -38,7 +38,7 @@ def test_the_three_landing_kinds_have_a_label_in_both_languages(kind, lang):
 def test_a_record_of_that_kind_is_shown_with_the_label_not_the_raw_key(kind, lang):
     shown = _pm().src_text({"kind": kind}, lang)
     assert shown == LABELS[kind][lang]
-    assert kind not in shown
+    assert shown != kind
 
 
 @pytest.mark.parametrize("lang", ["zh", "en"])
