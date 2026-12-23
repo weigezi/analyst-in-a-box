@@ -4,6 +4,20 @@ Input is a table with a documented Chinese header. Output is numbers (or
 format-error messages) only — no judgment, ranking, or suggestions.
 Arithmetic is delegated to ``aib.ops``; this module only parses, maps, and
 relabels.
+
+Two kinds of "cannot proceed", kept apart on purpose:
+  * The table itself is malformed (missing column, blank or not-a-number cell, an
+    unknown yes/no word, two header sets at once, unknown method/mode value):
+    `CalcFormatError` with a fixed Chinese sentence, CLI exit code 2. Row numbers
+    count data rows from 1; the header line is not counted (same rule for every kind).
+  * The table is fine but a total is zero so a ratio/growth/LMDI term has no value:
+    numbers that can still be computed are returned, the rest are null, and the
+    result says `已定义: false` with `未定义原因`. Exit code 0. Nothing is guessed.
+
+Conventions: `method="auto"` for multiplicative is resolved by `aib.ops` (LMDI when
+every factor is positive, otherwise Shapley) and the method actually used is
+reported. In growth, 0 in 基期/当期 means "not active in that period"; a blank is an
+error, never 0.
 """
 
 from __future__ import annotations
@@ -44,22 +58,18 @@ SO_SIDES = ("维度", "维度值", "A侧基期", "A侧当期", "B侧基期", "B�
 GROWTH_REQ = ("实体编号", "基期", "当期")
 GROWTH_OPT = ("更早是否活跃",)
 
-# Keys stripped from operator output (judgment / ranking — forbidden here).
-_STRIP = {
-    "top1_key", "top1_share", "top1_abs_share", "top2_cum_abs_share",
-    "same_direction_share", "larger_effect", "dominant_factor", "dominant_share",
-    "structure_share", "rate_share", "interaction_share", "mix_share",
-    "performance_share", "top_price_key",
-}
+METHODS = ("auto", "lmdi", "shapley")
+MODES = ("three_term", "two_term")
+_EMPTY_MSG = "表为空：没有数据行"
 
 
 def _missing_msg(missing: Iterable[str]) -> str:
-    return "missing required column(s): " + ", ".join(missing)
+    return "缺少必填列：" + "、".join(missing)
 
 
 def _require_columns(rows: list[dict], required: tuple[str, ...]) -> None:
     if not rows:
-        raise CalcFormatError("empty table: no data rows")
+        raise CalcFormatError(_EMPTY_MSG)
     present = set()
     for r in rows:
         present.update(k for k in r if k is not None and str(k) != "")
@@ -69,21 +79,26 @@ def _require_columns(rows: list[dict], required: tuple[str, ...]) -> None:
 
 
 def _pick_header(rows: list[dict], options: list[tuple[str, ...]]) -> tuple[str, ...]:
-    """Choose the first header set whose required columns are all present.
+    """Return the one header set whose required columns are all present.
 
+    If two sets are both fully present the table is ambiguous: report it, never pick silently.
     If none match, report missing columns against the best (fewest missing) option.
     """
     if not rows:
-        raise CalcFormatError("empty table: no data rows")
+        raise CalcFormatError(_EMPTY_MSG)
     present = set()
     for r in rows:
         present.update(k for k in r if k is not None and str(k) != "")
-    best = None
-    best_missing = None
+    matched = [req for req in options if all(c in present for c in req)]
+    if len(matched) > 1:
+        raise CalcFormatError(
+            "表头有歧义：同时满足两套表头（" + " 与 ".join("/".join(m) for m in matched[:2]) + "），请只保留其中一套"
+        )
+    if matched:
+        return matched[0]
+    best, best_missing = None, None
     for req in options:
         missing = [c for c in req if c not in present]
-        if not missing:
-            return req
         if best_missing is None or len(missing) < len(best_missing):
             best, best_missing = req, missing
     raise CalcFormatError(_missing_msg(best_missing or list(options[0])))
@@ -97,33 +112,47 @@ def _is_blank(v: Any) -> bool:
     return False
 
 
-def _parse_number(v: Any, *, row_index: int, column: str) -> float | None:
-    """Parse a numeric cell. Blank -> None. Non-numeric string -> format error.
+def _parse_number(v: Any, *, row_index: int, column: str) -> float:
+    """Parse a required numeric cell. Blank or not a number -> format error naming row and column.
 
-    ``row_index`` is 1-based data row number (first data row is 1).
+    ``row_index`` is the 1-based data row number (first data row is 1; the header is not counted).
     """
     if _is_blank(v):
-        return None
+        raise CalcFormatError(f"第 {row_index} 行 {column} 为空")
     if isinstance(v, bool):
-        raise CalcFormatError(f"row {row_index} column {column}: non-numeric value {v!r}")
+        raise CalcFormatError(f"第 {row_index} 行 {column} 不是数字：{v}")
     if isinstance(v, (int, float)):
         if isinstance(v, float) and not math.isfinite(v):
-            raise CalcFormatError(f"row {row_index} column {column}: non-numeric value {v!r}")
+            raise CalcFormatError(f"第 {row_index} 行 {column} 不是数字：{v}")
         return float(v)
     s = str(v).strip()
     try:
-        return float(s)
+        num = float(s)
     except ValueError as exc:
-        raise CalcFormatError(f"row {row_index} column {column}: non-numeric value {v!r}") from exc
+        raise CalcFormatError(f"第 {row_index} 行 {column} 不是数字：{s}") from exc
+    if not math.isfinite(num):
+        raise CalcFormatError(f"第 {row_index} 行 {column} 不是数字：{s}")
+    return num
 
 
-def _parse_boolish(v: Any) -> bool:
-    if v is True or v is False:
-        return bool(v)
+_YES_WORDS = {"1", "true", "yes", "y", "是", "真"}
+_NO_WORDS = {"0", "false", "no", "n", "否", "假"}
+
+
+def _parse_boolish(v: Any, *, row_index: int, column: str) -> bool:
+    """Only explicit yes/no words are accepted; anything else is a format error (never a silent False)."""
+    if isinstance(v, bool):
+        return v
     if _is_blank(v):
+        raise CalcFormatError(f"第 {row_index} 行 {column} 为空")
+    if isinstance(v, (int, float)) and v in (0, 1):
+        return bool(v)
+    word = str(v).strip().lower()
+    if word in _YES_WORDS:
+        return True
+    if word in _NO_WORDS:
         return False
-    s = str(v).strip().lower()
-    return s in ("1", "true", "yes", "y", "是", "真")
+    raise CalcFormatError(f"第 {row_index} 行 {column} 不是明确的是/否：{str(v).strip()}")
 
 
 def _row_fully_blank(row: dict, columns: tuple[str, ...]) -> bool:
@@ -131,14 +160,13 @@ def _row_fully_blank(row: dict, columns: tuple[str, ...]) -> bool:
 
 
 def _validate_rows(rows: list[dict], columns: tuple[str, ...], numeric: tuple[str, ...]) -> list[dict]:
-    """Return rows with numeric columns parsed (blank -> None). Reject empty / bad cells."""
+    """Return rows with numeric columns parsed to floats. Any blank or not-a-number required cell is a format error."""
     if not rows:
-        raise CalcFormatError("empty table: no data rows")
+        raise CalcFormatError(_EMPTY_MSG)
     out = []
     for i, raw in enumerate(rows, start=1):
         if _row_fully_blank(raw, columns):
-            # name the first required column for the message
-            raise CalcFormatError(f"row {i} column {columns[0]}: fully blank row")
+            raise CalcFormatError(f"第 {i} 行 整行为空")
         parsed = dict(raw)
         for col in numeric:
             parsed[col] = _parse_number(raw.get(col), row_index=i, column=col)
@@ -157,11 +185,19 @@ def _load_table(source: str | Path | list[dict]) -> list[dict]:
     if isinstance(source, list):
         return [dict(r) for r in source]
     path = Path(source)
-    text = path.read_text(encoding="utf-8")
+    try:
+        text = path.read_text(encoding="utf-8")
+    except FileNotFoundError as exc:
+        raise CalcFormatError(f"找不到输入文件：{source}") from exc
+    except UnicodeDecodeError as exc:
+        raise CalcFormatError(f"输入文件不是 UTF-8 文本：{source}") from exc
     if path.suffix.lower() == ".json" or text.lstrip().startswith("["):
-        data = json.loads(text)
-        if not isinstance(data, list):
-            raise CalcFormatError("JSON input must be a list of row objects")
+        try:
+            data = json.loads(text)
+        except json.JSONDecodeError as exc:
+            raise CalcFormatError(f"JSON 无法解析：第 {exc.lineno} 行 第 {exc.colno} 列") from exc
+        if not isinstance(data, list) or not all(isinstance(r, dict) for r in data):
+            raise CalcFormatError("JSON 输入必须是行对象的列表")
         return [dict(r) for r in data]
     # CSV
     with path.open(encoding="utf-8", newline="") as f:
@@ -234,8 +270,8 @@ def additive(rows: list[dict]) -> dict:
 
 
 def ratio(rows: list[dict], *, mode: str, relative: bool) -> dict:
-    if mode not in ("three_term", "two_term"):
-        raise CalcFormatError("mode must be three_term or two_term")
+    if mode not in MODES:
+        raise CalcFormatError(_unknown_value_msg("mode", mode, MODES))
     header = _pick_header(rows, [RATIO_TWO, RATIO_ONE])
     two = header is RATIO_TWO
     numeric = ("基期分子", "基期分母", "当期分子", "当期分母")
@@ -252,6 +288,11 @@ def ratio(rows: list[dict], *, mode: str, relative: bool) -> dict:
         else:
             meta.append({"维度": r.get("维度"), "维度值": r.get("维度值")})
         segments[i] = (r["基期分子"], r["基期分母"], r["当期分子"], r["当期分母"])
+
+    D0 = math.fsum(v[1] for v in segments.values())
+    D1 = math.fsum(v[3] for v in segments.values())
+    if D0 == 0 or D1 == 0:
+        return _ratio_undefined(meta, segments, D0, D1, mode=mode, relative=relative)
 
     raw = op_divisive.decompose(segments, mode=mode, relative=relative)
     by_key = {int(s["key"]): s for s in raw["segments"]}
@@ -287,6 +328,8 @@ def ratio(rows: list[dict], *, mode: str, relative: bool) -> dict:
         })
 
     return {
+        "已定义": True,
+        "未定义原因": None,
         "基期总比率": raw["rate_base"],
         "当期总比率": raw["rate_cur"],
         "总变化": dR,
@@ -301,22 +344,86 @@ def ratio(rows: list[dict], *, mode: str, relative: bool) -> dict:
     }
 
 
+def _period_words(zero_base: bool, zero_cur: bool) -> str:
+    return "、".join(w for w, z in (("基期", zero_base), ("当期", zero_cur)) if z)
+
+
+def _ratio_undefined(meta: list[dict], segments: dict, D0: float, D1: float, *, mode: str, relative: bool) -> dict:
+    """A period's denominators sum to zero: the total rate and every split term have no value.
+
+    What is still plain arithmetic (the other period's total rate, each segment's own rate and weight)
+    is returned; the rest is null. Nothing is substituted.
+    """
+    N0 = math.fsum(v[0] for v in segments.values())
+    N1 = math.fsum(v[2] for v in segments.values())
+    both = D0 == 0 and D1 == 0
+    words = _period_words(D0 == 0, D1 == 0)
+    reason = f"{words}分母合计{'均' if both else ''}为 0，比率无定义"
+    out_rows = []
+    for i, m in enumerate(meta):
+        n0, d0, n1, d1 = segments[i]
+        w0 = safe_div(d0, D0)
+        w1 = safe_div(d1, D1)
+        out_rows.append({
+            **m,
+            "基期比率": safe_div(n0, d0),
+            "当期比率": safe_div(n1, d1),
+            "基期权重": w0,
+            "当期权重": w1,
+            "结构项": None,
+            "比率项": None,
+            "交互项": None,
+            "合计": None,
+            "占总变化的比例": None,
+            "超额倍数": None,
+            "占比变化": (w1 - w0) if (w0 is not None and w1 is not None) else None,
+            "绝对变动占比": None,
+            "share_defined": False,
+        })
+    return {
+        "已定义": False,
+        "未定义原因": reason,
+        "基期总比率": safe_div(N0, D0),
+        "当期总比率": safe_div(N1, D1),
+        "总变化": None,
+        "结构合计": None,
+        "比率合计": None,
+        "交互合计": None,
+        "mode": mode,
+        "relative": relative,
+        "closed": None,
+        "closure_gap": None,
+        "rows": out_rows,
+    }
+
+
+def _unknown_value_msg(name: str, value: Any, allowed: tuple[str, ...]) -> str:
+    return f"{name} 值不认识：{value}，可选：" + "、".join(allowed)
+
+
 def multiplicative(rows: list[dict], *, method: str | None = None) -> dict:
-    if method is None or method not in ("auto", "lmdi", "shapley"):
-        raise CalcFormatError("missing required parameter: method")
+    if method is None:
+        raise CalcFormatError("缺少必填参数：method")
+    if method not in METHODS:
+        raise CalcFormatError(_unknown_value_msg("method", method, METHODS))
     _require_columns(rows, MUL_COLS)
     rows = _validate_rows(rows, MUL_COLS, ("基期", "当期"))
     base, cur = {}, {}
-    for r in rows:
+    for i, r in enumerate(rows, start=1):
         name = r.get("因子名称")
         if _is_blank(name):
-            raise CalcFormatError("row missing 因子名称")
+            raise CalcFormatError(f"第 {i} 行 因子名称 为空")
         key = str(name)
         if key in base:
-            raise CalcFormatError(f"duplicate 因子名称: {key}")
-        # Blank stays None in the parsed table; ops decide how to treat nulls (Card 13).
+            raise CalcFormatError(f"因子名称 重复：{key}")
         base[key] = r["基期"]
         cur[key] = r["当期"]
+
+    if method == "lmdi":
+        for col, values in (("基期", base), ("当期", cur)):
+            bad = next((k for k, v in values.items() if v <= 0), None)
+            if bad is not None:
+                return _multiplicative_lmdi_undefined(base, cur, bad, col)
 
     raw = op_multiplicative.decompose(base, cur, method=method)
     factors = [
@@ -331,6 +438,8 @@ def multiplicative(rows: list[dict], *, method: str | None = None) -> dict:
         for f in raw["factors"]
     ]
     return {
+        "已定义": True,
+        "未定义原因": None,
         "基期总值": raw["y_base"],
         "当期总值": raw["y_cur"],
         "总变化": raw["y_delta"],
@@ -338,6 +447,39 @@ def multiplicative(rows: list[dict], *, method: str | None = None) -> dict:
         "method": raw["method"],
         "closed": raw["closed"],
         "closure_gap": raw["closure_gap"],
+        "factors": factors,
+    }
+
+
+def _multiplicative_lmdi_undefined(base: dict, cur: dict, factor: str, column: str) -> dict:
+    """method=lmdi was asked for but a factor is not positive: the log-mean split has no value.
+
+    Totals and each factor's own growth are plain arithmetic and are returned; contributions are null.
+    The script does not switch to another method on its own (the caller chose lmdi).
+    """
+    y0 = math.prod(base.values())
+    y1 = math.prod(cur.values())
+    factors = [
+        {
+            "因子名称": k,
+            "基期": base[k],
+            "当期": cur[k],
+            "contribution": None,
+            "share": None,
+            "growth": safe_div(cur[k] - base[k], base[k]),
+        }
+        for k in base
+    ]
+    return {
+        "已定义": False,
+        "未定义原因": f"method=lmdi 要求所有因子为正数，因子 {factor} 的 {column} 为 0 或负数",
+        "基期总值": y0,
+        "当期总值": y1,
+        "总变化": y1 - y0,
+        "总增速": safe_div(y1 - y0, y0),
+        "method": "lmdi",
+        "closed": None,
+        "closure_gap": None,
         "factors": factors,
     }
 
@@ -377,6 +519,66 @@ def pvm(rows: list[dict]) -> dict:
     }
 
 
+def _second_time_undefined(meta: list[dict], w1: dict, w2: dict, t1: float, t2: float) -> dict:
+    """A window's base total is zero: its growth contributions have no value; the other window's still do."""
+    zero = [name for name, t in (("窗口1", t1), ("窗口2", t2)) if t == 0]
+    out_rows = []
+    for i, m in enumerate(meta):
+        c1 = (w1[i][1] - w1[i][0]) / t1 if t1 else None
+        c2 = (w2[i][1] - w2[i][0]) / t2 if t2 else None
+        out_rows.append({**m, "contrib_w1": c1, "contrib_w2": c2, "change": None, "share": None})
+    g1 = math.fsum(r["contrib_w1"] for r in out_rows) if t1 else None
+    g2 = math.fsum(r["contrib_w2"] for r in out_rows) if t2 else None
+    return {
+        "已定义": False,
+        "未定义原因": "、".join(zero) + "基期合计为 0，增速无定义",
+        "kind": "time",
+        "growth_w1": g1,
+        "growth_w2": g2,
+        "growth_change": None,
+        "closed": None,
+        "closure_gap": None,
+        "rows": out_rows,
+    }
+
+
+def _second_sides_undefined(meta: list[dict], side_a: dict, side_b: dict, ta: float, tb: float) -> dict:
+    """A side's base total is zero: its weights/growth have no value; the other side's still do."""
+    zero = [name for name, t in (("A侧", ta), ("B侧", tb)) if t == 0]
+    out_rows = []
+    for i, m in enumerate(meta):
+        a0, a1 = side_a[i]
+        b0, b1 = side_b[i]
+        out_rows.append({
+            **m,
+            "weight_a": a0 / ta if ta else None,
+            "weight_b": b0 / tb if tb else None,
+            "growth_a": safe_div(a1 - a0, a0),
+            "growth_b": safe_div(b1 - b0, b0),
+            "mix": None,
+            "performance": None,
+            "unmatched": None,
+            "total": None,
+            "share": None,
+        })
+    ga = math.fsum((side_a[i][1] - side_a[i][0]) / ta for i in range(len(meta))) if ta else None
+    gb = math.fsum((side_b[i][1] - side_b[i][0]) / tb for i in range(len(meta))) if tb else None
+    return {
+        "已定义": False,
+        "未定义原因": "、".join(zero) + "基期合计为 0，增速无定义",
+        "kind": "sides",
+        "growth_a": ga,
+        "growth_b": gb,
+        "gap": None,
+        "mix_total": None,
+        "performance_total": None,
+        "unmatched_total": None,
+        "closed": None,
+        "closure_gap": None,
+        "rows": out_rows,
+    }
+
+
 def second_order(rows: list[dict]) -> dict:
     header = _pick_header(rows, [SO_TIME, SO_SIDES])
     if header is SO_TIME:
@@ -387,6 +589,10 @@ def second_order(rows: list[dict]) -> dict:
             meta.append({"维度": r.get("维度"), "维度值": r.get("维度值")})
             w1[i] = (r["窗口1基期"], r["窗口1当期"])
             w2[i] = (r["窗口2基期"], r["窗口2当期"])
+        t1 = math.fsum(v[0] for v in w1.values())
+        t2 = math.fsum(v[0] for v in w2.values())
+        if t1 == 0 or t2 == 0:
+            return _second_time_undefined(meta, w1, w2, t1, t2)
         raw = op_second.across_time(w1, w2)
         by_key = {int(s["key"]): s for s in raw["segments"]}
         out_rows = []
@@ -400,6 +606,8 @@ def second_order(rows: list[dict]) -> dict:
                 "share": s["share"],
             })
         return {
+            "已定义": True,
+            "未定义原因": None,
             "kind": "time",
             "growth_w1": raw["growth_w1"],
             "growth_w2": raw["growth_w2"],
@@ -416,6 +624,10 @@ def second_order(rows: list[dict]) -> dict:
         meta.append({"维度": r.get("维度"), "维度值": r.get("维度值")})
         side_a[i] = (r["A侧基期"], r["A侧当期"])
         side_b[i] = (r["B侧基期"], r["B侧当期"])
+    ta = math.fsum(v[0] for v in side_a.values())
+    tb = math.fsum(v[0] for v in side_b.values())
+    if ta == 0 or tb == 0:
+        return _second_sides_undefined(meta, side_a, side_b, ta, tb)
     raw = op_second.across_sides(side_a, side_b)
     by_key = {int(s["key"]): s for s in raw["segments"]}
     out_rows = []
@@ -434,6 +646,8 @@ def second_order(rows: list[dict]) -> dict:
             "share": s["share"],
         })
     return {
+        "已定义": True,
+        "未定义原因": None,
         "kind": "sides",
         "growth_a": raw["growth_a"],
         "growth_b": raw["growth_b"],
@@ -449,29 +663,20 @@ def second_order(rows: list[dict]) -> dict:
 
 def growth(rows: list[dict]) -> dict:
     _require_columns(rows, GROWTH_REQ)
-    rows_in = rows
-    if not rows_in:
-        raise CalcFormatError("empty table: no data rows")
     # Column present at table level if any row carries the key.
-    earlier_col_present = any("更早是否活跃" in r for r in rows_in)
+    earlier_col_present = any("更早是否活跃" in r for r in rows)
     parsed = []
-    for i, raw in enumerate(rows_in, start=1):
+    for i, raw in enumerate(rows, start=1):
         if _row_fully_blank(raw, GROWTH_REQ):
-            raise CalcFormatError(f"row {i} column 实体编号: fully blank row")
-        if _is_blank(raw.get("基期")):
-            raise CalcFormatError(f"row {i} column 基期: blank cell")
-        if _is_blank(raw.get("当期")):
-            raise CalcFormatError(f"row {i} column 当期: blank cell")
+            raise CalcFormatError(f"第 {i} 行 整行为空")
         b = _parse_number(raw.get("基期"), row_index=i, column="基期")
         c = _parse_number(raw.get("当期"), row_index=i, column="当期")
         eid = raw.get("实体编号")
         if _is_blank(eid):
-            raise CalcFormatError(f"row {i} column 实体编号: missing value")
+            raise CalcFormatError(f"第 {i} 行 实体编号 为空")
         earlier = False
         if earlier_col_present:
-            if "更早是否活跃" not in raw or _is_blank(raw.get("更早是否活跃")):
-                raise CalcFormatError(f"row {i} column 更早是否活跃: blank cell")
-            earlier = _parse_boolish(raw.get("更早是否活跃"))
+            earlier = _parse_boolish(raw.get("更早是否活跃"), row_index=i, column="更早是否活跃")
         parsed.append({"实体编号": str(eid), "基期": b, "当期": c, "更早是否活跃": earlier})
 
     base, cur, earlier_set = {}, {}, set()
@@ -525,14 +730,12 @@ def run_kind(kind: str, rows: list[dict], **params) -> dict:
         mode = params.get("mode")
         relative = params.get("relative")
         if mode is None:
-            raise CalcFormatError("ratio requires --mode three_term|two_term")
+            raise CalcFormatError("缺少必填参数：mode")
         if relative is None:
-            raise CalcFormatError("ratio requires --relative or --absolute")
+            raise CalcFormatError("缺少必填参数：relative 或 absolute")
         return ratio(rows, mode=mode, relative=relative)
     if kind == "multiply":
         method = params.get("method")
-        if method is None:
-            raise CalcFormatError("missing required parameter: method")
         return multiplicative(rows, method=method)
     if kind == "pvm":
         return pvm(rows)
@@ -540,7 +743,7 @@ def run_kind(kind: str, rows: list[dict], **params) -> dict:
         return second_order(rows)
     if kind == "growth":
         return growth(rows)
-    raise CalcFormatError(f"unknown calc kind: {kind}")
+    raise CalcFormatError(f"计算类型 值不认识：{kind}，可选：" + "、".join(KIND_FUNCS))
 
 
 def run_from_path(kind: str, path: str | Path, **params) -> dict:
