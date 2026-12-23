@@ -5,7 +5,8 @@ The caller passes the member list; this module only computes:
 - exclusive (incremental) allocation, so overlapping contribution is counted once
 - one residual step, always present, so steps + residual add up to the net change
 - signed share of the net change per step (shares including residual sum to 1.0)
-- per-dimension detail waterfalls on request (the caller passes `keep`)
+- per-dimension detail waterfalls on request (the caller passes `keep`; without it nothing is merged, and a merged
+  tail is always listed in full, see contribution_steps)
 
 It does not choose members, does not fall back to another cut, does not write
 sentences, and does not block or refuse a chart. Whether a decomposition is good
@@ -18,6 +19,7 @@ import math
 from typing import Any
 
 from .ops.common import is_closed, safe_div
+from .params import positive_int_or_none
 
 
 def _value_field(result: dict) -> str:
@@ -104,7 +106,15 @@ def moves_against_total(step: dict) -> bool:
 
 def contribution_steps(result: dict, *, dimension: str, keep: int | None = None,
                        filters: dict | None = None) -> dict[str, Any]:
-    """Per-dimension detail waterfall: top enums + separate residual (not the main conclusion)."""
+    """Per-dimension detail waterfall (not the main conclusion).
+
+    `keep` is the AI's own choice and has no default. Not given: every value is a step and nothing is merged.
+    Given: it must be a positive integer (anything else raises params.BadParam naming it); the largest |value|
+    steps stay and the rest are merged into the one residual step. That step never hides what it merged:
+    `others` counts the values, `keys` and `merged` list every one of them with its own value and its signed
+    share of the net change, and its own `share_of_net` is the merged share of the total.
+    """
+    keep = positive_int_or_none("keep", keep)
     vf = _value_field(result)
     segs = list(result.get("segments") or [])
     segs = sorted(segs, key=lambda x: abs(x.get(vf) or 0.0), reverse=True)
@@ -134,6 +144,11 @@ def contribution_steps(result: dict, *, dimension: str, keep: int | None = None,
         net = (cur or 0.0) - (base or 0.0)
     else:
         net = math.fsum(float(x.get(vf) or 0.0) for x in segs)
+    steps[-1]["merged"] = [
+        {"key": x.get("key"), "value": float(x.get(vf) or 0.0),
+         "share_of_net": safe_div(float(x.get(vf) or 0.0), net) if net else 0.0}
+        for x in rest
+    ]
     _attach_share_of_net(steps, net)
     values = [s["value"] for s in steps]
     share_sum = math.fsum(s["share_of_net"] for s in steps)
@@ -145,6 +160,8 @@ def contribution_steps(result: dict, *, dimension: str, keep: int | None = None,
         "kind": "per_dimension",
         "dimension": dimension,
         "filters": dict(filters or {}),
+        "keep": keep,
+        "n_members": len(segs),
         "base": base,
         "current": cur,
         "net_change": net,
@@ -162,6 +179,7 @@ def waterfalls_for_dimensions(ws, metric: str, base, cur, filters: dict,
     """Per-dimension detail waterfalls (not the main cross-dimension conclusion)."""
     from . import search
 
+    positive_int_or_none("keep", keep)   # a bad keep is an error even when no dimension gets cut
     out = []
     for dim in dimensions:
         try:

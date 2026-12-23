@@ -24,7 +24,7 @@ from pathlib import Path
 
 import yaml
 
-from . import calc, checks, confirm_card, draft, evolve, explore, intake, netpage, paths, quality
+from . import calc, checks, confirm_card, draft, evolve, explore, intake, netpage, params, paths, quality
 from .validate import all_problems
 from .workspace import Workspace
 
@@ -315,7 +315,7 @@ def _plain_error(exc, argv) -> str | None:
     """One sentence saying what to do next for the failures a user causes, else None."""
     import pandas.errors as pde
     from .workspace import FilterColumnMissing
-    if isinstance(exc, quality.MissingQualityParam):
+    if isinstance(exc, (quality.MissingQualityParam, params.BadParam)):
         return str(exc)
     if isinstance(exc, FilterColumnMissing):
         if exc.dimension:
