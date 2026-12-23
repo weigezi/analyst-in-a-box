@@ -86,6 +86,8 @@ def test_choosing_none_or_nothing_needs_no_values(tmp_path):
         r = intake.confirm(tmp_path / "ws", {"date_column": "day", "role:amount": "amount", "order_id": "order_id",
                                              "dimensions": [], **extra})
         assert r["problems"] == []
+
+
 def test_the_command_line_prints_the_follow_up_question_instead_of_a_traceback(tmp_path, capsys):
     frame = _bookings()
     f = tmp_path / "bookings.csv"
@@ -97,10 +99,14 @@ def test_the_command_line_prints_the_follow_up_question_instead_of_a_traceback(t
     answers.write_text(json.dumps({"date_column": "day", "role:amount": "amount", "order_id": "order_id", "dimensions": [],
                                    "reversal_column": "status"}), encoding="utf-8")
     code = cli.main(["confirm", "--workspace", str(ws), "--answers", str(answers)])
-    cap = capsys.readouterr()
-    assert code == 1
-    assert "Traceback" not in cap.err
-    assert "reversal_values:status" in cap.err
+    out = json.loads(capsys.readouterr().out)
+    assert code == 3
+    assert out["ok"] is False and out["needs_answers"] is True
+    assert [q["id"] for q in out["questions"]] == ["reversal_values:status"]
+    assert "confirm" in out["next"]
+
+
+# ---------- 2. one question for "which numbers do you want to analyse", not one per number column ----------
 
 def _shop_like(n=500):
     rng = _rng()

@@ -132,19 +132,21 @@ def test_confirm_followup_round_still_writes_intake_html(formed, tmp_path, capsy
     """Exit code 3 (NeedsAnswers) must refresh intake.html too."""
     ws = tmp_path / "ws"
     assert cli.main(["init", str(formed["tables"]), "--workspace", str(ws), "--lang", "en"]) == 0
-    # answer only part of the questions so confirm asks for more
-    partial = {"main_table": "orders"}
+    # answer the numbers to analyse but not what each of them is, so confirm has to ask for more
     import json
+    draft = json.loads((ws / "draft.json").read_text(encoding="utf-8"))
+    asked = {q["id"]: q for q in draft["questions"]}
+    partial = {"main_table": draft["main"],
+               "measure_columns": [o["value"] if isinstance(o, dict) else o for o in asked["measure_columns"]["options"]]}
     ans = tmp_path / "partial.yaml"
     ans.write_text(json.dumps(partial), encoding="utf-8")
+    capsys.readouterr()
     rc = cli.main(["confirm", "--workspace", str(ws), "--answers", str(ans)])
-    # either succeeds with problems or needs answers; either way intake.html should exist after a confirm attempt
-    # For tables intake, incomplete answers typically raise NeedsAnswers (rc 3) or fail validation.
-    assert (ws / "intake.html").exists() or rc in (0, 1, 2, 3)
-    if rc == 3:
-        assert (ws / "intake.html").exists()
-        out = capsys.readouterr().out
-        assert "page" in out
+    assert rc == 3
+    assert (ws / "intake.html").exists()
+    out = json.loads(capsys.readouterr().out)
+    assert out["needs_answers"] is True and out["questions"]
+    assert out["page"] and Path(out["page"]).exists()
 
 
 # ---------- links ----------
