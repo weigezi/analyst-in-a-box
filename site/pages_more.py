@@ -21,10 +21,12 @@ DIST = G.SITE / "dist"
 SOURCE_LABEL = {
     "zh": {"user": "用户原话", "document": "文档", "data": "数据推出", "system_record": "系统记录",
            "general_knowledge": "通用常识", "demo_setting": "演示设定", "formula": "公式",
-           "inferred": "AI 推断", "default": "未作答默认值"},
+           "inferred": "AI 推断", "default": "未作答默认值",
+           "user_confirmed": "用户确认", "material": "材料摘录", "data_inferred": "数据推断（待确认）"},
     "en": {"user": "user's words", "document": "document", "data": "inferred from data", "system_record": "system record",
            "general_knowledge": "general knowledge", "demo_setting": "demo setting", "formula": "formula",
-           "inferred": "AI inference", "default": "unanswered default"},
+           "inferred": "AI inference", "default": "unanswered default",
+           "user_confirmed": "confirmed by user", "material": "from materials", "data_inferred": "inferred from data (to confirm)"},
 }
 
 
