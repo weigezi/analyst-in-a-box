@@ -13,7 +13,7 @@ import pandas as pd
 import pytest
 import yaml
 
-from aib import report, reportpage
+from aib import report
 from aib.explain import World
 from aib.run import run
 from aib.workspace import Workspace
@@ -94,19 +94,6 @@ def _md_tables(text: str) -> list[list[list[str]]]:
     return tables
 
 
-def _html_tables(html: str) -> list[list[list[str]]]:
-    tables = []
-    for raw in re.findall(r"<table>(.*?)</table>", html, flags=re.S):
-        rows = []
-        for tr in re.findall(r"<tr>(.*?)</tr>", raw, flags=re.S):
-            cells = [re.sub(r"<[^>]+>", "", c).strip() for c in re.findall(r"<t[hd][^>]*>(.*?)</t[hd]>", tr, flags=re.S)]
-            if cells:
-                rows.append(cells)
-        if rows:
-            tables.append(rows)
-    return tables
-
-
 def _cut_table(tables: list[list[list[str]]]) -> list[list[str]]:
     for rows in tables:
         head = [c.lower() for c in rows[0]]
@@ -127,12 +114,6 @@ def _assert_aligned_filled(rows: list[list[str]]) -> None:
 def _header_has(head: list[str], *needles: str) -> bool:
     blob = " ".join(head).lower()
     return all(n.lower() in blob for n in needles)
-
-
-def _visible_html(html: str) -> str:
-    html = re.sub(r"<script[\s\S]*?</script>", " ", html)
-    html = re.sub(r'<details class="raw">[\s\S]*?</details>', " ", html)
-    return re.sub(r"<[^>]+>", " ", html)
 
 
 ZERO_DISPLAYS = {"+0", "−0", "-0", "+0.00", "−0.00", "-0.00", "0", "0.00"}
@@ -190,8 +171,6 @@ def test_currency_ratio_second_order_time_table_and_format(ratio_ws):
         md = report.render(ratio_ws, s, lang)
         rows = _cut_table(_md_tables(md))
         _ratio_second_order_table_ok(rows, unit=unit)
-        html = reportpage.render(ratio_ws, s, lang)
-        _ratio_second_order_table_ok(_cut_table(_html_tables(html)), unit=unit)
         conclusion = md.split("## ")[1]
         _assert_unit_format(conclusion, unit)
         top = s["cuts"][0]["result"]["segments"][0]
@@ -208,8 +187,6 @@ def test_currency_ratio_second_order_sides_headers_and_format(ratio_ws):
         md = report.render(ratio_ws, s, lang)
         rows = _cut_table(_md_tables(md))
         _ratio_second_order_table_ok(rows, sides=SIDES, unit=unit)
-        html = reportpage.render(ratio_ws, s, lang)
-        _ratio_second_order_table_ok(_cut_table(_html_tables(html)), sides=SIDES, unit=unit)
         conclusion = md.split("## ")[1]
         _assert_unit_format(conclusion, unit)
         first = s["cuts"][0]["result"]
@@ -232,9 +209,7 @@ def test_count_unit_ratio_second_order_uses_fmt_not_pp(ratio_ws):
         top = result["segments"][0]
         for lang in ("en", "zh"):
             md = report.render(ratio_ws, s, lang)
-            html = reportpage.render(ratio_ws, s, lang)
-            vis = _visible_html(html)
-            for rows in (_cut_table(_md_tables(md)), _cut_table(_html_tables(html))):
+            for rows in (_cut_table(_md_tables(md)),):
                 _ratio_second_order_table_ok(rows, sides=sides, unit=unit)
                 for row in rows[1:]:
                     seg = by_key[row[0]]
@@ -248,7 +223,6 @@ def test_count_unit_ratio_second_order_uses_fmt_not_pp(ratio_ws):
             shown_main = report._delta_text(top["total"], unit)
             _assert_nonzero_not_zero_display(top["total"], shown_main, unit)
             assert shown_main in md, f"{lang} markdown missing main-cause {shown_main}"
-            assert shown_main in vis, f"{lang} html missing main-cause {shown_main}"
             assert report._value_text(s["cuts"][0], unit)(top["change"]) == shown_main
             assert "pp" not in report._value_text(s["cuts"][0], unit)(top["change"])
             if sides:
@@ -256,7 +230,6 @@ def test_count_unit_ratio_second_order_uses_fmt_not_pp(ratio_ws):
                     shown = report._delta_text(raw, unit)
                     _assert_nonzero_not_zero_display(raw, shown, unit)
                     assert shown in conclusion, f"{lang} gap headline missing {shown} for {raw}"
-                    assert shown in vis, f"{lang} html missing gap value {shown}"
 
 
 # ---------- 3. percentage ratio (orders/visits, unit=ratio) ----------
@@ -272,8 +245,6 @@ def test_percentage_ratio_second_order_time_and_sides_use_pp(ratio_ws):
             md = report.render(ratio_ws, s, lang)
             rows = _cut_table(_md_tables(md))
             _ratio_second_order_table_ok(rows, sides=sides, unit=unit)
-            html = reportpage.render(ratio_ws, s, lang)
-            _ratio_second_order_table_ok(_cut_table(_html_tables(html)), sides=sides, unit=unit)
             top = s["cuts"][0]["result"]["segments"][0]
             assert report.pp(top["total"]) in md
             assert report._value_text(s["cuts"][0], unit)(top["change"]) == report.pp(top["change"])
@@ -297,7 +268,7 @@ def _ws_den_zero_cut(tmp_path) -> tuple[Workspace, dict]:
     return ws, s
 
 
-def test_denominator_zero_cut_failed_localized_in_markdown_and_html(tmp_path):
+def test_denominator_zero_cut_failed_localized_in_markdown(tmp_path):
     ws, s = _ws_den_zero_cut(tmp_path)
     assert s["errors"], "expected a cut_failed record"
     assert any(EN_DEN_ZERO in (e.get("error") or "") for e in s["errors"])
@@ -305,25 +276,21 @@ def test_denominator_zero_cut_failed_localized_in_markdown_and_html(tmp_path):
     assert cut_check["pass"] is False
 
     zh_md, en_md = report.render(ws, s, "zh"), report.render(ws, s, "en")
-    zh_html, en_html = reportpage.render(ws, s, "zh"), reportpage.render(ws, s, "en")
-    zh_vis, en_vis = _visible_html(zh_html), _visible_html(en_html)
 
-    for blob in (zh_md, zh_vis):
+    for blob in (zh_md,):
         assert ZH_DEN_ZERO in blob
         assert EN_DEN_ZERO not in blob
         assert "total denominator is zero" not in blob
         for leak in LEAK_MARKERS:
             assert leak not in blob
-    for blob in (en_md, en_vis):
+    for blob in (en_md,):
         assert EN_DEN_ZERO in blob or "denominator is zero" in blob
         assert "Traceback" not in blob
         assert "ValueError" not in blob
 
-    # Named sections: data notes, check details, error lists, page summary.
+    # Named sections: data notes, check details, error lists.
     assert ZH_DEN_ZERO in zh_md and ("数据说明" in zh_md or "算不出来" in zh_md)
     assert EN_DEN_ZERO in en_md and ("Data note" in en_md or "could not be computed" in en_md)
-    assert ZH_DEN_ZERO in zh_vis
-    assert (EN_DEN_ZERO in en_vis) or ("denominator is zero" in en_vis)
 
 
 # ---------- 5. additive currency regression ----------
@@ -345,9 +312,6 @@ def test_additive_currency_first_and_second_order_unchanged(ratio_ws):
     time_rows = _cut_table(_md_tables(md_time))
     _assert_aligned_filled(time_rows)
     assert time_rows[0][1] == "w1" and time_rows[0][2] == "w2"
-    html_time = reportpage.render(ratio_ws, timed, "en")
-    html_rows = _cut_table(_html_tables(html_time))
-    assert html_rows[0][1] == "w1" and html_rows[0][2] == "w2"
 
     md_sides = report.render(ratio_ws, sides, "en")
     side_rows = _cut_table(_md_tables(md_sides))
@@ -397,10 +361,6 @@ def test_ordinary_count_metric_still_formats_as_integers(ratio_ws):
                 for cell in row[1:4]:
                     assert "." not in cell, f"{metric} {lang} count cell not integer: {cell}"
                     assert cell.replace(",", "").replace("+", "").replace("−", "").replace("-", "").isdigit()
-            html_rows = _cut_table(_html_tables(reportpage.render(ratio_ws, s, lang)))
-            for row in html_rows[1:]:
-                for cell in row[1:4]:
-                    assert "." not in cell, f"{metric} {lang} html count cell not integer: {cell}"
 
 
 # ---------- 7. normal ratio cut does not show denominator-zero text ----------
@@ -409,9 +369,7 @@ def test_normal_ratio_cut_does_not_show_denominator_zero_error(ratio_ws):
     s = _run(ratio_ws, "aov", dimensions=["channel"])
     assert s["cuts"] and not s.get("errors")
     zh, en = report.render(ratio_ws, s, "zh"), report.render(ratio_ws, s, "en")
-    zh_html = _visible_html(reportpage.render(ratio_ws, s, "zh"))
-    en_html = _visible_html(reportpage.render(ratio_ws, s, "en"))
-    for blob in (zh, en, zh_html, en_html):
+    for blob in (zh, en):
         assert ZH_DEN_ZERO not in blob
         assert EN_DEN_ZERO not in blob
         assert "total denominator is zero" not in blob

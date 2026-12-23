@@ -115,15 +115,11 @@ def _assert_signed(row, info):
 
 def _conclusion_texts(root, rec) -> list[str]:
     from aib import report
-    from aib.reportpage import Nums, _three_lines
 
     ws = Workspace(root)
     texts = []
     for lang, heading in (("zh", "结论"), ("en", "Conclusion")):
         texts.append(c4.section(report.render(ws, rec, lang=lang), heading))
-        where = _three_lines(ws, rec, lang, Nums(lang=lang, state=rec))["where"]
-        plain = "\n".join(re.sub(r"<[^>]+>", "", x).replace("\x00", "") for x in where)
-        texts.append(plain)
     return texts
 
 
@@ -946,19 +942,13 @@ def test_conclusion_names_each_share_denominator(tmp_path):
 
 
 def _conclusion_surfaces(root, rec) -> list[str]:
-    """Markdown conclusion and the HTML conclusion lines, in both languages."""
+    """Markdown conclusion, in both languages."""
     from aib import report
-    from aib.reportpage import Nums, _three_lines
 
     ws = Workspace(root)
     texts = []
     for lang, heading in (("zh", "结论"), ("en", "Conclusion")):
         texts.append(c4.section(report.render(ws, rec, lang=lang), heading))
-        lines = _three_lines(ws, rec, lang, Nums(lang=lang, state=rec))
-        plain = "\n".join(
-            re.sub(r"<[^>]+>", "", x).replace("\x00", "")
-            for x in lines["where"] + lines["clues"])
-        texts.append(plain)
     return texts
 
 

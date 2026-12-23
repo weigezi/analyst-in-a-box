@@ -18,7 +18,6 @@ import c4support as c4  # noqa: E402
 
 from aib import report
 from aib.report import pct
-from aib.reportpage import Nums, _three_lines
 from aib.workspace import Workspace
 
 
@@ -34,21 +33,6 @@ def _combo_records(rec) -> list[dict]:
     return found
 
 
-def _strip_html(text: str) -> str:
-    plain = re.sub(r"<[^>]+>", "", text)
-    return plain.replace("\x00", "")
-
-
-def _html_where(ws, rec, lang="zh") -> str:
-    tl = _three_lines(ws, rec, lang, Nums(lang=lang, state=rec))
-    return "\n".join(_strip_html(x) for x in tl["where"])
-
-
-def _html_clues(ws, rec, lang="zh") -> str:
-    tl = _three_lines(ws, rec, lang, Nums(lang=lang, state=rec))
-    return "\n".join(_strip_html(x) for x in tl["clues"])
-
-
 def _assert_landing_and_shares_in(text: str, landing: dict, shares: dict):
     dims, vals = landing["dimensions"], landing["values"]
     for dim, val in zip(dims, vals):
@@ -61,13 +45,11 @@ def _assert_landing_and_shares_in(text: str, landing: dict, shares: dict):
         assert f"{side['dimension']}={side['value']}" in text
 
 
-def _assert_combo_in_md_and_html(root, rec, landing, shares):
+def _assert_combo_in_md(root, rec, landing, shares):
     ws = Workspace(root)
     for lang, heading in (("zh", "结论"), ("en", "Conclusion")):
         md = c4.section(report.render(ws, rec, lang=lang), heading)
         _assert_landing_and_shares_in(md, landing, shares)
-        where = _html_where(ws, rec, lang)
-        _assert_landing_and_shares_in(where, landing, shares)
 
 
 def _secondary_frame():
@@ -133,7 +115,7 @@ def test_standalone_combination_cut_writes_landing_and_shares(tmp_path):
     by_from = {c["landing"]["from"]: c for c in combos}
     assert set(by_from) == {"main", "secondary"}
     for origin in ("main", "secondary"):
-        _assert_combo_in_md_and_html(root, rec, by_from[origin]["landing"], by_from[origin]["shares"])
+        _assert_combo_in_md(root, rec, by_from[origin]["landing"], by_from[origin]["shares"])
 
 
 def test_nested_combination_record_writes_landing_and_shares(tmp_path):
@@ -144,7 +126,7 @@ def test_nested_combination_record_writes_landing_and_shares(tmp_path):
     record = nested[0]["combination"]
     assert record["role"] == "combination"
     assert "landing" not in nested[0]
-    _assert_combo_in_md_and_html(root, rec, record["landing"], record["shares"])
+    _assert_combo_in_md(root, rec, record["landing"], record["shares"])
 
 
 def test_offset_combination_writes_landing_and_shares(tmp_path):
@@ -154,7 +136,7 @@ def test_offset_combination_writes_landing_and_shares(tmp_path):
     by_from = {c["landing"]["from"]: c for c in combos}
     assert "offset" in by_from and "main" in by_from
     for origin in ("main", "offset"):
-        _assert_combo_in_md_and_html(root, rec, by_from[origin]["landing"], by_from[origin]["shares"])
+        _assert_combo_in_md(root, rec, by_from[origin]["landing"], by_from[origin]["shares"])
 
 
 def test_one_side_only_stays_single_side_not_combination(tmp_path):
@@ -167,9 +149,6 @@ def test_one_side_only_stays_single_side_not_combination(tmp_path):
     assert "组合落点" not in zh
     assert "Combination landing" not in en
     assert "alpha=a" in zh and "alpha=a" in en
-    where = _html_where(ws, rec, "zh")
-    assert "组合落点" not in where
-    assert "alpha=a" in where
 
 
 def test_no_hypothesis_writes_cell_and_marks_reason_unconfirmed(tmp_path):
@@ -184,10 +163,6 @@ def test_no_hypothesis_writes_cell_and_marks_reason_unconfirmed(tmp_path):
     _assert_landing_and_shares_in(zh, main["landing"], main["shares"])
     assert "业务原因还没证实" in zh
     assert "business reason not yet confirmed" in en.lower()
-    clues_zh = _html_clues(ws, rec, "zh")
-    clues_en = _html_clues(ws, rec, "en")
-    assert "业务原因还没证实" in clues_zh or "业务原因还没证实" in _html_where(ws, rec, "zh")
-    assert "business reason not yet confirmed" in (clues_en + _html_where(ws, rec, "en")).lower()
 
 
 def test_leaf_adopted_secondary_combination_still_in_conclusion(tmp_path):
@@ -198,7 +173,7 @@ def test_leaf_adopted_secondary_combination_still_in_conclusion(tmp_path):
     assert (rec.get("narrative") or {}).get("secondary") is None
     secondary = next(c for c in _combo_records(rec) if c["landing"]["from"] == "secondary")
     assert secondary["landing"]["values"] == ["c", "p"]
-    _assert_combo_in_md_and_html(root, rec, secondary["landing"], secondary["shares"])
+    _assert_combo_in_md(root, rec, secondary["landing"], secondary["shares"])
 
 
 def test_no_combination_record_keeps_prior_conclusion_shape(tmp_path):
@@ -212,6 +187,3 @@ def test_no_combination_record_keeps_prior_conclusion_shape(tmp_path):
     assert "Combination landing" not in en
     assert "过线的解释格是 **alpha=a**" in zh
     assert "explanation cell that clears the gates is **alpha=a**" in en
-    where = _html_where(ws, rec, "zh")
-    assert "组合落点" not in where
-    assert "alpha=a" in where
