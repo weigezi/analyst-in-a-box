@@ -65,7 +65,7 @@ def test_overwritten_rows_are_returned_with_their_values_and_the_value_that_won(
 
 def test_a_later_empty_row_does_not_erase_an_earlier_real_value():
     result = render_daily_svg(MIXED, title="t")
-    assert result["empty_rows"] == [{"day": D[2], "series": "current"}]
+    assert result["empty_rows"] == [{"day": D[2], "series": "current", "kept_value": 20.0}]
     assert [g for g in result["gaps"] if g["day"] == D[2]] == [
         {"day": D[2], "current": 20.0, "base": 10.0, "gap": 10.0}
     ]
@@ -76,7 +76,7 @@ def test_a_later_empty_row_does_not_erase_an_earlier_real_value():
 def test_an_empty_row_alone_is_listed_and_draws_nothing():
     rows = [_row(D[0], "current", None), _row(D[0], "base", 4.0)]
     result = render_daily_svg(rows, title="t")
-    assert result["empty_rows"] == [{"day": D[0], "series": "current"}]
+    assert result["empty_rows"] == [{"day": D[0], "series": "current", "kept_value": None}]
     assert result["drawn_count"] == 1 and result["unmatched_days"] == [D[0]]
     assert _balance(rows, result) == len(rows)
 
@@ -99,7 +99,7 @@ def test_the_lists_are_present_even_when_nothing_is_drawable():
 
 # ---- NaN and inf never reach the drawing ------------------------------------------------------------
 
-@pytest.mark.parametrize("bad, shown", [(float("nan"), "nan"), (float("inf"), "inf"), (float("-inf"), "-inf")])
+@pytest.mark.parametrize("bad, shown", [(float("nan"), "NaN"), (float("inf"), "Infinity"), (float("-inf"), "-Infinity")])
 @pytest.mark.parametrize("series", ["current", "base"])
 def test_a_non_finite_value_is_listed_and_not_written_into_the_svg(bad, shown, series):
     rows = [_row(D[0], "current", 10.0), _row(D[0], "base", 8.0),
@@ -121,7 +121,7 @@ def test_a_non_finite_row_does_not_erase_an_earlier_real_value():
     rows = [_row(D[0], "current", 10.0), _row(D[0], "current", float("nan")), _row(D[0], "base", 4.0)]
     result = render_daily_svg(rows, title="t")
     assert result["gaps"] == [{"day": D[0], "current": 10.0, "base": 4.0, "gap": 6.0}]
-    assert result["non_finite"] == [{"day": D[0], "series": "current", "value": "nan"}]
+    assert result["non_finite"] == [{"day": D[0], "series": "current", "value": "NaN"}]
     assert _balance(rows, result) == len(rows)
 
 
