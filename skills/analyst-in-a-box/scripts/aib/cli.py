@@ -43,7 +43,8 @@ def _load_json_or_yaml(arg: str):
 def cmd_init(a):
     d = intake.init(a.data, a.workspace, a.lang, main=a.main)
     _out({"main": d["main"], "tables": {n: {"rows": t["rows"], "suggested_kind": t["suggested_kind"]} for n, t in d["tables"].items()},
-          "links": d["links"], "unparsed_dates": d.get("unparsed_dates", []), "questions": d["questions"],
+          "links": d["links"], "unparsed_dates": d.get("unparsed_dates", []),
+          "constant_columns": d.get("constant_columns", []), "questions": d["questions"],
           "next": "ask every question as multiple choice (show the suggested answer and its evidence), then run confirm; "
                   + explore.next_after_intake_confirm(a.lang)})
 
