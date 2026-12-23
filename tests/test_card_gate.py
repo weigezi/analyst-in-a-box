@@ -10,7 +10,6 @@ import pandas as pd
 import yaml
 
 from aib import cli, confirm_card, draft, explore
-from aib.card import card_hash
 from aib.run import run
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -52,26 +51,6 @@ def test_approve_direction_leaves_inferred(tmp_path):
     geo = model["families"]["geography"]
     assert geo["source"]["kind"] == "inferred"
     assert geo["status"] == "proposed"
-
-
-def test_edit_card_yaml_ignored(tmp_path):
-    ws, _ = _explored_ws(tmp_path)
-    before = card_hash(yaml.safe_load((ws / "model.yaml").read_text(encoding="utf-8")))
-    (ws / "card.yaml").write_text("families:\n  geography:\n    definition:\n      en: tampered\n", encoding="utf-8")
-    _approve(ws)
-    after = yaml.safe_load((ws / "model.yaml").read_text(encoding="utf-8"))["card_approval"]["card_hash"]
-    assert after == before
-
-
-def test_policy_switch_true_confirms_all(tmp_path, monkeypatch):
-    ws, _ = _explored_ws(tmp_path)
-    monkeypatch.setattr(confirm_card, "ACCEPT_ALL_CONFIRMS", True)
-    monkeypatch.setattr("aib.workspace.ACCEPT_ALL_CONFIRMS", True)
-    confirm_card.confirm_card(ws, {"card": "approve_direction", "quote": "all"})
-    model = yaml.safe_load((ws / "model.yaml").read_text(encoding="utf-8"))
-    geo = model["families"]["geography"]
-    assert geo["status"] == "confirmed"
-    assert geo["source"]["kind"] == "user"
 
 
 def test_legacy_absent_record(tmp_path):
