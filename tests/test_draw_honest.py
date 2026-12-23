@@ -81,7 +81,7 @@ EVIDENCE_DATA = {"summary": {"rows": [{"name": "a", "v": 1}, {"name": "b", "v": 
 
 def make_ws(tmp_path: Path, lang_blocks: dict, *, with_evidence: bool = True) -> Path:
     ws = tmp_path / "ws"
-    ws.mkdir()
+    ws.mkdir(parents=True)
     for lang, data in lang_blocks.items():
         (ws / f"report_blocks.{lang}.json").write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
     if with_evidence:
@@ -208,7 +208,7 @@ def bad_causes(lang):
         "file_missing": {"说明": CAUSE[lang], "证据": [{"路径": "calc/not_there.json"}]},
         "field_missing": {"说明": CAUSE[lang], "证据": [{"路径": EVIDENCE_FILE, "字段": "summary.rows[5].v"}]},
         "one_good_one_bad": {"说明": CAUSE[lang], "证据": GOOD_EVIDENCE + [{"路径": "calc/not_there.json"}]},
-        "outside_workspace": {"说明": CAUSE[lang], "证据": [{"路径": "../ws/" + EVIDENCE_FILE}]},
+        "outside_workspace": {"说明": CAUSE[lang], "证据": [{"路径": "../outside.json"}]},  # the file exists, one level above
         "cites_the_report_itself": {"说明": CAUSE[lang], "证据": [{"路径": "report_blocks.%s.json" % lang}]},
         "blank_path": {"说明": CAUSE[lang], "证据": [{"路径": "  "}]},
     }
@@ -229,6 +229,7 @@ def bad_causes(lang):
     ],
 )
 def test_without_valid_evidence_no_word_of_the_cause_is_drawn(tmp_path, lang, shape):
+    (tmp_path / "outside.json").write_text("{}", encoding="utf-8")
     got, result, out = run(tmp_path, lambda l: blocks(l, recon=[item(原因=bad_causes(l)[shape])]))
     md, page, problems = got[lang]
     parts = base_parts(lang) + [W[lang]["tol_none"], W[lang]["unknown_cause"]]
