@@ -655,8 +655,7 @@ def test_not_yet_and_edit_leave_earlier_archive_in_place(tmp_path):
     assert model["direction_confirmation"]["quote"] == "first"
 
 
-def test_unrecognised_answer_key_only_names_the_key(tmp_path):
+def test_unrecognised_answer_key_is_listed_not_raised(tmp_path):
     ws = _shop_ws(tmp_path, _base_shop_df())
-    with pytest.raises(confirm_card.ConfirmCardError) as ei:
-        confirm_card.confirm_card(ws, {"zzz:one": "confirm"})
-    assert "zzz:one" in str(ei.value)
+    out = confirm_card.confirm_card(ws, {"zzz:one": "confirm"})
+    assert out["unhandled_keys"] == ["zzz:one"]
