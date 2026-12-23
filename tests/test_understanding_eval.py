@@ -18,13 +18,11 @@ from aib.report import render
 from aib.route import layer0_from_run
 from aib.run import run
 from aib.understanding import (
+    apply_relation_data_checks,
     eval_windows,
-    fixed_drill_dimensions,
-    measure_column,
     mix_composition_shifts,
     planted_outside_entry,
     planted_share_from_scan,
-    relation_passes,
 )
 from aib.workspace import Workspace
 
@@ -43,12 +41,60 @@ RESIDUAL_LOOSE_OUTSIDE = frozenset({
 })
 
 REL_TOL = 1e-6
+MIX_SHIFT_SEEN = 0.02  # this test's own reading of "the mix moved"; the script only returns the numbers
+
+
+def _measure_column(df: pd.DataFrame) -> str:
+    """Eval-side choice of the money column for these frozen tables (the script no longer guesses it)."""
+    for c in df.columns:
+        if c.lower() in {"amount", "fare", "tuition", "revenue", "spend"}:
+            return c
+    raise ValueError("no measure column found")
+
+
+def _drill_dimensions(exploration: dict, expected: dict) -> list[str]:
+    """Eval-side drill order: layer0 first, then the other dimensions listed in the exploration file."""
+    layer0 = expected["layer0_dimension"]
+    families = exploration.get("families") or {}
+    ordered = []
+    for col, meta in (exploration.get("dimensions") or {}).items():
+        if not isinstance(meta, dict):
+            continue
+        fam = meta.get("family")
+        if fam == "other":
+            continue
+        use = (families.get(fam) or {}).get("use")
+        if use in ("filter_only", "first_cut"):
+            continue
+        ordered.append(col)
+    return [layer0] + [d for d in ordered if d != layer0]
+
+
+def _same_relation_holds(row: dict) -> bool:
+    """Reads the evidence rows: equal on every row and one-to-one on the distinct pairs."""
+    return (
+        row.get("mismatch_rows") == 0
+        and row.get("distinct_pairs") == row.get("distinct_a") == row.get("distinct_b")
+    )
+
+
+def _relations_match_expected(evidence: list[dict], expected: dict) -> bool:
+    by_id = {row["id"]: row for row in evidence}
+    for rel in expected.get("relations_false") or []:
+        row = by_id.get(f"{rel['a']}~{rel['b']}")
+        if row is None or "mismatch_rows" not in row or _same_relation_holds(row):
+            return False
+    for rel in expected.get("relations_true") or []:
+        row = by_id.get(f"{rel['a']}~{rel['b']}")
+        if row is None or "mismatch_rows" not in row or not _same_relation_holds(row):
+            return False
+    return True
 
 
 def _intake_answers(fixture_dir: Path, draft_json: dict) -> dict:
     exp = yaml.safe_load((fixture_dir / "exploration.yaml").read_text(encoding="utf-8"))
     df = pd.read_csv(fixture_dir / "data.csv")
-    measure = measure_column(df)
+    measure = _measure_column(df)
     dims = list((exp.get("dimensions") or {}).keys())
     time = (exp.get("families") or {}).get("time") or {}
     date_col = time.get("chosen_date") or (time.get("columns") or [None])[0]
@@ -105,7 +151,7 @@ def _run_eval(ws: Path, fixture_dir: Path, *, approve: bool = True) -> tuple[dic
         "metric": metric,
         "current": cur,
         "base": base,
-        "dimensions": fixed_drill_dimensions(exploration, expected),
+        "dimensions": _drill_dimensions(exploration, expected),
         "mode": "fixed",
     }
     rec = run(ws, cfg, write=True)
@@ -141,14 +187,19 @@ def test_understanding_table_end_to_end(table_id: str, tmp_path: Path) -> None:
     rec, expected, exploration = _run_eval(ws, fix)
 
     model = yaml.safe_load((ws / "model.yaml").read_text(encoding="utf-8"))
-    assert relation_passes(model, expected)
+    evidence = apply_relation_data_checks(model, pd.read_csv(fix / "data.csv"))
+    assert _relations_match_expected(evidence, expected)
+    assert all(r.get("status") != "retired" for r in model.get("relations") or [])
 
+    grain = (model.get("exploration") or {}).get("grain_suspect") or {}
     if expected.get("grain_suspect_expected"):
-        assert (model.get("exploration") or {}).get("grain_suspect") is True
+        assert grain["duplicate_rows"] > 0
+    else:
+        assert grain["duplicate_rows"] == 0
 
     if table_id == "03_travel_bookings":
         rel = next(r for r in model.get("relations") or [] if r.get("a") == "booking_id")
-        assert rel.get("status") == "retired" and rel.get("check")
+        assert rel.get("status") != "retired"
 
     layer0 = expected["layer0_dimension"]
     w = Workspace(ws)
@@ -165,7 +216,7 @@ def test_understanding_table_end_to_end(table_id: str, tmp_path: Path) -> None:
     assert share == pytest.approx(expected["planted_share_of_change"], rel=1e-4, abs=1e-4)
 
     if expected.get("explains_by") == "mix":
-        assert mix_composition_shifts(rec, layer0)
+        assert mix_composition_shifts(rec, layer0)["max_share_change"] >= MIX_SHIFT_SEEN
 
     _assert_residual(rec, expected, table_id)
 
