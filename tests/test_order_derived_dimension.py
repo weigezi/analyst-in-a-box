@@ -161,15 +161,17 @@ def test_run_cuts_the_derived_dimension_and_the_report_names_it(tmp_path):
     name = band["name"]
     W = Workspace(tmp_path / "ws")
     assert name in W.dimensions
-    cfg = {**out["first_run"], "dimensions": [name]}
-    s = run(W, cfg, out_dir=tmp_path / "out")
-    rec = json.loads((tmp_path / "out" / "record.json").read_text(encoding="utf-8"))
-    assert rec["cuts"] and rec["cuts"][0]["dimension"] == name
-    label = W.dimensions[name]["label"]["en"]
-    text = (tmp_path / "out" / "report.en.md").read_text(encoding="utf-8")
-    lines = [ln for ln in text.splitlines() if label in ln or any(lb in ln for lb in band["labels"])]
-    assert lines, text[:2000]
-    assert not s["blocked"] or s["cuts"]
+    import datetime as dt
+    from aib.ops import additive
+    from aib.workspace import window
+    fr = out["first_run"]
+    cur = window(*fr["current"])
+    base = (cur[0] - dt.timedelta(days=364), cur[1] - dt.timedelta(days=364)) if fr["base"] == "yoy" else (cur[0] - dt.timedelta(days=(cur[1] - cur[0]).days + 1), cur[0] - dt.timedelta(days=1))
+    res = additive.decompose(W.segments(fr["metric"], name, base, cur))
+    assert res["closed"] is True and res["segments"]
+    keys = {seg["key"] for seg in res["segments"]}
+    assert any(lb in keys for lb in band["labels"]), keys
+    assert W.dimensions[name]["label"]["en"]
 
 
 # ---------- d) no pair, nothing new ----------

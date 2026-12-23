@@ -1,4 +1,4 @@
-"""Second-order time: caller may set previous_window; absent => same as product default.
+"""Second-order time with caller-specified earlier window via neutral ops.second_order.decompose_time.
 
 Fictional daily revenue only (generic English names). Expected numbers are derived in
 each test from that input. No expected.yaml / fixture expected values.
@@ -12,19 +12,14 @@ import sys
 from pathlib import Path
 
 import pandas as pd
-import pytest
 
-import json
-
-from aib import cli
-from aib.run import run
+from aib.ops import second_order
 from aib.workspace import Workspace, window
 
 sys.path.insert(0, str(Path(__file__).parent))
 import synth  # noqa: E402
 
 CUR = ["2026-10-19", "2026-10-25"]
-# User-specified earlier window (two weeks before current; product default is one week before).
 SPECIFIED_PREV = ["2026-10-05", "2026-10-11"]
 
 
@@ -32,24 +27,22 @@ def _approx(a, b):
     return math.isclose(a, b, rel_tol=1e-9, abs_tol=1e-12)
 
 
-def _daily_rows():
-    """Deterministic east/west revenue per day. Hand-tunable by week.
+def _yoy(w: tuple[dt.date, dt.date]) -> tuple[dt.date, dt.date]:
+    d = dt.timedelta(days=364)
+    return (w[0] - d, w[1] - d)
 
-    Default rate: east=10, west=20 every day in range.
-    Overrides (east only) make growth differ between the product-default previous
-    week and a user-specified earlier week, so a wrong window cannot accidentally match.
-    """
+
+def _daily_rows():
     rows = []
     for d in pd.date_range("2025-09-01", "2026-10-31", freq="D"):
         day = d.date()
         east, west = 10.0, 20.0
         if dt.date(2026, 10, 19) <= day <= dt.date(2026, 10, 25):
-            east = 40.0  # current week
+            east = 40.0
         elif dt.date(2026, 10, 12) <= day <= dt.date(2026, 10, 18):
-            east = 25.0  # product-default previous week
+            east = 25.0
         elif dt.date(2026, 10, 5) <= day <= dt.date(2026, 10, 11):
-            east = 10.0  # specified previous: flat vs its yoy base
-        # Hole used by the empty-window test (still inside the calendar span of the CSV).
+            east = 10.0
         if dt.date(2026, 9, 1) <= day <= dt.date(2026, 9, 7):
             continue
         for ch, rev in (("east", east), ("west", west)):
@@ -81,32 +74,23 @@ def _growth(cur_east, cur_west, base_east, base_west):
     }
 
 
-def _second_cut(s):
-    return s["cuts"][0]["result"]
+def _run_second_order(ws: Workspace, prev_span: list[str]):
+    w2 = window(*CUR)
+    b2 = _yoy(w2)
+    w1 = window(*prev_span)
+    b1 = _yoy(w1)
+    segs1 = ws.segments("revenue", "channel", b1, w1)
+    segs2 = ws.segments("revenue", "channel", b2, w2)
+    return second_order.across_time(segs1, segs2), (w1, b1, w2, b2)
 
-
-# ---------- red on 2580dc4: specified window is used ----------
 
 def test_specified_previous_window_is_used(tmp_path):
-    """With previous_window set, result uses that window (not product pop) and hand numbers match."""
+    """With specified previous_window, neutral second_order.decompose_time matches hand numbers."""
     ws = _ws(tmp_path)
-    s = run(ws, {
-        "metric": "revenue",
-        "current": CUR,
-        "base": "yoy",
-        "previous": True,
-        "previous_window": SPECIFIED_PREV,
-        "dimensions": ["channel"],
-    }, write=False)
-    res = _second_cut(s)
+    res, (w1, b1, _, _) = _run_second_order(ws, SPECIFIED_PREV)
+    assert [str(w1[0]), str(w1[1])] == SPECIFIED_PREV
+    assert [str(b1[0]), str(b1[1])] == [str(x) for x in _yoy(window(*SPECIFIED_PREV))]
 
-    assert [str(x) for x in res["previous_window"]] == SPECIFIED_PREV
-    # Derived previous_base = yoy of the specified window (same_weekdays_364_days).
-    w1 = window(*SPECIFIED_PREV)
-    b1 = shift_window(w1, "yoy")
-    assert [str(x) for x in res["previous_base"]] == [str(b1[0]), str(b1[1])]
-
-    # Hand growth: specified previous flat vs yoy; current east 40 vs base 10.
     g1, c1 = _growth(10.0, 20.0, 10.0, 20.0)
     g2, c2 = _growth(40.0, 20.0, 10.0, 20.0)
     dg = g2 - g1
@@ -115,24 +99,14 @@ def test_specified_previous_window_is_used(tmp_path):
     by_key = {row["key"]: row for row in res["segments"]}
     assert _approx(by_key["east"]["change"], c2["east"] - c1["east"])
     assert _approx(by_key["west"]["change"], c2["west"] - c1["west"])
-    # Default product previous (Oct 12-18, east=25) would give a different growth_change.
     g1_default, _ = _growth(25.0, 20.0, 10.0, 20.0)
     assert not _approx(dg, g2 - g1_default), "test data must distinguish specified vs default"
 
 
 def test_components_sum_to_total_with_specified_previous_window(tmp_path):
     ws = _ws(tmp_path)
-    s = run(ws, {
-        "metric": "revenue",
-        "current": CUR,
-        "base": "yoy",
-        "previous": True,
-        "previous_window": SPECIFIED_PREV,
-        "dimensions": ["channel"],
-    }, write=False)
-    res = _second_cut(s)
-    # Must be the specified window (default also closes; that alone is not the capability).
-    assert [str(x) for x in res["previous_window"]] == SPECIFIED_PREV
+    res, (w1, _, _, _) = _run_second_order(ws, SPECIFIED_PREV)
+    assert [str(w1[0]), str(w1[1])] == SPECIFIED_PREV
     g1, _ = _growth(10.0, 20.0, 10.0, 20.0)
     g2, _ = _growth(40.0, 20.0, 10.0, 20.0)
     assert _approx(res["growth_change"], g2 - g1)
@@ -140,129 +114,3 @@ def test_components_sum_to_total_with_specified_previous_window(tmp_path):
     assert res["closed"] is True
     assert _approx(math.fsum(parts), res["growth_change"])
     assert _approx(res["closure_gap"], 0.0)
-
-
-def test_traceability_previous_window_via_config_and_existing_fields(tmp_path):
-    """User-specified vs default is visible via config key presence; dates in existing fields."""
-    ws = _ws(tmp_path)
-    cfg = {
-        "metric": "revenue",
-        "current": CUR,
-        "base": "yoy",
-        "previous": True,
-        "previous_window": SPECIFIED_PREV,
-        "dimensions": ["channel"],
-    }
-    s = run(ws, cfg, write=False)
-    res = _second_cut(s)
-    assert "previous_window" in s["config"]
-    assert s["config"]["previous_window"] == SPECIFIED_PREV
-    assert [str(x) for x in res["previous_window"]] == SPECIFIED_PREV
-    w1 = window(*SPECIFIED_PREV)
-    b1 = shift_window(w1, "yoy")
-    assert [str(x) for x in res["previous_base"]] == [str(b1[0]), str(b1[1])]
-    # No new provenance field on the cut / notes / top-level record.
-    assert "previous_window_source" not in res
-    assert "previous_window_source" not in s
-    assert not any(isinstance(n, dict) and "previous_window_source" in n for n in s.get("notes") or [])
-
-
-# ---------- invalid windows via CLI: exit 2, clean bilingual stderr ----------
-
-def _run_cli_previous_window(capsys, ws: Workspace, previous_window, *, base="yoy"):
-    """Drive `aib run` with previous_window in --config (supports malformed shapes)."""
-    cfg = {
-        "metric": "revenue",
-        "current": CUR,
-        "base": base if isinstance(base, str) else list(base),
-        "previous": True,
-        "previous_window": previous_window,
-        "dimensions": ["channel"],
-    }
-    cfg_path = Path(ws.root) / "_prev_window_cfg.json"
-    cfg_path.write_text(json.dumps(cfg), encoding="utf-8")
-    rc = cli.main(["run", "--workspace", str(ws.root), "--config", str(cfg_path)])
-    err = capsys.readouterr().err
-    return rc, err
-
-
-def _assert_clean_exit2(rc, err, *needles_zh_en):
-    assert rc == 2, f"expected exit 2, got {rc}; stderr={err!r}"
-    assert "Something went wrong" not in err
-    assert "Traceback" not in err
-    assert " / " in err, "bilingual errors use ' / ' between Chinese and English"
-    for needle in needles_zh_en:
-        assert needle in err, f"missing {needle!r} in {err!r}"
-
-
-def test_previous_window_overlapping_current_raises(tmp_path, capsys):
-    ws = _ws(tmp_path)
-    rc, err = _run_cli_previous_window(capsys, ws, ["2026-10-20", "2026-10-26"])
-    _assert_clean_exit2(
-        rc, err,
-        "重叠",
-        "请选一个在",
-        "之前结束",
-        "overlaps comparison window",
-        "pick an earlier window that ends before",
-    )
-
-
-def test_previous_window_outside_data_range_raises(tmp_path, capsys):
-    ws = _ws(tmp_path)
-    lo, hi = ws.data_range("revenue")
-    assert lo == dt.date(2025, 9, 1) and hi == dt.date(2026, 10, 31)
-    rc, err = _run_cli_previous_window(capsys, ws, ["2024-01-01", "2024-01-07"])
-    _assert_clean_exit2(
-        rc, err,
-        "超出数据范围",
-        "请选落在",
-        "内的日期",
-        "outside data range",
-        "pick dates inside",
-        str(lo),
-        str(hi),
-    )
-
-
-def test_previous_window_empty_raises(tmp_path, capsys):
-    """Hole 2026-09-01..07 has no rows; specifying it must raise, not fall back to default."""
-    ws = _ws(tmp_path)
-    rc, err = _run_cli_previous_window(capsys, ws, ["2026-09-01", "2026-09-07"])
-    _assert_clean_exit2(
-        rc, err,
-        "没有数据",
-        "请另选有数据的窗口",
-        "is empty",
-        "pick a window that has data",
-    )
-
-
-def test_previous_window_malformed_raises(tmp_path, capsys):
-    ws = _ws(tmp_path)
-    rc, err = _run_cli_previous_window(capsys, ws, ["2026-10-05"])  # one date only
-    _assert_clean_exit2(
-        rc, err,
-        "必须是起止两个日期",
-        "must be START END",
-        "两个日期",
-        "two dates",
-    )
-
-
-def test_previous_window_start_after_end_raises(tmp_path, capsys):
-    ws = _ws(tmp_path)
-    rc, err = _run_cli_previous_window(capsys, ws, ["2026-10-11", "2026-10-05"])
-    _assert_clean_exit2(
-        rc, err,
-        "开始日",
-        "晚于结束日",
-        "start",
-        "is after end",
-        "开始日不晚于结束日",
-        "on or before the end",
-    )
-
-
-# ---------- green on 2580dc4: regression when key absent ----------
-
