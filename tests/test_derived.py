@@ -14,6 +14,20 @@ from aib import intake, sources
 from aib.workspace import Workspace
 
 
+def _confirm(ws, ans, **kw):
+    """intake.confirm, with main_table named when the folder has only one table (the caller names it; nothing is picked)."""
+    import json as _json
+    from pathlib import Path as _Path
+    ans = dict(ans)
+    if "main_table" not in ans:
+        tabs = _json.loads((_Path(ws) / "draft.json").read_text(encoding="utf-8"))["tables"]
+        if len(tabs) == 1:
+            ans["main_table"] = next(iter(tabs))
+    return intake.confirm(ws, ans, **kw)
+
+
+
+
 def _rng():
     return np.random.default_rng(5)
 
@@ -125,7 +139,7 @@ def test_the_unit_price_questions_are_asked_for_a_table_with_a_decimal_and_a_who
     assert set(_q(d, "sum_columns")["options"]) == {"weekend_nights", "week_nights"}
     assert "unit_price_times" not in [q["id"] for q in d["questions"]]          # asked once a unit price is picked
     with pytest.raises(intake.NeedsAnswers) as need:
-        intake.confirm(tmp_path / "ws", _answers(d, unit_price="rate", sum_columns=["weekend_nights", "week_nights"]))
+        _confirm(tmp_path / "ws", _answers(d, unit_price="rate", sum_columns=["weekend_nights", "week_nights"]))
     times = [o["value"] if isinstance(o, dict) else o for o in need.value.questions[0]["options"]]
     assert need.value.ids == ["unit_price_times"] and "sum_columns" in times and "week_nights" in times
 
@@ -135,7 +149,7 @@ def test_a_unit_price_is_picked_in_its_own_question_and_is_not_offered_as_an_amo
     assert not [q["id"] for q in d["questions"] if q["id"].startswith("role:")]
     offered = [o["value"] for o in _q(d, "measure_columns")["options"]]
     assert "rate" in offered and "week_nights" in offered                       # selectable, and then its role is not asked:
-    r = intake.confirm(tmp_path / "ws", _answers(d, unit_price="rate", unit_price_times="week_nights",
+    r = _confirm(tmp_path / "ws", _answers(d, unit_price="rate", unit_price_times="week_nights",
                                                  measure_columns=["rate", "week_nights"]))
     assert r["problems"] == [] and "rate" not in Workspace(tmp_path / "ws").metrics       # a unit price is multiplied, never added
 
@@ -144,7 +158,7 @@ def test_room_revenue_is_the_rate_times_the_nights_and_the_average_rate_is_weigh
     frame = _stays()
     d = _init(tmp_path, frame)
     ws = tmp_path / "ws"
-    r = intake.confirm(ws, _answers(d, sum_columns=["weekend_nights", "week_nights"], unit_price="rate", unit_price_times="sum_columns"))
+    r = _confirm(ws, _answers(d, sum_columns=["weekend_nights", "week_nights"], unit_price="rate", unit_price_times="sum_columns"))
     assert r["problems"] == []
     k, nights = _kept(frame)
     W = Workspace(ws)
@@ -161,18 +175,18 @@ def test_a_unit_price_cannot_also_be_money_in(tmp_path):
     d = _init(tmp_path, _stays())
     bad = _answers(d, sum_columns=["weekend_nights", "week_nights"], unit_price="rate", unit_price_times="sum_columns", **{"role:rate": "amount"})
     with pytest.raises(ValueError, match="rate"):
-        intake.confirm(tmp_path / "ws", bad)
+        _confirm(tmp_path / "ws", bad)
 
 
 def test_a_unit_price_without_the_column_it_multiplies_is_refused(tmp_path):
     d = _init(tmp_path, _stays())
     with pytest.raises(ValueError, match="multipl"):
-        intake.confirm(tmp_path / "ws", _answers(d, unit_price="rate"))
+        _confirm(tmp_path / "ws", _answers(d, unit_price="rate"))
 
 
 def test_the_derived_columns_are_recorded_in_the_source(tmp_path):
     d = _init(tmp_path, _stays())
-    intake.confirm(tmp_path / "ws", _answers(d, sum_columns=["weekend_nights", "week_nights"], unit_price="rate", unit_price_times="sum_columns"))
+    _confirm(tmp_path / "ws", _answers(d, sum_columns=["weekend_nights", "week_nights"], unit_price="rate", unit_price_times="sum_columns"))
     spec = Workspace(tmp_path / "ws").project["sources"]["stays"]
     assert [x["op"] for x in spec["derive_columns"]] == ["add", "mul"]
     assert spec["derive_columns"][1]["columns"] == ["rate", "nights"]
