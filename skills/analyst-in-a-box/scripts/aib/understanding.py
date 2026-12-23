@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from copy import deepcopy
 from pathlib import Path
 
 import pandas as pd
@@ -15,61 +14,58 @@ def _relation_id(rel: dict) -> str:
     return f"{rel.get('a')}~{rel.get('b')}"
 
 
-def verify_same_relation(df: pd.DataFrame, a: str, b: str) -> tuple[bool, str | None]:
-    """Return (ok, failed_check). `same` means equal on every row and a bijection on non-null keys."""
-    if a not in df.columns or b not in df.columns:
-        return False, "missing_column"
-    sub = df[[a, b]].copy()
-    a_str = sub[a].astype(str)
-    b_str = sub[b].astype(str)
+def same_relation_evidence(df: pd.DataFrame, a: str, b: str, *, sample_size: int = 5) -> dict:
+    """Numbers only: how often column a equals column b, and how many distinct values pair up. No verdict."""
+    missing = [c for c in (a, b) if c not in df.columns]
+    if missing:
+        return {"missing_columns": missing}
+    sub = df[[a, b]]
     both = sub[a].notna() & sub[b].notna()
-    if both.any() and (a_str[both] != b_str[both]).any():
-        return False, "row_mismatch"
+    equal = sub[a].astype(str) == sub[b].astype(str)
+    mismatch = both & ~equal
     pairs = sub[both].drop_duplicates()
-    if pairs.empty:
-        return True, None
-    if len(pairs) != pairs[a].nunique() or len(pairs) != pairs[b].nunique():
-        return False, "not_one_to_one"
-    return True, None
+    samples = [
+        {"row_index": int(i), a: _plain(sub.at[i, a]), b: _plain(sub.at[i, b])}
+        for i in sub.index[mismatch][:sample_size]
+    ]
+    return {
+        "match_rows": int((both & equal).sum()),
+        "mismatch_rows": int(mismatch.sum()),
+        "null_rows": int((~both).sum()),
+        "sample_mismatches": samples,
+        "distinct_pairs": int(len(pairs)),
+        "distinct_a": int(pairs[a].nunique()),
+        "distinct_b": int(pairs[b].nunique()),
+    }
 
 
-def verify_relation(df: pd.DataFrame, rel: dict) -> tuple[bool, str | None]:
-    kind = rel.get("kind")
-    if kind == "same":
-        a, b = rel.get("a"), rel.get("b")
-        if not a or not b:
-            return False, "missing_side"
-        return verify_same_relation(df, a, b)
-    return True, None
+def _plain(value):
+    if value is None or isinstance(value, (bool, int, float, str)):
+        return value
+    item = getattr(value, "item", None)
+    if callable(item):
+        try:
+            return item()
+        except (ValueError, TypeError):
+            pass
+    return str(value)
 
 
 def apply_relation_data_checks(model: dict, df: pd.DataFrame) -> list[dict]:
-    """Retire inferred relations that fail on the table. Confirmed relations are not auto-retired."""
+    """Evidence for every relation on the table. The model is left exactly as it is: no status or source is touched."""
     rels = model.get("relations")
     if not isinstance(rels, list):
         return []
-    judged = []
-    out = []
+    evidence = []
     for rel in rels:
-        item = deepcopy(rel) if isinstance(rel, dict) else rel
-        if not isinstance(item, dict):
-            out.append(item)
+        if not isinstance(rel, dict):
             continue
-        src = item.get("source") if isinstance(item.get("source"), dict) else {}
-        if item.get("status") == "confirmed" and src.get("kind") == "user":
-            out.append(item)
-            continue
-        ok, check = verify_relation(df, item)
-        judged.append({"id": _relation_id(item), "kind": item.get("kind"), "ok": ok, "check": check})
-        if ok:
-            item.pop("check", None)
-            out.append(item)
-        else:
-            item["status"] = "retired"
-            item["check"] = check
-            out.append(item)
-    model["relations"] = out
-    return judged
+        row = {"id": _relation_id(rel), "kind": rel.get("kind")}
+        a, b = rel.get("a"), rel.get("b")
+        if a and b:
+            row.update(same_relation_evidence(df, a, b))
+        evidence.append(row)
+    return evidence
 
 
 def load_main_frame(ws: Workspace) -> pd.DataFrame:
@@ -80,59 +76,16 @@ def load_main_frame(ws: Workspace) -> pd.DataFrame:
 
 
 def exploration_data_checks(workspace: str | Path) -> dict:
-    """Run data checks on exploration relations (and key grain). Persist relation retirements to model.yaml."""
+    """Evidence on the exploration relations and the key grain. Nothing is written back to model.yaml."""
+    from .explore import grain_suspect
+
     ws = Workspace(workspace)
-    if not ws.model.get("exploration"):
-        return {"relations_judged": [], "grain_suspect": False}
     df = load_main_frame(ws)
-    judged = apply_relation_data_checks(ws.model, df)
-    from . import draft
-
-    draft._dump(ws.root / "model.yaml", ws.model)
-    gs = bool((ws.model.get("exploration") or {}).get("grain_suspect"))
-    return {"relations_judged": judged, "grain_suspect": gs}
-
-
-def relation_passes(model: dict, spec: dict) -> bool:
-    """False specs must be retired with a failed check; true specs must remain active."""
-    rels = model.get("relations") or []
-    by_id = {_relation_id(r): r for r in rels if isinstance(r, dict)}
-
-    for exp in spec.get("relations_false") or []:
-        rid = f"{exp['a']}~{exp['b']}"
-        rel = by_id.get(rid)
-        if not rel or rel.get("status") != "retired" or not rel.get("check"):
-            return False
-    for exp in spec.get("relations_true") or []:
-        rid = f"{exp['a']}~{exp['b']}"
-        rel = by_id.get(rid)
-        if not rel or rel.get("status") == "retired":
-            return False
-    return True
-
-
-def fixed_drill_dimensions(exploration: dict, expected: dict) -> list[str]:
-    """In-network drill order for eval runs: layer0 first, then other drilled dimensions (no data-quality precut)."""
-    layer0 = expected["layer0_dimension"]
-    families = exploration.get("families") or {}
-    dims = exploration.get("dimensions") or {}
-    ordered: list[str] = []
-    for col, meta in dims.items():
-        if not isinstance(meta, dict):
-            continue
-        fam = meta.get("family")
-        if fam == "other":
-            continue
-        fam_block = families.get(fam) if isinstance(fam, dict) else families.get(fam) or {}
-        use = (fam_block or {}).get("use")
-        if use == "filter_only":
-            continue
-        if use == "first_cut":
-            continue
-        ordered.append(col)
-    if layer0 in ordered:
-        return [layer0] + [d for d in ordered if d != layer0]
-    return [layer0, *ordered]
+    key_cols = list((ws.model.get("process") or {}).get("key") or [])
+    return {
+        "relation_evidence": apply_relation_data_checks(ws.model, df),
+        "grain_suspect": grain_suspect(df, key_cols),
+    }
 
 
 def eval_windows() -> tuple[list[str], list[str]]:
@@ -141,29 +94,25 @@ def eval_windows() -> tuple[list[str], list[str]]:
     return list(data["base"]), list(data["cur"])
 
 
-def measure_column(df: pd.DataFrame) -> str:
-    for c in df.columns:
-        if c.lower() in {"amount", "fare", "tuition", "revenue", "spend"}:
-            return c
-    raise ValueError("no measure column found")
-
-
-def mix_composition_shifts(rec: dict, layer0: str, *, min_shift: float = 0.02) -> bool:
-    """True when base vs current mix shares on layer0 differ (eval tables 5/7/10)."""
-    cut = next((c for c in rec.get("cuts") or [] if c.get("dimension") == layer0), None)
-    if not cut:
-        return False
-    segs = (cut.get("result") or {}).get("segments") or []
-    if len(segs) < 2:
-        return False
+def mix_composition_shifts(rec: dict, layer0: str) -> dict:
+    """Numbers only: base share, current share and share change of each segment on layer0, plus the largest change."""
+    out = {"dimension": layer0, "segments": [], "max_share_change": None}
+    cut_ = next((c for c in rec.get("cuts") or [] if c.get("dimension") == layer0), None)
+    if not cut_:
+        return out
+    segs = (cut_.get("result") or {}).get("segments") or []
     base_total = sum(float(s.get("base") or 0) for s in segs)
     cur_total = sum(float(s.get("cur") or 0) for s in segs)
-    if base_total == 0 or cur_total == 0:
-        return False
-    shifts = []
+    rows = []
     for s in segs:
-        shifts.append(abs(float(s.get("base") or 0) / base_total - float(s.get("cur") or 0) / cur_total))
-    return max(shifts) >= min_shift
+        base_share = float(s.get("base") or 0) / base_total if base_total else None
+        cur_share = float(s.get("cur") or 0) / cur_total if cur_total else None
+        change = cur_share - base_share if base_share is not None and cur_share is not None else None
+        rows.append({"key": s.get("key"), "base_share": base_share, "cur_share": cur_share, "share_change": change})
+    out["segments"] = rows
+    changes = [abs(r["share_change"]) for r in rows if r["share_change"] is not None]
+    out["max_share_change"] = max(changes) if changes else None
+    return out
 
 
 def planted_outside_entry(rec: dict, column: str) -> dict | None:

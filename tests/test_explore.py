@@ -45,29 +45,15 @@ def _run_explore_cli(ws: Path, exploration_path: Path, depth: str = "full"):
     return code, json.loads(buf.getvalue())
 
 
-def test_explore_other_too_large_raises(tmp_path):
-    ws = _minimal_ws(tmp_path, UNDERSTANDING / "08_course_enrolments")
-    exp = yaml.safe_load((UNDERSTANDING / "08_course_enrolments" / "exploration.yaml").read_text(encoding="utf-8"))
-    # exploration fixture respects cap; inflate other deliberately
-    exp["families"]["other"]["columns"] = list(yaml.safe_load(
-        (UNDERSTANDING / "08_course_enrolments" / "expected.yaml").read_text(encoding="utf-8")
-    )["cut_eligible_columns"])
-    bad = tmp_path / "bad.yaml"
-    bad.write_text(yaml.safe_dump(exp), encoding="utf-8")
-    with pytest.raises(explore.ExploreError) as ei:
-        explore.explore(ws, bad)
-    assert ei.value.error_id == "other_too_large"
-
-
 def test_explore_invalid_missing_column(tmp_path):
     ws = _minimal_ws(tmp_path, UNDERSTANDING / "01_retail_orders")
-    exp = {"process": {"key": ["missing_id"]}, "must_answer": {k: {} for k in explore.MUST_ANSWER_KEYS}, "premortem": {"en": "x"},
-           "families": {}}
+    exp = {"process": {"key": ["missing_id"]}, "families": {}}
     bad = tmp_path / "bad.yaml"
     bad.write_text(yaml.safe_dump(exp), encoding="utf-8")
     with pytest.raises(explore.ExploreError) as ei:
         explore.explore(ws, bad)
     assert ei.value.error_id == "exploration_invalid"
+    assert "missing_id" in str(ei.value)
 
 
 def test_explore_travel_fixture_stores_draft_and_card(tmp_path):
@@ -75,21 +61,22 @@ def test_explore_travel_fixture_stores_draft_and_card(tmp_path):
     ws = _minimal_ws(tmp_path, fix)
     out = explore.explore(ws, fix / "exploration.yaml")
     assert (ws / "card.yaml").exists()
-    assert out["grain_suspect"] is False
+    assert out["grain_suspect"]["duplicate_rows"] == 0
     model = yaml.safe_load((ws / "model.yaml").read_text(encoding="utf-8"))
     assert model["exploration"]["stage"] == "E1"
-    assert model["industry"]["suggested"] == "travel"
     assert "route" in (model.get("dimension_fields") or {})
     proj = yaml.safe_load((ws / "project.yaml").read_text(encoding="utf-8"))
     assert proj["onboarding"]["E1_exploration"] is True
 
 
-def test_explore_retail_fixture_suggests_retail_ecommerce(tmp_path):
+def test_explore_records_industry_exactly_as_written_in_the_file(tmp_path):
     fix = UNDERSTANDING / "01_retail_orders"
     ws = _minimal_ws(tmp_path, fix)
+    written = yaml.safe_load((fix / "exploration.yaml").read_text(encoding="utf-8"))["industry"]
     explore.explore(ws, fix / "exploration.yaml")
     model = yaml.safe_load((ws / "model.yaml").read_text(encoding="utf-8"))
-    assert model["industry"]["suggested"] == "retail e-commerce"
+    assert model["industry"]["suggested"] == written["suggested"]
+    assert model["industry"]["template"] == written["template"]
 
 
 def test_explore_generic_table_no_forced_industry(tmp_path):
