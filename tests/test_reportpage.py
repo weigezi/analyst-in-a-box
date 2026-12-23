@@ -2,12 +2,18 @@
 
 from __future__ import annotations
 
+import difflib
 import json
 import re
+import shutil
 from pathlib import Path
 
 from aib import netpage, reportpage
-from aib.run import fingerprint
+from aib.run import fingerprint, run, sanitize_record_for_write
+from aib.workspace import Workspace
+
+ROOT = Path(__file__).absolute().parent.parent
+DEMO_WORKSPACE = ROOT / "demo" / "store" / "workspace"
 
 HISTORY = [
     {"period_label": "P-A", "change": 1.5},
@@ -273,13 +279,55 @@ def test_page_is_still_built_with_the_markdown_passed_through_when_data_is_marke
             "A second paragraph that must survive untouched.",
         ):
             assert sentence in html
-        assert html.count("<h2") == plain["html"].count("<h2")  # same sections as a page with clean data
+        # same headings of every level (h1-h6) as a page with clean data
+        assert re.findall(r"<h[1-6][\s>]", html) == re.findall(r"<h[1-6][\s>]", plain["html"])
+        assert len(re.findall(r"<h[1-6][\s>]", html)) >= 4  # title, body title, two sections, check title: all counted
         assert "Section one" in html and "Section two" in html
         # the failed check row is shown, with its extra field as key=value
         assert "parts_add_up" in html and "quality=suspect" in html
         # no banner, no yellow tag, no "blocked" wording added by the packer
         _assert_no_banners(html)
         assert "blocked" not in html.lower().replace("blocked_banner", "")
+
+
+def test_data_suspect_page_has_no_visible_word_the_clean_page_does_not_have_except_the_check_field():
+    """Page text, tags removed: a page for data marked suspect reads word for word like the clean page.
+
+    The same fictional report block goes in twice. The only difference in the input is one extra field on the
+    check row (quality=suspect). The only words allowed to appear are that field's column header and its value.
+    Nothing may be removed, replaced or added anywhere else, in either language.
+    """
+    clean_check = dict(UNMATCHED_CHECK)
+    suspect_check = dict(UNMATCHED_CHECK, quality="suspect")
+    for lang in ("zh", "en"):
+        clean = reportpage.render_report_html(title="Neutral", markdown=SUSPECT_NOTE_MD, checks=[clean_check], lang=lang)["html"]
+        suspect = reportpage.render_report_html(title="Neutral", markdown=SUSPECT_NOTE_MD, checks=[suspect_check], lang=lang)["html"]
+        clean_words = _visible(clean).split()
+        suspect_words = _visible(suspect).split()
+        header_words = reportpage.UI[lang]["other"].split()
+        inserted = []
+        for op, i1, i2, j1, j2 in difflib.SequenceMatcher(None, clean_words, suspect_words, autojunk=False).get_opcodes():
+            if op == "equal":
+                continue
+            assert op == "insert", f"{lang}: words were {op}d: {clean_words[i1:i2]} -> {suspect_words[j1:j2]}"
+            inserted.append(suspect_words[j1:j2])
+        # one insert is the new column header, the other is the new cell value
+        assert inserted == [header_words, ["quality=suspect"]], f"{lang}: unexpected added words: {inserted}"
+        # the AI's own text is where it was: before the check table, word for word
+        body_words = _visible(SUSPECT_NOTE_MD.replace("#", " ")).split()
+        assert " ".join(body_words) in " ".join(suspect_words)
+
+
+def test_clean_page_text_is_exactly_what_the_markdown_and_the_check_row_say():
+    """The same comparison alone cannot see an addition made to both pages, so the clean page is pinned too."""
+    md = "Only this line."
+    words = " ".join(_visible(reportpage.render_report_html(title="Neutral", markdown=md, checks=[MATCHED_CHECK], lang="en")["html"]).split())
+    ui = reportpage.UI["en"]
+    assert words == (
+        "Neutral · Analysis report Neutral Report body Only this line. "
+        f"{ui['checks_title']} {ui['check']} {ui['got']} {ui['want']} {ui['gap']} {ui['closed']} "
+        f"parts_add_up 10.0 10.0 0.0 {ui['closed_yes']}"
+    )
 
 
 def test_html_has_no_remote_resources_and_can_stand_alone(tmp_path):
@@ -375,6 +423,22 @@ def test_fingerprint_stable_without_created_at():
     rec3 = dict(rec)
     rec3["cuts"] = [{"dimension": "d", "keys": ["a", "c"]}]
     assert fingerprint(rec3) != fp  # content still counts
+
+
+def test_stored_fingerprint_equals_the_one_recomputed_from_a_real_run_record(tmp_path):
+    """A real run on the fictional demo workspace; the record is taken as the writer saves it (non-finite floats
+    scrubbed, strict JSON), read back, and its fingerprint recomputed without the stored one."""
+    root = tmp_path / "ws"
+    shutil.copytree(DEMO_WORKSPACE, root, ignore=shutil.ignore_patterns("runs", "regressions", "corrections.jsonl", "docs"))
+    state = run(Workspace(root), {"metric": "revenue", "current": ["2026-10-19", "2026-10-25"], "base": "yoy"}, write=False)
+    sanitize_record_for_write(state)
+    saved = tmp_path / "record.json"
+    saved.write_text(json.dumps(state, ensure_ascii=False, indent=1, allow_nan=False, default=str), encoding="utf-8")
+    record = json.loads(saved.read_text(encoding="utf-8"))
+    assert len(record["fingerprint"]) == 12
+    assert record["fingerprint"] == fingerprint(record)
+    changed = dict(record, cuts=[*record["cuts"], {"dimension": "extra", "keys": ["x"]}])
+    assert fingerprint(changed) != record["fingerprint"]  # the recompute is not a constant
 
 
 def test_intake_empty_list_answer_counts_as_answered(tmp_path):
