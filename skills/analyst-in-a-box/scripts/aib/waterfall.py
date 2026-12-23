@@ -3,10 +3,11 @@
 The caller passes the member list; this module only computes:
 
 - exclusive (incremental) allocation, so overlapping contribution is counted once
-- one residual step, always present, so steps + residual add up to the net change
+- on the cross-dimension waterfall (allocate_exclusive_steps): one residual step, always present, so steps +
+  residual add up to the net change
 - signed share of the net change per step (shares including residual sum to 1.0)
-- per-dimension detail waterfalls on request (the caller passes `keep`; without it nothing is merged, and a merged
-  tail is always listed in full, see contribution_steps)
+- per-dimension detail waterfalls on request (the caller passes `keep`; without it nothing is merged, a merged tail
+  is always listed in full, and when nothing is merged there is no "other" (residual) step at all, see contribution_steps)
 
 It does not choose members, does not fall back to another cut, does not write
 sentences, and does not block or refuse a chart. Whether a decomposition is good
@@ -142,7 +143,9 @@ def contribution_steps(result: dict, *, dimension: str, keep: int | None = None,
 
     `keep` is the AI's own choice and has no default. Not given: every value is a step and nothing is merged.
     Given: it must be a positive integer (anything else raises params.BadParam naming it); the largest |value|
-    steps stay and the rest are merged into the one residual step. That step never hides what it merged:
+    steps stay and the rest are merged into one residual ("other") step, which exists only when something was merged:
+    with no `keep`, or `keep` at or above the number of values, there is no residual step at all.
+    That step never hides what it merged:
     `others` counts the values, `keys` and `merged` list every one of them with its own value and its signed
     share of the net change, and its own `share_of_net` is the merged share of the total.
     """
@@ -150,7 +153,7 @@ def contribution_steps(result: dict, *, dimension: str, keep: int | None = None,
     vf = _value_field(result)
     segs = list(result.get("segments") or [])
     segs = sorted(segs, key=lambda x: abs(x.get(vf) or 0.0), reverse=True)
-    # No keep passed: keep every item, merge nothing. keep passed: merge the rest into residual.
+    # No keep passed: keep every item, merge nothing. keep passed: merge the rest into residual (only if any).
     top, rest = (segs, []) if keep is None else (segs[:keep], segs[keep:])
     steps = []
     for x in top:
@@ -161,15 +164,15 @@ def contribution_steps(result: dict, *, dimension: str, keep: int | None = None,
             "value": val,
             "residual": False,
         })
-    residual_value = math.fsum(float(x.get(vf) or 0.0) for x in rest)
-    steps.append({
-        "label_key": None,
-        "dimension": dimension,
-        "value": residual_value,
-        "others": len(rest),
-        "residual": True,
-        "keys": [x.get("key") for x in rest],
-    })
+    if rest:   # nothing merged, no "other" step
+        steps.append({
+            "label_key": None,
+            "dimension": dimension,
+            "value": math.fsum(float(x.get(vf) or 0.0) for x in rest),
+            "others": len(rest),
+            "residual": True,
+            "keys": [x.get("key") for x in rest],
+        })
     base = result["total_base"] if result.get("operator") == "additive" else result.get("rate_base")
     cur = result["total_cur"] if result.get("operator") == "additive" else result.get("rate_cur")
     if result.get("operator") == "additive":
@@ -188,7 +191,8 @@ def contribution_steps(result: dict, *, dimension: str, keep: int | None = None,
         for s in steps:
             s["share_of_net_note"] = net_note   # the values stay as they are; the note says how to read them
     step_movement = math.fsum(abs(s["value"]) for s in steps)
-    steps[-1]["merged"] = [_merged_item(x, vf, net, net_note, step_movement) for x in rest]
+    if rest:
+        steps[-1]["merged"] = [_merged_item(x, vf, net, net_note, step_movement) for x in rest]
     values = [s["value"] for s in steps]
     share_sum = math.fsum(s["share_of_net"] for s in steps)
     if result.get("operator") == "additive":
