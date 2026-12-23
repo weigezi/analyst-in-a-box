@@ -245,12 +245,7 @@ def test_missing_one_column_cli_exit_2(tmp_path):
     code, out, err = _cli(["calc", "add", "--input", str(path)])
     text = (out + err).strip()
     assert code == 2
-    assert "missing required column(s):" in text
-    named = text.split(":", 1)[1].strip()
-    assert "当期" in named
-    assert "基期" not in named
-    assert "维度" not in named
-    assert "维度值" not in named
+    assert text == "缺少必填列：当期"  # Judge 必改 3: fixed Chinese sentence
 
 
 def test_missing_two_columns_cli_exit_2(tmp_path):
@@ -262,9 +257,7 @@ def test_missing_two_columns_cli_exit_2(tmp_path):
     code, out, err = _cli(["calc", "add", "--input", str(path)])
     text = (out + err).strip()
     assert code == 2
-    assert "missing required column(s):" in text
-    named = text.split(":", 1)[1]
-    assert "基期" in named and "当期" in named
+    assert text == "缺少必填列：基期、当期"  # Judge 必改 3
 
 
 def test_non_numeric_reports_row_and_column_exit_2(tmp_path):
@@ -277,19 +270,17 @@ def test_non_numeric_reports_row_and_column_exit_2(tmp_path):
         ],
     )
     code, out, err = _cli(["calc", "add", "--input", str(path)])
-    text = (out + err)
     assert code == 2
-    assert "基期" in text
-    # row index: second data row — implementations may use 1-based data row or 2 (with header)
-    assert "2" in text or "row 2" in text.lower() or "第2" in text or "行" in text
+    assert out == ""
+    # Judge 必改 5: exact sentence; N counts data rows from 1 (header not counted), same as growth.
+    assert err == "第 2 行 基期 不是数字：nope\n"
 
 
 def test_empty_table_exit_2(tmp_path):
     path = _write_csv(tmp_path / "empty.csv", ADD_HEADERS, [])
     code, out, err = _cli(["calc", "add", "--input", str(path)])
-    text = (out + err).lower()
     assert code == 2
-    assert "empty" in text or "空" in (out + err)
+    assert err == "表为空：没有数据行\n"  # Judge 必改 3
 
 
 def test_ratio_above_one_computes_no_block():
