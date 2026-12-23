@@ -108,12 +108,12 @@ def test_bar_top_k_merges_tail_and_keeps_the_sum():
     result = render_bar_svg(rows, title="parts", lang="zh", top_k=2)
     assert result["missing_columns"] == []
     assert result["row_count"] == 3
-    texts = "".join(_svg_texts(result["svg"]))
-    assert "a" in texts and "b" in texts
-    assert "其余 3 项" in texts
-    assert "c" not in texts and "d" not in texts and "e" not in texts
-    # Remaining values 3 + 2 + (-1) = 4; the merged bar keeps the original total 6.
-    assert re.search(r"[+\u2212-]?4(\.0+)?", texts)
+    texts_list = _svg_texts(result["svg"])
+    # Title, then label and value text for each drawn row, in order. The merged
+    # row's value is 3 + 2 + (-1) = 4; with 10 and -8 kept, the total stays 6.
+    assert texts_list == ["parts", "a", "+10.00", "b", "\u22128.00", "其余 3 项", "+4.00"]
+    shown = [float(t.replace("\u2212", "-")) for t in texts_list[2::2]]
+    assert sum(shown) == pytest.approx(sum(r["value"] for r in rows))
 
 
 def test_bar_top_k_english_other_label():
