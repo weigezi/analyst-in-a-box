@@ -8,10 +8,11 @@ from __future__ import annotations
 
 import datetime as dt
 import inspect
+from pathlib import Path
 
 import pytest
 
-from aib import narrative
+from aib import defaults, narrative
 
 OUTPUT_KEYS = {
     "candidate_day",
@@ -20,6 +21,7 @@ OUTPUT_KEYS = {
     "shift_in_sd",
     "n_days",
     "missing_columns",
+    "missing_points",
 }
 START = dt.date(2024, 1, 1)
 
@@ -155,13 +157,67 @@ def test_unsorted_days_are_ordered_before_the_split():
     assert out["mean_after"] == pytest.approx(8.0)
 
 
-def test_fourteen_valid_days_is_enough_to_name_a_candidate():
-    rows = _rows_from_gaps(_alternating_step(7, 7, 0.0, 4.0, noise=0.2))
-    out = narrative.onset(rows)
-    assert out["n_days"] == 14
-    assert out["candidate_day"] is not None
-    assert out["mean_before"] is not None
-    assert out["mean_after"] is not None
+def test_two_valid_days_is_enough_to_name_a_candidate():
+    out = narrative.onset(_rows_from_gaps([1.0, 4.0]))
+    assert out["n_days"] == 2
+    assert out["candidate_day"] == _day(1)
+    assert out["mean_before"] == pytest.approx(1.0)
+    assert out["mean_after"] == pytest.approx(4.0)
+    assert out["shift_in_sd"] is None  # no residual spread with one point per side
+    assert out["missing_points"] == {"before": 0, "after": 0}
+
+
+@pytest.mark.parametrize(
+    "n, k",
+    [(2, 1), (3, 1), (3, 2), (5, 1), (5, 4), (10, 1), (10, 9), (12, 3), (20, 2), (20, 18), (30, 5), (30, 25)],
+)
+def test_split_is_found_at_any_position_with_one_point_on_each_side(n, k):
+    # Noise-free step: only the true split has zero within-segment error, wherever it sits.
+    out = narrative.onset(_rows_from_gaps([0.0] * k + [10.0] * (n - k)))
+    assert out["candidate_day"] == _day(k)
+    assert out["mean_before"] == pytest.approx(0.0)
+    assert out["mean_after"] == pytest.approx(10.0)
+    assert out["n_days"] == n
+    assert out["missing_points"] == {"before": 0, "after": 0}
+
+
+def test_early_step_before_day_seven_is_not_cut_off():
+    out = narrative.onset(_rows_from_gaps(_alternating_step(3, 17, 0.0, 6.0, noise=0.2)))
+    assert out["candidate_day"] == _day(3)
+    assert out["mean_after"] == pytest.approx(6.0)
+
+
+def test_late_step_inside_the_last_three_days_is_not_cut_off():
+    out = narrative.onset(_rows_from_gaps(_alternating_step(18, 2, 0.0, 6.0, noise=0.2)))
+    assert out["candidate_day"] == _day(18)
+    assert out["mean_before"] == pytest.approx(0.0)
+
+
+def test_last_single_day_can_be_the_after_segment():
+    out = narrative.onset(_rows_from_gaps([0.0] * 9 + [7.0]))
+    assert out["candidate_day"] == _day(9)
+    assert out["mean_after"] == pytest.approx(7.0)
+
+
+def test_n_days_is_passed_through_for_any_length():
+    for n in (2, 5, 13, 14, 15, 40):
+        out = narrative.onset(_rows_from_gaps([float(i % 3) for i in range(n)]))
+        assert out["n_days"] == n
+        assert out["candidate_day"] is not None
+
+
+def test_no_fourteen_day_constant_and_no_window_default():
+    assert not hasattr(narrative, "MIN_VALID_DAYS")
+    params = inspect.signature(narrative.onset).parameters
+    assert list(params) == ["rows"]
+    assert all(p.default is inspect.Parameter.empty for p in params.values())
+
+
+def test_onset_threshold_params_are_gone_from_defaults_and_demo_config():
+    assert "onset_lookback_weeks" not in defaults.PARAMS
+    assert "onset_min_shift_sd" not in defaults.PARAMS
+    rules = Path(__file__).resolve().parents[1] / "demo" / "intake" / "workspace" / "rules.yaml"
+    assert "onset_" not in rules.read_text(encoding="utf-8")
 
 
 def test_gap_is_cur_minus_base_not_the_raw_level():
@@ -210,6 +266,7 @@ def test_module_source_has_no_old_judgment_imports_or_threshold():
         "ongoing_findings",
         "decomposition_sentence",
         "onset_min_shift_sd",
+        "MIN_VALID_DAYS",
         "rest_verdict",
         '"found"',
     ):
@@ -255,30 +312,54 @@ def test_missing_columns_response_has_no_calculator_fields():
         assert key not in out
 
 
-def test_five_days_returns_candidate_none_without_raising():
-    rows = _rows_from_gaps([0.1, -0.1, 0.2, 0.0, -0.2])
-    out = narrative.onset(rows)
+def test_one_valid_day_reports_one_point_missing_after_and_does_not_raise():
+    out = narrative.onset(_rows_from_gaps([0.4]))
+    assert out["n_days"] == 1
     assert out["candidate_day"] is None
     assert out["mean_before"] is None
     assert out["mean_after"] is None
     assert out["shift_in_sd"] is None
-    assert out["n_days"] == 5
     assert out["missing_columns"] == []
+    assert out["missing_points"] == {"before": 0, "after": 1}
 
 
-def test_thirteen_days_returns_candidate_none():
+def test_no_valid_day_reports_one_point_missing_on_each_side():
+    out = narrative.onset(_rows_from_gaps([None, None, None]))
+    assert out["n_days"] == 0
+    assert out["candidate_day"] is None
+    assert out["missing_points"] == {"before": 1, "after": 1}
+
+
+def test_missing_points_are_counts_only_and_zero_when_the_split_exists():
+    out = narrative.onset(_rows_from_gaps([0.1, 0.2, 0.3]))
+    assert out["missing_points"] == {"before": 0, "after": 0}
+    short = narrative.onset(_rows_from_gaps([0.1]))
+    assert set(short["missing_points"]) == {"before", "after"}
+    assert all(type(v) is int for v in short["missing_points"].values())
+
+
+def test_five_days_still_names_a_candidate():
+    out = narrative.onset(_rows_from_gaps([0.1, -0.1, 0.2, 5.0, 5.2]))
+    assert out["n_days"] == 5
+    assert out["candidate_day"] == _day(3)
+    assert out["mean_before"] == pytest.approx(0.0666666667)
+    assert out["mean_after"] == pytest.approx(5.1)
+    assert out["missing_points"] == {"before": 0, "after": 0}
+
+
+def test_thirteen_days_still_names_a_candidate():
     rows = _rows_from_gaps(_alternating_step(7, 6, 0.0, 3.0, noise=0.2))
     out = narrative.onset(rows)
     assert out["n_days"] == 13
-    assert out["candidate_day"] is None
-    assert out["shift_in_sd"] is None
+    assert out["candidate_day"] == _day(7)
+    assert out["mean_after"] == pytest.approx(3.0)
+    assert out["shift_in_sd"] is not None
 
 
-def test_short_series_still_reports_n_days():
-    rows = _rows_from_gaps([1.0, 1.1, 0.9])
-    out = narrative.onset(rows)
+def test_three_days_reports_n_days_and_a_candidate():
+    out = narrative.onset(_rows_from_gaps([1.0, 1.1, 0.9]))
     assert out["n_days"] == 3
-    assert out["candidate_day"] is None
+    assert out["candidate_day"] is not None
 
 
 def test_flat_zero_variance_series_returns_shift_none_without_division_error():
@@ -306,6 +387,7 @@ def test_all_null_values_returns_candidate_none():
     assert out["candidate_day"] is None
     assert out["shift_in_sd"] is None
     assert out["missing_columns"] == []
+    assert out["missing_points"] == {"before": 1, "after": 1}
 
 
 def test_empty_rows_with_no_header_returns_missing_required_columns():
@@ -318,7 +400,8 @@ def test_null_base_rows_are_not_valid_days():
     rows.extend({"day": _day(10 + i), "cur_value": 4.0, "base_value": None} for i in range(10))
     out = narrative.onset(rows)
     assert out["n_days"] == 10
-    assert out["candidate_day"] is None
+    assert out["candidate_day"] is not None
+    assert out["mean_after"] == pytest.approx(0.0)  # the null-base days never entered the series
 
 
 def test_alias_missing_column_matches_onset():
