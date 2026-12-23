@@ -523,13 +523,15 @@ def calc_output(**kw) -> dict:
         "target": 0.12,
         "gap": 0.01,
         "relative_gap": 0.0833333,
-        "tolerance": 0.05,
+        "tolerance": 0.1,
         "tolerance_kind": "relative_gap",
         "within_tolerance": True,
         "undefined_reasons": {},
         "rows_used": 12,
     }
     out.update(kw)
+    if out["within_tolerance"] is True:  # the fixture must agree with itself
+        assert out["relative_gap"] <= out["tolerance"]
     return out
 
 
@@ -541,12 +543,12 @@ def test_calc_reconcile_output_is_read_as_it_is(tmp_path, lang):
     w = W[lang]
     if lang == "zh":
         parts = [
-            "目标值 0.12", "算出值 0.13（口径：yoy_rate）", "差值 0.01", "容差 0.05（类型：relative_gap）", "在容差内：是",
+            "目标值 0.12", "算出值 0.13（口径：yoy_rate）", "差值 0.01", "容差 0.1（类型：relative_gap）", "在容差内：是",
             "基期值 200", "当期值 226", "相对差 0.0833333", "rows_used=12", "原因未查明",
         ]
     else:
         parts = [
-            "Target 0.12", "Computed 0.13 (basis: yoy_rate)", "Gap 0.01", "Tolerance 0.05 (kind: relative_gap)",
+            "Target 0.12", "Computed 0.13 (basis: yoy_rate)", "Gap 0.01", "Tolerance 0.1 (kind: relative_gap)",
             "within tolerance: yes", "Base 200", "Current 226", "Relative gap 0.0833333", "rows_used=12", "Cause not established",
         ]
     both_forms(lang, expected_line(lang, "同比对账", parts), md, page)
