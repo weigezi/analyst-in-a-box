@@ -261,16 +261,6 @@ def test_confirm_family_in_model_yaml(tmp_path):
     assert last["change"] == "confirm"
 
 
-# ----- report labels -----
-
-def test_report_source_kind_labels_for_inferred_and_default():
-    from aib import report
-    assert "inferred" in report.SOURCE_KINDS["en"]
-    assert "default" in report.SOURCE_KINDS["en"]
-    assert "inferred" in report.SOURCE_KINDS["zh"]
-    assert "default" in report.SOURCE_KINDS["zh"]
-
-
 # ----- page labels (the knowledge page owns its source wording; report.py has none) -----
 
 def test_page_source_labels_cover_inferred_and_default_in_both_languages():
