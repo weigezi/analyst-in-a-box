@@ -1,6 +1,5 @@
-"""The knowledge page draws what the workspace files say, with the right trust tier, and nothing else."""
+"""The knowledge page draws what the workspace files say, as stored, and nothing else."""
 
-import itertools
 import json
 import re
 import subprocess
@@ -15,21 +14,6 @@ from aib.workspace import Workspace
 
 ROOT = Path(__file__).parent.parent.resolve()
 DEMOS = {"store": ROOT / "demo" / "store" / "workspace", "intake": ROOT / "demo" / "intake" / "workspace"}
-KINDS = ("user", "document", "data", "system_record", "general_knowledge", "demo_setting", "formula")
-STATUSES = ("confirmed", "proposed", "retired")
-
-# source.kind x status -> tier, written out by hand from the rules of the page
-EXPECTED = {
-    ("user", "confirmed"): "fact", ("user", "proposed"): "confirm", ("user", "retired"): "retired",
-    ("system_record", "confirmed"): "fact", ("system_record", "proposed"): "confirm", ("system_record", "retired"): "retired",
-    ("data", "confirmed"): "fact", ("data", "proposed"): "confirm", ("data", "retired"): "retired",
-    ("formula", "confirmed"): "fact", ("formula", "proposed"): "confirm", ("formula", "retired"): "retired",
-    ("document", "confirmed"): "confirm", ("document", "proposed"): "confirm", ("document", "retired"): "retired",
-    ("general_knowledge", "confirmed"): "inference", ("general_knowledge", "proposed"): "inference", ("general_knowledge", "retired"): "retired",
-    ("demo_setting", "confirmed"): "inference", ("demo_setting", "proposed"): "inference", ("demo_setting", "retired"): "retired",
-}
-
-
 def embedded(html: str) -> dict:
     m = re.search(r'<script type="application/json" id="aib-data">(.*?)</script>', html, re.S)
     return json.loads(m.group(1))
@@ -39,35 +23,6 @@ def embedded(html: str) -> dict:
 def demo(request):
     ws = Workspace(DEMOS[request.param])
     return ws, netpage.render(ws, "en"), netpage.render(ws, "zh")
-
-
-def test_every_kind_and_status_pair_has_a_hand_checked_tier():
-    assert set(EXPECTED) == set(itertools.product(KINDS, STATUSES))
-    for (kind, status), tier in EXPECTED.items():
-        assert netpage.tier_of({"source": {"kind": kind}, "status": status}) == tier, (kind, status)
-
-
-def test_a_record_without_a_usable_source_is_never_a_fact():
-    for rec in ({}, {"status": "confirmed"}, {"source": {}, "status": "confirmed"}, {"source": {"kind": "invented"}, "status": "confirmed"},
-                {"source": "user", "status": "confirmed"}, {"source": {"kind": "user"}}):
-        assert netpage.tier_of(rec) == "confirm", rec
-
-
-def test_a_metric_in_a_formula_takes_its_tier_and_one_in_none_has_no_source(demo):
-    ws, en, _ = demo
-    in_formula = {m for i in ws.model.get("identities", []) for m in [i["left"], *i["factors"]]}
-    for n in embedded(en)["views"]["tree"]["nodes"]:
-        if n["kind"] == "metric":
-            assert (n["tier"] == "none") == (n["id"].split(":", 1)[1] not in in_formula), n["id"]
-
-
-def test_weakest_tier_of_several_records():
-    assert netpage.weakest(["fact", "fact"]) == "fact"
-    assert netpage.weakest(["fact", "confirm"]) == "confirm"
-    assert netpage.weakest(["fact", "inference", "confirm"]) == "inference"
-    assert netpage.weakest(["retired", "fact"]) == "fact"
-    assert netpage.weakest(["retired"]) == "retired"
-    assert netpage.weakest([]) is None
 
 
 def test_world_page_holds_every_entry_of_world_yaml(demo):
@@ -107,22 +62,6 @@ def test_tree_page_holds_every_metric_and_formula(demo):
                 assert f"cut:{m}:{d}" in edges and f"dimension:{d}" in ids
 
 
-def test_every_node_and_edge_tier_follows_its_own_record(demo):
-    ws, en, _ = demo
-    data = embedded(en)["views"]
-    by_id = {}
-    for kind, node_kind in (("entities", "entity"), ("mechanisms", "mechanism"), ("events", "event"), ("actions", "action")):
-        for x in ws.world.get(kind, []):
-            by_id[f"{node_kind}:{x['id']}"] = x
-    for n in data["world"]["nodes"]:
-        assert n["tier"] == EXPECTED[(by_id[n["id"]]["source"]["kind"], by_id[n["id"]]["status"])], n["id"]
-    idents = {i["id"]: i for i in ws.model.get("identities", [])}
-    for e in data["tree"]["edges"]:
-        if e["kind"] == "formula":
-            i = idents[e["id"].split(":")[1]]
-            assert e["tier"] == EXPECTED[(i["source"]["kind"], i["status"])]
-
-
 def test_the_page_quotes_the_sentence_a_document_claim_rests_on(demo):
     ws, en, zh = demo
     quoted = [x for k in ("mechanisms", "events") for x in ws.world.get(k, []) if (x.get("source") or {}).get("quote")]
@@ -147,9 +86,9 @@ def test_the_page_is_self_contained(demo):
 
 def test_page_language_follows_the_flag(demo):
     _, en, zh = demo
-    assert '<html lang="en">' in en and "Business knowledge graph" in en and "AI inference" in en
-    assert '<html lang="zh">' in zh and "业务知识图谱" in zh and "AI 推断" in zh
-    assert "指标树" in zh and "业务世界描述" in zh and "无出处记录" in zh
+    assert '<html lang="en">' in en and "Business knowledge graph" in en
+    assert '<html lang="zh">' in zh and "业务知识图谱" in zh
+    assert "指标树" in zh and "业务世界描述" in zh
     assert embedded(zh)["lang"] == "zh"
 
 
@@ -171,9 +110,9 @@ def test_nothing_is_invented_for_a_workspace_without_a_world(tmp_path):
     data = netpage.build_data(ws, "en")
     assert [n["id"] for n in data["views"]["tree"]["nodes"]] == ["metric:m"]
     only = data["views"]["tree"]["nodes"][0]
-    assert only["tier"] == "none" and only["sources"] == []
+    assert only["status_missing"] is True and only["source_raw"] == "" and only["sources"] == []
     assert only["note"] == "This metric appears in the model but no record says where it came from."
-    assert data["views"]["tree"]["counts"]["none"] == 1
+    assert data["views"]["tree"]["counts"] == {} and data["views"]["tree"]["status_missing"] == 1
     assert data["views"]["world"]["nodes"] == []
 
 

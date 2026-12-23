@@ -23,25 +23,15 @@ TEMPLATES = Path(__file__).resolve().parents[2] / "templates" / "network"
 UI = {
     "en": {
         "page_title": "Business knowledge graph", "tab_tree": "Metric tree", "tab_world": "Business world description",
-        "tabs_label": "Views", "legend": "How far to trust it", "legend_more": "What the outlines mean",
-        "tier_fact": "Fact", "tier_confirm": "To confirm", "tier_inference": "AI inference", "tier_retired": "Retired",
-        "text_fact": "A person said it, or it comes from a system record, the data or arithmetic, and it is confirmed.",
-        "text_confirm": "Proposed, or taken from a document. Nobody has confirmed it yet.",
-        "text_inference": "General knowledge or a setting of the demo. A draft until a person confirms it.",
-        "text_retired": "Kept for history. Never used in an analysis.",
-        "tier_none": "No source recorded", "text_none": "The model uses it, but no record says where it came from.",
-        "badge_none": "no source", "banner_none": "no source recorded",
-        "no_record_metric": "This metric appears in the model but no record says where it came from.",
-        "badge_confirm": "to confirm", "badge_inference": "inference", "badge_retired": "retired",
-        "banner_inference": "inference: a draft until a person confirms it",
-        "banner_confirm": "to confirm: nobody has confirmed this yet",
-        "banner_fact": "fact: confirmed, from a person, a record, the data or arithmetic",
-        "banner_retired": "retired: kept for history, not used",
-        "filter_inference": "Hide AI inference", "cards": "cards", "links": "links",
+        "tabs_label": "Views", 
+                
+                "no_record_metric": "This metric appears in the model but no record says where it came from.",
+                
+        "cards": "cards", "links": "links",
         "hint_tree": "Hover a card to see how it is cut (tap it on a touch screen).",
         "hint": "Drag a card to move it. Click or press Enter for details. Drag the background to pan.",
-        "close": "Close", "source": "Source", "said": "Quoted", "date": "Date", "note": "Note", "status": "Status",
-        "refuted": "What data would refute it", "connected": "Connected to", "trust": "Trust",
+        "close": "Close", "source": "Source", "said": "Quoted", "date": "Date", "note": "Note", "status": "Status", "status_unfilled": "not filled in",
+        "refuted": "What data would refute it", "connected": "Connected to", 
         "no_source": "The file records no source and no status for this entry.",
         "zoom_in": "Zoom in", "zoom_out": "Zoom out", "zoom_fit": "Fit to screen",
         "kind_metric": "Metric", "kind_north": "North star", "kind_dimension": "Cut", "kind_entity": "Entity",
@@ -54,33 +44,21 @@ UI = {
         "dimension": "Dimension", "owner": "Owner", "direction": "Direction", "metrics": "Metrics", "evidence": "Checked against",
         "formula": "Formula", "breaks_into": "Breaks into", "computed_from": "Computed from", "cut_by": "Can be cut by",
         "cut_order": "Cut order", "unordered": "no order recorded", "used_in": "Cuts these metrics (its position in their cut order)",
-        "defined_by": "Defined by", "weakest": "Takes the weakest tier of the records it rests on.",
-        "no_own_record": "No record of its own; takes the weakest tier of the cut orders that name it.",
-        "status_confirmed": "confirmed", "status_proposed": "to confirm", "status_retired": "retired",
-        "dir_lower": "lowers it", "dir_higher": "raises it", "dir_sensitive": "moves it either way",
+        "defined_by": "Defined by", 
+                "dir_lower": "lowers it", "dir_higher": "raises it", "dir_sensitive": "moves it either way",
         "of": "of", "column": "column", "table": "table", "scatter": "Scatter again",
     },
     "zh": {
         "page_title": "业务知识图谱", "tab_tree": "指标树", "tab_world": "业务世界描述",
-        "tabs_label": "视图", "legend": "可信程度", "legend_more": "轮廓的含义",
-        "tier_fact": "事实", "tier_confirm": "待确认", "tier_inference": "AI 推断", "tier_retired": "已作废",
-        "text_fact": "有人说过，或来自系统记录、数据、公式，并且已确认。",
-        "text_confirm": "还是提议，或来自文档。还没有人确认。",
-        "text_inference": "通用常识或演示设定。有人确认之前只是草稿。",
-        "text_retired": "留作历史，不再用于分析。",
-        "tier_none": "无出处记录", "text_none": "模型里用到了它，但没有任何记录说明它从哪来。",
-        "badge_none": "无出处", "banner_none": "无出处记录",
-        "no_record_metric": "这个指标出现在模型里，但没有任何记录说明它从哪来。",
-        "badge_confirm": "待确认", "badge_inference": "推断", "badge_retired": "已作废",
-        "banner_inference": "推断：在有人确认之前只是草稿",
-        "banner_confirm": "待确认：还没有人确认过",
-        "banner_fact": "事实：已确认，来自某个人、系统记录、数据或公式",
-        "banner_retired": "已作废：留作历史，不再使用",
-        "filter_inference": "隐藏 AI 推断", "cards": "个节点", "links": "条连线",
+        "tabs_label": "视图", 
+                
+                "no_record_metric": "这个指标出现在模型里，但没有任何记录说明它从哪来。",
+                
+        "cards": "个节点", "links": "条连线",
         "hint_tree": "把鼠标移到卡片上，看它是怎么切分的（触屏上点一下）。",
         "hint": "拖动卡片可以挪位置，点一下或按回车看详情，拖动空白处可以平移。",
-        "close": "关闭", "source": "出处", "said": "原话", "date": "日期", "note": "备注", "status": "状态",
-        "refuted": "什么数据能推翻它", "connected": "相连的内容", "trust": "可信程度",
+        "close": "关闭", "source": "出处", "said": "原话", "date": "日期", "note": "备注", "status": "状态", "status_unfilled": "未填",
+        "refuted": "什么数据能推翻它", "connected": "相连的内容", 
         "no_source": "文件里没有记录这一条的出处和状态。",
         "zoom_in": "放大", "zoom_out": "缩小", "zoom_fit": "适应屏幕",
         "kind_metric": "指标", "kind_north": "北极星指标", "kind_dimension": "维度", "kind_entity": "实体",
@@ -93,10 +71,8 @@ UI = {
         "dimension": "维度", "owner": "负责人", "direction": "方向", "metrics": "涉及指标", "evidence": "对照的数据",
         "formula": "公式", "breaks_into": "拆成", "computed_from": "算自", "cut_by": "可以按这些维度切",
         "cut_order": "切分顺序", "unordered": "未记录顺序", "used_in": "用来切这些指标（括号里是它在该指标切分顺序里的位置）",
-        "defined_by": "定义来自", "weakest": "取它所依据的记录里最弱的一档。",
-        "no_own_record": "自己没有记录；取提到它的切分顺序里最弱的一档。",
-        "status_confirmed": "已确认", "status_proposed": "待确认", "status_retired": "已作废",
-        "dir_lower": "拉低", "dir_higher": "拉高", "dir_sensitive": "双向都会动",
+        "defined_by": "定义来自", 
+                "dir_lower": "拉低", "dir_higher": "拉高", "dir_sensitive": "双向都会动",
         "of": "的", "column": "列", "table": "表", "scatter": "重新打散",
     },
 }
@@ -113,12 +89,35 @@ def _as_stored(v) -> str:
 def _raw_fields(rec) -> dict:
     rec = rec if isinstance(rec, dict) else {}
     src = rec.get("source") if isinstance(rec.get("source"), dict) else {}
-    status = rec["status"] if "status" in rec else ""
+    status = rec.get("status")
     return {
         "source_raw": _as_stored(src.get("kind")),
-        "status_raw": status if isinstance(status, str) else _as_stored(status),
+        "status_raw": _as_stored(status),
+        "status_missing": status is None,
         "quote": _as_stored(src.get("quote")),
     }
+
+
+def _status_groups(recs) -> tuple[dict, int]:
+    """Group records by their own status string, exactly as stored. No strip, no lower-casing, no list of names.
+    A record with no status at all is counted apart, as unfilled."""
+    groups: dict = {}
+    missing = 0
+    for rec in recs:
+        status = rec.get("status") if isinstance(rec, dict) else None
+        if status is None:
+            missing += 1
+            continue
+        key = _as_stored(status)
+        groups[key] = groups.get(key, 0) + 1
+    return groups, missing
+
+
+def _status_text(groups: dict, missing: int, unfilled: str) -> str:
+    parts = [f"{k}: {n}" for k, n in groups.items()]
+    if missing:
+        parts.append(f"{unfilled}: {missing}")
+    return ", ".join(parts)
 
 
 def _src(rec, lang: str) -> dict:
@@ -235,7 +234,7 @@ def _tree(ws: Workspace, lang: str, ui: dict) -> dict:
         nodes.append({
             "id": f"metric:{m}", "kind": "metric", "north": m == north, "depth": depth[m],
             "label": ml(m), "full": ml(m), "tag": ui["kind_north"] if m == north else ui["kind_metric"],
-            "status": raw["status_raw"], "sources": sources, "no_source": not sources and not raw["source_raw"],
+            "sources": sources, "no_source": not sources and not raw["source_raw"],
             "note": ui["no_record_metric"] if not own else "", "refuted_by": "", "facts": facts,
             **raw,
         })
@@ -253,7 +252,7 @@ def _tree(ws: Workspace, lang: str, ui: dict) -> dict:
         raw = _raw_fields(spec)
         nodes.append({
             "id": f"dimension:{d}", "kind": "dimension", "depth": 99, "label": dl(d), "full": dl(d), "tag": ui["kind_dimension"],
-            "status": raw["status_raw"], "sources": [_src(spec, lang)] if isinstance(spec.get("source"), dict) else [],
+            "sources": [_src(spec, lang)] if isinstance(spec.get("source"), dict) else [],
             "no_source": not isinstance(spec.get("source"), dict), "note": "", "refuted_by": "", "facts": facts,
             **raw,
         })
@@ -278,7 +277,7 @@ def _edge(eid, s, t, kind, glyph, rec, lang, what, tag, relation=None, **extra):
     raw = _raw_fields(rec)
     rel = relation if relation is not None else kind
     return {"id": eid, "s": s, "t": t, "from_id": s, "to_id": t, "kind": kind, "relation": rel, "glyph": glyph,
-            "status": raw["status_raw"], "full": what, "tag": tag, "sources": [src],
+            "full": what, "tag": tag, "sources": [src],
             "refuted_by": label(rec.get("refuted_by"), lang), "facts": [], **raw, **extra}
 
 
@@ -295,7 +294,7 @@ def _world(ws: Workspace, lang: str, ui: dict) -> dict:
     def base(rec, kind, text, tag, facts, full=None):
         raw = _raw_fields(rec)
         return {"id": f"{kind}:{rec['id']}", "kind": kind, "label": text, "full": full or text, "tag": tag,
-                "status": raw["status_raw"], "sources": [_src(rec, lang)],
+                "sources": [_src(rec, lang)],
                 "no_source": not isinstance(rec.get("source"), dict), "note": "",
                 "refuted_by": label(rec.get("refuted_by"), lang), "facts": facts, **raw}
 
@@ -385,11 +384,10 @@ def build_data(ws: Workspace, lang: str | None = None) -> dict:
         counts: dict = {}
         missing = 0
         for n in v["nodes"]:
-            if n.get("status_raw") == "" and not n.get("status"):
+            if n["status_missing"]:
                 missing += 1
                 continue
-            key = n.get("status_raw")
-            counts[key] = counts.get(key, 0) + 1
+            counts[n["status_raw"]] = counts.get(n["status_raw"], 0) + 1
         v["counts"] = counts
         v["status_missing"] = missing
     name = label(ws.project.get("name"), lang) or ws.root.name
@@ -477,17 +475,17 @@ KN = {
         "title": "假设卡与记录", "layer": "可读知识",
         "approval": "方向确认", "process": "过程", "industry": "行业", "must_answer": "必答题",
         "families": "切片族", "decompositions": "分解式", "route": "路径", "findings": "发现",
-        "candidates": "网络外候选", "to_confirm": "待确认", "shape": "数据形状附录",
+        "shape": "数据形状附录",
         "none": "暂无", "approved": "已确认方向", "not_approved": "尚未确认方向",
-        "tier_counts": "可信程度计数（含推断与默认）",
+        "status_counts": "按记录自己的 status 原文分组计数", "status_unfilled": "未填",
     },
     "en": {
         "title": "Hypothesis card and records", "layer": "Readable knowledge",
         "approval": "Direction approval", "process": "Process", "industry": "Industry", "must_answer": "Must answer",
         "families": "Families", "decompositions": "Decompositions", "route": "Route", "findings": "Findings",
-        "candidates": "Outside candidates", "to_confirm": "To confirm", "shape": "Shape appendix",
+        "shape": "Shape appendix",
         "none": "none yet", "approved": "direction approved", "not_approved": "direction not approved yet",
-        "tier_counts": "Trust counts (includes inference and default)",
+        "status_counts": "Records grouped by their own status string, as stored", "status_unfilled": "not filled in",
     },
 }
 
@@ -501,7 +499,7 @@ ST = {
         "f_from_data": "从数据推出", "f_user_answers": "你确认的", "f_from_documents": "从文档提取", "f_needs_a_person": "只有人能补",
         "f_from_data_t": "机器从表的形状读出来：日期、键、金额、表和表之间的指向。",
         "f_user_answers_t": "选择题里你亲自回答的，或你原话记下的。",
-        "f_from_documents_t": "AI 工具读文档提出的候选，在你确认之前只是待确认。",
+        "f_from_documents_t": "AI 工具读文档后提出的条目。",
         "f_needs_a_person_t": "表里看不出来、只有人知道的内容，还没补上。",
         "need_mechanism": "机制", "need_action": "动作与负责人", "need_priority": "切分顺序", "need_comparison": "对比的两边",
         "need_pvm": "量价结构", "need_labels": "好读的名称",
@@ -510,16 +508,16 @@ ST = {
         "s_learn": "纠正与回归检查", "s_versions": "口径版本",
         "c_measure": "度量", "c_table": "来源表", "c_agg": "汇总方式", "c_add": "可加性", "c_dims": "可切维度",
         "add_additive": "可相加", "add_distinct_count": "去重计数，不能跨组相加", "add_non_additive": "不可相加（均值、最值）",
-        "c_metric": "指标", "c_make": "构成", "c_unit": "单位", "c_trust": "可信程度",
+        "c_metric": "指标", "c_make": "构成", "c_unit": "单位", "c_source": "出处（原文）", "c_status": "status（原文）",
         "make_ratio": "{n} ÷ {d}", "make_measure": "来自度量 {m}", "north": "北极星",
-        "r_priorities": "切分顺序", "r_priorities_detail": "已确认 {c} · 待确认 {p}", "r_comparisons": "对比", "r_params": "具名参数",
+        "r_priorities": "切分顺序", "r_comparisons": "对比", "r_params": "具名参数",
         "r_tables": "判断规则表", "r_identities": "公式（恒等式）",
         "w_entities": "实体", "w_relations": "关系", "w_mechanisms": "机制", "w_events": "事件", "w_actions": "动作与负责人",
-        "w_candidates": "网络外候选", "w_findings": "发现",
-        "c_kind": "类别", "c_total": "合计", "c_nosrc": "无出处",
+        "w_findings": "发现",
+        "c_kind": "类别", "c_total": "合计", "c_status_groups": "status 分组（原文）", "c_nosrc": "无出处",
         "l_corrections": "纠正记录", "l_regressions": "回归用例", "l_note": "这里只数文件，没有重新跑一遍。",
         "v_same": "和这次运行时一致", "v_changed": "这次运行之后改过", "v_run": "运行时", "v_now": "现在", "v_none": "没有这个文件", "c_file": "文件",
-        "empty": "没有", "none_yet": "还没有",
+        "empty": "没有", "none_yet": "还没有", "unfilled": "未填",
     },
     "en": {
         "title": "Saved in the workspace", "layer": "Structure layer",
@@ -530,7 +528,7 @@ ST = {
         "f_from_data": "From the data", "f_user_answers": "You confirmed", "f_from_documents": "From documents", "f_needs_a_person": "Only a person can add",
         "f_from_data_t": "Read by the machine from the shape of the tables: dates, keys, amounts, how tables point at each other.",
         "f_user_answers_t": "Answered by you in the multiple-choice questions, or recorded in your own words.",
-        "f_from_documents_t": "Candidates an AI tool proposed after reading a document. Only to confirm until you confirm them.",
+        "f_from_documents_t": "Items an AI tool proposed after reading a document.",
         "f_needs_a_person_t": "What the tables cannot show and only a person knows. Not added yet.",
         "need_mechanism": "mechanisms", "need_action": "actions and owners", "need_priority": "cut order", "need_comparison": "two sides to compare",
         "need_pvm": "volume, mix, price", "need_labels": "readable names",
@@ -539,22 +537,22 @@ ST = {
         "s_learn": "Corrections and regression checks", "s_versions": "Definition versions",
         "c_measure": "Measure", "c_table": "Source table", "c_agg": "Aggregation", "c_add": "Additivity", "c_dims": "Cuts",
         "add_additive": "adds up", "add_distinct_count": "distinct count, never added across groups", "add_non_additive": "does not add (average, min, max)",
-        "c_metric": "Metric", "c_make": "Made of", "c_unit": "Unit", "c_trust": "How far to trust",
+        "c_metric": "Metric", "c_make": "Made of", "c_unit": "Unit", "c_source": "Source (as stored)", "c_status": "Status (as stored)",
         "make_ratio": "{n} ÷ {d}", "make_measure": "from measure {m}", "north": "north star",
-        "r_priorities": "Cut orders", "r_priorities_detail": "{c} confirmed · {p} to confirm", "r_comparisons": "Comparisons", "r_params": "Named parameters",
+        "r_priorities": "Cut orders", "r_comparisons": "Comparisons", "r_params": "Named parameters",
         "r_tables": "Decision tables", "r_identities": "Formulas (identities)",
         "w_entities": "Entities", "w_relations": "Relations", "w_mechanisms": "Mechanisms", "w_events": "Events", "w_actions": "Actions and owners",
-        "w_candidates": "Outside candidates", "w_findings": "Findings",
-        "c_kind": "Kind", "c_total": "Total", "c_nosrc": "No source",
+        "w_findings": "Findings",
+        "c_kind": "Kind", "c_total": "Total", "c_status_groups": "Status groups (as stored)", "c_nosrc": "No source",
         "l_corrections": "Corrections", "l_regressions": "Regression cases", "l_note": "Files are only counted here; nothing was run again.",
         "v_same": "same as when this was run", "v_changed": "changed since this was run", "v_run": "at run", "v_now": "now", "v_none": "no such file", "c_file": "File",
-        "empty": "none", "none_yet": "none yet",
+        "empty": "none", "none_yet": "none yet", "unfilled": "not filled in",
     },
 }
 DEFINITION_FILES = ("project.yaml", "model.yaml", "rules.yaml", "world.yaml")
 
 
-def _iter_confirmables(ws: Workspace) -> list[dict]:
+def _iter_records(ws: Workspace) -> list[dict]:
     items: list[dict] = []
     model = ws.model
     for key in ("families", "decompositions", "scopes"):
@@ -571,19 +569,11 @@ def _iter_confirmables(ws: Workspace) -> list[dict]:
         for col, rec in (model.get(key) or {}).items():
             if isinstance(rec, dict):
                 items.append({**rec, "id": rec.get("id", col), "bucket": key})
-    for key in ("candidates", "findings", "mechanisms", "events", "actions"):
+    for key in ("findings", "mechanisms", "events", "actions"):
         for rec in ws.world.get(key) or []:
             if isinstance(rec, dict):
                 items.append({**rec, "bucket": key})
     return items
-
-
-def _tier_counts(ws: Workspace) -> dict[str, int]:
-    counts = {t: 0 for t in TIERS}
-    for rec in _iter_confirmables(ws):
-        t = tier_of(rec)
-        counts[t] = counts.get(t, 0) + 1
-    return counts
 
 
 def _kv_block(title: str, body: str, open_: bool = True) -> str:
@@ -604,7 +594,7 @@ def knowledge_panel_html(ws: Workspace, lang: str | None = None) -> str:
 
     lang = lang or ws.lang
     lang = lang if lang in KN else "en"
-    kn, ui = KN[lang], UI[lang]
+    kn = KN[lang]
     if not workspace_explored(ws):
         return ""
 
@@ -612,8 +602,13 @@ def knowledge_panel_html(ws: Workspace, lang: str | None = None) -> str:
     approval = model.get("card_approval") or {}
     appr_text = kn["approved"] if approval.get("approved_at") else kn["not_approved"]
     appr_detail = approval.get("approved_at") or ""
-    counts = _tier_counts(ws)
-    tier_line = ", ".join(f'{_e(ui.get("tier_" + t, t))}: {counts[t]}' for t in ("fact", "confirm", "inference", "retired"))
+    groups, missing = _status_groups(_iter_records(ws))
+    chips = [f'<span class="kn-status" data-status="{_e(k)}" data-count="{n}"><code>{_e(k)}</code>: {n}</span>'
+             for k, n in groups.items()]
+    if missing:
+        chips.append(f'<span class="kn-status" data-status-missing="1" data-count="{missing}">{_e(kn["status_unfilled"])}: {missing}</span>')
+    status_block = (f'<p class="kn-meta">{_e(kn["status_counts"])}</p>'
+                    f'<div class="kn-status-counts">{"".join(chips) if chips else _e("—")}</div>')
 
     route_col = None
     for col, meta in (model.get("dimension_fields") or {}).items():
@@ -622,7 +617,7 @@ def knowledge_panel_html(ws: Workspace, lang: str | None = None) -> str:
             break
 
     sections = [
-        _kv_block(kn["approval"], f"<p><b>{_e(appr_text)}</b> {_e(appr_detail)}</p><p class=\"kn-meta\">{_e(kn['tier_counts'])}: {_e(tier_line)}</p>", True),
+        _kv_block(kn["approval"], f"<p><b>{_e(appr_text)}</b> {_e(appr_detail)}</p>{status_block}", True),
         _kv_block(kn["process"], _pre(model.get("process")), True),
         _kv_block(kn["industry"], _pre(model.get("industry")), True),
         _kv_block(kn["must_answer"], _pre(model.get("must_answer")), True),
@@ -630,12 +625,8 @@ def knowledge_panel_html(ws: Workspace, lang: str | None = None) -> str:
         _kv_block(kn["decompositions"], _pre(model.get("decompositions")), False),
         _kv_block(kn["route"], _pre({"column": route_col}), False),
         _kv_block(kn["findings"], _pre(ws.world.get("findings") or []), False),
-        _kv_block(kn["candidates"], _pre(ws.world.get("candidates") or []), False),
     ]
 
-    to_confirm = [r for r in _iter_confirmables(ws) if tier_of(r) in ("confirm", "inference") and r.get("status") != "retired"]
-    tc_body = _pre(to_confirm) if to_confirm else f'<p class="kn-none">{_e(kn["none"])}</p>'
-    sections.append(_kv_block(kn["to_confirm"], tc_body, False))
     sections.append(_kv_block(kn["shape"], _pre(model.get("profile")), False))
 
     inner = "".join(sections)
@@ -657,10 +648,6 @@ def _count_lines(path: Path) -> int:
     return sum(1 for ln in path.read_text(encoding="utf-8").splitlines() if ln.strip()) if path.exists() else 0
 
 
-def _tier_badge(tier: str, ui: dict) -> str:
-    return f'<span class="tier {tier}">{_e(ui.get("tier_" + tier, tier))}</span>'
-
-
 def _rows_table(head: list, rows: list, cls: str = "") -> str:
     th = "".join(f"<th>{_e(h)}</th>" for h in head)
     body = "".join("<tr>" + "".join(f"<td>{c}</td>" for c in r) + "</tr>" for r in rows)
@@ -669,14 +656,14 @@ def _rows_table(head: list, rows: list, cls: str = "") -> str:
 
 def structure_html(ws: Workspace, lang: str | None = None, writes: int | None = None, run_definitions: dict | None = None,
                    collapsible: bool = True) -> str:
-    """The structure layer as static HTML: where the workspace came from, what it holds, how far to trust it.
+    """The structure layer as static HTML: where the workspace came from, what it holds, which status and source each record carries, as stored.
 
     Everything is counted or read from the workspace files. Nothing is replayed (corrections and regression cases are
     only counted) and nothing is added. `writes` is how many things the question wrote into the workspace (None: say nothing).
     """
     lang = lang or ws.lang
     lang = lang if lang in ST else "en"
-    st, ui = ST[lang], UI[lang]
+    st = ST[lang]
     metrics, measures, model, world = ws.metrics, ws.measures, ws.model, ws.world
     out = []
 
@@ -690,12 +677,12 @@ def structure_html(ws: Workspace, lang: str | None = None, writes: int | None = 
         f = formation(ws.root)
         counts, items = f["counts"], f["items"]
         cards = []
-        for key, tier in (("from_data", "fact"), ("user_answers", "fact"), ("from_documents", "confirm"), ("needs_a_person", "none")):
+        for key in ("from_data", "user_answers", "from_documents", "needs_a_person"):
             extra = ""
             if key == "needs_a_person":
                 kinds = [st.get("need_" + x.get("kind", ""), x.get("kind", "")) for x in items[key]]
                 extra = '<p class="st-chips">' + "".join(f"<span>{_e(k)}</span>" for k in kinds) + "</p>" if kinds else ""
-            cards.append(f'<div class="st-card {tier}"><b class="st-n">{counts[key]}</b><span class="st-l">{_e(st["f_" + key])}</span>'
+            cards.append(f'<div class="st-card"><b class="st-n">{counts[key]}</b><span class="st-l">{_e(st["f_" + key])}</span>'
                          f'<small>{_e(st["f_" + key + "_t"])}</small>{extra}</div>')
         out.append('<div class="st-cards">' + "".join(cards) + "</div>")
     except (ValueError, KeyError, TypeError, OSError) as exc:
@@ -715,7 +702,7 @@ def structure_html(ws: Workspace, lang: str | None = None, writes: int | None = 
                        _rows_table([st["c_measure"], st["c_table"], st["c_agg"], st["c_add"], st["c_dims"]], rows) if rows
                        else f'<p class="st-none">{_e(st["empty"])}</p>', True))
 
-    # metrics and how far each can be trusted
+    # metrics, with the source kind and status each carries as stored
     rows = []
     for name, m in metrics.items():
         if m.get("kind") == "ratio":
@@ -724,17 +711,17 @@ def structure_html(ws: Workspace, lang: str | None = None, writes: int | None = 
         else:
             make = st["make_measure"].format(m=m.get("measure", ""))
         star = f' <span class="st-star">★ {_e(st["north"])}</span>' if model.get("north_star") == name else ""
-        tier = tier_of(m) if isinstance(m.get("source"), dict) else "none"
+        raw = _raw_fields(m)
         rows.append([f'{_e(label(m.get("label", name), lang))}{star}<br><code>{_e(name)}</code>', _e(make), _e(m.get("unit", "")),
-                     _tier_badge(tier, ui)])
+                     _e(raw["source_raw"] or "—"), _e(st["unfilled"] if raw["status_missing"] else raw["status_raw"])])
     out.append(section(st["s_metrics"], len(metrics),
-                       _rows_table([st["c_metric"], st["c_make"], st["c_unit"], st["c_trust"]], rows) if rows
+                       _rows_table([st["c_metric"], st["c_make"], st["c_unit"], st["c_source"], st["c_status"]], rows) if rows
                        else f'<p class="st-none">{_e(st["empty"])}</p>', True))
 
     # cut orders and rules: counts only
     prios = {k: v for k, v in (model.get("priorities") or {}).items() if isinstance(v, dict)}
-    confirmed = sum(1 for v in prios.values() if v.get("status") == "confirmed")
-    tiles = [(st["r_priorities"], len(prios), st["r_priorities_detail"].format(c=confirmed, p=sum(1 for v in prios.values() if v.get("status") == "proposed"))),
+    prio_groups, prio_missing = _status_groups(prios.values())
+    tiles = [(st["r_priorities"], len(prios), _status_text(prio_groups, prio_missing, st["unfilled"])),
              (st["r_comparisons"], len(model.get("comparisons") or []), ""),
              (st["r_identities"], len(model.get("identities") or []), ""),
              (st["r_params"], len(ws.params), ""),
@@ -743,19 +730,18 @@ def structure_html(ws: Workspace, lang: str | None = None, writes: int | None = 
         f'<div class="st-tile"><b>{n}</b><span>{_e(k)}</span>' + (f"<small>{_e(d)}</small>" if d else "") + "</div>" for k, n, d in tiles) + "</div>"
     out.append(section(st["s_rules"], None, body))
 
-    # the business world description: how many of each, and by trust tier
+    # the business world description: how many of each, and the status groups as stored
     rows, world_total = [], 0
     for key, name in (("entities", "w_entities"), ("relations", "w_relations"), ("mechanisms", "w_mechanisms"),
-                      ("events", "w_events"), ("actions", "w_actions"), ("candidates", "w_candidates"),
+                      ("events", "w_events"), ("actions", "w_actions"),
                       ("findings", "w_findings")):
         recs = [x for x in (world.get(key) or []) if isinstance(x, dict)]
-        by = {t: sum(1 for x in recs if tier_of(x) == t) for t in ("fact", "confirm", "inference", "retired")}
+        by, by_missing = _status_groups(recs)
         nosrc = sum(1 for x in recs if not isinstance(x.get("source"), dict))
         world_total += len(recs)
-        rows.append([_e(st[name]), f"<b>{len(recs)}</b>", *[str(by[t]) for t in ("fact", "confirm", "inference", "retired")], str(nosrc)])
+        rows.append([_e(st[name]), f"<b>{len(recs)}</b>", _e(_status_text(by, by_missing, st["unfilled"]) or "—"), str(nosrc)])
     out.append(section(st["s_world"], world_total,
-                       _rows_table([st["c_kind"], st["c_total"], ui["tier_fact"], ui["tier_confirm"], ui["tier_inference"],
-                                    ui["tier_retired"], st["c_nosrc"]], rows, "num")))
+                       _rows_table([st["c_kind"], st["c_total"], st["c_status_groups"], st["c_nosrc"]], rows)))
 
     # corrections and regression cases are counted, never replayed
     corr = _count_lines(ws.root / "corrections.jsonl")

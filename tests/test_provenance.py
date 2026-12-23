@@ -44,39 +44,11 @@ def _write_single_table_ws(tmp: Path, answers: dict | None = None) -> Path:
     return ws
 
 
-# ----- source kinds and tiers -----
+# ----- source kinds -----
 
 def test_source_kinds_include_inferred_and_default():
     assert "inferred" in workspace.SOURCE_KINDS
     assert "default" in workspace.SOURCE_KINDS
-
-
-def test_inference_kinds_include_inferred():
-    assert "inferred" in netpage.INFERENCE_KINDS
-
-
-@pytest.mark.parametrize(
-    "kind,status,tier",
-    [
-        ("inferred", "proposed", "inference"),
-        ("user", "confirmed", "fact"),
-        ("default", "proposed", "confirm"),
-        ("inferred", "proposed", "inference"),  # outside-network candidate shape
-        ("user", "confirmed", "fact"),  # confirmed candidate/finding
-        ("inferred", "retired", "retired"),
-        ("data", "retired", "retired"),
-    ],
-)
-def test_tier_mapping_rows(kind, status, tier):
-    rec = {"source": {"kind": kind}, "status": status}
-    if kind == "user":
-        rec["source"]["quote"] = "q"
-    assert netpage.tier_of(rec) == tier
-
-
-def test_inferred_confirmed_stays_inference():
-    """Existing rule: inference kind stays inference even when marked confirmed."""
-    assert netpage.tier_of({"source": {"kind": "inferred"}, "status": "confirmed"}) == "inference"
 
 
 def test_accept_all_confirms_default_false():
@@ -243,7 +215,6 @@ def test_confirm_candidate_sets_user_source_and_fact_tier(tmp_path):
     assert entry["source"]["kind"] == "user"
     assert entry["source"]["quote"]
     assert entry.get("history")
-    assert netpage.tier_of(entry) == "fact"
 
 
 def test_confirm_mechanism_leaves_source_unchanged(tmp_path):
@@ -283,7 +254,6 @@ def test_confirm_family_in_model_yaml(tmp_path):
     fam = model["families"]["channel"]
     assert fam["status"] == "confirmed"
     assert fam["source"]["kind"] == "user"
-    assert netpage.tier_of(fam) == "fact"
 
 
 # ----- report labels -----
