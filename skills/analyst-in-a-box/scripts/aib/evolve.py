@@ -190,8 +190,8 @@ def apply(ws_root, correction: dict, today: dt.date | None = None) -> dict:
         metric = correction["metric"]
         answers = correction.get("answers") or {}
         if correction.get("denominator") and f"metric:{metric}:denominator" not in answers:
-            answers = {**answers, f"metric:{metric}:denominator": correction["denominator"],
-                       f"metric:{metric}:confirm_formula": "yes"}
+            # Only what the caller gave. No confirmation answer is invented here: empty means not confirmed.
+            answers = {**answers, f"metric:{metric}:denominator": correction["denominator"]}
         applied = apply_metric_definition(root, metric, answers, quote, today=today.isoformat())
         target = metric
         expected_status = correction.get("status") if "status" in correction else applied.get("status")
