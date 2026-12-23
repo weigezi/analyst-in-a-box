@@ -22,6 +22,21 @@ class MissingQualityParam(ValueError):
         )
 
 
+def _skipped_entry(exc: AuxiliarySourceSkipped) -> dict:
+    """Explicit evidence record when an auxiliary table lacks a filter column (not 0; not computed)."""
+    return {
+        "source": exc.source,
+        "missing_columns": list(getattr(exc, "missing_columns", None) or ()),
+        "dimensions": list(getattr(exc, "missing_dimensions", None) or ()),
+        "reason": "missing_filter_column",
+        "not_zero": True,
+        "note": (
+            f"辅助表「{exc.source}」缺少过滤列，已跳过未计算（不是 0） / "
+            f"auxiliary source '{exc.source}' skipped: missing filter column (not 0; not computed)"
+        ),
+    }
+
+
 WEEKDAYS = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]
 
 
@@ -221,7 +236,15 @@ def assess(ws, metric, base, cur, filters, holidays=frozenset(), metrics=None, p
         (c for c in checks if c["check"] == "no_single_row_dominates"), {}), top_rows=top_rows)
     if top_note:
         notes.append(top_note)
-    return {"checks": checks, "notes": notes}
+    skipped_sources = []
+    seen_skipped = set()
+    for container in (*checks, *notes):
+        for entry in container.get("skipped_sources") or []:
+            key = (entry.get("source"), tuple(entry.get("missing_columns") or []))
+            if key not in seen_skipped:
+                seen_skipped.add(key)
+                skipped_sources.append(entry)
+    return {"checks": checks, "notes": notes, "skipped_sources": skipped_sources}
 
 def _frame(ws, measure, w, filters):
     spec = ws.measures[measure]
@@ -254,8 +277,9 @@ def _single_rows(ws, metric, base, cur, filters, typical_change=None, *, top_row
             return {"rows": [], "note": "not computed: numerator and denominator come from different tables"}
         try:
             d = _frame(ws, num["measure"], cur, filters)
-        except AuxiliarySourceSkipped:
-            return {"rows": [], "note": "auxiliary source skipped: missing filter column"}
+        except AuxiliarySourceSkipped as exc:
+            entry = _skipped_entry(exc)
+            return {"rows": [], "skipped_sources": [entry], "note": entry["note"]}
         if len(d) < 2:
             return {"rows": []}
         n = d[mn["column"]].astype(float)
@@ -269,8 +293,9 @@ def _single_rows(ws, metric, base, cur, filters, typical_change=None, *, top_row
         key_src = ws.measures[m["measure"]]
         try:
             d = _frame(ws, m["measure"], cur, filters)
-        except AuxiliarySourceSkipped:
-            return {"rows": [], "note": "auxiliary source skipped: missing filter column"}
+        except AuxiliarySourceSkipped as exc:
+            entry = _skipped_entry(exc)
+            return {"rows": [], "skipped_sources": [entry], "note": entry["note"]}
         if not len(d):
             return {"rows": []}
         effect = d[key_src["column"]].astype(float)
@@ -298,8 +323,9 @@ def _values(ws, metric, base, cur, filters) -> dict:
         try:
             b = _frame(ws, measure, base, filters)[col].value_counts()
             c = _frame(ws, measure, cur, filters)[col].value_counts()
-        except AuxiliarySourceSkipped:
-            return {"dimensions": [], "note": "auxiliary source skipped: missing filter column"}
+        except AuxiliarySourceSkipped as exc:
+            entry = _skipped_entry(exc)
+            return {"dimensions": [], "skipped_sources": [entry], "note": entry["note"]}
         nb, nc = b.sum() or 1, c.sum() or 1
         gone = {str(k): float(v / nb) for k, v in b.items() if k not in c.index}
         new = {str(k): float(v / nc) for k, v in c.items() if k not in b.index}
@@ -319,7 +345,7 @@ def _top_rows_amounts(ws, metric, w, filters, top: int) -> list[float]:
     try:
         d = _frame(ws, m["measure"], w, filters)
     except AuxiliarySourceSkipped:
-        return []
+        return None
     if not len(d):
         return []
     effect = d[key_src["column"]].astype(float)
@@ -342,7 +368,7 @@ def _top_rows_note(ws, metric, base, cur, filters, single_check: dict, *, top_ro
     if share is None or abs(delta) < 1e-12:
         return None
     base_amounts = _top_rows_amounts(ws, metric, base, filters, top)
-    base_sum = float(sum(base_amounts)) if base_amounts else 0.0
+    base_sum = None if base_amounts is None else (float(sum(base_amounts)) if base_amounts else 0.0)
     return {
         "note": "top_rows_summary",
         "n": top,
@@ -350,7 +376,7 @@ def _top_rows_note(ws, metric, base, cur, filters, single_check: dict, *, top_ro
         "base_sum": base_sum,
         "change": float(delta),
         "share_of_change": share,
-        "diff": cur_sum - base_sum,
+        "diff": (cur_sum - base_sum) if base_sum is not None else None,
         # sum of big invoices / change is not the same as their contribution to the change
         "caveat": "share_is_amount_over_change_not_contribution",
     }
@@ -367,12 +393,12 @@ def _summed(ws, metrics):
     return out
 
 
-def blank_share(ws, measure, dims, w, filters=None) -> tuple:
-    """(rows with a blank in any of these dimensions, rows) of the measure's source in a window, same filters as the numbers."""
+def blank_share(ws, measure, dims, w, filters=None) -> tuple | dict:
+    """(rows with a blank in any of these dimensions, rows), or a skipped_sources dict (never (0, 0) pretending skipped is 0)."""
     try:
         d = _frame(ws, measure, w, filters)
-    except AuxiliarySourceSkipped:
-        return 0, 0
+    except AuxiliarySourceSkipped as exc:
+        return {"blank": None, "rows": None, "skipped_sources": [_skipped_entry(exc)]}
     cols = [ws.column(measure, x) for x in dims]
     return int(d[cols].isna().any(axis=1).sum()), len(d)
 
@@ -384,7 +410,9 @@ def data_notes(ws, metrics, base, cur, filters) -> list:
         name = names[0]
         try:
             d_cur, d_base = _frame(ws, name, cur, filters), _frame(ws, name, base, filters)
-        except AuxiliarySourceSkipped:
+        except AuxiliarySourceSkipped as exc:
+            entry = _skipped_entry(exc)
+            notes.append({**entry, "note": "auxiliary_source_skipped", "detail": entry["note"], "column": col, "skipped_sources": [entry]})
             continue
         n, nb = len(d_cur), len(d_base)
         if not n:
@@ -471,7 +499,10 @@ def scope_facts(ws, s) -> dict:
     for d in cut:
         row = {"dimension": d, "column": ws.column(first, d)}
         for tag, w in windows.items():
-            b, n = blank_share(ws, first, [d], w, s.get("filters"))
+            bs = blank_share(ws, first, [d], w, s.get("filters"))
+            if isinstance(bs, dict):
+                continue
+            b, n = bs
             row[tag] = {"blank": b, "rows": n}
         blank.append(row)
     copies = ws.copies_readings(m, s["current"]) if ws.copies_policy(m) == "depends" else None
