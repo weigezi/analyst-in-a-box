@@ -230,6 +230,8 @@ def assess(ws, metric, base, cur, filters, holidays=frozenset(), metrics=None, p
     sr_detail["typical_change_periods_not_computed"] = tcd["periods_not_computed"]
     if tcd["reason"]:
         sr_detail["typical_change_note"] = tcd["reason"]
+    if tcd["periods_used"] == 1:  # a fact, not a judgment
+        sr_detail["typical_change_fact"] = "only 1 past change was used, so the spread is 0.0"
     add("no_single_row_dominates", **sr_detail)
 
     # 6. dimension value changes

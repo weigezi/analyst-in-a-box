@@ -180,8 +180,11 @@ def cmd_regress(a):
     rows = evolve.regress(a.workspace)
     not_run = sum(r.get("status") == "not_run" for r in rows)
     pending = evolve.pending_checks(a.workspace)
-    _out({"passed": sum(bool(r["pass"]) for r in rows), "not_run": not_run, "total": len(rows), "rows": rows,
-          "pending_checks": len(pending), "pending": pending})
+    out = {"passed": sum(bool(r["pass"]) for r in rows), "not_run": not_run, "total": len(rows), "rows": rows,
+           "pending_checks": len(pending), "pending": pending}
+    if not rows:  # a fact only: the exit code is decided below exactly as before
+        out["note"] = "checks: 0 / nothing ran"
+    _out(out)
     return 0 if all(r["pass"] for r in rows) else 1
 
 
@@ -266,8 +269,10 @@ def cmd_note(a):
         if record is not None and isinstance(nums, dict):
             for key, path_spec in nums.items():
                 path = path_spec if isinstance(path_spec, str) else (path_spec.get("path") if isinstance(path_spec, dict) else None)
-                if isinstance(path, str) and _resolve_path(record, path) is _MISSING:
-                    missing_paths.append({"index": idx, "key": str(key), "path": path})
+                if isinstance(path, str):
+                    got, reason = paths.lookup(record, path)
+                    if reason is not None:  # a badly written path and a key the record lacks are told apart
+                        missing_paths.append({"index": idx, "key": str(key), "path": path, "reason": reason})
         bucket.append(entry)
 
     world_p.write_text(yaml.safe_dump(world, allow_unicode=True, sort_keys=False, width=120), encoding="utf-8")

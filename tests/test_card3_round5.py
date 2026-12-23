@@ -119,9 +119,10 @@ def test_paths_a_present_none_or_falsy_value_is_not_missing():
     assert [paths.resolve(rec, f"a[{i}]") for i in range(3)] == [None, 0, ""]
 
 
-def test_cli_uses_the_shared_paths_helper():
+def test_cli_uses_the_shared_paths_helper(monkeypatch):
     assert cli._MISSING is paths.MISSING
-    assert "paths.resolve" in inspect.getsource(cli._resolve_path)
+    monkeypatch.setattr(paths, "resolve", lambda obj, path: ("via paths.resolve", obj, path))
+    assert cli._resolve_path({"a": 1}, "a") == ("via paths.resolve", {"a": 1}, "a")
 
 
 # ---------- A. note --from accepts bracket notation too ----------

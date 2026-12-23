@@ -72,7 +72,7 @@ def test_note_from_works_when_reportpage_has_no_resolve(tmp_path, capsys, monkey
     assert rc == 0, captured.err
     out = json.loads(captured.out)
     assert out["ok"] is True and out["stored"] == 1
-    assert out["missing_paths"] == [{"index": 0, "key": "lacks", "path": "cuts.0.result.nope"}]
+    assert out["missing_paths"] == [{"index": 0, "key": "lacks", "path": "cuts.0.result.nope", "reason": "not_in_record"}]
 
 
 def test_note_from_accepts_a_record_file_path_as_well_as_a_run_folder(tmp_path, capsys, monkeypatch):
