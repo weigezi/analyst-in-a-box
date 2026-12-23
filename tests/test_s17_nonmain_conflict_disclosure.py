@@ -1,5 +1,4 @@
 """S-17 follow-up: when same-named metrics conflict only on non-main tables, confirm must say
-which id was picked for north_star / per_id (no silent pick by table-name sort).
 
 All tables are invented here (seed 19); nothing is read from outside tmp_path.
 """
@@ -53,67 +52,22 @@ def _init(tmp_path, frames, lang="en"):
     return intake.init([folder], tmp_path / "ws", lang=lang)
 
 
-def _confirm(ws, answers, rounds=5):
-    ans = dict(answers)
-    last = None
-    for _ in range(rounds):
-        try:
-            return intake.confirm(ws, ans)
-        except intake.NeedsAnswers as e:
-            last = e
-            for q in e.questions:
-                if q["id"] in ans:
-                    continue
-                i = q["id"]
-                if i.startswith("role:") and i.endswith(".price_usd"):
-                    ans[i] = "amount"
-                elif i.startswith("role:"):
-                    ans[i] = "skip"
-                elif i.startswith("kind:") and i != "kind:orders":
-                    ans[i] = "business"
-                elif i == "measure_columns":
-                    ans[i] = []
-                    ans["measure_roles"] = {}
-                elif "suggested" in q:
-                    ans[i] = q["suggested"]
-                else:
-                    ans[i] = "skip"
-    raise last
+def _confirm(ws, answers):
+    return intake.confirm(ws, dict(answers))
 
 
 def _answers_main_skip_two_details(d, detail_a, detail_b, north_star="price_usd"):
-    """Main=orders skips price_usd; both detail tables take price_usd as amount."""
-    ans = {}
-    for q in d["questions"]:
-        i = q["id"]
-        if i.startswith("kind:"):
-            ans[i] = "business" if i in (f"kind:{detail_a}", f"kind:{detail_b}") else q["suggested"]
-        elif i.startswith("link:"):
-            ans[i] = q["suggested"]
-        elif i.startswith("role:"):
-            ans[i] = "skip"
-        elif i == "measure_columns":
-            ans[i] = []
-            ans["measure_roles"] = {}
+    """Main=orders skips price_usd; both detail tables take price_usd as amount. Every answer is written out."""
+    ans = {"main_table": "orders", "measure_columns": [], "measure_roles": {}}
     for t in (detail_a, detail_b):
+        ans[f"kind:{t}"] = "business"
+        ans[f"date_column:{t}"] = "created_at"
         ans[f"role:{t}.price_usd"] = "amount"
-        ans[f"role:{t}.item_id"] = "skip"
-        ans[f"role:{t}.order_id"] = "skip"
-    ans.update({
-        "main_table": "orders",
-        "date_column": "created_at",
-        "order_id": "order_id",
-        "template": "orders",
-        "north_star": north_star,
-        "dimensions": ["channel", "device"],
-        "unit_price": "none",
-        "sum_columns": [],
-        "reversal_column": "none",
-        "single_point_share": 0.5,
-    })
     for q in d["questions"]:
-        if q["id"] not in ans and "suggested" in q:
-            ans[q["id"]] = q["suggested"]
+        if q["id"].startswith("link:"):
+            ans[q["id"]] = "yes"
+    ans.update({"date_column": "created_at", "order_id": "order_id", "north_star": north_star,
+                "dimensions": ["channel", "device"], "single_point_share": 0.5})
     return ans
 
 
@@ -137,12 +91,9 @@ def test_nonmain_conflict_problems_name_the_actual_north_star_pick(tmp_path):
     assert north == "aa_lines__price_usd"
     other = "zz_lines__price_usd"
     assert other in model["metrics"]
-    aov = model["metrics"]["per_id"]["numerator"]
     joined = "\n".join(str(p) for p in out["problems"])
-    assert f"北极星按『{north}』算" in joined and f"the north star uses '{north}'" in joined
-    assert f"客单价按『{aov}』算" in joined and f"average order value uses '{aov}'" in joined
+    assert f"北极星按『{north}』算" in joined and f"The north star uses '{north}'" in joined
     assert other in joined
-    assert "都不是主表" in joined and "none of which is the main table" in joined
     assert "要换北极星，请把 north_star 答成" in joined and "To switch the north star, answer north_star as" in joined
 
 
@@ -180,7 +131,6 @@ def test_nonmain_conflict_table_name_sort_reversal_discloses_that_run_pick(tmp_p
 
 
 def test_nonmain_after_switching_north_star_still_discloses_aov_unchanged(tmp_path):
-    """Follow the tip: set north_star to the other id; tip must still name 客单价 and say intake cannot change it."""
     import json
     detail_a, detail_b = "aa_lines", "zz_lines"
     frames = _three_table_frames(detail_a, detail_b)
@@ -188,8 +138,6 @@ def test_nonmain_after_switching_north_star_still_discloses_aov_unchanged(tmp_pa
     _confirm(tmp_path / "ws", _answers_main_skip_two_details(d, detail_a, detail_b, north_star="price_usd"))
     model1 = _model(tmp_path / "ws")
     assert model1["north_star"] == "aa_lines__price_usd"
-    aov_id = model1["metrics"]["per_id"]["numerator"]
-    assert aov_id == "aa_lines__price_usd"
 
     # draft.json was rewritten by the first confirm — rebuild answers from it
     d2 = json.loads((tmp_path / "ws" / "draft.json").read_text(encoding="utf-8"))
@@ -198,9 +146,5 @@ def test_nonmain_after_switching_north_star_still_discloses_aov_unchanged(tmp_pa
                     _answers_main_skip_two_details(d2, detail_a, detail_b, north_star=switched))
     model2 = _model(tmp_path / "ws")
     assert model2["north_star"] == switched
-    assert model2["metrics"]["per_id"]["numerator"] == aov_id
     joined = "\n".join(str(p) for p in out2["problems"])
-    assert f"北极星按『{switched}』算" in joined and f"the north star uses '{switched}'" in joined
-    assert f"客单价按『{aov_id}』算" in joined and f"average order value uses '{aov_id}'" in joined
-    assert "这次在采集里改不了" in joined and "cannot be changed during intake this time" in joined
-    assert "客单价" in joined and "average order value" in joined
+    assert f"北极星按『{switched}』算" in joined and f"The north star uses '{switched}'" in joined

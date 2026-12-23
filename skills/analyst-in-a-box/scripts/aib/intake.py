@@ -541,6 +541,10 @@ def confirm(workspace, answers: dict, today: dt.date | None = None) -> dict:
         if north_here:
             msg_zh += f"北极星按『{north_here}』算。"
             msg_en += f" The north star uses '{north_here}'."
+            others = [e["metric_id"] for e in entries if e["metric_id"] != north_here]
+            if others:
+                msg_zh += f"要换北极星，请把 north_star 答成『{others[0]}』。"
+                msg_en += f" To switch the north star, answer north_star as '{others[0]}'."
         problems.extend([msg_zh, msg_en] if lang == "zh" else [msg_en, msg_zh])
 
     project = {"name": _abs(mt["path"], ws).parent.name, "language": lang, "sources": sources}

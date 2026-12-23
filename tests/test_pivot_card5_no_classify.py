@@ -757,3 +757,26 @@ def test_draft_init_missing_file_names_the_missing_item(tmp_path):
     with pytest.raises((FileNotFoundError, ValueError)) as e:
         draft.init(missing, tmp_path / "ws")
     assert "absent.csv" in str(e.value) or "path" in str(e.value).lower()
+
+
+# --------------------------------------------------------------------------- no automatic derived dimensions
+
+def test_a_detail_table_does_not_make_intake_propose_derived_dimensions(tmp_path):
+    folder = tmp_path / "tables"
+    folder.mkdir()
+    orders = [{"ord_k": f"o{i}", "sold_on": "2025-01-%02d" % (1 + i % 20), "cust": f"c{i % 5}", "region": "north" if i % 2 else "south",
+               "amount": 10.0 + i} for i in range(40)]
+    lines = [{"line_id": f"l{i}-{j}", "ord_k": f"o{i}", "price": 1.0 + j} for i in range(40) for j in range(1 + i % 4)]
+    _write_csv(folder / "orders.csv", orders)
+    _write_csv(folder / "lines.csv", lines)
+    ws = tmp_path / "ws"
+    d = intake.init([folder], ws, lang="en")
+    assert not [q["id"] for q in d["questions"] if "derived" in q["id"]]
+    assert not any("derived" in json.dumps(q, ensure_ascii=False) for q in d["questions"])
+    out = intake.confirm(ws, {"main_table": "orders", "date_column": "sold_on", "dimensions": ["region"],
+                              "measure_columns": ["amount"], "order_id": "ord_k", "kind:lines": "lookup"})
+    project = yaml.safe_load((ws / "project.yaml").read_text(encoding="utf-8"))
+    model = yaml.safe_load((ws / "model.yaml").read_text(encoding="utf-8"))
+    assert out["dimensions"] == ["region"] and set(model["dimensions"]) == {"region"}
+    assert not any(s.get("derive_columns") for s in project["sources"].values())
+
