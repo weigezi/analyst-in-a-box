@@ -1154,6 +1154,11 @@ def _quote_present(quote) -> bool:
     return isinstance(quote, str) and bool(quote.strip())
 
 
+def _fold_label(value) -> str:
+    """Align a written label by stripping spaces and folding case."""
+    return value.strip().casefold() if isinstance(value, str) else ""
+
+
 def _item_is_guess(item: dict) -> bool:
     """Guessed when origin is guessed or unconfirmed.
 
@@ -1161,11 +1166,11 @@ def _item_is_guess(item: dict) -> bool:
     just because origin is guessed. source_kind inferred is still a guess.
     No separately written source kind is still a guess.
     A missing quote on confirmed_with_quote is not treated as a guess.
+    Case and surrounding spaces do not change the comparison.
     """
-    if item.get("origin") not in ("guessed", "unconfirmed"):
+    if _fold_label(item.get("origin")) not in ("guessed", "unconfirmed"):
         return False
-    source_kind = item.get("source_kind")
-    kind = source_kind.strip() if isinstance(source_kind, str) else ""
+    kind = _fold_label(item.get("source_kind"))
     if kind and kind != "inferred":
         return False
     return True
@@ -1205,30 +1210,41 @@ def _confirmed_without_quote_phrase(source_kind: str, status: str, lang: str) ->
     return f"source label: {source_kind}, status: {status}, no quote"
 
 
+def _quoted_written_source_phrase(source_kind: str, status: str, quote: str, lang: str) -> str:
+    """Show the written source, optional status, and the saved quote."""
+    if lang == "zh":
+        if status:
+            return f"来源标签：{source_kind}，状态：{status}，原话：{quote}"
+        return f"来源标签：{source_kind}，原话：{quote}"
+    if status:
+        return f"source label: {source_kind}, status: {status}, quote: {quote}"
+    return f"source label: {source_kind}, quote: {quote}"
+
+
 def _origin_phrase(item: dict, lang: str) -> str:
     """Show the origin the record wrote. Do not rewrite it as a guess."""
     origin = _written_field(item, "origin")
+    origin_key = origin.casefold()
     source_kind = _written_field(item, "source_kind")
+    source_key = source_kind.casefold()
     status = _written_field(item, "status")
     quote = item.get("quote")
-    if _quote_present(quote) and (
-        origin in ("confirmed_with_quote", "user_confirmed")
-        or source_kind in ("user", "user_confirmed")
+    guessed_origin = origin_key in ("guessed", "unconfirmed")
+    if _quote_present(quote) and not guessed_origin and (
+        origin_key in ("confirmed_with_quote", "user_confirmed")
+        or source_key in ("user", "user_confirmed")
     ):
         q = quote.strip()
         return f"你确认过，AI 记录：{q}" if lang == "zh" else f"You confirmed this (recorded by AI): {q}"
-    if not _quote_present(quote) and status == "confirmed" and source_kind in ("user", "user_confirmed"):
+    if not _quote_present(quote) and status == "confirmed" and source_key in ("user", "user_confirmed"):
         return _confirmed_without_quote_phrase(source_kind, status, lang)
-    if (
-        origin in ("guessed", "unconfirmed")
-        and not _item_is_guess(item)
-        and not _quote_present(quote)
-        and source_kind
-    ):
+    if guessed_origin and not _item_is_guess(item) and source_kind:
+        if _quote_present(quote):
+            return _quoted_written_source_phrase(source_kind, status, quote.strip(), lang)
         if status:
             return _confirmed_without_quote_phrase(source_kind, status, lang)
         return _recorded_label_phrase(source_kind, lang, missing="quote")
-    if origin in ("guessed", "unconfirmed"):
+    if guessed_origin:
         return "AI 猜的" if lang == "zh" else "AI guess"
     if origin == "confirmed_with_quote":
         return "来源标签：confirmed_with_quote，没有原话" if lang == "zh" else "source label: confirmed_with_quote, no quote"
