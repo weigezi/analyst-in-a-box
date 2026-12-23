@@ -14,8 +14,7 @@ caches are cleared on the way out, including when a later step raises.
 Additive measures: each set's value is its own change, and the five add up to the
 total change. A ratio on one source is split with the rate decomposition. A measure
 that does not add, or a ratio across two sources, is unsupported — not reported as
-a partition. `revise_card_suggested` when the outside cells, measured on their own,
-move more than set A.
+a partition.
 """
 
 from __future__ import annotations
@@ -27,19 +26,21 @@ import pandas as pd
 from .ops.common import REL_TOL, closure_gap, share
 from .ops import divisive
 
-RESIDUAL_UNSTABLE_REL = 1e-4
 RESIDUAL_LABEL = "__residual_set"
 _SETS = "ABCDE"
 
 
-def closure_flags(delta_t: float, parts: list[float], base_level: float, cur_level: float) -> dict:
+def closure_flags(delta_t: float, parts: list[float], base_level: float, cur_level: float,
+                  *, tol: float | None = None) -> dict:
     gap = closure_gap(delta_t, parts)
     scale = max(1.0, abs(float(base_level)), abs(float(cur_level)))
+    eff_tol = REL_TOL if tol is None else float(tol)
     return {
         "closure_gap": gap,
-        "closure_ok": abs(gap) <= REL_TOL * scale,
-        "unstable": abs(gap) > RESIDUAL_UNSTABLE_REL * scale,
+        "rel_gap": abs(gap) / scale,
         "scale": scale,
+        "tol": eff_tol,  # the tolerance actually used (REL_TOL when the caller gave none)
+        "closed": abs(gap) <= eff_tol * scale,
     }
 
 
@@ -184,16 +185,15 @@ def label_rows(ws, metric: str, base, cur, filters: dict, *, in_network_cells, o
 def _unsupported(kind: str, reason: str, delta_t, layer0) -> dict:
     return {
         "kind": kind,
-        "status": "unsupported",
         "reason": reason,
         "reach": "unsupported",
         "delta_t": delta_t,
         "sets": {name: {"value": None, "share": None} for name in _SETS},
         "d_standalone": None,
         "closure_gap": None,
-        "closure_ok": False,
-        "unstable": False,
-        "revise_card_suggested": False,
+        "rel_gap": None,
+        "tol": None,  # nothing was computed, so no tolerance was used
+        "closed": None,  # not computed: neither closed nor open
         "layer0_dimension": layer0,
     }
 
@@ -203,20 +203,16 @@ def _pack(kind: str, delta_t: float, values: dict, d_standalone: float, flags: d
     for name in _SETS:
         val = float(values.get(name) or 0.0)
         sets[name] = {"value": val, "share": share(val, delta_t)}
-    a_val = sets["A"]["value"]
-    revise = d_standalone is not None and abs(float(d_standalone)) > abs(a_val)
-    status = "ok" if flags["closure_ok"] else ("unstable" if flags["unstable"] else "partial")
     return {
         "kind": kind,
-        "status": status,
         "reason": None,
         "delta_t": float(delta_t),
         "sets": sets,
         "d_standalone": None if d_standalone is None else float(d_standalone),
         "closure_gap": flags["closure_gap"],
-        "closure_ok": flags["closure_ok"],
-        "unstable": flags["unstable"],
-        "revise_card_suggested": bool(revise),
+        "rel_gap": flags["rel_gap"],
+        "tol": flags["tol"],
+        "closed": flags["closed"],
         "layer0_dimension": layer0,
     }
 
@@ -229,7 +225,7 @@ def _delta(ws, metric, cur, base, filters, label: str | None) -> float:
 
 
 def compute(ws, metric: str, base, cur, filters: dict | None = None, *, in_network_cells=None,
-            outside_cells=None, in_network_dims=None, layer0_dimension=None) -> dict:
+            outside_cells=None, in_network_dims=None, layer0_dimension=None, tol: float | None = None) -> dict:
     filters = dict(filters or {})
     kind, why = _kind(ws, metric)
     delta_t = None
@@ -256,7 +252,7 @@ def compute(ws, metric: str, base, cur, filters: dict | None = None, *, in_netwo
             d_standalone = _delta(ws, metric, cur, base, filters, "S")
         base_level = ws.total(metric, base, filters)
         cur_level = ws.total(metric, cur, filters)
-        flags = closure_flags(delta_t if delta_t is not None else 0.0, [values[n] for n in _SETS], base_level, cur_level)
+        flags = closure_flags(delta_t if delta_t is not None else 0.0, [values[n] for n in _SETS], base_level, cur_level, tol=tol)
         return _pack("additive", delta_t if delta_t is not None else 0.0, values, d_standalone, flags, layer0_dimension)
 
     # Ratio on one source: Kitagawa across the five labels. Contributions add up to the rate change.
@@ -292,17 +288,6 @@ def compute(ws, metric: str, base, cur, filters: dict | None = None, *, in_netwo
         return _unsupported("ratio", str(exc), delta_t, layer0_dimension)
     base_level = ws.total(metric, base, filters)
     cur_level = ws.total(metric, cur, filters)
-    flags = closure_flags(delta_t if delta_t is not None else 0.0, [values[n] for n in _SETS], base_level, cur_level)
+    flags = closure_flags(delta_t if delta_t is not None else 0.0, [values[n] for n in _SETS], base_level, cur_level, tol=tol)
     return _pack("ratio", delta_t if delta_t is not None else 0.0, values, d_standalone, flags, layer0_dimension)
 
-
-def attach_residual(ws, s) -> None:
-    from .route import in_network_dims, layer0_from_run, outside_cells, run_cells
-    metric = s["metric"]
-    s["residual"] = compute(
-        ws, metric, s["base"], s["current"], s.get("filters") or {},
-        in_network_cells=run_cells(s),
-        outside_cells=outside_cells(s),
-        in_network_dims=in_network_dims(ws, metric),
-        layer0_dimension=layer0_from_run(ws, s),
-    )

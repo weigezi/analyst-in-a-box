@@ -1,7 +1,6 @@
 """A stock main with a combination landing must not keep the spread stop sentence.
 
-The stored cut can still say spread_or_noise. The three-line summary and the
-breakdown body are what a reader sees, and those must not tell them the
+The stored cut can still say spread_or_noise. The breakdown body is what a reader sees, and it must not tell them the
 analysis stopped for lack of a single point once a main combination is named.
 A cut that really is only spread still says so.
 """
@@ -17,7 +16,6 @@ sys.path.insert(0, str(Path(__file__).parent))
 import c4support as c4  # noqa: E402
 
 from aib import report
-from aib.reportpage import Nums, _three_lines, render as render_page
 from aib.workspace import Workspace
 
 SPREAD_ZH = "这一刀切下去变化分散在各组，没有单点，停在这一层。"
@@ -53,19 +51,15 @@ def _surfaces(root, rec) -> dict:
         ("zh", "拆解", SPREAD_ZH),
         ("en", "Breakdown", SPREAD_EN),
     ):
-        lines = _three_lines(ws, rec, lang, Nums(lang=lang, state=rec))
-        three = "\n".join(lines["where"] + lines["clues"])
         body = c4.section(report.render(ws, rec, lang=lang), heading)
-        page = render_page(ws, rec, lang)
-        out[lang] = {"three": three, "body": body, "page": page, "sentence": sentence}
+        out[lang] = {"body": body, "sentence": sentence}
     return out
 
 
 def test_named_stock_combination_omits_the_spread_stop_sentence(tmp_path):
     """Exit mass confirms a main and a combination; the spread stop sentence must go.
 
-    The cut decision stays spread_or_noise. The HTML three-line summary and the
-    breakdown body must not still say the analysis stopped because the change
+    The cut decision stays spread_or_noise. The breakdown body must not still say the analysis stopped because the change
     was spread.
     """
     root = c4.write_ws(tmp_path / "ws", _rows(_exit_cells()))
@@ -75,13 +69,9 @@ def test_named_stock_combination_omits_the_spread_stop_sentence(tmp_path):
     assert (rec.get("narrative") or {}).get("main")
     assert (rec.get("narrative") or {}).get("structural_groups")
     surfaces = _surfaces(root, rec)
-    assert "来自主因" in surfaces["zh"]["three"]
-    assert "From the main cause" in surfaces["en"]["three"]
     for lang in ("zh", "en"):
         sentence = surfaces[lang]["sentence"]
-        assert sentence not in surfaces[lang]["three"]
         assert sentence not in surfaces[lang]["body"]
-        assert sentence not in surfaces[lang]["page"]
 
 
 def test_plain_spread_still_says_the_cut_stopped(tmp_path):
@@ -100,4 +90,3 @@ def test_plain_spread_still_says_the_cut_stopped(tmp_path):
     for lang in ("zh", "en"):
         sentence = surfaces[lang]["sentence"]
         assert sentence in surfaces[lang]["body"]
-        assert sentence in surfaces[lang]["page"]

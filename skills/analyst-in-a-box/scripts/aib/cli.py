@@ -6,14 +6,12 @@
   confirm-card --workspace W --answers A  E2: confirm hypothesis card direction; writes card_approval on approve_direction
   propose   --workspace W --doc D (--quote Q --json E | --file P)   record causes an AI tool read in a document
   formation --workspace W                 where every part of the workspace came from
-  check     --workspace W                 list every problem in the workspace
-  run       --workspace W --metric M --current START END [--base yoy|pop|START END] [...]
-  followup  --workspace W --from RUN_DIR --slot ID [--dimensions D1,D2]   ask inside one cause of an earlier run
+  check     <name> [...]                  closure / add-up evidence tools, or workspace problems
+  draw      --workspace W [--lang zh|en|both] [--out D]   render reports via aib.reportpage.draw
   correct   --workspace W --json C        record a correction and create its regression case
   regress   --workspace W                 replay every regression case
-  docs      --workspace W                 rebuild the readable Markdown pages
   coverage  --workspace W                 how many explanations could cite a record, run by run
-  record-finding --workspace W --from RUN_DIR --file F   store observations from a run into world.yaml findings
+  note      --workspace W (--file F | --json J) [--from RUN_DIR]  store observations verbatim into world.yaml findings
   network   --workspace W [--lang zh|en]  write knowledge.html: structure-layer page (graph + sources, measures, rules, world, versions)
 """
 
@@ -26,10 +24,7 @@ from pathlib import Path
 
 import yaml
 
-from . import confirm_card, docs_gen, draft, evolve, explore, findings, followup, intake, netpage
-from .card import CardNotApproved, card_not_approved_message
-from .followup import NoSlotError
-from .run import PreviousWindowError, run
+from . import assemble, calc, checks, confirm_card, draft, evolve, explore, intake, landing_materials, netpage, paths, quality
 from .validate import all_problems
 from .workspace import Workspace
 
@@ -46,22 +41,21 @@ def _load_json_or_yaml(arg: str):
 
 
 def cmd_init(a):
-    # One table is a folder of one table: it gets every question that several tables get (reversed rows, exact copies,
-    # composite dates). `confirm` below still reads drafts that `draft.init` wrote (they have no "kind"), so a workspace
-    # started before this change can still be confirmed.
     d = intake.init(a.data, a.workspace, a.lang, main=a.main)
-    _out({"main": d["main"], "tables": {n: {"rows": t["rows"], "suggested_kind": t["suggested_kind"]} for n, t in d["tables"].items()},
-          "links": d["links"], "questions": d["questions"],
-          "next": "ask every question as multiple choice (show the suggested answer and its evidence), then run confirm; "
-                  + explore.next_after_intake_confirm(a.lang)})
+    _out({"landing": True, "main": d["main"],
+          "tables": {n: {"rows": t["rows"], "suggested_kind": t["suggested_kind"]} for n, t in d["tables"].items()},
+          "links": d["links"],
+          "unparsed_dates": d.get("unparsed_dates", []),
+          "constant_columns": d.get("constant_columns", []),
+          "questions": d["questions"],
+          "suppressed_questions": d.get("suppressed_questions", []),
+          "evidence": d.get("evidence", {}),
+          "next": "continuous landing: research materials first, ask only evidenced open questions (check via knowledge-check-questions), then record knowledge or confirm"})
 
 
 def cmd_explore(a):
-    try:
-        out = explore.explore(a.workspace, a.file, depth=a.depth)
-    except explore.ExploreError as exc:
-        _out({"ok": False, "error": exc.error_id, "message": str(exc), "details": exc.details})
-        return 1
+    # Card 2: no business exception catch here; missing-column / user-fix errors stay exit 2 via main.
+    out = explore.explore(a.workspace, a.file, depth=a.depth)
     _out({"ok": True, **out})
     return 0
 
@@ -81,18 +75,10 @@ def cmd_confirm(a):
     d = json.loads((Path(a.workspace) / "draft.json").read_text(encoding="utf-8"))
     fn = intake.confirm if d.get("kind") == "tables" else draft.confirm
     answers = _load_json_or_yaml(a.answers)
-    try:
-        out = fn(a.workspace, answers)
-    except intake.NeedsAnswers as need:
-        # not a failure: a question that only exists after an earlier answer. Ask it, add the answer, run confirm again.
-        page = netpage.write_intake(a.workspace, answers)
-        _out({"needs_answers": need.questions, "message": str(need), "page": page.get("page"),
-              "next": "ask these questions as multiple choice, add the answers to the same answers file, then run confirm again"})
-        return 3
-    # every confirm round refreshes intake.html; the successful round also refreshes the structure page
+    # Card 2: no business exit catch here; let errors surface via main if raised.
+    out = fn(a.workspace, answers)
     page = netpage.write_intake(a.workspace, answers)
     knowledge = netpage.write(Workspace(a.workspace))
-    # what confirm itself had to leave out (a dimension no link reaches) comes first: the workspace check cannot see it
     lang = Workspace(a.workspace).lang
     _out({**out, "page": page.get("page"), "knowledge": knowledge.get("page"),
           "problems": [*out.get("problems", []), *all_problems(Workspace(a.workspace))],
@@ -116,87 +102,77 @@ def cmd_formation(a):
     _out(intake.formation(a.workspace))
 
 
-def cmd_check(a):
+def cmd_check_quality(a):
+    import datetime as dt
+    ws = Workspace(a.workspace)
+    base = (dt.date.fromisoformat(a.base[0]), dt.date.fromisoformat(a.base[1]))
+    cur = (dt.date.fromisoformat(a.current[0]), dt.date.fromisoformat(a.current[1]))
+    filters = _load_json_or_yaml(a.filters) if a.filters else {}
+    res = quality.assess(
+        ws, a.metric, base, cur, filters,
+        jump_lookback_weeks=a.jump_lookback_weeks,
+        top_rows=a.top_rows,
+    )
+    _out(res)
+    return 0
+
+
+def cmd_check_workspace(a):
     from . import validate
     report = validate.check(Workspace(a.workspace))
     p = report["problems"]
-    _out({"ok": not p, "problems": p, "provenance": report.get("provenance") or []})
+    out = {"ok": not p, "problems": p, "provenance": report.get("provenance") or []}
+    if "evidence" in report:
+        out["evidence"] = report["evidence"]
+    _out(out)
     return 0 if not p else 1
 
 
-def _card_blocked_response(ws_path, exc: CardNotApproved):
-    lang = Workspace(ws_path).lang
-    msg = card_not_approved_message(exc.reasons, lang)
-    print(msg, file=sys.stderr)
-    _out({"ok": False, "error": CardNotApproved.error_id, "reasons": exc.reasons, "message": msg})
-    return 4
+def _load_check_payload(a):
+    if getattr(a, "json", None):
+        return _load_json_or_yaml(a.json)
+    if getattr(a, "file", None):
+        return _load_json_or_yaml(a.file)
+    raise SystemExit("give --json or --file with the check input")
 
 
-def cmd_run(a):
-    cfg = _load_json_or_yaml(a.config) if a.config else {}
-    if a.metric:
-        cfg["metric"] = a.metric
-    if a.current:
-        cfg["current"] = a.current
-    if a.base:
-        cfg["base"] = a.base[0] if len(a.base) == 1 else a.base
-    if a.compare:
-        cfg["compare"] = a.compare
-    if a.previous:
-        cfg["previous"] = True
-    if getattr(a, "previous_window", None):
-        cfg["previous_window"] = list(a.previous_window)
-        cfg["previous"] = True
-    if a.dimensions:
-        cfg["dimensions"] = a.dimensions.split(",")
-    if a.filter:
-        cfg["filters"] = dict(x.split("=", 1) for x in a.filter)
-    if a.scope:
-        cfg["scope"] = a.scope
-    if a.question:
-        cfg["question"] = a.question
-    try:
-        s = run(a.workspace, cfg, out_dir=a.out)
-    except CardNotApproved as exc:
-        return _card_blocked_response(a.workspace, exc)
-    except Exception as exc:
-        from .metric_def import MetricDefinitionNeeded
-        if isinstance(exc, MetricDefinitionNeeded):
-            _out({"needs_answers": exc.questions, "error": exc.error_id, "metric": exc.metric,
-                  "message": str(exc),
-                  "next": "ask these questions (especially the denominator), then "
-                          "correct --json '{type: confirm_metric, metric, answers, quote}' and run again"})
-            return 3
-        raise
-    out = Path(s["out_dir"])
-    _out({"run_id": s["run_id"], "out_dir": s["out_dir"], "blocked": s["blocked"], "coverage": s["coverage"],
-          "gaps": s["gaps"], "to_confirm": s["to_confirm"],
-          "reports": [str(out / f"report.{x}.md") for x in ("zh", "en")],
-          "pages": [str(out / f"report.{x}.html") for x in ("zh", "en")]})
-    return 1 if s["blocked"] else 0
+def cmd_check_every_decomposition_closes(a):
+    payload = _load_check_payload(a)
+    rows = payload if isinstance(payload, list) else payload.get("results") or payload.get("rows") or []
+    _out(checks.every_decomposition_closes(rows))
+    return 0
 
 
-def cmd_followup(a):
-    cfg = followup.config(a.from_dir, a.slot, a.dimensions.split(",") if a.dimensions else None)
-    try:
-        s = run(a.workspace, cfg, out_dir=a.out)
-    except CardNotApproved as exc:
-        return _card_blocked_response(a.workspace, exc)
-    except Exception as exc:
-        from .metric_def import MetricDefinitionNeeded
-        if isinstance(exc, MetricDefinitionNeeded):
-            _out({"needs_answers": exc.questions, "error": exc.error_id, "metric": exc.metric,
-                  "message": str(exc),
-                  "next": "ask these questions (especially the denominator), then "
-                          "correct --json '{type: confirm_metric, metric, answers, quote}' and run again"})
-            return 3
-        raise
-    out = Path(s["out_dir"])
-    _out({"run_id": s["run_id"], "followed": cfg["parent_run"], "slot": cfg["parent_slot"], "filters": cfg["filters"],
-          "out_dir": s["out_dir"], "blocked": s["blocked"], "coverage": s["coverage"], "gaps": s["gaps"],
-          "reports": [str(out / f"report.{x}.md") for x in ("zh", "en")],
-          "pages": [str(out / f"report.{x}.html") for x in ("zh", "en")]})
-    return 1 if s["blocked"] else 0
+def cmd_check_contribution_shares(a):
+    payload = _load_check_payload(a)
+    shares = payload if isinstance(payload, list) else payload.get("shares") or []
+    _out(checks.contribution_shares_sum_to_100pct(shares=shares))
+    return 0
+
+
+def cmd_check_segments_add_up(a):
+    payload = _load_check_payload(a)
+    _out(checks.segments_add_up_to_total(
+        groups=payload.get("groups") or [],
+        expected_total_base=float(payload["expected_total_base"]),
+        expected_total_current=float(payload["expected_total_current"]),
+    ))
+    return 0
+
+
+def cmd_check_main_chart(a):
+    payload = _load_check_payload(a)
+    _out(checks.main_chart_adds_up(
+        net_change=float(payload["net_change"]),
+        steps=payload.get("steps") or [],
+    ))
+    return 0
+
+
+def cmd_check_reconcile(a):
+    payload = _load_check_payload(a)
+    _out(checks.reconcile(got=float(payload["got"]), want=float(payload["want"])))
+    return 0
 
 
 def cmd_correct(a):
@@ -207,27 +183,98 @@ def cmd_correct(a):
 
 def cmd_regress(a):
     rows = evolve.regress(a.workspace)
-    _out({"passed": sum(r["pass"] for r in rows), "total": len(rows), "rows": rows})
+    not_run = sum(r.get("status") == "not_run" for r in rows)
+    _out({"passed": sum(bool(r["pass"]) for r in rows), "not_run": not_run, "total": len(rows), "rows": rows})
     return 0 if all(r["pass"] for r in rows) else 1
-
-
-def cmd_docs(a):
-    _out({"docs": str(docs_gen.build(Workspace(a.workspace), a.out))})
 
 
 def cmd_network(a):
     _out(netpage.write(Workspace(a.workspace), a.out, a.lang))
 
 
-def cmd_record_finding(a):
-    spec = _load_json_or_yaml(a.file)
+def cmd_draw(a):
     try:
-        out = findings.record_finding(a.workspace, a.from_dir, spec)
-    except findings.FindingsError as exc:
-        _out({"ok": False, "error": exc.error_id, "message": str(exc)})
+        from .reportpage import draw
+    except (ImportError, AttributeError) as exc:
+        _out({"files": [], "problems": [{"field": "reportpage.draw", "message": str(exc)}]})
+        return 2
+    out_path = Path(a.out) if a.out else None
+    res = draw(Path(a.workspace), lang=a.lang, out=out_path)
+    _out(res)
+    return 2 if res.get("problems") else 0
+
+
+
+_MISSING = paths.MISSING
+
+
+def _resolve_path(obj, path: str):
+    """Value at a note path, dot or bracket form (cuts.0.result.got, cuts[0].result.got); _MISSING when absent. See paths.py."""
+    return paths.resolve(obj, path)
+
+
+def cmd_note(a):
+    raw_input = a.file or a.json
+    if not raw_input:
+        raise ValueError("pass --file or --json with the note(s) to store")
+    spec = _load_json_or_yaml(raw_input)
+    if isinstance(spec, list):
+        items = spec
+    elif isinstance(spec, dict) and isinstance(spec.get("findings"), list):
+        items = spec["findings"]
+    elif isinstance(spec, dict) and isinstance(spec.get("notes"), list):
+        items = spec["notes"]
+    elif isinstance(spec, dict):
+        items = [spec]
+    else:
+        raise ValueError("note input must be a mapping or list of mappings")
+
+    record = None
+    if a.from_dir:
+        src_p = Path(a.from_dir)
+        rec_path = src_p if src_p.is_file() else (src_p / "record.json")
+        if not rec_path.is_file():
+            _out({"ok": False, "error": "no_record",
+                  "message": f"record.json not found under {a.from_dir}; path check not run", "stored": 0})
+            return 1
+        record = json.loads(rec_path.read_text(encoding="utf-8"))
+
+    world_p = Path(a.workspace) / "world.yaml"
+    if world_p.exists():
+        loaded = yaml.safe_load(world_p.read_text(encoding="utf-8"))
+        if loaded is None:
+            world = {}
+        elif isinstance(loaded, dict):
+            world = loaded
+        else:
+            _out({"ok": False, "error": "invalid_world",
+                  "message": f"world.yaml must be a mapping, got {type(loaded).__name__}; file left untouched",
+                  "stored": 0})
+            return 1
+    else:
+        world = {}
+    if "findings" not in world or world["findings"] is None:
+        world["findings"] = []
+    elif not isinstance(world["findings"], list):
+        _out({"ok": False, "error": "invalid_world",
+              "message": f"world.yaml findings must be a list, got {type(world['findings']).__name__}; file left untouched",
+              "stored": 0})
         return 1
-    knowledge = netpage.write(Workspace(a.workspace))
-    _out({**out, "knowledge": knowledge.get("page")})
+    bucket = world["findings"]
+
+    missing_paths = []
+    for idx, item in enumerate(items):
+        entry = dict(item) if isinstance(item, dict) else {"note": item}
+        nums = entry.get("numbers")
+        if record is not None and isinstance(nums, dict):
+            for key, path_spec in nums.items():
+                path = path_spec if isinstance(path_spec, str) else (path_spec.get("path") if isinstance(path_spec, dict) else None)
+                if isinstance(path, str) and _resolve_path(record, path) is _MISSING:
+                    missing_paths.append({"index": idx, "key": str(key), "path": path})
+        bucket.append(entry)
+
+    world_p.write_text(yaml.safe_dump(world, allow_unicode=True, sort_keys=False, width=120), encoding="utf-8")
+    _out({"ok": True, "stored": len(items), "missing_paths": missing_paths, "world": str(world_p)})
     return 0
 
 
@@ -240,14 +287,67 @@ def cmd_coverage(a):
     _out({"runs": rows})
 
 
+def cmd_calc(a):
+    """Fixed-header calculator entry. Format errors print one line and exit 2."""
+    params = {}
+    if a.kind == "ratio":
+        # --mode and --relative/--absolute must be passed (no hidden default); calc names what is missing.
+        params["mode"] = getattr(a, "mode", None)
+        if getattr(a, "absolute", False):
+            params["relative"] = False
+        elif getattr(a, "relative_flag", False):
+            params["relative"] = True
+        else:
+            params["relative"] = None
+    if a.kind == "multiply":
+        params["method"] = getattr(a, "method", None)
+    try:
+        rows = calc._load_table(a.input)
+        result = calc.run_kind(a.kind, rows, **params)
+    except calc.CalcFormatError as exc:
+        print(exc.message, file=sys.stderr)
+        return 2
+    _out(result)
+    return 0
+
+
+
+
+def cmd_assemble(a):
+    """Assemble per-question model/project from landing.json + knowledge/records.jsonl."""
+    raw = a.json or a.config
+    if not raw:
+        raise SystemExit("give --json or --config with the question parameters")
+    question = _load_json_or_yaml(raw)
+    out = assemble.assemble(a.workspace, question)
+    _out(out)
+    return 0 if out.get("ok") else 1
+
+
+def cmd_register_materials(a):
+    """Archive received materials read-only under materials/ and write landing.json."""
+    out = landing_materials.register_materials(a.data, a.workspace, landing=True)
+    _out(out)
+    return 0
+
+
+def cmd_verify_materials(a):
+    """Verify materials.json hashes against files on disk."""
+    mats = landing_materials.verify_materials(a.workspace)
+    _out({"ok": True, "materials": mats})
+    return 0
+
+
 def _value_after(argv, flags):
     return [argv[i + 1] for i, x in enumerate(argv[:-1]) if x in flags]
 
 
 def _plain_error(exc, argv) -> str | None:
-    """One sentence saying what to do next for the failures a user causes (a wrong path, a broken input file), else None."""
+    """One sentence saying what to do next for the failures a user causes, else None."""
     import pandas.errors as pde
     from .workspace import FilterColumnMissing
+    if isinstance(exc, quality.MissingQualityParam):
+        return str(exc)
     if isinstance(exc, FilterColumnMissing):
         if exc.dimension:
             return (
@@ -274,10 +374,6 @@ def _plain_error(exc, argv) -> str | None:
         given = _value_after(argv, ("--answers", "--config", "--json", "--file"))
         return (f"The input '{given[0]}' is not valid YAML or JSON ({str(exc).splitlines()[0]}). Fix that file and retry."
                 if given else f"An input is not valid YAML or JSON ({str(exc).splitlines()[0]}).")
-    if isinstance(exc, NoSlotError):
-        return str(exc)
-    if isinstance(exc, PreviousWindowError):
-        return str(exc)
     return None
 
 
@@ -298,6 +394,11 @@ def main(argv=None):
         print(msg or f"Something went wrong ({type(exc).__name__}: {exc}). Run again with --debug to see the full traceback.",
               file=sys.stderr)
         return 2 if msg else 1
+
+
+def _add_check_input_args(p):
+    p.add_argument("--json", help="JSON/YAML inline or file path with check input")
+    p.add_argument("--file", help="JSON/YAML file with check input")
 
 
 def _main(argv):
@@ -333,51 +434,100 @@ def _main(argv):
     p.add_argument("--workspace", required=True)
     p.add_argument("--answers", required=True, help="a JSON/YAML file or string")
     p.set_defaults(fn=cmd_confirm_card)
-    for name, fn in (("check", cmd_check), ("regress", cmd_regress), ("coverage", cmd_coverage)):
+
+    # `aib check <name>` — closure evidence tools + workspace listing
+    p_check = commands.add_parser("check", help="closure evidence tools, or workspace problems")
+    check_subs = p_check.add_subparsers(dest="check_name", required=True)
+    p = check_subs.add_parser("workspace", help="list every problem in the workspace")
+    p.add_argument("--workspace", required=True)
+    p.set_defaults(fn=cmd_check_workspace)
+    p = check_subs.add_parser("every-decomposition-closes", help="got/want/gap/closed for decomposition rows")
+    _add_check_input_args(p)
+    p.set_defaults(fn=cmd_check_every_decomposition_closes)
+    p = check_subs.add_parser("contribution-shares", help="shares sum to 100%%")
+    _add_check_input_args(p)
+    p.set_defaults(fn=cmd_check_contribution_shares)
+    p = check_subs.add_parser("segments-add-up", help="group sums vs expected totals")
+    _add_check_input_args(p)
+    p.set_defaults(fn=cmd_check_segments_add_up)
+    p = check_subs.add_parser("main-chart", help="main chart steps add to net change")
+    _add_check_input_args(p)
+    p.set_defaults(fn=cmd_check_main_chart)
+    p = check_subs.add_parser("reconcile", help="one got vs want")
+    _add_check_input_args(p)
+    p.set_defaults(fn=cmd_check_reconcile)
+    p = check_subs.add_parser("quality", help="raw data quality counts and statistics (explicit params required)")
+    p.add_argument("--workspace", required=True)
+    p.add_argument("--metric", required=True)
+    p.add_argument("--base", nargs=2, required=True, metavar=("START", "END"))
+    p.add_argument("--current", nargs=2, required=True, metavar=("START", "END"))
+    p.add_argument("--jump-lookback-weeks", type=int, default=None, help="weeks of same-weekday history to compare")
+    p.add_argument("--top-rows", type=int, default=None, help="number of largest single rows to list")
+    p.add_argument("--filters", help="optional JSON/YAML filters mapping")
+    p.set_defaults(fn=cmd_check_quality)
+
+    for name, fn in (("regress", cmd_regress), ("coverage", cmd_coverage)):
         p = commands.add_parser(name)
         p.add_argument("--workspace", required=True)
         p.set_defaults(fn=fn)
-    p = commands.add_parser("docs")
-    p.add_argument("--workspace", required=True)
-    p.add_argument("--out")
-    p.set_defaults(fn=cmd_docs)
     p = commands.add_parser("network", help="write knowledge.html: structure-layer page (graph and workspace sections)")
     p.add_argument("--workspace", required=True)
     p.add_argument("--lang", choices=["zh", "en"], help="page language (default: the workspace language)")
     p.add_argument("--out", help="output file (default: <workspace>/knowledge.html)")
     p.set_defaults(fn=cmd_network)
-    p = commands.add_parser("run")
+    p = commands.add_parser("note", help="store human or AI observations verbatim into world.yaml findings")
     p.add_argument("--workspace", required=True)
-    p.add_argument("--config", help="a JSON/YAML file or string with the whole run config")
-    p.add_argument("--metric")
-    p.add_argument("--current", nargs=2, metavar=("START", "END"))
-    p.add_argument("--base", nargs="+", help="yoy, pop, or START END")
-    p.add_argument("--compare", help="a comparison id from model.yaml (second order, two sides)")
-    p.add_argument("--previous", action="store_true", help="second order: compare with the previous window's change")
-    p.add_argument("--previous-window", nargs=2, metavar=("START", "END"),
-                   help="second order: explicit earlier window (START END); implies --previous")
-    p.add_argument("--dimensions", help="comma-separated cut order for this run")
-    p.add_argument("--filter", action="append", help="dimension=value, repeatable")
-    p.add_argument("--scope", help="named scope id from model.yaml scopes")
-    p.add_argument("--question")
-    p.add_argument("--out")
-    p.set_defaults(fn=cmd_run)
-    p = commands.add_parser("record-finding", help="record AI observations from a run into world.yaml findings")
+    p.add_argument("--from", dest="from_dir", help="optional run folder containing record.json for path checks")
+    p.add_argument("--file", help="YAML/JSON file or inline text with findings/notes")
+    p.add_argument("--json", help="inline JSON/YAML string or file path with findings/notes")
+    p.set_defaults(fn=cmd_note)
+    p = commands.add_parser("draw", help="render reports from workspace report_blocks via aib.reportpage.draw")
     p.add_argument("--workspace", required=True)
-    p.add_argument("--from", dest="from_dir", required=True, help="run folder containing record.json")
-    p.add_argument("--file", required=True, help="YAML/JSON with findings: [{observation, numbers, ...}]")
-    p.set_defaults(fn=cmd_record_finding)
-    p = commands.add_parser("followup", help="ask inside one cause of an earlier run")
-    p.add_argument("--workspace", required=True)
-    p.add_argument("--from", dest="from_dir", required=True, help="the earlier run's folder (it holds record.json)")
-    p.add_argument("--slot", help="a slot id from that run, e.g. channel=marketplace; omit only for an allow-listed top-level stop with --dimensions")
-    p.add_argument("--dimensions", help="comma-separated dimensions to cut next")
-    p.add_argument("--out")
-    p.set_defaults(fn=cmd_followup)
+    p.add_argument("--lang", default="both", choices=["zh", "en", "both"])
+    p.add_argument("--out", help="optional output directory")
+    p.set_defaults(fn=cmd_draw)
     p = commands.add_parser("correct")
     p.add_argument("--workspace", required=True)
     p.add_argument("--json", required=True, help="a JSON/YAML file or string describing the correction")
     p.set_defaults(fn=cmd_correct)
+    calc_p = commands.add_parser("calc", help="fixed-header calculator tools (numbers only)")
+    calc_sub = calc_p.add_subparsers(dest="kind", required=True)
+    for kind, help_text in (
+        ("add", "additive decomposition"),
+        ("ratio", "ratio / rate decomposition"),
+        ("multiply", "multiplicative decomposition"),
+        ("pvm", "price-volume-mix"),
+        ("second-order", "second-order across time or sides"),
+        ("growth", "growth accounting"),
+    ):
+        sp = calc_sub.add_parser(kind, help=help_text)
+        sp.add_argument("--input", required=True, help="CSV file or JSON list of row objects")
+        if kind == "ratio":
+            # Not argparse-required / choices: calc reports a missing or unknown value as a fixed Chinese sentence (exit 2).
+            sp.add_argument("--mode", default=None,
+                            help="three_term | two_term (required; no silent default)")
+            rel = sp.add_mutually_exclusive_group()
+            rel.add_argument("--relative", dest="relative_flag", action="store_true",
+                             help="relative structure (operator default when used via ops directly)")
+            rel.add_argument("--absolute", action="store_true",
+                             help="absolute structure (relative=False)")
+        if kind == "multiply":
+            # No default: missing or unknown --method is a Chinese format error (exit 2) from calc.
+            sp.add_argument("--method", default=None,
+                            help="auto | lmdi | shapley (required; no silent default; auto is resolved by ops: lmdi if every factor is positive, else shapley)")
+        sp.set_defaults(fn=cmd_calc)
+    p = commands.add_parser("assemble", help="landing: assemble model.yaml/project.yaml for one question from knowledge records")
+    p.add_argument("--workspace", required=True)
+    p.add_argument("--json", help="a JSON/YAML file or string with question parameters")
+    p.add_argument("--config", help="same as --json: question parameters for this assemble")
+    p.set_defaults(fn=cmd_assemble)
+    p = commands.add_parser("register-materials", help="archive received materials read-only under materials/ and write landing.json")
+    p.add_argument("data", nargs="+", help="a file, several files, or a folder of materials")
+    p.add_argument("--workspace", required=True)
+    p.set_defaults(fn=cmd_register_materials)
+    p = commands.add_parser("verify-materials", help="check materials.json hashes against files on disk")
+    p.add_argument("--workspace", required=True)
+    p.set_defaults(fn=cmd_verify_materials)
     a = ap.parse_args(argv)
     return a.fn(a) or 0
 

@@ -2,6 +2,8 @@
 
 [中文](intake.zh.md)
 
+**Routing:** if the workspace already has `landing.json`, use continuous landing instead of this questionnaire — see [landing.md](landing.md).
+
 `init <folder or files> --workspace W` reads every table, proposes what each one is and how they fit, and writes
 `draft.json` with the questions. `confirm` turns only the answered questions into the workspace. Code:
 `scripts/aib/intake.py`.

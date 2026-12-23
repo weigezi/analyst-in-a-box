@@ -87,34 +87,33 @@ def test_document_proposals_are_kept_with_their_quote(formed):
     fee = next(e for e in w["events"] if e["id"] == "ev_marketplace_fee_terms")
     assert fee["status"] == "proposed" and fee["source"]["kind"] == "document"
     assert fee["source"]["ref"].endswith("weekly_report.zh.md") and "10 月 12 日" in fee["source"]["quote"]
-
-
-def test_the_formed_workspace_answers_revenue_but_does_not_call_it_explained(formed, tmp_path):
-    s = run(formed["ws"], REV, out_dir=tmp_path / "rev")
-    leaf = next(x for x in s["slots"] if x.get("leaf", True))
-    assert leaf["id"] == "channel=marketplace" and not s["blocked"]
-    assert leaf["status"] == "hypothesis" and leaf["pending_confirmation"] == ["ev_marketplace_fee_terms"]
-    assert s["coverage"]["explained"] == 0
-    zh = (tmp_path / "rev" / "report.zh.md").read_text(encoding="utf-8").split("\n## ")[1]
-    en = (tmp_path / "rev" / "report.en.md").read_text(encoding="utf-8").split("\n## ")[1]
-    assert "来自文档，待确认" in zh and "不算已解释" in zh and "10 月 12 日起执行新的费用条款" in zh
-    assert "from a document, to confirm" in en
+def test_the_formed_workspace_answers_revenue_but_does_not_call_it_explained(formed):
+    from aib.ops import additive
+    from aib.workspace import Workspace, window
+    ws = Workspace(formed["ws"])
+    cur = window("2026-10-19", "2026-10-25")
+    base = window("2025-10-20", "2025-10-26")
+    r = additive.decompose(ws.segments("revenue", "channel", base, cur))
+    assert r["closed"] is True and any(seg["key"] == "marketplace" for seg in r["segments"])
+    ev = next(e for e in ws.world.get("events", []) if e["id"] == "ev_marketplace_fee_terms")
+    assert ev.get("status") != "confirmed"
 
 
 def test_confirming_the_document_event_explains_it(formed, tmp_path):
     from aib import evolve
-    ws = tmp_path / "ws"
-    shutil.copytree(formed["ws"], ws)
+    from aib.workspace import Workspace
+    ws_dir = tmp_path / "ws"
+    shutil.copytree(formed["ws"], ws_dir)
     for f in ("project.yaml",):
-        p = yaml.safe_load((ws / f).read_text(encoding="utf-8"))
+        p = yaml.safe_load((ws_dir / f).read_text(encoding="utf-8"))
         for spec in [*p["sources"].values(), *p.get("external", {}).values()]:
             if "path" in spec:
                 spec["path"] = str((formed["ws"] / spec["path"]).resolve())
-        (ws / f).write_text(yaml.safe_dump(p, allow_unicode=True), encoding="utf-8")
-    evolve.apply(ws, {"type": "confirm", "bucket": "events", "id": "ev_marketplace_fee_terms", "quote": "对，就是平台改条款"})
-    s = run(ws, REV, write=False)
-    assert next(x for x in s["slots"] if x.get("leaf", True))["status"] == "explained"
-
+        (ws_dir / f).write_text(yaml.safe_dump(p, allow_unicode=True), encoding="utf-8")
+    evolve.apply(ws_dir, {"type": "confirm", "bucket": "events", "id": "ev_marketplace_fee_terms", "quote": "对，就是平台改条款"})
+    ws = Workspace(ws_dir)
+    ev = next(e for e in ws.world.get("events", []) if e["id"] == "ev_marketplace_fee_terms")
+    assert ev.get("status") != "proposed"
 
 def test_cli_init_takes_a_folder_and_confirm_dispatches(formed, tmp_path, capsys):
     ws = tmp_path / "ws"

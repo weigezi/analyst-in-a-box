@@ -1,17 +1,4 @@
-"""Data quality, checked before anything is attributed. A change in the data is not a change in the business.
-
-Checks (each 'ok', 'warn' or 'fail', always with the numbers behind it):
-  calendar_complete         every expected day of both periods has rows (closed weekdays / dates come from project.yaml)
-  key_unique                a declared key (project.yaml sources.<name>.key) never repeats in the two periods
-  daily_volume_steady       no day has far more or far fewer rows than the same weekday's recent median
-  daily_value_steady        no day's total is many times the usual (a unit or definition change)
-  row_ratio                 the two periods have a comparable number of rows
-  no_single_row_dominates   leave-one-out: no single row carries a large part of the change
-  dimension_values_stable   no value vanished while another of similar size appeared from nothing (a rename)
-
-Any 'fail' marks the data suspect: the report says so first, and nothing is marked explained.
-Thresholds are params in rules.yaml (defaults in defaults.py, each with its source).
-"""
+"""Data quality evidence: raw counts and statistics only — no threshold verdicts or blocking."""
 
 from __future__ import annotations
 
@@ -21,9 +8,35 @@ import statistics
 
 import pandas as pd
 
-from .defaults import param
+from .sources import to_dates
 from .windows import days
 from .workspace import AuxiliarySourceSkipped
+
+class MissingQualityParam(ValueError):
+    """Required quality parameter was not passed by the caller."""
+
+    def __init__(self, name: str):
+        self.name = name
+        super().__init__(
+            f"缺少必填参数「{name}」，请显式传入后再运行。 / "
+            f"Missing required parameter \"{name}\". Pass it explicitly and retry."
+        )
+
+
+def _skipped_entry(exc: AuxiliarySourceSkipped) -> dict:
+    """Explicit evidence record when an auxiliary table lacks a filter column (not 0; not computed)."""
+    return {
+        "source": exc.source,
+        "missing_columns": list(getattr(exc, "missing_columns", None) or ()),
+        "dimensions": list(getattr(exc, "missing_dimensions", None) or ()),
+        "reason": "missing_filter_column",
+        "not_zero": True,
+        "note": (
+            f"辅助表「{exc.source}」缺少过滤列，已跳过未计算（不是 0） / "
+            f"auxiliary source '{exc.source}' skipped: missing filter column (not 0; not computed)"
+        ),
+    }
+
 
 WEEKDAYS = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]
 
@@ -64,7 +77,7 @@ def _daily_rows(df, date):
 
 def is_monthly(df, date) -> bool:
     """Every date is the first of a month: the source was dated by year + month, so there are no days to check."""
-    d = pd.to_datetime(df[date]).dropna()
+    d = to_dates(df[date]).dropna()
     return d.nunique() >= 2 and bool((d.dt.day == 1).all())
 
 
@@ -87,15 +100,15 @@ def expected_months(w) -> list:
     return [m.date() for m in pd.date_range(pd.Timestamp(w[0]).replace(day=1), pd.Timestamp(w[1]), freq="MS")]
 
 
-def _status(items):
-    return "fail" if any(x == "fail" for x in items) else "warn" if any(x == "warn" for x in items) else "ok"
-
-
-def _jump(series_by_day: pd.Series, check_days, holidays, weeks, hi, lo):
-    """Ratio of each day to the median of the same weekday in the previous `weeks` weeks."""
-    hits = []
+def _jump(series_by_day: pd.Series, check_days, holidays, weeks):
+    """Ratio of each day to the median of the same weekday in the previous `weeks` weeks.
+    Returns (computed_rows, not_computed_reasons). A day needs at least one reference day to be computed (the median of
+    nothing does not exist); each row says how many reference days it used and does not judge whether that is enough.
+    Zero-value days report ratio=0.0."""
+    rows, skipped = [], []
     for day in check_days:
         if day in holidays:
+            skipped.append({"day": day.isoformat(), "reason": "holiday"})
             continue
         v = float(series_by_day.get(pd.Timestamp(day), 0.0))
         ref = []
@@ -104,49 +117,67 @@ def _jump(series_by_day: pd.Series, check_days, holidays, weeks, hi, lo):
             x = float(series_by_day.get(pd.Timestamp(past), float("nan")))
             if past not in holidays and math.isfinite(x) and x > 0:
                 ref.append(x)
-        if len(ref) < 3 or v == 0:
+        if not ref:
+            skipped.append({"day": day.isoformat(), "reason": "no_reference_days", "reference_days_used": 0})
             continue
-        r = v / statistics.median(ref)
-        if r >= hi or r <= lo:
-            hits.append({"day": day.isoformat(), "value": v, "usual": statistics.median(ref), "ratio": r})
-    return hits
+        med = statistics.median(ref)
+        rows.append({"day": day.isoformat(), "value": v, "usual": med, "ratio": v / med, "reference_days_used": len(ref)})
+    return rows, skipped
+
+
+def typical_change_detail(ws, metric, pairs, filters) -> dict:
+    """Usual size of this question's change, in the metric's own unit: 1.4826 x MAD of past changes.
+    Needs only the mathematical minimum, 1 past change (the median of nothing does not exist); it does not judge whether
+    that is enough. Always says how many past periods it used and how many it could not compute. With none: undefined."""
+    vals, skipped = [], 0
+    for w, b in pairs:
+        try:
+            v = ws.total(metric, w, filters) - ws.total(metric, b, filters)
+        except Exception:  # a past window that cannot be computed is not history; it is counted below, not hidden
+            skipped += 1
+            continue
+        if math.isfinite(v):
+            vals.append(v)
+        else:
+            skipped += 1
+    out = {"periods_used": len(vals), "periods_not_computed": skipped}
+    if not vals:
+        return {**out, "status": "undefined", "value": None,
+                "reason": f"not computed: no past change to use ({skipped} past windows could not be computed)" if skipped
+                else "not computed: no past change to use (no past windows given)"}
+    med = statistics.median(vals)
+    return {**out, "status": "computed", "value": 1.4826 * statistics.median(abs(v - med) for v in vals), "reason": None}
 
 
 def typical_change(ws, metric, pairs, filters) -> float | None:
-    """Usual size of this question's change, in the metric's own unit: 1.4826 x MAD of past changes.
-    Computed on the same past (window, base) pairs the whole number is judged against."""
-    vals = []
-    for w, b in pairs:
-        try:
-            vals.append(ws.total(metric, w, filters) - ws.total(metric, b, filters))
-        except Exception:  # a past window that cannot be computed is simply not history
-            continue
-    vals = [v for v in vals if math.isfinite(v)]
-    if len(vals) < 3:
-        return None
-    med = statistics.median(vals)
-    return 1.4826 * statistics.median(abs(v - med) for v in vals)
+    """The value of typical_change_detail, None when undefined."""
+    return typical_change_detail(ws, metric, pairs, filters)["value"]
 
 
-def assess(ws, metric, base, cur, filters, holidays=frozenset(), metrics=None, pairs=()) -> dict:
+def assess(ws, metric, base, cur, filters, holidays=frozenset(), metrics=None, pairs=(), *,
+           jump_lookback_weeks: int | None = None, top_rows: int | None = None) -> dict:
+    if jump_lookback_weeks is None:
+        raise MissingQualityParam("jump_lookback_weeks")
+    if top_rows is None:
+        raise MissingQualityParam("top_rows")
     metrics = metrics or [metric]
     checks = []
     srcs = _sources_for(ws, metrics)
 
-    def add(name, status, **detail):
-        checks.append({"check": name, "status": status, **detail})
+    def add(name, **detail):
+        checks.append({"check": name, **detail})
 
     # 1. calendar
     missing = {"base": [], "current": []}
     for src, (date, _) in srcs.items():
         df = ws.sources.frame(src)
-        seen = set(pd.to_datetime(df[date]).dt.date.unique())
+        seen = set(to_dates(df[date]).dropna().dt.date.unique())
         monthly = is_monthly(df, date)
         for tag, w in (("base", base), ("current", cur)):
             expect = expected_months(w) if monthly else expected_days(ws, w)
             missing[tag] += [x.isoformat() for x in expect if x not in seen and x.isoformat() not in missing[tag]]
     n_missing = len(missing["base"]) + len(missing["current"])
-    add("calendar_complete", "fail" if n_missing > param(ws, "quality_missing_days_max") else "ok", missing=missing,
+    add("calendar_complete", missing=missing, missing_count=n_missing,
         closed_weekdays=sorted(closed_weekdays(ws)), closed_dates=sorted(x.isoformat() for x in closed_dates(ws)))
 
     # 2. declared keys
@@ -157,9 +188,8 @@ def assess(ws, metric, base, cur, filters, holidays=frozenset(), metrics=None, p
             continue
         cols = [key] if isinstance(key, str) else list(key)
         df = ws.sources.frame(src)
-        part = df[(df[date] >= pd.Timestamp(base[0]) - pd.Timedelta(days=0)) & (df[date] <= pd.Timestamp(cur[1]))]
-        part = part[((part[date] >= pd.Timestamp(base[0])) & (part[date] <= pd.Timestamp(base[1]))) |
-                    ((part[date] >= pd.Timestamp(cur[0])) & (part[date] <= pd.Timestamp(cur[1])))]
+        part = df[((df[date] >= pd.Timestamp(base[0])) & (df[date] <= pd.Timestamp(base[1]))) |
+                  ((df[date] >= pd.Timestamp(cur[0])) & (df[date] <= pd.Timestamp(cur[1])))]
         n = len(part)
         d = int(part.duplicated(cols).sum()) if n else 0
         share = d / n if n else 0.0
@@ -167,69 +197,74 @@ def assess(ws, metric, base, cur, filters, holidays=frozenset(), metrics=None, p
             dups.append({"source": src, "key": cols, "rows": n, "duplicates": d, "share": share,
                          "examples": [str(x) for x in part[part.duplicated(cols, keep=False)][cols[0]].head(3)]})
     no_key = [s for s in srcs if not ws.sources.specs[s].get("key")]
-    add("key_unique", "fail" if any(x["share"] > param(ws, "quality_duplicate_key_max_share") for x in dups) else "ok",
-        duplicates=dups, sources_without_key=no_key)
+    add("key_unique", duplicates=dups, sources_without_key=no_key)
 
-    # 3. daily volume and value
-    weeks, hi, lo = int(param(ws, "quality_jump_lookback_weeks")), param(ws, "quality_jump_high"), param(ws, "quality_jump_low")
-    vj = param(ws, "quality_value_jump")
+    # 3. daily volume and value ratios (all comparable days, no threshold filtering)
+    weeks = int(jump_lookback_weeks)
     check_days = [x for x in days(base) + days(cur) if x not in ws.exclude_days]
-    vol, val = [], []
+    vol, val, vol_nc, val_nc = [], [], [], []
     for src, (date, measures) in srcs.items():
         df = ws.sources.frame(src)
         if is_monthly(df, date):
-            continue   # a month is one row-set; there are no days to compare with their usual weekday
+            vol_nc.append({"source": src, "reason": "monthly_source"})
+            val_nc.append({"source": src, "reason": "monthly_source"})
+            continue
         lo_day = pd.Timestamp(min(base[0], cur[0]) - dt.timedelta(days=7 * weeks))
         part = df[(df[date] >= lo_day) & (df[date] <= pd.Timestamp(cur[1]))]
-        for h in _jump(_daily_rows(part, date), check_days, holidays, weeks, hi, lo):
+        v_rows, v_skip = _jump(_daily_rows(part, date), check_days, holidays, weeks)
+        for h in v_rows:
             vol.append({"source": src, **h})
+        for s_item in v_skip:
+            vol_nc.append({"source": src, **s_item})
         for name, spec in measures:
             if spec["agg"] != "sum":
                 continue
             s = part.groupby(date)[spec["column"]].sum()
-            for h in _jump(s, check_days, holidays, weeks, vj, 1 / vj):
+            m_rows, m_skip = _jump(s, check_days, holidays, weeks)
+            for h in m_rows:
                 val.append({"source": src, "measure": name, **h})
-    add("daily_volume_steady", "fail" if vol else "ok", days=vol[:10], thresholds=[lo, hi])
-    add("daily_value_steady", "fail" if val else "ok", days=val[:10], thresholds=[1 / vj, vj])
+            for s_item in m_skip:
+                val_nc.append({"source": src, "measure": name, **s_item})
+    add("daily_volume_steady", days=vol, not_computed=vol_nc)
+    add("daily_value_steady", days=val, not_computed=val_nc)
 
     # 4. row ratio
     rr = []
     for src, (date, measures) in srcs.items():
-        # Counted in the unit the measure is about (orders, not order lines) when the workspace says what that is.
         nb, unit = ws.group_size(measures[0][0], base)
         nc, _ = ws.group_size(measures[0][0], cur)
         r = nc / nb if nb else None
         rr.append({"source": src, "base_rows": nb, "current_rows": nc, "ratio": r, "unit": unit,
                    "monthly": is_monthly(ws.sources.frame(src), date), "whole_months": whole_months(base) and whole_months(cur)})
-    mx, bx = param(ws, "quality_row_ratio_max"), param(ws, "quality_row_ratio_block")
-    broken = [x for x in rr if not x["base_rows"] or not x["current_rows"] or x["ratio"] > bx or x["ratio"] < 1 / bx]
-    bad = [x for x in rr if x["ratio"] is None or x["ratio"] > mx or x["ratio"] < 1 / mx]
-    add("row_ratio", "fail" if broken else "warn" if bad else "ok", sources=rr, thresholds=[mx, bx])
+    add("row_ratio", sources=rr)
 
     # 5. leave one out
-    st, detail = _single_rows(ws, metric, base, cur, filters, typical_change(ws, metric, pairs, filters))
-    add("no_single_row_dominates", st, **detail)
+    tcd = typical_change_detail(ws, metric, pairs, filters)
+    sr_detail = _single_rows(ws, metric, base, cur, filters, tcd["value"], top_rows=top_rows)
+    sr_detail["typical_change_status"] = tcd["status"]
+    sr_detail["typical_change_periods_used"] = tcd["periods_used"]
+    sr_detail["typical_change_periods_not_computed"] = tcd["periods_not_computed"]
+    if tcd["reason"]:
+        sr_detail["typical_change_note"] = tcd["reason"]
+    add("no_single_row_dominates", **sr_detail)
 
-    # 6. renamed values
-    st, detail = _values(ws, metric, base, cur, filters)
-    add("dimension_values_stable", st, **detail)
+    # 6. dimension value changes
+    add("dimension_values_stable", **_values(ws, metric, base, cur, filters))
 
-    # Two levels (rules.yaml params.quality_check_levels): a failed 'block' check would make the numbers wrong, so the
-    # data is in doubt and the report stops; a failed 'warn' check is named at the top and the conclusions are given.
-    levels = param(ws, "quality_check_levels") or {}
-    for c in checks:
-        c["level"] = levels.get(c["check"], "warn")
     notes = data_notes(ws, metrics, base, cur, filters)
     top_note = _top_rows_note(ws, metric, base, cur, filters, next(
-        (c for c in checks if c["check"] == "no_single_row_dominates"), {}))
+        (c for c in checks if c["check"] == "no_single_row_dominates"), {}), top_rows=top_rows)
     if top_note:
         notes.append(top_note)
-    blocking = [c["check"] for c in checks if c["status"] == "fail" and c["level"] == "block"]
-    warned = [c["check"] for c in checks if c["status"] == "warn" or (c["status"] == "fail" and c["level"] != "block")]
-    status = "suspect" if blocking else "warn" if warned else "ok"
-    return {"status": status, "suspect": bool(blocking), "checks": checks, "notes": notes, "failed": blocking, "warned": warned,
-            "failed_any": [c["check"] for c in checks if c["status"] == "fail"]}
-
+    skipped_sources = []
+    seen_skipped = set()
+    for container in (*checks, *notes):
+        for entry in container.get("skipped_sources") or []:
+            key = (entry.get("source"), tuple(entry.get("missing_columns") or []))
+            if key not in seen_skipped:
+                seen_skipped.add(key)
+                skipped_sources.append(entry)
+    return {"checks": checks, "notes": notes, "skipped_sources": skipped_sources}
 
 def _frame(ws, measure, w, filters):
     spec = ws.measures[measure]
@@ -247,26 +282,26 @@ def _frame(ws, measure, w, filters):
     return d
 
 
-def _single_rows(ws, metric, base, cur, filters, typical_change=None):
-    """Rows of the current period whose removal would move the change the most.
-
-    Additive sum: a row's effect is its own value. Ratio N/D (both counted on the same rows): removing row i
-    moves the ratio from N/D to (N - n_i)/(D - d_i)."""
+def _single_rows(ws, metric, base, cur, filters, typical_change=None, *, top_rows: int | None = None) -> dict:
+    """Rows of the current period whose removal would move the change the most."""
+    if top_rows is None:
+        raise MissingQualityParam("top_rows")
     m = ws.metrics[metric]
-    top = int(param(ws, "quality_top_rows"))
+    top = int(top_rows)
     if m.get("kind") == "ratio":
         num, den = ws.metrics[m["numerator"]], ws.metrics[m["denominator"]]
         if "measure" not in num or "measure" not in den:
-            return "ok", {"rows": [], "note": "not computed: the ratio is not built from two plain measures"}
+            return {"rows": [], "note": "not computed: the ratio is not built from two plain measures"}
         mn, md = ws.measures[num["measure"]], ws.measures[den["measure"]]
         if mn["source"] != md["source"] or mn["agg"] != "sum" or md["agg"] not in ("count", "count_distinct", "sum"):
-            return "ok", {"rows": [], "note": "not computed: numerator and denominator come from different tables"}
+            return {"rows": [], "note": "not computed: numerator and denominator come from different tables"}
         try:
             d = _frame(ws, num["measure"], cur, filters)
-        except AuxiliarySourceSkipped:
-            return "ok", {"rows": [], "note": "auxiliary source skipped: missing filter column"}
+        except AuxiliarySourceSkipped as exc:
+            entry = _skipped_entry(exc)
+            return {"rows": [], "skipped_sources": [entry], "note": entry["note"]}
         if len(d) < 2:
-            return "ok", {"rows": []}
+            return {"rows": []}
         n = d[mn["column"]].astype(float)
         dd = d[md["column"]].astype(float) if md["agg"] == "sum" else pd.Series(1.0, index=d.index)
         N, D = n.sum(), dd.sum()
@@ -274,20 +309,17 @@ def _single_rows(ws, metric, base, cur, filters, typical_change=None):
         key_src = mn
     else:
         if "measure" not in m or ws.measures[m["measure"]]["agg"] != "sum":
-            return "ok", {"rows": [], "note": "not computed: only for summed metrics and ratios of sums"}
+            return {"rows": [], "note": "not computed: only for summed metrics and ratios of sums"}
         key_src = ws.measures[m["measure"]]
         try:
             d = _frame(ws, m["measure"], cur, filters)
-        except AuxiliarySourceSkipped:
-            return "ok", {"rows": [], "note": "auxiliary source skipped: missing filter column"}
+        except AuxiliarySourceSkipped as exc:
+            entry = _skipped_entry(exc)
+            return {"rows": [], "skipped_sources": [entry], "note": entry["note"]}
         if not len(d):
-            return "ok", {"rows": []}
+            return {"rows": []}
         effect = d[key_src["column"]].astype(float)
-    if ws.per_day:
-        effect = effect / max(ws.days_in(cur), 1)
     delta = ws.total(metric, cur, filters) - ws.total(metric, base, filters)
-    # Judge a row against the larger of this change and the usual size of a change (set by run from history),
-    # so an ordinary large order does not "dominate" a week that barely moved.
     scale = max(abs(delta), float(typical_change or 0.0))
     typical = float(effect.abs().median()) or 0.0
     key = ws.sources.specs[key_src["source"]].get("key")
@@ -299,36 +331,28 @@ def _single_rows(ws, metric, base, cur, filters, typical_change=None):
         rows.append({"key": str(d.loc[i, kcol]) if kcol else str(i), "date": str(d.loc[i, key_src["date"]])[:10], "effect": e,
                      "share_of_change": e / delta if delta else None, "share_of_scale": e / scale if scale else None,
                      "times_typical": abs(e) / typical if typical else None})
-    if not rows or not scale:
-        return "ok", {"rows": rows, "change": delta, "scale": scale}
-    lead = rows[0]
-    extreme = (lead["times_typical"] or 0) >= param(ws, "quality_extreme_row_times")
-    sh = abs(lead["share_of_scale"] or 0)
-    st = "fail" if extreme and sh >= param(ws, "quality_single_row_fail_share") else \
-        "warn" if extreme and sh >= param(ws, "quality_single_row_max_share") else "ok"
-    return st, {"rows": rows, "change": delta, "scale": scale, "typical_change": typical_change, "typical_row_effect": typical}
+    return {"rows": rows, "change": delta, "scale": scale, "typical_change": typical_change, "typical_row_effect": typical}
 
 
-def _values(ws, metric, base, cur, filters):
+def _values(ws, metric, base, cur, filters) -> dict:
     measure = ws.metric_measures(metric)[-1]
     spec = ws.measures[measure]
-    mn = param(ws, "quality_new_value_min_share")
     found = []
     for dim in sorted(ws.metric_dimensions(metric) - set(filters or {})):
         col = ws.column(measure, dim)
         try:
             b = _frame(ws, measure, base, filters)[col].value_counts()
             c = _frame(ws, measure, cur, filters)[col].value_counts()
-        except AuxiliarySourceSkipped:
-            return "ok", {"dimensions": [], "note": "auxiliary source skipped: missing filter column"}
+        except AuxiliarySourceSkipped as exc:
+            entry = _skipped_entry(exc)
+            return {"dimensions": [], "skipped_sources": [entry], "note": entry["note"]}
         nb, nc = b.sum() or 1, c.sum() or 1
-        gone = [str(k) for k, v in b.items() if k not in c.index and v / nb >= mn]
-        new = [str(k) for k, v in c.items() if k not in b.index and v / nc >= mn]
+        gone = {str(k): float(v / nb) for k, v in b.items() if k not in c.index}
+        new = {str(k): float(v / nc) for k, v in c.items() if k not in b.index}
         if gone or new:
-            found.append({"dimension": dim, "gone": gone, "new": new, "looks_renamed": bool(gone and new)})
-    st = "fail" if any(x["looks_renamed"] for x in found) else "warn" if found else "ok"
-    return st, {"dimensions": found, "column_source": spec["source"]}
-
+            found.append({"dimension": dim, "gone": list(gone), "new": list(new),
+                          "gone_shares": gone, "new_shares": new})
+    return {"dimensions": found, "column_source": spec["source"]}
 
 # ---------- data notes: what the summed columns look like (never a block) ----------
 
@@ -341,46 +365,38 @@ def _top_rows_amounts(ws, metric, w, filters, top: int) -> list[float]:
     try:
         d = _frame(ws, m["measure"], w, filters)
     except AuxiliarySourceSkipped:
-        return []
+        return None
     if not len(d):
         return []
     effect = d[key_src["column"]].astype(float)
-    if ws.per_day:
-        effect = effect / max(ws.days_in(w), 1)
     return [float(x) for x in effect.abs().sort_values(ascending=False).head(top).tolist()]
 
 
-def _top_rows_note(ws, metric, base, cur, filters, single_check: dict) -> dict | None:
-    """When the top N current rows together are a large share of the change, remind the reader (never a block).
-
-    The share is sum(|effect|) / |change| of those rows — not each row's causal contribution. A matching total
-    for the base window is included so the two periods can be compared.
-    """
+def _top_rows_note(ws, metric, base, cur, filters, single_check: dict, *, top_rows: int | None = None) -> dict | None:
+    """Top N current rows summary alongside the matching base-window total (never a block)."""
+    if top_rows is None:
+        raise MissingQualityParam("top_rows")
     rows = list(single_check.get("rows") or [])
     if not rows:
         return None
-    top = int(param(ws, "quality_top_rows"))
-    thresh = float(param(ws, "quality_top_rows_note_share"))
+    top = int(top_rows)
     delta = single_check.get("change")
     if delta is None:
         delta = ws.total(metric, cur, filters) - ws.total(metric, base, filters)
     cur_sum = float(sum(abs(r.get("effect") or 0.0) for r in rows[:top]))
     share = (cur_sum / abs(delta)) if delta else None
-    # Skip only when there is no change to speak of (amount÷change is undefined / noise).
-    # Share above 1.0 is exactly when the largest rows most dominate the period — still note it.
-    if share is None or abs(delta) < 1e-12 or share < thresh:
+    if share is None or abs(delta) < 1e-12:
         return None
     base_amounts = _top_rows_amounts(ws, metric, base, filters, top)
-    base_sum = float(sum(base_amounts)) if base_amounts else 0.0
+    base_sum = None if base_amounts is None else (float(sum(base_amounts)) if base_amounts else 0.0)
     return {
-        "note": "top_rows_concentrated",
+        "note": "top_rows_summary",
         "n": top,
-        "threshold": thresh,
         "current_sum": cur_sum,
         "base_sum": base_sum,
         "change": float(delta),
         "share_of_change": share,
-        "diff": cur_sum - base_sum,
+        "diff": (cur_sum - base_sum) if base_sum is not None else None,
         # sum of big invoices / change is not the same as their contribution to the change
         "caveat": "share_is_amount_over_change_not_contribution",
     }
@@ -397,77 +413,51 @@ def _summed(ws, metrics):
     return out
 
 
-def blank_share(ws, measure, dims, w, filters=None) -> tuple:
-    """(rows with a blank in any of these dimensions, rows) of the measure's source in a window, same filters as the numbers."""
+def blank_share(ws, measure, dims, w, filters=None) -> tuple | dict:
+    """(rows with a blank in any of these dimensions, rows), or a skipped_sources dict (never (0, 0) pretending skipped is 0)."""
     try:
         d = _frame(ws, measure, w, filters)
-    except AuxiliarySourceSkipped:
-        return 0, 0
+    except AuxiliarySourceSkipped as exc:
+        return {"blank": None, "rows": None, "skipped_sources": [_skipped_entry(exc)]}
     cols = [ws.column(measure, x) for x in dims]
     return int(d[cols].isna().any(axis=1).sum()), len(d)
 
 
 def data_notes(ws, metrics, base, cur, filters) -> list:
-    """Facts about the summed columns behind the headline that a reader should know, each with its count and share.
-    They are shown in the report and never stop it; the shape tests only say what the numbers look like."""
+    """Raw column statistics for the summed columns behind the metrics (no qualitative labels)."""
     notes = []
-    mn_blank, mn_zero = param(ws, "quality_blank_note_min_share"), param(ws, "quality_zero_note_min_share")
     for (src, col), names in _summed(ws, metrics).items():
         name = names[0]
-        spec = ws.measures[name]
         try:
             d_cur, d_base = _frame(ws, name, cur, filters), _frame(ws, name, base, filters)
-        except AuxiliarySourceSkipped:
+        except AuxiliarySourceSkipped as exc:
+            entry = _skipped_entry(exc)
+            notes.append({**entry, "note": "auxiliary_source_skipped", "detail": entry["note"], "column": col, "skipped_sources": [entry]})
             continue
         n, nb = len(d_cur), len(d_base)
         if not n:
             continue
         v = d_cur[col]
         blank, blank_b = int(v.isna().sum()), int(d_base[col].isna().sum())
-        if blank / n > mn_blank and blank or (nb and blank_b / nb > mn_blank and blank_b):
-            notes.append({"note": "blank_amounts", "source": src, "column": col, "rows": n, "blank": blank, "share": blank / n,
-                          "base_rows": nb, "base_blank": blank_b, "base_share": blank_b / nb if nb else None})
         zero = int((v == 0).sum())
-        if zero and zero / n >= mn_zero:
-            notes.append({"note": "zero_amounts", "source": src, "column": col, "rows": n, "zero": zero, "share": zero / n})
         both = pd.concat([d_cur, d_base])
         x = pd.to_numeric(both[col], errors="coerce").dropna()
-        if len(x) >= 20 and x.min() >= 0 and x.max() <= 1 and x.nunique() > 2 and ((x > 0) & (x < 1)).any():
-            notes.append({"note": "looks_like_rate", "source": src, "column": col, "n": len(x), "min": float(x.min()),
-                          "max": float(x.max())})
-        notes += _repeats_per_entity(ws, spec, both, col)
+        notes.append({
+            "source": src,
+            "column": col,
+            "rows": n,
+            "blank": blank,
+            "blank_share": blank / n,
+            "zero": zero,
+            "zero_share": zero / n,
+            "base_rows": nb,
+            "base_blank": blank_b,
+            "base_blank_share": blank_b / nb if nb else None,
+            "n_numeric": int(len(x)),
+            "min": float(x.min()) if len(x) else None,
+            "max": float(x.max()) if len(x) else None,
+        })
     return notes
-
-
-def _repeats_per_entity(ws, spec, df, col) -> list:
-    """A value that stays the same for the same customer or product across dates is a level (a balance, a price list),
-    not an amount that happens each time; adding it up over dates counts it again every period."""
-    date = spec["date"]
-    key = ws.sources.specs[spec["source"]].get("key")
-    skip = {col, date, *( [key] if isinstance(key, str) else list(key or []))}
-    min_entities, min_share = int(param(ws, "quality_stock_min_entities")), param(ws, "quality_stock_min_share")
-    d = df[df[col].notna()]
-    if d[col].nunique() < 2:
-        return []
-    out = []
-    for c in d.columns:
-        if c in skip or pd.api.types.is_float_dtype(d[c]) or pd.api.types.is_datetime64_any_dtype(d[c]):
-            continue
-        if not 2 <= d[c].nunique() < len(d):
-            continue
-        g = d.groupby(c)
-        dates, levels = g[date].nunique(), g[col].nunique()
-        multi = dates[dates >= 2].index
-        if len(multi) < min_entities:
-            continue
-        same = float((levels.loc[multi] == 1).mean())
-        if same >= min_share:
-            out.append({"note": "repeats_per_entity", "source": spec["source"], "column": col, "entity": c,
-                        "entities": int(len(multi)), "share_constant": same})
-        if len(out) >= 2:
-            break
-    return out
-
 
 # ---------- what the run did and did not look at (for the report's "what this report did not check") ----------
 
@@ -500,7 +490,7 @@ def _removed_rows(ws, source, windows):
         date = next((d for d in spec.get("date_columns", []) if d in raw.columns), None)
         if date is None:
             continue
-        day = pd.to_datetime(raw[date]).dt.normalize()
+        day = to_dates(raw[date]).dt.normalize()
         inside = (day >= pd.Timestamp(w[0])) & (day <= pd.Timestamp(w[1]))
         out["windows"][tag] = {"removed": int((hit & inside).sum()), "rows": int(inside.sum())}
     return out
@@ -529,7 +519,10 @@ def scope_facts(ws, s) -> dict:
     for d in cut:
         row = {"dimension": d, "column": ws.column(first, d)}
         for tag, w in windows.items():
-            b, n = blank_share(ws, first, [d], w, s.get("filters"))
+            bs = blank_share(ws, first, [d], w, s.get("filters"))
+            if isinstance(bs, dict):
+                continue
+            b, n = bs
             row[tag] = {"blank": b, "rows": n}
         blank.append(row)
     copies = ws.copies_readings(m, s["current"]) if ws.copies_policy(m) == "depends" else None
@@ -539,11 +532,9 @@ def scope_facts(ws, s) -> dict:
             "removed": removed, "has_removal_rule": bool(removed), "copies_answer": (copies or {}).get("answer"),
             "copies_matter": copies is not None, "blank": blank, "external": list(dict.fromkeys(external)),
             "market_compared": (s.get("qualify") or {}).get("market_growth") is not None,
-            "checks": {
-                # Evidence-tier checks are labels on causes, not delivery gates; leave them out of the count.
-                "ran": len([c for c in s["checks"] if c.get("tier") != "evidence"]),
-                "failed": [c["check"] for c in s["checks"] if not c["pass"] and c.get("tier") != "evidence"],
-            },
-            "quality": {"ran": len(qc), "failed": [c["check"] for c in qc if c["status"] == "fail"],
-                        "warned": [c["check"] for c in qc if c["status"] == "warn"]},
+            "checks": (
+                {"ran": len([c for c in s["checks"] if c.get("tier") != "evidence"])}
+                if "checks" in s else {"ran": None, "note": "not computed: 'checks' missing in record"}
+            ),
+            "quality": {"ran": len(qc)},
             "notes": len(s.get("quality", {}).get("notes", []))}

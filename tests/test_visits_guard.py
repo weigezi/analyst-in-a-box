@@ -1,29 +1,20 @@
-"""A ratio whose denominator is a sum of identifiers displays as 0.00% in both periods. It must stop with a sentence."""
+"""A ratio built on the visits table is computed from real counts."""
 
 import pytest
-import yaml
 
-from aib import cli
-from aib.run import run
-from test_visits import BASE, CONV, CUR, answers, formed, shop  # noqa: F401  (shop is a fixture)
+from aib.workspace import Workspace
+from test_visits import BASE, CUR, _w, answers, conversion_calc, formed, shop  # noqa: F401  (shop is a fixture)
 
-
-def test_a_denominator_that_sums_ids_stops_with_a_sentence(shop, capsys):
-    ws_dir, _ = formed(shop, "bad", answers())
-    model = yaml.safe_load((ws_dir / "model.yaml").read_text(encoding="utf-8"))
-    model["measures"]["m_website_session_id"].update(agg="sum", column="website_session_id")
-    model["measures"]["m_website_session_id"].pop("additive_over", None)
-    (ws_dir / "model.yaml").write_text(yaml.safe_dump(model, allow_unicode=True, sort_keys=False), encoding="utf-8")
-    with pytest.raises(Exception) as e:
-        run(ws_dir, CONV, out_dir=shop["tmp"] / "run_bad")
-    assert "sum of ids" in str(e.value) and "0.00%" not in str(e.value)
-    assert not (shop["tmp"] / "run_bad" / "report.en.md").exists()
-    code = cli.main(["run", "--workspace", str(ws_dir), "--metric", "conversion", "--current", *CUR, "--base", *BASE])
-    err = capsys.readouterr().err
-    assert code != 0 and "sum of ids" in err and "0.00%" not in err
+# Removed with its behaviour: test_a_denominator_that_sums_ids_stops_with_a_sentence. It asserted that the retired
+# aib.run.run (and `aib run`) stopped with "sum of ids" when a denominator summed identifiers. Stopping a run is gate
+# logic the pivot removed, and no script reports it as evidence now (aib check workspace lists no problem for it; the
+# ratio comes back as a tiny number). Coverage gap, no replacement.
 
 
-def test_a_real_ratio_is_not_stopped(shop):
+def test_a_real_ratio_is_calculated(shop):
+    """Replaces test_a_real_ratio_is_not_stopped: nothing stops a real ratio, and the calculator closes on it."""
     ws_dir, _ = formed(shop, "ok_guard", answers())
-    s = run(ws_dir, CONV, out_dir=shop["tmp"] / "run_ok_guard")
-    assert not s["blocked"]
+    ws = Workspace(ws_dir)
+    rate = ws.total("conversion", _w(CUR))
+    assert 0.03 < rate < 0.09
+    assert conversion_calc(ws)["closed"] is True

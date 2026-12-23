@@ -17,8 +17,9 @@ def approx(x, y):
 def test_additive_hand_case():
     r = additive.decompose({"a": (100, 80), "b": (50, 55), "c": (10, 10)})
     assert approx(r["total_delta"], -15)
-    assert r["top1_key"] == "a"
-    assert approx(r["top1_share"], 20 / 15)  # a fell 20 while the total fell 15
+    assert next(s["key"] for s in r["segments"]) == "a"
+    a = next(s for s in r["segments"] if s["key"] == "a")
+    assert approx(a["share"], 20 / 15)  # a fell 20 while the total fell 15
     assert r["closed"]
     assert approx(sum(s["share"] for s in r["segments"]), 1.0)
 
@@ -58,7 +59,7 @@ def test_divisive_kitagawa_hand_case():
     assert approx(r["structure_total"], 0.02)
     assert approx(r["rate_total"], 0.01)
     assert approx(r["interaction_total"], -0.004)
-    assert r["closed"] and r["larger_effect"] == "structure"
+    assert r["closed"]
     rel = divisive.decompose(seg, relative=True)
     assert approx(rel["structure_total"], 0.02)  # relative form changes per-segment split, not the total
 
@@ -80,7 +81,7 @@ def test_second_order_sides_hand_case():
     assert approx(r["gap"], 0.15)
     assert approx(r["mix_total"], 0.01875)
     assert approx(r["performance_total"], 0.13125)
-    assert r["closed"] and r["larger_effect"] == "performance"
+    assert r["closed"]
 
 
 def test_second_order_time_hand_case():
@@ -89,7 +90,7 @@ def test_second_order_time_hand_case():
     r = second_order.across_time(w1, w2)
     # window 1 growth = +20/200 = +10% ; window 2 = (-20 + 10)/200 = -5%
     assert approx(r["growth_change"], -0.15)
-    assert r["top1_key"] == "x" and r["closed"]
+    assert r["segments"][0]["key"] == "x" and r["closed"]
 
 
 # ---------- random: every operator closes ----------

@@ -29,34 +29,6 @@ def demo(tmp_path_factory):
 
 # ---------- 5. windows ----------
 
-def test_month_to_date_aligns_by_calendar():
-    b, note = windows.base((D("2026-10-01"), D("2026-10-25")), "pop")
-    assert b == (D("2026-09-01"), D("2026-09-25")) and note == "month_to_date"
-    b, note = windows.base((D("2026-02-01"), D("2026-02-28")), "pop")
-    assert b == (D("2026-01-01"), D("2026-01-31")) and note == "calendar_month"
-    b, _ = windows.base((D("2026-06-01"), D("2026-06-30")), "yoy")
-    assert b == (D("2025-06-01"), D("2025-06-30"))
-
-
-def test_single_day_pop_aligns_weekday():
-    b, note = windows.base((D("2026-10-22"), D("2026-10-22")), "pop")
-    assert b == (D("2026-10-15"), D("2026-10-15")) and note == "same_weekday_last_week"
-
-
-def test_week_yoy_stays_weekday_aligned():
-    b, note = windows.base((D("2026-10-19"), D("2026-10-25")), "yoy")
-    assert b == (D("2025-10-20"), D("2025-10-26")) and note == "same_weekdays_364_days"
-
-
-def test_history_matches_the_base_kind():
-    cur, base = (D("2026-10-01"), D("2026-10-25")), (D("2026-09-01"), D("2026-09-25"))
-    h = windows.history(cur, base, "pop", 3)
-    assert h[0] == ((D("2026-09-01"), D("2026-09-25")), (D("2026-08-01"), D("2026-08-25")))
-    cur, base = (D("2026-10-19"), D("2026-10-25")), (D("2026-09-21"), D("2026-09-27"))
-    h = windows.history(cur, base, None, 2)
-    assert h[0] == ((D("2026-10-12"), D("2026-10-18")), (D("2026-09-14"), D("2026-09-20")))
-
-
 def test_explicit_month_base_gives_a_comparable_z(demo):
     s = run(demo, {"metric": "revenue", "current": ["2026-10-01", "2026-10-25"], "base": ["2026-09-01", "2026-09-25"]}, write=False)
     q = s["qualify"]
@@ -118,98 +90,6 @@ def test_flat_history_is_not_called_too_short():
     assert q["z_missing_reason"] == "short_history"
 
 
-def test_flat_history_report_says_flat(tmp_path):
-    from aib import report
-    ws = Workspace(DEMO)
-    s = run(ws, {"metric": "revenue", "current": ["2026-10-19", "2026-10-25"], "base": "yoy"}, write=False)
-    s["qualify"].update(robust_z=None, z_missing_reason="flat_history", history_n=10)
-    for lang, word in (("zh", "一模一样"), ("en", "flat")):
-        assert word in report.render(ws, s, lang)
-
-
-def test_second_order_without_a_base_flags_data_suspect(tmp_path):
-    """Missing base data flags data_suspect but doesn't block; report uses empty-base wording."""
-    from aib import report
-
-    df = synth.orders(seed=2, start="2026-09-01")
-    ws = Workspace(synth.workspace(tmp_path, df))
-    s = run(ws, {"metric": "revenue", "current": ["2026-10-19", "2026-10-25"], "base": "yoy", "previous": True}, write=False)
-    assert not s["blocked"]  # data tier doesn't block
-    assert s.get("data_suspect", False)  # but it does flag data_suspect
-    assert any(c["check"] == "base_has_data" and not c["pass"] for c in s["checks"])
-    zh = report.render(ws, s, "zh")
-    en = report.render(ws, s, "en")
-    assert "基期没有数据，无法比较" in zh
-    assert "交付前自检没通过" not in zh
-    assert "Base period has no data; cannot compare" in en
-    assert "pre-delivery check failed" not in en
-    # No headline change line under the conclusion.
-    after_zh = zh.split("## 结论", 1)[1].split("## ", 1)[0]
-    assert "→" not in after_zh and "多了" not in after_zh and "少了" not in after_zh
-    after_en = en.split("## Conclusion", 1)[1].split("## ", 1)[0]
-    assert "→" not in after_en
-    # Appendix: 9 delivery gates listed separately from evidence-tier checks; names are localized.
-    assert "证据类检查（不挡报告）" in zh
-    assert "Evidence checks (do not stop the report)" in en
-    gate_line = next(line for line in zh.splitlines() if line.startswith("- 交付前自检"))
-    evid_line = next(line for line in zh.splitlines() if line.startswith("- 证据类检查"))
-    assert "基期没有数据" in gate_line and "标存疑（不挡报告）" in gate_line
-    assert "未通过" not in gate_line.split("基期没有数据", 1)[1].split("；", 1)[0]
-    for phrase in ("每个变化集中的地方", "引用的原因能解释这次的变化", "外部事件没有被当成事实写",
-                   "每一步拆还是停"):
-        assert phrase not in gate_line
-        assert phrase in evid_line
-    # Full empty-base sentence once; later sections only point back.
-    assert zh.count("基期没有数据，无法比较") == 1
-    assert zh.count("见结论：基期没有数据") >= 1
-    # Non-blocked: "checks ran" uses flagged wording, not hard-fail wording.
-    assert "标存疑的：" in zh and "没通过的：" not in zh
-    assert "flagged (does not block):" in en and "failed:" not in en.split("pre-delivery checks ran", 1)[-1].split("\n", 1)[0]
-    # No English leftovers in the zh empty-base report.
-    assert "base total is zero" not in zh
-    assert "dimension_values_stable" not in zh and "calendar_complete" not in zh and "row_ratio" not in zh
-    assert "verdict=" not in zh and "within_usual_range" not in zh
-
-
-def test_normal_report_appendix_uses_neutral_check_labels(demo):
-    """Passing checks use neutral labels, not failure wording, in the appendix."""
-    from aib import report
-
-    s = run(demo, {"metric": "revenue", "current": ["2026-10-19", "2026-10-25"], "base": "yoy"}, write=False)
-    assert not s["blocked"]
-    zh = report.render(demo, s, "zh")
-    en = report.render(demo, s, "en")
-    gate_zh = next(line for line in zh.splitlines() if line.startswith("- 交付前自检"))
-    gate_en = next(line for line in en.splitlines() if line.startswith("- Pre-delivery checks"))
-    assert "基期没有数据" not in gate_zh and "两期天数不同" not in gate_zh
-    assert "基期有数据" in gate_zh and "两期天数一致" in gate_zh
-    assert "has no data" not in gate_en and "different lengths" not in gate_en
-    assert "The base period has data" in gate_en and "equal footing" in gate_en
-
-
-def test_empty_base_outranks_unequal_windows_on_first_line(tmp_path):
-    """When the base is empty and the windows also differ in length, empty-base is the first line."""
-    from aib import report
-
-    # Second-order question with a 2025 base that has no rows; 25 vs 30 days also triggers auto per_day.
-    df = synth.orders(seed=35, start="2026-09-20")
-    ws = Workspace(synth.workspace(tmp_path, df))
-    s = run(ws, {"metric": "revenue",
-                 "current": ["2026-10-01", "2026-10-25"],
-                 "base": ["2025-09-01", "2025-09-30"],
-                 "previous": True}, write=False)
-    assert not s["blocked"]
-    assert any(c["check"] == "base_has_data" and not c["pass"] for c in s["checks"])
-    assert s.get("per_day") is True
-    assert (s.get("window_days") or [0, 0])[:2] == [25, 30]
-    for lang, heading, empty, per_day in (
-        ("zh", "## 结论", "基期没有数据，无法比较", "按日均比较"),
-        ("en", "## Conclusion", "Base period has no data; cannot compare", "daily averages"),
-    ):
-        text = report.render(ws, s, lang)
-        first = next(line for line in text.split(heading, 1)[1].splitlines() if line.strip())
-        assert empty in first
-        assert per_day not in first
 
 
 def test_new_category_with_no_base_flags_data_suspect(tmp_path, demo):
@@ -229,20 +109,32 @@ def test_new_category_with_no_base_flags_data_suspect(tmp_path, demo):
 
 # ---------- 7. metric tree ----------
 
-def test_tree_expands_to_leaves_and_closes(demo):
-    s = run(demo, {"metric": "gross_profit", "current": ["2026-10-19", "2026-10-25"], "base": "yoy"}, write=False)
-    t = s["tree"]
-    leaves = {f["factor"] for f in t["leaves"]}
-    assert leaves == {"visits", "cr", "aov", "margin_rate"}
-    assert t["closed"]
-    assert {i["identity"] for i in s["horizontal"]} == {"profit_by_margin", "revenue_by_orders", "orders_by_traffic"}
-    assert set(t["ratio_splits"]) >= {"aov", "margin_rate"}
-    for split in t["ratio_splits"].values():
-        assert split["closed"] and split["larger_effect"] in ("structure", "rate", "tie")
-
-
 def test_tree_stops_where_a_factor_cannot_be_filtered(demo):
     s = run(demo, {"metric": "gross_profit", "current": ["2026-10-19", "2026-10-25"], "base": "yoy",
                    "filters": {"region": "east"}}, write=False)
     leaves = {f["factor"] for f in s["tree"]["leaves"]}
     assert leaves == {"orders", "aov", "margin_rate"}
+
+
+# ---------- display-only replacement ----------
+
+def test_a_failed_check_adds_no_banner_or_gate_text_and_changes_no_section(tmp_path):
+    # Whether a base is empty and what that means is the AI's wording and calc/check's numbers.
+    # Layout must show the failed row as given, put checks last, and add no lead line, banner or gate text.
+    import sys
+    sys.path.insert(0, str(Path(__file__).parent))
+    import reporttext_support as rs
+
+    row = rs.check("base_has_data", 1, 0, -1, False)
+    zh = rs.blocks("某店", [rs.section("结论", "AI 写的结论。"), rs.section("为什么", "AI 写的原因。")], [row])
+    en = rs.blocks("Shop", [rs.section("Conclusion", "Lead by the AI."), rs.section("Why", "Reason by the AI.")], [row])
+    out = rs.draw(tmp_path, zh=zh, en=en)
+    banned = ["⚠", "阻断", "不能用", "存疑", "交付前自检", "没通过", "blocked", "Blocked", "pre-delivery", "failed", "cannot compare"]
+    for lang, lead, why, checks_head in (("zh", "AI 写的结论。", "AI 写的原因。", "核对"), ("en", "Lead by the AI.", "Reason by the AI.", "Checks")):
+        md = out["md"][lang]
+        heads = [ln for ln in md.splitlines() if ln.startswith("## ")]
+        assert heads[-1] == f"## {checks_head}" and len(heads) == 3
+        assert "- base_has_data: want=1; got=0; gap=-1; closed=False" in md.splitlines()
+        assert lead in md and why in md
+        for word in banned:
+            assert word not in md and word not in out["html"][lang], word

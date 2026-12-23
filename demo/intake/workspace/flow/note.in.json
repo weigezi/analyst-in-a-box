@@ -1,0 +1,24 @@
+{
+ "findings": [
+  {
+   "observation": "2026-10-19 至 2026-10-25 营收 404,137.65 元，对比去年同期（2025-10-20 至 2025-10-26）447,296.44 元，变化 -43,158.79 元。",
+   "id": "finding_week_zh",
+   "source": {
+    "kind": "data",
+    "ref": "calc_add_channel.out.json",
+    "date": "2026-10-31"
+   },
+   "lang": "zh"
+  },
+  {
+   "observation": "Revenue 2026-10-19 to 2026-10-25: CNY 404,137.65, against CNY 447,296.44 for 2025-10-20 to 2025-10-26; change CNY -43,158.79.",
+   "id": "finding_week_en",
+   "source": {
+    "kind": "data",
+    "ref": "calc_add_channel.out.json",
+    "date": "2026-10-31"
+   },
+   "lang": "en"
+  }
+ ]
+}

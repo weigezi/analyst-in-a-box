@@ -19,8 +19,9 @@ from . import defaults
 from .sources import AGGS, Sources, aggregate
 
 STATUSES = ("confirmed", "proposed", "retired")
+LANDING_SOURCE_KINDS = ("user_confirmed", "material", "data_inferred")
 SOURCE_KINDS = ("user", "document", "data", "system_record", "general_knowledge", "demo_setting", "formula",
-                "inferred", "default")
+                "inferred", "default", *LANDING_SOURCE_KINDS)
 
 # Policy switch (locked false): only items the user edited or individually ticked become confirmed.
 # Passing the whole hypothesis card, bulk-accepting suggestions, or leaving an item unanswered
@@ -28,9 +29,9 @@ SOURCE_KINDS = ("user", "document", "data", "system_record", "general_knowledge"
 ACCEPT_ALL_CONFIRMS = False
 
 # Buckets where confirm also rewrites source to user+quote (E2 / corrections).
-PROMOTE_SOURCE_BUCKETS = frozenset({"families", "decompositions", "scopes", "candidates", "findings"})
+PROMOTE_SOURCE_BUCKETS = frozenset({"families", "decompositions", "scopes", "findings"})
 MODEL_BUCKETS = frozenset({"families", "decompositions", "scopes"})
-WORLD_BUCKETS = frozenset({"mechanisms", "events", "actions", "candidates", "findings", "entities", "relations"})
+WORLD_BUCKETS = frozenset({"mechanisms", "events", "actions", "findings", "entities", "relations"})
 
 
 class InferredNotADefinition(ValueError):
@@ -161,11 +162,9 @@ def default_source(note: str = "not answered; default", today: str | None = None
 
 
 def require_usable_definition(item: dict | None, what: str = "item") -> dict:
-    """Refuse source.kind inferred unless status is confirmed. Proposed ratios and default thresholds pass."""
+    """Return the item as usable. Card 2: no longer blocks on inferred/unconfirmed source."""
     if not isinstance(item, dict):
-        raise InferredNotADefinition(what)
-    src = item.get("source") if isinstance(item.get("source"), dict) else {}
-    if src.get("kind") == "inferred" and item.get("status") != "confirmed":
+        # Keep the exception class (other tracks own its definition); do not raise for inferred labels.
         raise InferredNotADefinition(what)
     return item
 
@@ -271,12 +270,6 @@ def resolve_run_slice(ws: "Workspace", config: dict) -> tuple[dict, dict]:
     return include, exclude
 
 
-def shift_window(w: tuple, how: str) -> tuple:
-    """The base for a window. Rules and their names live in windows.base; this keeps the 0.1 call signature."""
-    from .windows import base
-    return base(w, how)[0]
-
-
 class Workspace:
     def __init__(self, root):
         self.root = Path(root)
@@ -286,7 +279,8 @@ class Workspace:
         self.world = _read(self.root / "world.yaml", {})
         self.sources = Sources(self.project.get("sources", {}), self.root)
         self.external = Sources(self.project.get("external", {}), self.root)
-        # Set by run for the length of one run, then reset: days left out of every window, and per-day scaling.
+        # Set for the length of one run, then reset: days left out of every window. per_day scales nothing here any more;
+        # the attribute stays only because quality.py still reads it.
         self.exclude_days: frozenset = frozenset()
         self.run_exclude: dict = {}
         self.per_day = False
@@ -403,17 +397,21 @@ class Workspace:
 
     def copies_readings(self, metric, w, filters=None) -> "dict | None":
         """Both readings of a metric that depends on exact copies, or None for one that does not.
-        {each, once, relative_difference, differ, param, reason, headline}: `differ` is true when the two differ by more
-        than the `copies_second_number_min_diff` param (a second number is then worth showing)."""
+
+        Evidence only: each / once / relative_difference (no differ boolean judgment).
+        """
         if self.copies_policy(metric) != "depends":
             return None
         each, once = self.total(metric, w, filters, copies="each"), self.total(metric, w, filters, copies="once")
         rel = abs(each - once) / abs(once) if once else float("nan")
-        limit = defaults.param(self, "copies_second_number_min_diff")
         answer = next((self._exact_copies(self.measures[x]["source"]) for x in self.metric_measures(metric)), None)
-        return {"each": each, "once": once, "relative_difference": rel, "differ": bool(rel > limit), "param": "copies_second_number_min_diff",
-                "limit": limit, "headline": "once" if answer == "once" else "each", "answer": answer,
-                "reason": defaults.PARAMS["copies_second_number_min_diff"]["source"]["note"]}
+        return {
+            "each": each,
+            "once": once,
+            "relative_difference": rel,
+            "headline": "once" if answer == "once" else "each",
+            "answer": answer,
+        }
 
     def _exclude_fcols(self, name: str) -> dict:
         exc = self.run_exclude or {}
@@ -566,6 +564,8 @@ class Workspace:
             date_s = d[m["date"]]
             if pd.api.types.is_datetime64_any_dtype(date_s) and getattr(date_s.dt, "tz", None) is not None:
                 d = d.assign(**{m["date"]: date_s.dt.tz_convert(None)})
+            if m["agg"] == "sum" and not pd.api.types.is_numeric_dtype(d[m["column"]]):
+                d = d.assign(**{m["column"]: pd.to_numeric(d[m["column"]].astype(str).str.replace(r"[$€£¥,\s]", "", regex=True), errors="coerce")})
             g = d.groupby([m["date"], *cols], dropna=True)
             s = g.size() if m["agg"] != "sum" else g[m["column"]].sum()
             s = s.astype(float)
@@ -666,7 +666,7 @@ class Workspace:
             d = self.total(m["denominator"], w, filters, copies)
             return n / d if d else float("nan")
         v = float(self._measure(m["measure"], w, None, filters, copies))
-        return v / max(self.days_in(w), 1) if self.per_day else v
+        return v
 
     def rows(self, source: str, w: tuple, by=None, filters=None) -> "dict | float":
         """Row counts of a source in a window (for sample sizes and data-quality checks); never scaled per day."""
@@ -756,9 +756,8 @@ class Workspace:
         """dim may be a list: the keys are then the values joined with ' / ' (one cell per combination)."""
         dims = list(dim) if isinstance(dim, (list, tuple)) else [dim]
         s = self._measure(self.metrics[metric]["measure"], w, dims, filters)
-        k = max(self.days_in(w), 1) if self.per_day else 1
         key = (lambda x: " / ".join(map(str, x)) if isinstance(x, tuple) else str(x))
-        return {key(i): float(v) / k for i, v in s.items()}
+        return {key(i): float(v) for i, v in s.items()}
 
     def series(self, metric: str, start, end, freq_days: int = 7, filters=None) -> list:
         """Consecutive non-overlapping windows ending at `end`, oldest first: [(window, value)]."""

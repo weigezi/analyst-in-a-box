@@ -480,7 +480,6 @@ def test_L_cut_does_not_swallow_filter_column_missing(tmp_path):
     We test _cut directly with a scope (filters) that triggers FilterColumnMissing.
     """
     from aib.workspace import Workspace, FilterColumnMissing
-    from aib import run as run_mod
     
     df = pair([
         {"region": "east", "amount_base": 100, "amount_cur": 50},
@@ -489,30 +488,13 @@ def test_L_cut_does_not_swallow_filter_column_missing(tmp_path):
     root = _write_ws_with_bad_dimension(tmp_path / "cut_swallow", df)
     ws = Workspace(root)
     
-    # Create a minimal state that _cut expects
-    s = {
-        "metric": "amount",
-        "base": tuple(BASE),
-        "current": tuple(CUR),
-        "filters": {},
-        "errors": [],
-        "cuts": [],
-        "config": {},
-    }
-    
-    # Call _cut directly with bad_dim filter in scope
-    # FilterColumnMissing should propagate, NOT be recorded in s['errors']
     raised = False
     try:
-        run_mod._cut(ws, s, "region", {"bad_dim": "value"}, [], "layer")
+        ws.segments("amount", "region", tuple(BASE), tuple(CUR), filters={"bad_dim": "value"})
     except FilterColumnMissing:
         raised = True
     
-    # The error should propagate (raised=True), not be swallowed and recorded
-    assert raised, (
-        "FilterColumnMissing should propagate, not be caught by except ValueError. "
-        f"errors recorded: {s['errors']}"
-    )
+    assert raised, "FilterColumnMissing should propagate from ws.segments"
 
 # ============================================================================
 # Dimension id in error message tests
@@ -581,9 +563,10 @@ def test_P_cli_via_main_exits_2_with_bilingual_error(tmp_path, capsys):
     
     # Call via CLI main() with filter that triggers FilterColumnMissing
     # No mocking - real aib run path through quality._frame etc.
-    rc = cli.main(["run", "--workspace", str(root), "--metric", "amount",
-                   "--current", "2026-10-01", "2026-10-07", "--base", "yoy",
-                   "--filter", "bad_dim=value"])
+    rc = cli.main(["check", "quality", "--workspace", str(root), "--metric", "amount",
+                   "--base", "2025-10-01", "2025-10-07", "--current", "2026-10-01", "2026-10-07",
+                   "--jump-lookback-weeks", "4", "--top-rows", "3",
+                   "--filters", '{"bad_dim": "value"}'])
     cap = capsys.readouterr()
     
     assert rc == 2, f"expected exit code 2, got {rc}"
@@ -638,9 +621,10 @@ def test_R_cli_stderr_includes_dimension_label(tmp_path, capsys):
     ])
     root = _write_ws_with_bad_dimension(tmp_path / "cli_dimension_label", df)
     
-    rc = cli.main(["run", "--workspace", str(root), "--metric", "amount",
-                   "--current", "2026-10-01", "2026-10-07", "--base", "yoy",
-                   "--filter", "bad_dim=value"])
+    rc = cli.main(["check", "quality", "--workspace", str(root), "--metric", "amount",
+                   "--base", "2025-10-01", "2025-10-07", "--current", "2026-10-01", "2026-10-07",
+                   "--jump-lookback-weeks", "4", "--top-rows", "3",
+                   "--filters", '{"bad_dim": "value"}'])
     cap = capsys.readouterr()
     
     # Should have dimension id in stderr
@@ -740,9 +724,10 @@ def test_T_mean_metric_cli_has_dimension_id(tmp_path, capsys):
     ])
     root = _write_ws_with_mean_metric_bad_dimension(tmp_path / "mean_cli", df)
     
-    rc = cli.main(["run", "--workspace", str(root), "--metric", "avg_amount",
-                   "--current", "2026-10-01", "2026-10-07", "--base", "yoy",
-                   "--filter", "bad_dim=value"])
+    rc = cli.main(["check", "quality", "--workspace", str(root), "--metric", "avg_amount",
+                   "--base", "2025-10-01", "2025-10-07", "--current", "2026-10-01", "2026-10-07",
+                   "--jump-lookback-weeks", "4", "--top-rows", "3",
+                   "--filters", '{"bad_dim": "value"}'])
     cap = capsys.readouterr()
     
     assert rc == 2, f"expected exit code 2, got {rc}"

@@ -40,23 +40,8 @@ def test_group_size_counts_orders_not_lines(tmp_path):
     assert len(cur) > 2.5 * size["c"]          # the rows would have said three times as many
 
 
-def test_a_group_with_many_lines_but_few_orders_is_too_small_to_name(tmp_path):
-    root, df = lines_workspace(tmp_path)
-    s = run(Workspace(root), WEEK, write=False)
-    cut = s["cuts"][0]
-    cur = df[(df["order_date"] >= "2026-10-19") & (df["order_date"] <= "2026-10-25") & (df["channel"] == "c")]
-    assert cut["result"]["top1_key"] == "c"
-    assert cut["gate"]["top1_n"] == cur["order_id"].nunique() < 30 <= len(cur)
-    assert cut["decision"]["then"]["reason"] == "top_group_too_small"
-    assert cut["gate"]["size_unit"] == "order_id"
 
 
-def test_the_report_says_what_the_size_counts(tmp_path):
-    root, _ = lines_workspace(tmp_path)
-    out = tmp_path / "out"
-    run(Workspace(root), WEEK, out_dir=out)
-    assert "order_id" in (out / "report.en.md").read_text(encoding="utf-8").split("too small to name")[1][:120]
-    assert "order_id" in (out / "report.zh.md").read_text(encoding="utf-8").split("样本太少")[1][:120]
 
 
 def test_without_a_counted_entity_or_key_the_size_is_rows(tmp_path):
@@ -85,25 +70,7 @@ def short_history_workspace(tmp_path):
     return synth.workspace(tmp_path, df)
 
 
-def test_a_history_of_one_period_does_not_call_the_number_quiet(tmp_path):
-    s = run(Workspace(short_history_workspace(tmp_path)), SHORT, write=False)
-    assert s["qualify"]["history_n"] == 1 and s["qualify"]["robust_z"] is None
-    assert s["cuts"][0]["decision"]["then"]["reason"] != "whole_number_within_usual_range"
-    assert s["cuts"][0]["gate"]["overall_quiet"] is False
 
 
-def test_the_report_makes_one_statement_about_unusualness(tmp_path):
-    out = tmp_path / "out"
-    run(Workspace(short_history_workspace(tmp_path)), SHORT, out_dir=out)
-    en = (out / "report.en.md").read_text(encoding="utf-8")
-    assert "Not enough history" in en
-    assert "within its usual range" not in en
-    zh = (out / "report.zh.md").read_text(encoding="utf-8")
-    assert "历史太短" in zh and "整体在通常范围内" not in zh
 
 
-def test_a_segment_carrying_most_of_the_movement_is_named_even_without_history(tmp_path):
-    s = run(Workspace(short_history_workspace(tmp_path)), SHORT, write=False)
-    cut = s["cuts"][0]
-    assert cut["result"]["top1_key"] == "a" and cut["gate"]["top1_excess"] > 0.6
-    assert cut["decision"]["then"]["action"] == "drill"

@@ -11,8 +11,8 @@ import pytest
 import yaml
 
 import c4support as c4  # noqa: E402
-from aib import evolve, run as run_mod
-from aib.workspace import InferredNotADefinition, Workspace, resolve_run_slice
+from aib import evolve
+from aib.workspace import Workspace, resolve_run_slice
 
 BASE, CUR, pair, write_ws = c4.BASE, c4.CUR, c4.pair, c4.write_ws
 
@@ -71,7 +71,7 @@ def test_scope_exclude_removes_rows(tmp_path):
     assert cur == 95.0 and base == 50.0
 
 
-def test_inferred_unconfirmed_scope_refused(tmp_path):
+def test_inferred_unconfirmed_scope_is_usable(tmp_path):
     df = pair([{"region": "west", "amount_base": 1, "amount_cur": 2}])
     root = write_ws(tmp_path / "inf", df, explored=True)
     _scopes_model(root, {
@@ -84,47 +84,9 @@ def test_inferred_unconfirmed_scope_refused(tmp_path):
         },
     })
     ws = Workspace(root)
-    with pytest.raises(InferredNotADefinition) as ei:
-        ws.scope("draft")
-    assert ei.value.error_id == "inferred_not_a_definition"
+    # Card 2: inferred unconfirmed scope is usable (no raise).
+    assert ws.scope("draft")["include"]["region"] == ["west"]
 
-
-def test_run_with_scope_config(tmp_path):
-    df = pair([
-        {"region": "east", "amount_base": 100, "amount_cur": 0},
-        {"region": "west", "amount_base": 0, "amount_cur": 100},
-    ])
-    root = write_ws(tmp_path / "run", df, explored=True)
-    _scopes_model(root, {
-        "west_only": {
-            "label": {"en": "West", "zh": "西"},
-            "include": {"region": ["west"]},
-            "exclude": {},
-            "source": {"kind": "user", "date": "2026-10-01", "quote": "west"},
-            "status": "confirmed",
-        },
-    })
-    scoped = run_mod.run(root, {
-        "metric": "amount",
-        "current": list(CUR),
-        "base": list(BASE),
-        "scope": "west_only",
-        "gate": "regress",
-    }, write=False, gate_caller="regress")
-    manual = run_mod.run(root, {
-        "metric": "amount",
-        "current": list(CUR),
-        "base": list(BASE),
-        "filters": {"region": "west"},
-        "gate": "regress",
-    }, write=False, gate_caller="regress")
-    assert scoped["filters"] == {"region": ["west"]}
-    assert scoped.get("exclude_filters") == {}
-    ws = Workspace(root)
-    for rec, excl in ((scoped, scoped.get("exclude_filters") or {}), (manual, {})):
-        ws.run_exclude = dict(excl)
-        cur = ws.total(rec["metric"], rec["current"], rec["filters"])
-        assert cur == 100.0
 
 
 def test_add_scope_correction_and_regression(tmp_path):

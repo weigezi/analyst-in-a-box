@@ -49,6 +49,12 @@ def test_init_asks_and_confirm_builds_a_runnable_workspace(tmp_path):
     assert all_problems(ws) == []
     assert {"revenue", "gross_profit", "id_count", "per_id", "margin"} <= set(ws.metrics)
     assert len(ws.world["relations"]) == 8
-    s = run(ws, out["first_run"], out_dir=tmp_path / "first")
-    assert not s["blocked"], [c for c in s["checks"] if not c["pass"]]
-    assert s["cuts"] and (tmp_path / "first" / "report.zh.md").exists()
+    import datetime as dt
+    from aib.ops import additive
+    from aib.workspace import window
+    fr = out["first_run"]
+    cur = window(*fr["current"])
+    base = (cur[0] - dt.timedelta(days=364), cur[1] - dt.timedelta(days=364)) if fr["base"] == "yoy" else (cur[0] - dt.timedelta(days=(cur[1] - cur[0]).days + 1), cur[0] - dt.timedelta(days=1))
+    dim = next(iter(ws.dimensions))
+    res = additive.decompose(ws.segments(fr["metric"], dim, base, cur))
+    assert res["closed"] is True and res["segments"]

@@ -1,0 +1,12 @@
+{
+ "got": 0.0,
+ "want": 0.0,
+ "gap": 0.0,
+ "closed": true,
+ "labels": [
+  "add:channel",
+  "add:category",
+  "add:customer_type",
+  "ratio:channel"
+ ]
+}

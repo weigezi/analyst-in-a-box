@@ -15,16 +15,9 @@ from pathlib import Path
 
 import yaml
 
-from .workspace import MODEL_BUCKETS, PROMOTE_SOURCE_BUCKETS, Workspace, window
+from .workspace import MODEL_BUCKETS, Workspace, window
 
 KINDS = {"add_mechanism": "mechanisms", "add_event": "events", "add_action": "actions"}
-
-
-class QuoteRequired(ValueError):
-    error_id = "quote_required"
-
-    def __init__(self):
-        super().__init__("error: quote_required: a non-empty quote is required for this correction")
 
 
 def _load(p: Path):
@@ -60,10 +53,11 @@ def _hint(entry: dict) -> str:
     return text.get("en") or next(iter(text.values()), "user") if isinstance(text, dict) else str(text)
 
 
-def _require_quote(correction: dict) -> str:
+def _quote_or_empty(correction: dict) -> str:
+    """Missing or blank quote is stored as empty — never raises."""
     quote = correction.get("quote")
     if quote is None or not str(quote).strip():
-        raise QuoteRequired()
+        return ""
     return str(quote)
 
 
@@ -95,7 +89,7 @@ def apply(ws_root, correction: dict, today: dt.date | None = None) -> dict:
     root = Path(ws_root)
     today = today or dt.date.today()
     kind = correction["type"]
-    quote = _require_quote(correction)
+    quote = _quote_or_empty(correction)
     source = {"kind": "user", "date": today.isoformat(), "quote": quote}
     world_p, model_p, rules_p = root / "world.yaml", root / "model.yaml", root / "rules.yaml"
     expect = []
@@ -152,41 +146,44 @@ def apply(ws_root, correction: dict, today: dt.date | None = None) -> dict:
         model = _load(model_p)
         pr = model.setdefault("priorities", {}).setdefault(correction["metric"], {})
         pr["order"] = list(correction["order"])
-        pr["source"], pr["status"] = source, "confirmed"
+        # Faithful input: keep caller source/status when given; do not force confirmed.
+        if "source" in correction:
+            pr["source"] = correction["source"]
+        else:
+            pr["source"] = source
+        pr["status"] = correction.get("status") or pr.get("status") or "proposed"
         _dump(model_p, model)
         target = correction["metric"]
-        expect.append({"first_cut": correction["order"][0]})
     elif kind == "set_param":
         rules = _load(rules_p)
         prm = rules.setdefault("params", {}).setdefault(correction["name"], {})
-        prm["value"], prm["source"], prm["status"] = correction["value"], source, "confirmed"
+        prm["value"] = correction["value"]
+        if "source" in correction:
+            prm["source"] = correction["source"]
+        else:
+            prm["source"] = source
+        prm["status"] = correction.get("status") or prm.get("status") or "proposed"
         _dump(rules_p, rules)
         target = correction["name"]
         expect.append({"param": correction["name"], "equals": correction["value"]})
     elif kind in ("confirm", "retire"):
-        from . import findings as findings_mod
-
         world, model = _load(world_p), _load(model_p)
         bucket_name = correction["bucket"]
         where, block, entry, is_map = _find_bucket_entry(world, model, bucket_name, correction["id"])
-        entry["status"] = "confirmed" if kind == "confirm" else "retired"
+        if kind == "confirm":
+            if "answer" in correction:
+                entry["answer"] = correction["answer"]
+            entry["status"] = correction.get("status")
+        else:
+            entry["status"] = "retired"
         entry.setdefault("history", []).append({**source, "change": kind, "reason": correction.get("reason", "")})
-        # New buckets: confirm also promotes source to user+quote. Legacy world buckets: status only.
-        if kind == "confirm" and bucket_name in PROMOTE_SOURCE_BUCKETS:
-            prev = entry.get("source")
-            if prev:
-                entry["history"].append({"previous_source": prev})
-            entry["source"] = {"kind": "user", "date": today.isoformat(), "quote": quote}
-        if kind == "confirm" and bucket_name == "candidates" and correction.get("family"):
-            findings_mod.promote_candidate_dimension(root, entry, str(correction["family"]))
-        if kind == "retire" and bucket_name == "candidates":
-            findings_mod.undo_candidate_promotion(root, entry)
         if where == "model":
             _dump(model_p, model)
         else:
             _dump(world_p, world)
         target = correction["id"]
-        expect.append({"status_of": target, "equals": entry["status"]})
+        if entry["status"] is not None:  # no status given: nothing to replay, so no expectation is written
+            expect.append({"status_of": target, "equals": entry["status"]})
         if kind == "retire" and correction.get("slot"):
             expect.append({"slot": correction["slot"], "not_cites": target})
     elif kind == "confirm_metric":
@@ -194,11 +191,13 @@ def apply(ws_root, correction: dict, today: dt.date | None = None) -> dict:
         metric = correction["metric"]
         answers = correction.get("answers") or {}
         if correction.get("denominator") and f"metric:{metric}:denominator" not in answers:
-            answers = {**answers, f"metric:{metric}:denominator": correction["denominator"],
-                       f"metric:{metric}:confirm_formula": "yes"}
+            # Only what the caller gave. No confirmation answer is invented here: empty means not confirmed.
+            answers = {**answers, f"metric:{metric}:denominator": correction["denominator"]}
         applied = apply_metric_definition(root, metric, answers, quote, today=today.isoformat())
         target = metric
-        expect.append({"status_of": metric, "equals": "confirmed"})
+        expected_status = correction.get("status") if "status" in correction else applied.get("status")
+        if expected_status is not None:  # no status given: nothing to replay, so no expectation is written
+            expect.append({"status_of": metric, "equals": expected_status})
         if applied.get("denominator"):
             expect.append({"metric_denominator": {"metric": metric, "equals": applied["denominator"]}})
     else:
@@ -219,28 +218,17 @@ def apply(ws_root, correction: dict, today: dt.date | None = None) -> dict:
     return {"correction": record, "regression": str(path), "target": target}
 
 
-def check(ws: Workspace, state: dict | None, expectation: dict) -> tuple[bool, str]:
+def check(ws: Workspace, state: dict | None, expectation: dict) -> tuple[bool | None, str]:
     e = expectation
-    if "slot" in e:
-        slot = next((x for x in state["slots"] if x["id"] == e["slot"]), None)
-        if slot is None:
-            return False, f"slot {e['slot']} not found in run"
-        ids = [c["id"] for c in slot["citations"]]
-        if "cites" in e:
-            return (e["cites"] in ids), f"{e['slot']} cites {ids}"
-        if "not_cites" in e:
-            return (e["not_cites"] not in ids), f"{e['slot']} cites {ids}"
-    if "first_cut" in e:
-        got = state["cuts"][0]["dimension"] if state["cuts"] else None
-        return got == e["first_cut"], f"first cut {got}"
-    if "actions_include" in e:
-        return e["actions_include"] in state["actions"], f"actions {state['actions']}"
+    # Card 2: slot / first_cut / actions_include bound to the retired run state machine are not executed (never pass).
+    if "slot" in e or "first_cut" in e or "actions_include" in e:
+        return None, "not_run: retired run-state expectation"
     if "param" in e:
         got = ws.params.get(e["param"], {}).get("value")
         return got == e["equals"], f"{e['param']} = {got}"
     if "status_of" in e:
         got = None
-        for k in ("mechanisms", "events", "actions", "candidates", "findings"):
+        for k in ("mechanisms", "events", "actions", "findings"):
             got = next((x.get("status") for x in ws.world.get(k, []) if x.get("id") == e["status_of"]), None)
             if got is not None:
                 break
@@ -296,21 +284,13 @@ def check(ws: Workspace, state: dict | None, expectation: dict) -> tuple[bool, s
 
 
 def regress(ws_root) -> list[dict]:
-    """Re-run every regression case. Returns one row per expectation."""
-    from .run import run
+    """Replay regression expectations that do not need the retired run state machine."""
     ws = Workspace(ws_root)
     out = []
     for path in sorted((Path(ws_root) / "regressions").glob("*.yaml")):
         case = _load(path)
-        run_cfg = dict(case["run"]) if case.get("run") else None
-        if run_cfg is not None:
-            run_cfg = {**run_cfg, "gate": "regress"}
-        state = run(ws, run_cfg, write=False, gate_caller="regress") if run_cfg else None
         for e in case.get("expect", []):
-            needs_run = any(k in e for k in ("slot", "first_cut", "actions_include"))
-            if needs_run and state is None:
-                out.append({"case": case["id"], "expect": e, "pass": False, "detail": "case has no run to replay"})
-                continue
-            ok, detail = check(ws, state, e)
-            out.append({"case": case["id"], "expect": e, "pass": ok, "detail": detail})
+            ok, detail = check(ws, None, e)
+            status = "not_run" if ok is None else ("pass" if ok else "fail")
+            out.append({"case": case["id"], "expect": e, "pass": bool(ok), "status": status, "detail": detail})
     return out

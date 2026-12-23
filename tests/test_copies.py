@@ -91,17 +91,19 @@ def test_the_ratio_over_a_count_depends_too_and_filters_apply_to_both_readings(t
     assert w.total("nights", W_ALL, {"site": "south"}, copies="once") == south.nights.sum()
 
 
-def test_both_readings_come_with_a_flag_when_they_differ_by_more_than_five_percent(tmp_path):
+def test_both_readings_report_relative_difference_without_differ_flag(tmp_path):
     w = _ws(tmp_path, _bookings(copies=60), "unknown")
     r = w.copies_readings("id_count", W_ALL)
-    assert r["each"] == 460 and r["once"] == 400 and r["differ"] is True and r["relative_difference"] == pytest.approx(60 / 400)
-    assert r["param"] == "copies_second_number_min_diff" and r["reason"]
+    assert r["each"] == 460 and r["once"] == 400
+    assert r["relative_difference"] == pytest.approx(60 / 400)
+    assert "differ" not in r
 
 
-def test_no_flag_when_the_readings_are_within_five_percent_and_none_for_a_metric_that_does_not_depend(tmp_path):
+def test_readings_within_five_percent_still_return_numbers_and_none_when_not_depends(tmp_path):
     w = _ws(tmp_path, _bookings(copies=10), "unknown")
     r = w.copies_readings("id_count", W_ALL)
-    assert r["differ"] is False and r["each"] == 410 and r["once"] == 400
+    assert r["each"] == 410 and r["once"] == 400
+    assert "differ" not in r
     assert w.copies_readings("nights", W_ALL) is None
 
 

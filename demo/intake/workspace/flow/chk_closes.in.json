@@ -1,0 +1,24 @@
+{
+ "results": [
+  {
+   "label": "add:channel",
+   "closed": true,
+   "closure_gap": -1.4551915228366852e-11
+  },
+  {
+   "label": "add:category",
+   "closed": true,
+   "closure_gap": -7.275957614183426e-12
+  },
+  {
+   "label": "add:customer_type",
+   "closed": true,
+   "closure_gap": -1.4551915228366852e-11
+  },
+  {
+   "label": "ratio:channel",
+   "closed": true,
+   "closure_gap": -1.0658141036401503e-14
+  }
+ ]
+}

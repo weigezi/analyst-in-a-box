@@ -57,60 +57,12 @@ def hand(tmp_path):
 
 # ---------- 1) a column E0 never proposed ----------
 
-def test_a_hand_band_on_a_numeric_column_that_was_not_proposed_becomes_a_cuttable_dimension(hand, tmp_path):
-    W = Workspace(hand)
-    assert all_problems(W) == []
-    f = W.sources.frame("orders")
-    assert set(f["units_band"].dropna().unique()) == {"few", "some", "many"}
-    assert f.loc[f.units_n < 2, "units_band"].eq("few").all() and f.loc[f.units_n >= 4, "units_band"].eq("many").all()
-    assert "units_band" in W.metric_dimensions("revenue")
-    s = run(W, {"metric": "revenue", "current": CUR, "base": BASE, "dimensions": ["units_band"]}, out_dir=tmp_path / "out")
-    assert [c["dimension"] for c in s["cuts"]][:1] == ["units_band"] and not s["errors"]
 
 
 # ---------- 2) the measure's own column, end to end ----------
 
-def test_banding_the_measure_by_itself_then_decomposing_that_measure_by_the_band(hand, tmp_path):
-    W = Workspace(hand)
-    s = run(W, {"metric": "revenue", "current": CUR, "base": BASE, "dimensions": ["revenue_band"]}, out_dir=tmp_path / "out")
-    rec = json.loads((tmp_path / "out" / "record.json").read_text(encoding="utf-8"))
-    assert rec["cuts"] and rec["cuts"][0]["dimension"] == "revenue_band" and not rec["errors"]
-    seg = W.segments("revenue", "revenue_band", s["base"], s["current"])
-    assert set(seg) <= set(MONEY["labels"]) and len(seg) >= 3
-    base_total, cur_total = (W.total("revenue", tuple(pd.Timestamp(x).date() for x in w)) for w in (s["base"], s["current"]))
-    assert sum(b for b, _ in seg.values()) == pytest.approx(base_total) and sum(c for _, c in seg.values()) == pytest.approx(cur_total)
-    text = (tmp_path / "out" / "report.en.md").read_text(encoding="utf-8")
-    assert [ln for ln in text.splitlines() if "revenue_band" in ln or any(lb in ln for lb in MONEY["labels"])], text[:1500]
 
 
-def test_the_same_works_on_a_workspace_that_intake_wrote(tmp_path):
-    rng = np.random.default_rng(41)
-    n = 6000
-    day = pd.to_datetime("2025-06-01") + pd.to_timedelta(rng.integers(0, 300, n), unit="D")
-    f = pd.DataFrame({"ref_k": [f"r{i}" for i in range(n)], "dt": day.strftime("%Y-%m-%d"), "grp_c": rng.choice(["u", "v"], n),
-                      "amt_b": rng.lognormal(4, 0.6, n).round(2)})
-    f.loc[(day >= day.max() - pd.Timedelta(days=13)) & (f.grp_c == "u"), "amt_b"] *= 1.6
-    (tmp_path / "t").mkdir()
-    f.to_csv(tmp_path / "t" / "sales.csv", index=False)
-    d = intake.init([tmp_path / "t" / "sales.csv"], tmp_path / "ws", lang="en")
-    ans = {q["id"]: q["suggested"] for q in d["questions"] if q.get("suggested") is not None}
-    ans.update(date_column="dt", order_id="ref_k", template="orders", measure_columns=["amt_b"], measure_roles={"amt_b": "amount"},
-               dimensions=["grp_c"], single_point_share=0.5)
-    out = intake.confirm(tmp_path / "ws", ans)
-    root = tmp_path / "ws"
-    spec = {"name": "amt_b_band", "op": "bands", "columns": ["amt_b"], "edges": [40, 70, 120], "labels": ["a) low", "b) mid", "c) high", "d) top"]}
-    proj = yaml.safe_load((root / "project.yaml").read_text(encoding="utf-8"))
-    proj["sources"]["sales"]["derive_columns"] = [*(proj["sources"]["sales"].get("derive_columns") or []), spec]
-    (root / "project.yaml").write_text(yaml.safe_dump(proj, allow_unicode=True, sort_keys=False), encoding="utf-8")
-    model = yaml.safe_load((root / "model.yaml").read_text(encoding="utf-8"))
-    model["dimensions"]["amt_b_band"] = {"label": "amt_b_band", "column": "amt_b_band"}
-    for m in model["measures"].values():
-        m["dimensions"].append("amt_b_band")
-    (root / "model.yaml").write_text(yaml.safe_dump(model, allow_unicode=True, sort_keys=False), encoding="utf-8")
-    W = Workspace(root)
-    assert all_problems(W) == []
-    s = run(W, {**out["first_run"], "dimensions": ["amt_b_band"]}, out_dir=tmp_path / "out")
-    assert s["cuts"] and s["cuts"][0]["dimension"] == "amt_b_band" and not s["errors"]
 
 
 # ---------- 3) the declaration stays a plain declaration, and its columns trace back ----------

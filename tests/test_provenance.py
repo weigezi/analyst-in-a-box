@@ -44,39 +44,11 @@ def _write_single_table_ws(tmp: Path, answers: dict | None = None) -> Path:
     return ws
 
 
-# ----- source kinds and tiers -----
+# ----- source kinds -----
 
 def test_source_kinds_include_inferred_and_default():
     assert "inferred" in workspace.SOURCE_KINDS
     assert "default" in workspace.SOURCE_KINDS
-
-
-def test_inference_kinds_include_inferred():
-    assert "inferred" in netpage.INFERENCE_KINDS
-
-
-@pytest.mark.parametrize(
-    "kind,status,tier",
-    [
-        ("inferred", "proposed", "inference"),
-        ("user", "confirmed", "fact"),
-        ("default", "proposed", "confirm"),
-        ("inferred", "proposed", "inference"),  # outside-network candidate shape
-        ("user", "confirmed", "fact"),  # confirmed candidate/finding
-        ("inferred", "retired", "retired"),
-        ("data", "retired", "retired"),
-    ],
-)
-def test_tier_mapping_rows(kind, status, tier):
-    rec = {"source": {"kind": kind}, "status": status}
-    if kind == "user":
-        rec["source"]["quote"] = "q"
-    assert netpage.tier_of(rec) == tier
-
-
-def test_inferred_confirmed_stays_inference():
-    """Existing rule: inference kind stays inference even when marked confirmed."""
-    assert netpage.tier_of({"source": {"kind": "inferred"}, "status": "confirmed"}) == "inference"
 
 
 def test_accept_all_confirms_default_false():
@@ -153,17 +125,16 @@ def test_bulk_accept_threshold_is_default_when_switch_false(tmp_path):
     assert p["status"] == "proposed"
 
 
-# ----- quote required -----
+# ----- quote optional (card 2: empty quote stored, not raised) -----
 
-def test_evolve_apply_refuses_empty_quote(tmp_path):
+def test_evolve_apply_accepts_empty_quote(tmp_path):
     ws = _write_single_table_ws(tmp_path, {"single_point_share": 0.5})
-    with pytest.raises(evolve.QuoteRequired) as ei:
-        evolve.apply(ws, {
-            "type": "add_mechanism",
-            "quote": "",
-            "entry": {"claim": {"en": "x", "zh": "x"}, "direction": "lower", "metrics": ["revenue"]},
-        })
-    assert ei.value.error_id == "quote_required"
+    out = evolve.apply(ws, {
+        "type": "add_mechanism",
+        "quote": "",
+        "entry": {"claim": {"en": "x", "zh": "x"}, "direction": "lower", "metrics": ["revenue"]},
+    })
+    assert out["correction"]["quote"] == ""
 
 
 def test_check_lists_user_without_quote_in_provenance(tmp_path):
@@ -174,15 +145,16 @@ def test_check_lists_user_without_quote_in_provenance(tmp_path):
     (ws / "rules.yaml").write_text(yaml.safe_dump(rules), encoding="utf-8")
     from aib import validate
     out = validate.check(Workspace(ws))
-    assert out.get("provenance")
-    assert any("single_point_min_share" in x for x in out["provenance"])
-    # provenance alone does not make problems fail
+    assert out["provenance"]["by_kind"]["user"]["without_quote"] >= 1
+    assert any("single_point_min_share" in x for x in out["provenance"]["without_quote"])
+    # provenance is evidence only: it never becomes a problem
     assert isinstance(out.get("problems"), list)
+    assert not any("single_point_min_share" in x for x in out["problems"])
 
 
-# ----- refuse inferred as definition -----
+# ----- inferred definitions are usable (card 2: no caliber block) -----
 
-def test_refuse_inferred_metric_definition(tmp_path):
+def test_inferred_metric_definition_is_usable(tmp_path):
     ws = _write_single_table_ws(tmp_path, {"single_point_share": 0.5})
     model = yaml.safe_load((ws / "model.yaml").read_text(encoding="utf-8"))
     model["metrics"]["bogus"] = {
@@ -190,23 +162,18 @@ def test_refuse_inferred_metric_definition(tmp_path):
         "source": {"kind": "inferred", "by": "agent"}, "status": "proposed",
     }
     (ws / "model.yaml").write_text(yaml.safe_dump(model), encoding="utf-8")
-    with pytest.raises(workspace.InferredNotADefinition) as ei:
-        workspace.require_usable_definition(Workspace(ws).metrics["bogus"], what="metric")
-    assert ei.value.error_id == "inferred_not_a_definition"
+    got = workspace.require_usable_definition(Workspace(ws).metrics["bogus"], what="metric")
+    assert got["status"] == "proposed"
 
 
-def test_refuse_inferred_filter_definition():
+def test_inferred_filter_definition_is_usable():
     item = {"source": {"kind": "inferred"}, "status": "proposed", "include": {"channel": ["web"]}}
-    with pytest.raises(workspace.InferredNotADefinition) as ei:
-        workspace.require_usable_definition(item, what="filter")
-    assert ei.value.error_id == "inferred_not_a_definition"
+    assert workspace.require_usable_definition(item, what="filter") is item
 
 
-def test_refuse_inferred_threshold():
+def test_inferred_threshold_is_usable():
     item = {"value": 0.5, "source": {"kind": "inferred"}, "status": "proposed"}
-    with pytest.raises(workspace.InferredNotADefinition) as ei:
-        workspace.require_usable_definition(item, what="threshold")
-    assert ei.value.error_id == "inferred_not_a_definition"
+    assert workspace.require_usable_definition(item, what="threshold") is item
 
 
 def test_proposed_ratio_and_default_threshold_still_usable(tmp_path):
@@ -225,25 +192,30 @@ def test_proposed_ratio_and_default_threshold_still_usable(tmp_path):
 
 # ----- confirm on new buckets -----
 
-def test_confirm_candidate_sets_user_source_and_fact_tier(tmp_path):
+def test_confirm_candidate_keeps_source_and_records_history(tmp_path):
     ws = _write_single_table_ws(tmp_path, {"single_point_share": 0.5})
     world = yaml.safe_load((ws / "world.yaml").read_text(encoding="utf-8"))
-    world["candidates"] = [{
-        "id": "cand_channel2", "kind": "dimension", "column": "channel",
+    # Card 3 retired the candidates bucket; verify the same confirm behavior on the live findings bucket.
+    world["findings"] = [{
+        "id": "find_channel2", "observation": {"en": "channel moved"},
         "source": {"kind": "inferred", "by": "agent"}, "status": "proposed",
     }]
     (ws / "world.yaml").write_text(yaml.safe_dump(world), encoding="utf-8")
     evolve.apply(ws, {
-        "type": "confirm", "bucket": "candidates", "id": "cand_channel2",
+        "type": "confirm", "bucket": "findings", "id": "find_channel2",
+        "status": "confirmed",
         "quote": "yes, channel belongs in the network",
     })
     world = yaml.safe_load((ws / "world.yaml").read_text(encoding="utf-8"))
-    entry = next(x for x in world["candidates"] if x["id"] == "cand_channel2")
+    entry = next(x for x in world["findings"] if x["id"] == "find_channel2")
     assert entry["status"] == "confirmed"
-    assert entry["source"]["kind"] == "user"
-    assert entry["source"]["quote"]
+    # Card 2: confirm does not force-rewrite source; original inferred source stays, confirmation lives in history.
+    assert entry["source"]["kind"] == "inferred"
     assert entry.get("history")
-    assert netpage.tier_of(entry) == "fact"
+    last = entry["history"][-1]
+    assert last["kind"] == "user"
+    assert last["quote"] == "yes, channel belongs in the network"
+    assert last["change"] == "confirm"
 
 
 def test_confirm_mechanism_leaves_source_unchanged(tmp_path):
@@ -257,6 +229,7 @@ def test_confirm_mechanism_leaves_source_unchanged(tmp_path):
     (ws / "world.yaml").write_text(yaml.safe_dump(world), encoding="utf-8")
     evolve.apply(ws, {
         "type": "confirm", "bucket": "mechanisms", "id": "mech_x",
+        "status": "confirmed",
         "quote": "confirmed fees rose",
     })
     world = yaml.safe_load((ws / "world.yaml").read_text(encoding="utf-8"))
@@ -277,23 +250,31 @@ def test_confirm_family_in_model_yaml(tmp_path):
     (ws / "model.yaml").write_text(yaml.safe_dump(model), encoding="utf-8")
     evolve.apply(ws, {
         "type": "confirm", "bucket": "families", "id": "channel",
+        "status": "confirmed",
         "quote": "channel family is right",
     })
     model = yaml.safe_load((ws / "model.yaml").read_text(encoding="utf-8"))
     fam = model["families"]["channel"]
     assert fam["status"] == "confirmed"
-    assert fam["source"]["kind"] == "user"
-    assert netpage.tier_of(fam) == "fact"
+    # Card 2: no forced source promotion on confirm; confirmation lives in history.
+    assert fam["source"]["kind"] == "inferred"
+    assert fam.get("history")
+    last = fam["history"][-1]
+    assert last["kind"] == "user"
+    assert last["quote"] == "channel family is right"
+    assert last["change"] == "confirm"
 
 
-# ----- report labels -----
+# ----- page labels (the knowledge page owns its source wording; report.py has none) -----
 
-def test_report_source_kind_labels_for_inferred_and_default():
-    from aib import report
-    assert "inferred" in report.SOURCE_KINDS["en"]
-    assert "default" in report.SOURCE_KINDS["en"]
-    assert "inferred" in report.SOURCE_KINDS["zh"]
-    assert "default" in report.SOURCE_KINDS["zh"]
+def test_page_source_labels_cover_inferred_and_default_in_both_languages():
+    import sys
+    root = Path(__file__).resolve().parent.parent / "site"
+    sys.path[:0] = [str(root / "vendor"), str(root)]
+    import pages_more
+    for kind in ("inferred", "default"):
+        for lang in ("en", "zh"):
+            assert pages_more.src_text({"kind": kind}, lang) != kind
 
 
 def test_skill_files_require_bulk_accept_when_user_accepts_all():

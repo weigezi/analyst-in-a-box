@@ -10,7 +10,6 @@ const NS = svg.namespaceURI;
 const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const up8 = (v) => Math.ceil(v / 8) * 8;
-const tierName = (t) => UI["tier_" + t];
 
 function make(tag, attrs, parent, text) {
   const n = document.createElementNS(NS, tag);
@@ -107,32 +106,23 @@ const RADIUS = { entity: 28, dimension: 28, metric: 8, mechanism: 4, event: 14, 
 function measure(d) {
   const compact = d.kind === "entity" || d.kind === "dimension";
   const lines = wrap(d.label, 13, compact ? 144 : 200, 2);
-  const badge = d.tier === "fact" ? "" : UI["badge_" + d.tier];
-  const badgeW = badge ? textW(badge, 10) + 12 : 0;
-  const tagW = textW(d.tag, 10) + (badge ? badgeW + 8 : d.tier === "fact" ? 16 : 0);
+  const tagW = textW(d.tag, 10);
   const body = Math.max(tagW, ...lines.map((l) => textW(l, 13)));
-  return { lines, badge, badgeW, w: Math.max(96, up8(body + 32)), h: lines.length > 1 ? 72 : 56 };
+  return { lines, w: Math.max(96, up8(body + 32)), h: lines.length > 1 ? 72 : 56 };
 }
 
 function cardDom(n, parent) {
   const d = n.d;
   const g = make("g", {
-    "class": `node ${d.tier} k-${d.kind}`, tabindex: 0, role: "button",
-    "aria-label": `${d.tag}: ${d.full}. ${tierName(d.tier)}`, "data-id": d.id, "data-tier": d.tier, "data-kind": d.kind,
+    "class": `node k-${d.kind}`, tabindex: 0, role: "button",
+    "aria-label": `${d.tag}: ${d.full}`, "data-id": d.id, "data-kind": d.kind,
   }, parent);
-  make("title", {}, g, `${d.full} (${tierName(d.tier)})`);
+  make("title", {}, g, d.full);
   const r = RADIUS[d.kind] || 8;
   make("rect", { "class": "ring", x: -3, y: -3, width: n.w + 6, height: n.h + 6, rx: r + 3 }, g);
   make("rect", { "class": "card", width: n.w, height: n.h, rx: r }, g);
   if (d.north) make("rect", { "class": "bar", x: 0, y: 12, width: 4, height: n.h - 24, rx: 2 }, g);
   make("text", { "class": "tag", x: 16, y: 20 }, g, d.tag);
-  if (n.badge) {
-    const bx = n.w - 16 - n.badgeW;
-    make("rect", { "class": "badge-bg", x: bx, y: 8, width: n.badgeW, height: 16, rx: 8 }, g);
-    make("text", { "class": "badge badge-line", x: bx + n.badgeW / 2, y: 20, "text-anchor": "middle" }, g, n.badge);
-  } else if (d.tier === "fact") {
-    make("path", { d: `M${n.w - 25} 14 l3 3 l6 -7`, fill: "none", stroke: "#1D3D63", "stroke-width": 1.6, "stroke-linecap": "round", "stroke-linejoin": "round" }, g);
-  }
   n.lines.forEach((l, i) => make("text", { x: 16, y: 40 + i * 18 }, g, l));
   return g;
 }
@@ -337,9 +327,9 @@ function linkDom(l, parent) {
   const e = l.d;
   const g = make("g", { "class": `edge-g k-${e.kind}`, "data-id": e.id, "data-s": e.s, "data-t": e.t }, parent);
   l.hit = make("path", { "class": "edge-hit" }, g);
-  l.path = make("path", { "class": `edge ${e.tier}` }, g);
+  l.path = make("path", { "class": "edge" }, g);
   if (e.kind === "relation") l.path.setAttribute("marker-end", "url(#arr)");
-  make("title", {}, l.hit, `${e.full} (${tierName(e.tier)})`);
+  make("title", {}, l.hit, e.full);
   if (e.kind === "formula" || e.kind === "cut") {
     if (e.glyph) {
       l.gbg = make("circle", { "class": "edge-glyph-bg", r: 9 }, g);
@@ -617,14 +607,11 @@ function openPanel(v, item, byKeyboard) {
   const isNode = !!item.nb;
   $("p-tag").textContent = d.tag;
   $("p-title").textContent = d.full;
-  const ban = $("p-banner");
-  ban.className = "p-banner " + d.tier;
-  ban.textContent = UI["banner_" + d.tier];
   const body = $("p-body");
   body.textContent = "";
-  if (d.status) {
+  {
     const s = section(body, UI.status);
-    h("p", null, UI["status_" + d.status] || d.status, s);
+    h("p", null, d.status_missing ? UI.status_unfilled : d.status_raw, s);
   }
   if (d.facts && d.facts.length) {
     const s = h("div", "sec", null, body);
@@ -653,12 +640,11 @@ function openPanel(v, item, byKeyboard) {
     for (const [other, l] of rel.filter(([o, l]) => o.live && l.live)) {
       const b = h("button", null, other.d.full, box);
       b.type = "button";
-      h("small", null, `  ${other.d.tag} · ${tierName(other.d.tier)}`, b);
+      h("small", null, `  ${other.d.tag}`, b);
       b.onclick = () => select(v, other, false);
     }
   }
   panel.hidden = false;
-  panel.dataset.tier = d.tier;
   if (byKeyboard) { opener = item.el; $("p-title").tabIndex = -1; $("p-title").focus(); }
 }
 
@@ -691,35 +677,21 @@ function reveal(v, n) {
   if (dx || dy) { v.tx += dx; v.ty += dy; v.moved = true; applyTransform(v); }
 }
 
-/* ---------- filter, counts, tabs ---------- */
-const hideBox = $("hide-inference");
-function applyFilter(v) {
-  const hide = hideBox.checked;
-  for (const n of v.nodes) {
-    n.live = !(hide && n.d.tier === "inference");
-    n.el.style.display = n.live ? "" : "none";
-  }
-  for (const l of v.links) {
-    l.live = l.s.live && l.t.live && !(hide && l.d.tier === "inference");
-    l.el.style.display = l.live ? "" : "none";
-  }
+/* ---------- counts, tabs ---------- */
+function initLive(v) {
+  for (const n of v.nodes) { n.live = true; n.el.style.display = ""; }
+  for (const l of v.links) { l.live = true; l.el.style.display = ""; }
   for (const n of v.nodes) n.deg = 0;
-  for (const l of v.links) if (l.live) { l.s.deg++; l.t.deg++; }
+  for (const l of v.links) { l.s.deg++; l.t.deg++; }
   for (const n of v.nodes) n.deg = Math.max(n.deg, 1);
-  if (v.sel && !(v.sel.nb ? v.sel.live : v.sel.live)) closePanel(false);
 }
-function counts(v) {
-  const c = { fact: 0, confirm: 0, inference: 0, retired: 0, none: 0 };
-  for (const n of v.nodes) if (n.live) c[n.d.tier]++;
-  const nl = v.links.filter((l) => l.live).length;
-  $("counts").textContent = `${v.nodes.filter((n) => n.live).length} ${UI.cards} · ${nl} ${UI.links} · ` +
-    ["fact", "confirm", "inference", "retired", "none"].filter((t) => c[t]).map((t) => `${tierName(t)} ${c[t]}`).join(" · ");
+/* the status groups come from the page data, as stored: no merging, no trimming */
+function counts(v, key) {
+  const c = D.views[key];
+  const groups = Object.entries(c.counts).map(([k, n]) => `${k}: ${n}`);
+  if (c.status_missing) groups.push(`${UI.status_unfilled}: ${c.status_missing}`);
+  $("counts").textContent = `${v.nodes.length} ${UI.cards} · ${v.links.length} ${UI.links}` + (groups.length ? " · " + groups.join(" · ") : "");
 }
-
-hideBox.addEventListener("change", () => {
-  for (const key in views) applyFilter(views[key]);
-  if (cur) { counts(cur); highlight(cur); paint(cur); heat(cur, 0.5); }
-});
 
 function setView(key) {
   if (cur) { cur.g.style.display = "none"; if (raf) { cancelAnimationFrame(raf); raf = 0; } }
@@ -736,8 +708,8 @@ function setView(key) {
   const v = cur = views[key];
   v.g.style.display = "";
   closePanel(false);
-  applyFilter(v);
-  counts(v);
+  initLive(v);
+  counts(v, key);
   applyTransform(v);
   document.body.dataset.view = key;
   $("hint-tree").hidden = key !== "tree";
@@ -767,6 +739,5 @@ addEventListener("resize", () => {
     v.tx = (sz.w - v.W * v.k) / 2; v.ty = (sz.h - v.H * v.k) / 2; applyTransform(v);
   }, 150);
 });
-if (matchMedia("(max-width: 720px)").matches) $("legend").open = false;
 setView(location.hash === "#world" ? "world" : "tree");
 })();

@@ -13,7 +13,7 @@ import pandas as pd
 import pytest
 import yaml
 
-from aib import report, reportpage
+from aib import report
 from aib.explain import World
 from aib.run import run
 from aib.workspace import Workspace
@@ -94,19 +94,6 @@ def _md_tables(text: str) -> list[list[list[str]]]:
     return tables
 
 
-def _html_tables(html: str) -> list[list[list[str]]]:
-    tables = []
-    for raw in re.findall(r"<table>(.*?)</table>", html, flags=re.S):
-        rows = []
-        for tr in re.findall(r"<tr>(.*?)</tr>", raw, flags=re.S):
-            cells = [re.sub(r"<[^>]+>", "", c).strip() for c in re.findall(r"<t[hd][^>]*>(.*?)</t[hd]>", tr, flags=re.S)]
-            if cells:
-                rows.append(cells)
-        if rows:
-            tables.append(rows)
-    return tables
-
-
 def _cut_table(tables: list[list[list[str]]]) -> list[list[str]]:
     for rows in tables:
         head = [c.lower() for c in rows[0]]
@@ -127,12 +114,6 @@ def _assert_aligned_filled(rows: list[list[str]]) -> None:
 def _header_has(head: list[str], *needles: str) -> bool:
     blob = " ".join(head).lower()
     return all(n.lower() in blob for n in needles)
-
-
-def _visible_html(html: str) -> str:
-    html = re.sub(r"<script[\s\S]*?</script>", " ", html)
-    html = re.sub(r'<details class="raw">[\s\S]*?</details>', " ", html)
-    return re.sub(r"<[^>]+>", " ", html)
 
 
 ZERO_DISPLAYS = {"+0", "−0", "-0", "+0.00", "−0.00", "-0.00", "0", "0.00"}
@@ -182,105 +163,16 @@ def _ratio_second_order_table_ok(rows, *, sides=None, unit: str) -> None:
 
 # ---------- 1. currency ratio (revenue/orders) ----------
 
-def test_currency_ratio_second_order_time_table_and_format(ratio_ws):
-    s = _run(ratio_ws, "aov", previous=True, dimensions=["channel"])
-    assert s["cuts"] and s["cuts"][0]["result"]["operator"] == "second_order_time"
-    unit = "currency"
-    for lang in ("en", "zh"):
-        md = report.render(ratio_ws, s, lang)
-        rows = _cut_table(_md_tables(md))
-        _ratio_second_order_table_ok(rows, unit=unit)
-        html = reportpage.render(ratio_ws, s, lang)
-        _ratio_second_order_table_ok(_cut_table(_html_tables(html)), unit=unit)
-        conclusion = md.split("## ")[1]
-        _assert_unit_format(conclusion, unit)
-        top = s["cuts"][0]["result"]["segments"][0]
-        shown = _signed(unit, top["total"])
-        assert shown in md, f"{lang} markdown missing formatted total {shown}"
-        assert report._value_text(s["cuts"][0], unit)(top["change"]) == shown
 
 
-def test_currency_ratio_second_order_sides_headers_and_format(ratio_ws):
-    s = _run(ratio_ws, "aov", compare="channel_ab", dimensions=["region"])
-    assert s["cuts"] and s["cuts"][0]["result"]["operator"] == "second_order_sides_rate"
-    unit = "currency"
-    for lang in ("en", "zh"):
-        md = report.render(ratio_ws, s, lang)
-        rows = _cut_table(_md_tables(md))
-        _ratio_second_order_table_ok(rows, sides=SIDES, unit=unit)
-        html = reportpage.render(ratio_ws, s, lang)
-        _ratio_second_order_table_ok(_cut_table(_html_tables(html)), sides=SIDES, unit=unit)
-        conclusion = md.split("## ")[1]
-        _assert_unit_format(conclusion, unit)
-        first = s["cuts"][0]["result"]
-        assert _signed(unit, first["gap"]) in conclusion
-        assert _signed(unit, first["growth_a"]) in conclusion
-        assert _signed(unit, first["growth_b"]) in conclusion
 
 
 # ---------- 2. non-ratio non-currency (unit=count) ----------
 
-def test_count_unit_ratio_second_order_uses_fmt_not_pp(ratio_ws):
-    unit = "count"
-    s_time = _run(ratio_ws, "orders_per_visit", previous=True, dimensions=["channel"])
-    s_sides = _run(ratio_ws, "orders_per_visit", compare="channel_ab", dimensions=["region"])
-    assert s_time["cuts"][0]["result"]["operator"] == "second_order_time"
-    assert s_sides["cuts"][0]["result"]["operator"] == "second_order_sides_rate"
-    for s, sides in ((s_time, None), (s_sides, SIDES)):
-        result = s["cuts"][0]["result"]
-        by_key = {str(x["key"]): x for x in result["segments"]}
-        top = result["segments"][0]
-        for lang in ("en", "zh"):
-            md = report.render(ratio_ws, s, lang)
-            html = reportpage.render(ratio_ws, s, lang)
-            vis = _visible_html(html)
-            for rows in (_cut_table(_md_tables(md)), _cut_table(_html_tables(html))):
-                _ratio_second_order_table_ok(rows, sides=sides, unit=unit)
-                for row in rows[1:]:
-                    seg = by_key[row[0]]
-                    for raw, cell in zip(
-                        (seg["structure"], seg["rate"], seg["interaction"], seg["total"]),
-                        _segment_delta_cells(row, sides=bool(sides)),
-                    ):
-                        _assert_nonzero_not_zero_display(raw, cell, unit)
-            conclusion = md.split("## ")[1]
-            _assert_unit_format(conclusion, unit)
-            shown_main = report._delta_text(top["total"], unit)
-            _assert_nonzero_not_zero_display(top["total"], shown_main, unit)
-            assert shown_main in md, f"{lang} markdown missing main-cause {shown_main}"
-            assert shown_main in vis, f"{lang} html missing main-cause {shown_main}"
-            assert report._value_text(s["cuts"][0], unit)(top["change"]) == shown_main
-            assert "pp" not in report._value_text(s["cuts"][0], unit)(top["change"])
-            if sides:
-                for raw in (result["growth_a"], result["growth_b"], result["gap"]):
-                    shown = report._delta_text(raw, unit)
-                    _assert_nonzero_not_zero_display(raw, shown, unit)
-                    assert shown in conclusion, f"{lang} gap headline missing {shown} for {raw}"
-                    assert shown in vis, f"{lang} html missing gap value {shown}"
 
 
 # ---------- 3. percentage ratio (orders/visits, unit=ratio) ----------
 
-def test_percentage_ratio_second_order_time_and_sides_use_pp(ratio_ws):
-    unit = "ratio"
-    s_time = _run(ratio_ws, "conv", previous=True, dimensions=["channel"])
-    s_sides = _run(ratio_ws, "conv", compare="channel_ab", dimensions=["region"])
-    assert s_time["cuts"][0]["result"]["operator"] == "second_order_time"
-    assert s_sides["cuts"][0]["result"]["operator"] == "second_order_sides_rate"
-    for s, sides in ((s_time, None), (s_sides, SIDES)):
-        for lang in ("en", "zh"):
-            md = report.render(ratio_ws, s, lang)
-            rows = _cut_table(_md_tables(md))
-            _ratio_second_order_table_ok(rows, sides=sides, unit=unit)
-            html = reportpage.render(ratio_ws, s, lang)
-            _ratio_second_order_table_ok(_cut_table(_html_tables(html)), sides=sides, unit=unit)
-            top = s["cuts"][0]["result"]["segments"][0]
-            assert report.pp(top["total"]) in md
-            assert report._value_text(s["cuts"][0], unit)(top["change"]) == report.pp(top["change"])
-        if sides:
-            conclusion = report.render(ratio_ws, s, "en").split("## ")[1]
-            assert "pp" in conclusion
-            assert report.pp(s["cuts"][0]["result"]["gap"]) in conclusion
 
 
 # ---------- 4. denominator-zero cut_failed localization ----------
@@ -297,122 +189,175 @@ def _ws_den_zero_cut(tmp_path) -> tuple[Workspace, dict]:
     return ws, s
 
 
-def test_denominator_zero_cut_failed_localized_in_markdown_and_html(tmp_path):
-    ws, s = _ws_den_zero_cut(tmp_path)
-    assert s["errors"], "expected a cut_failed record"
-    assert any(EN_DEN_ZERO in (e.get("error") or "") for e in s["errors"])
-    cut_check = next(c for c in s["checks"] if c["check"] == "cut_errors")
-    assert cut_check["pass"] is False
-
-    zh_md, en_md = report.render(ws, s, "zh"), report.render(ws, s, "en")
-    zh_html, en_html = reportpage.render(ws, s, "zh"), reportpage.render(ws, s, "en")
-    zh_vis, en_vis = _visible_html(zh_html), _visible_html(en_html)
-
-    for blob in (zh_md, zh_vis):
-        assert ZH_DEN_ZERO in blob
-        assert EN_DEN_ZERO not in blob
-        assert "total denominator is zero" not in blob
-        for leak in LEAK_MARKERS:
-            assert leak not in blob
-    for blob in (en_md, en_vis):
-        assert EN_DEN_ZERO in blob or "denominator is zero" in blob
-        assert "Traceback" not in blob
-        assert "ValueError" not in blob
-
-    # Named sections: data notes, check details, error lists, page summary.
-    assert ZH_DEN_ZERO in zh_md and ("数据说明" in zh_md or "算不出来" in zh_md)
-    assert EN_DEN_ZERO in en_md and ("Data note" in en_md or "could not be computed" in en_md)
-    assert ZH_DEN_ZERO in zh_vis
-    assert (EN_DEN_ZERO in en_vis) or ("denominator is zero" in en_vis)
 
 
 # ---------- 5. additive currency regression ----------
 
-def test_additive_currency_first_and_second_order_unchanged(ratio_ws):
-    first = _run(ratio_ws, "revenue", dimensions=["channel"])
-    timed = _run(ratio_ws, "revenue", previous=True, dimensions=["channel"])
-    sides = _run(ratio_ws, "revenue", compare="channel_ab", dimensions=["region"])
-    assert first["cuts"][0]["result"]["operator"] == "additive"
-    assert timed["cuts"][0]["result"]["operator"] == "second_order_time"
-    assert sides["cuts"][0]["result"]["operator"] == "second_order_sides"
-
-    md_first = report.render(ratio_ws, first, "en")
-    first_table = "\n".join("| " + " | ".join(r) + " |" for r in _cut_table(_md_tables(md_first)))
-    assert "pp" not in first_table
-    assert "w1" not in first_table and "w2" not in first_table
-
-    md_time = report.render(ratio_ws, timed, "en")
-    time_rows = _cut_table(_md_tables(md_time))
-    _assert_aligned_filled(time_rows)
-    assert time_rows[0][1] == "w1" and time_rows[0][2] == "w2"
-    html_time = reportpage.render(ratio_ws, timed, "en")
-    html_rows = _cut_table(_html_tables(html_time))
-    assert html_rows[0][1] == "w1" and html_rows[0][2] == "w2"
-
-    md_sides = report.render(ratio_ws, sides, "en")
-    side_rows = _cut_table(_md_tables(md_sides))
-    _assert_aligned_filled(side_rows)
-    head = " ".join(side_rows[0])
-    assert "a" in head and "b" in head
-    assert "w1" not in side_rows[0] and "w2" not in side_rows[0]
-    assert "Mix" in side_rows[0] or "mix" in head.lower()
 
 
 # ---------- 6. percentage ratio still uses pp ----------
 
-def test_percentage_ratio_still_uses_pp(ratio_ws):
-    s = _run(ratio_ws, "conv", dimensions=["channel"])
-    assert s["cuts"][0]["result"]["operator"] == "divisive"
-    md = report.render(ratio_ws, s, "en")
-    headline = [ln for ln in md.splitlines() if ln.startswith("**Conversion**")][0]
-    assert "pp" in headline
-    s2 = _run(ratio_ws, "conv", previous=True, dimensions=["channel"])
-    md2 = report.render(ratio_ws, s2, "en")
-    rows = _cut_table(_md_tables(md2))
-    _assert_aligned_filled(rows)
-    table = " ".join(c for row in rows for c in row)
-    assert "pp" in table
-    assert report._value_text(s2["cuts"][0], "ratio")(s2["cuts"][0]["result"]["segments"][0]["change"]).endswith("pp")
 
 
-def test_delta_text_tiny_nonzero_never_rounds_to_zero():
-    for unit in ("count", "currency"):
-        for v in (0.004, -0.004, 0.0005, -0.0005, 0.009, -0.009):
-            shown = report._delta_text(v, unit)
-            assert shown not in ZERO_DISPLAYS, f"{unit} {v} displayed as {shown}"
-            assert shown == report._delta_text(v, unit)
-            # a non-zero tiny value must keep a non-zero digit
-            assert any(ch in "123456789" for ch in shown), shown
 
 
-def test_ordinary_count_metric_still_formats_as_integers(ratio_ws):
-    for metric in ("orders", "visits"):
-        s = _run(ratio_ws, metric, dimensions=["channel"])
-        assert s["cuts"][0]["result"]["operator"] == "additive"
-        for lang in ("en", "zh"):
-            md = report.render(ratio_ws, s, lang)
-            rows = _cut_table(_md_tables(md))
-            _assert_aligned_filled(rows)
-            for row in rows[1:]:
-                for cell in row[1:4]:
-                    assert "." not in cell, f"{metric} {lang} count cell not integer: {cell}"
-                    assert cell.replace(",", "").replace("+", "").replace("−", "").replace("-", "").isdigit()
-            html_rows = _cut_table(_html_tables(reportpage.render(ratio_ws, s, lang)))
-            for row in html_rows[1:]:
-                for cell in row[1:4]:
-                    assert "." not in cell, f"{metric} {lang} html count cell not integer: {cell}"
 
 
 # ---------- 7. normal ratio cut does not show denominator-zero text ----------
 
-def test_normal_ratio_cut_does_not_show_denominator_zero_error(ratio_ws):
-    s = _run(ratio_ws, "aov", dimensions=["channel"])
-    assert s["cuts"] and not s.get("errors")
-    zh, en = report.render(ratio_ws, s, "zh"), report.render(ratio_ws, s, "en")
-    zh_html = _visible_html(reportpage.render(ratio_ws, s, "zh"))
-    en_html = _visible_html(reportpage.render(ratio_ws, s, "en"))
-    for blob in (zh, en, zh_html, en_html):
-        assert ZH_DEN_ZERO not in blob
-        assert EN_DEN_ZERO not in blob
-        assert "total denominator is zero" not in blob
-        assert "某一期的分母合计为 0" not in blob
+
+# ---------- display-only replacements ----------
+# report.render and _delta_text are gone: the AI writes the table cells and the scripts only lay them out.
+# What is left to check is (a) the layout keeps tables aligned and cells untouched, and (b) the kept
+# number helpers fmt / pp format each unit as before. Numbers here are invented.
+
+import reporttext_support as rs  # noqa: E402
+
+SECOND_ORDER_HEAD = ["segment", "structure", "rate", "interaction", "change", "share"]
+
+
+def _only_table(md: str) -> list[list[str]]:
+    lines = rs.table_lines(md)
+    return [rs.cells(ln) for ln in lines if not re.fullmatch(r"\|(---\|)+", ln)]
+
+
+@pytest.mark.parametrize("lang", ["zh", "en"])
+def test_second_order_time_table_is_aligned_and_cells_are_printed_as_given(tmp_path, lang):
+    rows = [[name, f"+{i}.20", f"−0.{i}0", "+0.05", f"+{i}.95", f"{10 * i}.0%"] for i, name in enumerate("abcde", 1)]  # five rows: none may be dropped
+    blocks = rs.blocks("T", [rs.section("S", "x", [rs.table(SECOND_ORDER_HEAD, rows)])])
+    md = rs.draw(tmp_path, **{lang: blocks})["md"][lang]
+    table = _only_table(md)
+    assert table == [SECOND_ORDER_HEAD] + rows
+    assert all(len(r) == len(SECOND_ORDER_HEAD) and all(c != "" for c in r) for r in table)
+
+
+@pytest.mark.parametrize("lang", ["zh", "en"])
+def test_second_order_sides_table_headers_are_printed_as_given(tmp_path, lang):
+    head = ["segment", "structure gap", "rate gap", "interaction", "a−b", "share"]
+    blocks = rs.blocks("T", [rs.section("S", "x", [rs.table(head, [["x", "+1.00", "+2.00", "0.00", "+3.00", "100.0%"]])])])
+    md = rs.draw(tmp_path, **{lang: blocks})["md"][lang]
+    assert "| " + " | ".join(head) + " |" in md.splitlines()
+    assert "a−b" in md and "a-b" not in md  # the real minus sign is kept
+
+
+@pytest.mark.parametrize("value, text", [(1234.4, "+1,234"), (-2.6, "−3"), (0.6, "+1"), (-1234567.0, "−1,234,567")])
+def test_count_values_format_as_signed_integers_and_never_as_pp(value, text):
+    shown = report.fmt(value, "count", signed=True)
+    assert shown == text
+    assert "pp" not in shown and "." not in shown
+
+
+@pytest.mark.parametrize("value, text", [(0.0123, "+1.2pp"), (-0.0456, "−4.6pp"), (0.0, "+0.0pp")])
+def test_percentage_ratio_gaps_are_shown_in_pp_with_a_real_minus(value, text):
+    assert report.pp(value) == text
+    assert report.fmt(value, "ratio", signed=True).endswith("%") and "pp" not in report.fmt(value, "ratio", signed=True)
+    assert report.pp(None) == "—"
+
+
+@pytest.mark.parametrize("lang", ["zh", "en"])
+def test_pp_and_percent_cells_are_not_rewritten_by_layout(tmp_path, lang):
+    blocks = rs.blocks("T", [rs.section("S", "**Conversion** −1.2pp, share 40.0%", [rs.table(["segment", "gap", "share"], [["a", "+1.2pp", "40.0%"]])])])
+    md = rs.draw(tmp_path, **{lang: blocks})["md"][lang]
+    assert "**Conversion** −1.2pp, share 40.0%" in md and "| a | +1.2pp | 40.0% |" in md.splitlines()
+
+
+def test_denominator_zero_note_stays_in_its_own_language_and_layout_adds_no_error_text(tmp_path):
+    zh_note, en_note = "某一期的分母合计为 0，比率没有定义", "total denominator is zero in one period; the rate is undefined"
+    out = rs.draw(tmp_path, zh=rs.blocks("某店", [rs.section("数据说明", zh_note)]), en=rs.blocks("Shop", [rs.section("Data note", en_note)]))
+    assert zh_note in out["md"]["zh"] and en_note not in out["md"]["zh"]
+    assert en_note in out["md"]["en"] and zh_note not in out["md"]["en"]
+    for text in (*out["md"].values(), *out["html"].values()):
+        for leak in LEAK_MARKERS:
+            assert leak not in text
+
+
+@pytest.mark.parametrize("value, signed, text", [(12.5, True, "+12.50"), (-3.2, True, "−3.20"), (2500.0, True, "+2,500"),
+                                                  (999.99, False, "999.99"), (-12500.0, False, "−12,500")])
+def test_currency_values_use_two_decimals_below_a_thousand_and_none_above(value, signed, text):
+    assert report.fmt(value, "currency", signed=signed) == text
+
+
+@pytest.mark.parametrize("value", [0.0, 7.0, 12.4, -12.6, 999.5, 1000.0, 1234567.8, -0.6])
+def test_ordinary_count_values_never_show_decimals(value):
+    shown = report.fmt(value, "count")
+    assert "." not in shown
+    assert shown.replace(",", "").replace("−", "").replace("+", "").isdigit()
+
+
+@pytest.mark.parametrize("lang", ["zh", "en"])
+def test_layout_adds_no_denominator_zero_sentence_when_the_blocks_have_none(tmp_path, lang):
+    blocks = rs.blocks("T", [rs.section("S", "Conversion rose.", [rs.table(["segment", "change"], [["a", "+1"]])])])
+    out = rs.draw(tmp_path, **{lang: blocks})
+    for text in (out["md"][lang], out["html"][lang]):
+        for banned in (ZH_DEN_ZERO, EN_DEN_ZERO, "denominator is zero", "某一期的分母合计为 0"):
+            assert banned not in text
+
+
+# ---------- tiny non-zero values never show as zero (successor of the removed _delta_text test) ----------
+# Format correctness, not a judgement: a value that rounds to zero at the shown precision is written as
+# "less than one smallest unit", with its real sign. A true zero still shows as zero. Values are invented.
+
+TINY_CASES = [
+    # unit, value, signed text, unsigned text
+    ("count", 0.004, "+<1", "<1"),
+    ("count", -0.004, "−<1", "−<1"),
+    ("count", 0.5, "+<1", "<1"),      # 0.5 rounds to 0 at whole numbers
+    ("currency", 0.004, "+<0.01", "<0.01"),
+    ("currency", -0.004, "−<0.01", "−<0.01"),
+    ("currency", 0.0049, "+<0.01", "<0.01"),
+    ("ratio", 0.00004, "+<0.01%", "<0.01%"),
+    ("ratio", -0.00004, "−<0.01%", "−<0.01%"),
+]
+
+
+@pytest.mark.parametrize("unit, value, signed_text, plain_text", TINY_CASES)
+def test_tiny_nonzero_values_are_written_as_less_than_one_unit(unit, value, signed_text, plain_text):
+    assert report.fmt(value, unit, signed=True) == signed_text
+    assert report.fmt(value, unit) == plain_text
+
+
+@pytest.mark.parametrize("unit, signed_text, plain_text", [("count", "+0", "0"), ("currency", "+0.00", "0.00"), ("ratio", "+0.00%", "0.00%")])
+@pytest.mark.parametrize("zero", [0, 0.0])
+def test_a_true_zero_still_shows_as_zero(unit, signed_text, plain_text, zero):
+    # Already green before the change: the guard against the new rule swallowing a real zero.
+    assert report.fmt(zero, unit, signed=True) == signed_text
+    assert report.fmt(zero, unit) == plain_text
+
+
+@pytest.mark.parametrize("unit, value", [(u, v) for u, v, _s, _p in TINY_CASES])
+def test_tiny_values_keep_their_sign_and_never_look_like_zero(unit, value):
+    shown = report.fmt(value, unit, signed=True)
+    assert shown[0] == ("+" if value > 0 else "−") and "-" not in shown
+    assert "<" in shown and not re.fullmatch(r"[+−]?[0.,]+%?", shown)
+
+
+@pytest.mark.parametrize("unit, signed_text, plain_text", [("count", "+0", "0"), ("currency", "+0.00", "0.00"), ("ratio", "+0.00%", "0.00%")])
+def test_negative_zero_is_shown_as_plain_zero_without_a_minus(unit, signed_text, plain_text):
+    assert report.fmt(-0.0, unit, signed=True) == signed_text
+    assert report.fmt(-0.0, unit) == plain_text
+    assert report.pp(-0.0) == "+0.0pp" and report.pct(-0.0) == "+0.0%"
+
+
+def test_tiny_percent_and_pp_follow_their_own_precision():
+    assert report.pct(0.0004) == "+<0.1%" and report.pct(-0.0004) == "−<0.1%" and report.pct(0.0004, signed=False) == "<0.1%"
+    assert report.pp(0.0004) == "+<0.1pp" and report.pp(-0.0004) == "−<0.1pp"
+    assert report.pct(0.0) == "+0.0%" and report.pp(0.0) == "+0.0pp"
+    assert report.pct(0.0006) == "+0.1%" and report.pp(0.0006) == "+0.1pp"  # at the precision: still a number
+
+
+@pytest.mark.parametrize("unit, value, text", [("count", 0.004, "+<1"), ("count", -0.004, "−<1"), ("count", 0, "+0"),
+                                               ("currency", 0.004, "+<0.01"), ("currency", -0.004, "−<0.01"), ("currency", 0, "+0.00")])
+def test_zh_and_en_reports_show_the_same_cell(tmp_path, unit, value, text):
+    cell = report.fmt(value, unit, signed=True)
+    blocks = lambda title: rs.blocks(title, [rs.section("S", "x", [rs.table(["segment", "change"], [["a", cell]])])])  # noqa: E731
+    out = rs.draw(tmp_path, zh=blocks("某店"), en=blocks("Shop"))
+    assert cell == text
+    for lang in ("zh", "en"):
+        assert "| a | " + text + " |" in out["md"][lang].splitlines()
+
+
+def test_chart_labels_use_the_same_rule():
+    svg = report.render_waterfall_svg([{"label": "a", "value": 0.004}, {"label": "b", "value": -0.004}],
+                                      base=100.0, current=100.0, title="T", unit="currency", lang="en")
+    text = svg["svg"] if isinstance(svg, dict) else svg
+    assert "+&lt;0.01" in text and "−&lt;0.01" in text and "+0.00" not in text

@@ -119,10 +119,10 @@ skill 会读的表：`qualify.unusual`、`qualify.market`、`stop.cut`。外部�
 |---|---|
 | 噪音门 | `single_point_min_excess`、`segment_z_min`、`segment_z_min_when_unusual`、`segment_min_n`、`drill_when_usual`、`drill_quiet_total_when_group_stands_out`、`group_stands_out_z` |
 | 解释格 | `finding_min_contribution`、`finding_min_excess_multiple`、`finding_min_share_change`、`finding_excess_near_one_band`、`finding_large_base_share`（示例默认，未校准） |
-| 瀑布图 | `waterfall_top_enums`、`waterfall_compare_dims` |
+| 瀑布图 | `waterfall_compare_dims` |
 | 选维度 | `search_max_depth`、`search_top_k`、`same_cause_min_share`、`shrink_ratio_segments` |
 | 数据检查 | `quality_check_levels`（每项 `block` 或 `warn`）、`quality_jump_high` / `_low`、`quality_value_jump`、`quality_row_ratio_max` / `_block`、`quality_single_row_max_share` / `_fail_share`、`quality_extreme_row_times`、`quality_new_value_min_share` |
-| 历史 | `history_skip_misaligned_holidays`、`onset_lookback_weeks`、`onset_min_shift_sd` |
+| 历史 | `history_skip_misaligned_holidays` |
 比较符：`gte gt lte lt eq ne in not_null`，可用 `all` / `any` 组合。最后一行不是兜底、有永远命中不了的行、
 引用了不存在的输入或门槛，`check` 都会报出来。
 

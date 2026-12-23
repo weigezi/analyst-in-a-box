@@ -16,7 +16,7 @@ import pandas as pd
 import yaml
 
 from . import defaults
-from .sources import LOADERS
+from .sources import LOADERS, MISSING_TEXT, to_dates
 
 ROLES = {
     "amount": {"en": "Money in (sales amount)", "zh": "收入金额（卖了多少钱）"},
@@ -283,8 +283,13 @@ def _kind(s: pd.Series, n: int) -> str:
     if pd.api.types.is_datetime64_any_dtype(s):
         return "date"
     sample = s.dropna().astype(str).head(200)
-    if len(sample) and not pd.api.types.is_numeric_dtype(s) and sample.str.match(ISO_DATE).all():
-        return "date"
+    if len(sample) and not pd.api.types.is_numeric_dtype(s):
+        # A date column may hold the word "null" for a missing date: those words do not decide the shape (they are
+        # counted in the evidence, see sources.unparsed_dates).
+        words = s.dropna().astype(str)
+        real = words[~words.str.strip().str.lower().isin(MISSING_TEXT)].head(200)
+        if len(real) and real.str.match(ISO_DATE).all():
+            return "date"
     if pd.api.types.is_numeric_dtype(s) and not pd.api.types.is_bool_dtype(s):
         return "number"
     nun = s.nunique(dropna=True)
@@ -348,13 +353,33 @@ def profile(df: pd.DataFrame) -> list[dict]:
                 "nulls": int(s.isna().sum()), "filled": int(s.notna().sum()), "examples": [str(x) for x in s.dropna().unique()[:5]]}
         if k == "number":
             item["min"], item["max"] = float(s.min()), float(s.max())
+        if is_constant(s):
+            item["constant"] = True      # exactly one distinct non-null value: a fact of the column, see is_constant
         out.append(item)
     return out
 
 
-def belongs_to_candidates(df: pd.DataFrame, cols: list[str]) -> list[dict]:
-    """child -> parent when every child value sits under exactly one parent value and the parent is coarser."""
+def is_constant(s: pd.Series) -> bool:
+    """Exactly one distinct non-null value, on at least two filled rows. Arithmetic, not a judgement: such a column splits
+    nothing, and every other column trivially "belongs to" it."""
+    return int(s.notna().sum()) >= 2 and int(s.nunique(dropna=True)) == 1
+
+
+def constant_columns(df: pd.DataFrame, table: str) -> list[dict]:
+    """Evidence: the constant columns of a table, with their one value and how many rows hold it."""
     out = []
+    for c in df.columns:
+        if is_constant(df[c]):
+            v = df[c].dropna().iloc[0]
+            out.append({"table": table, "column": c, "value": v.item() if hasattr(v, "item") else v, "rows": int(df[c].notna().sum())})
+    return out
+
+
+def belongs_to_candidates(df: pd.DataFrame, cols: list[str]) -> list[dict]:
+    """child -> parent when every child value sits under exactly one parent value and the parent is coarser.
+    A constant column is neither: it has no groups to belong to or to hold (see is_constant)."""
+    out = []
+    cols = [c for c in cols if not is_constant(df[c])]
     for c in cols:
         for p in cols:
             if c == p:
@@ -440,7 +465,7 @@ def questions(prof: list[dict], fds: list[dict], lang: str = "zh", quiet: list[d
 def quiet_weekdays(df: pd.DataFrame, date_col: str, min_share: float = 0.9) -> list[dict]:
     """Weekdays with no rows in at least `min_share` of the weeks the data covers (evidence for a closing day).
     The 0.9 only decides whether to ask; the answer is the user's."""
-    d = pd.to_datetime(df[date_col]).dt.normalize()
+    d = to_dates(df[date_col]).dropna().dt.normalize()
     if d.empty:
         return []
     full = pd.date_range(d.min(), d.max(), freq="D")

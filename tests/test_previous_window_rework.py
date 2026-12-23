@@ -15,7 +15,6 @@ import pytest
 
 from aib import cli
 from aib import report
-from aib import reportpage
 from aib import run as run_mod
 from aib.run import run
 from aib.workspace import Workspace
@@ -200,40 +199,9 @@ def test_previous_window_without_previous_cli_exit2(tmp_path, capsys):
 
 # ---------- item 4: md report names previous period date range ----------
 
-def test_md_report_names_previous_period_dates(tmp_path):
-    ws = _ws(tmp_path)
-    s = run(ws, {
-        "metric": "revenue",
-        "current": CUR,
-        "base": "yoy",
-        "previous": True,
-        "previous_window": ["2026-10-05", "2026-10-11"],
-        "dimensions": ["channel"],
-    }, write=False)
-    zh = report.render(ws, s, "zh")
-    en = report.render(ws, s, "en")
-    assert "2026-10-05" in zh and "2026-10-11" in zh
-    assert "上期" in zh
-    assert "2026-10-05" in en and "2026-10-11" in en
-    assert "previous" in en.lower()
 
 
 # ---------- item 5: HTML reproduce command includes --previous-window ----------
-
-def test_reproduce_command_includes_previous_window(tmp_path):
-    ws = _ws(tmp_path)
-    s = run(ws, {
-        "metric": "revenue",
-        "current": CUR,
-        "base": "yoy",
-        "previous": True,
-        "previous_window": ["2026-10-05", "2026-10-11"],
-        "dimensions": ["channel"],
-    }, write=False)
-    cmd = reportpage._command(s)
-    assert "--previous-window" in cmd
-    assert "2026-10-05" in cmd and "2026-10-11" in cmd
-
 
 # ---------- (a) CLI --previous-window flag end-to-end ----------
 
@@ -257,3 +225,29 @@ def test_cli_previous_window_flag_uses_specified_window(tmp_path, capsys):
     assert [str(x) for x in rec["config"]["previous_window"]] == ["2026-10-05", "2026-10-11"]
     pw = rec["cuts"][0]["result"]["previous_window"]
     assert [str(x) for x in pw] == ["2026-10-05", "2026-10-11"]
+
+
+# ---------- display rewrite: the previous period's dates reach the report ----------
+
+def test_md_report_names_previous_period_dates(tmp_path):
+    # Rewritten onto draw: the AI writes the dates into its blocks (a table row and a daily chart);
+    # layout must print them in Markdown, in the page, and on the chart, in both languages.
+    import reporttext_support as rs
+
+    days = ["2026-10-05", "2026-10-06", "2026-10-07"]
+    chart = {"类型": "日趋势", "标题": "Daily", "单位": "元", "说明": "previous window 2026-10-05 to 2026-10-11",
+             "行": [{"日期": d, "序列": s, "数值": v} for d, vals in zip(days, ((10, 11), (12, 13), (14, 15)))
+                  for s, v in zip(("当期", "基期"), vals)]}
+    zh = rs.blocks("某店", [rs.section("上期", "上期是 2026-10-05 至 2026-10-11。",
+                                        [rs.table(["期", "起", "止"], [["上期", "2026-10-05", "2026-10-11"]])], [chart])])
+    en = rs.blocks("Shop", [rs.section("Previous period", "The previous period is 2026-10-05 to 2026-10-11.",
+                                        [rs.table(["period", "from", "to"], [["previous", "2026-10-05", "2026-10-11"]])], [chart])])
+    out = rs.draw(tmp_path, zh=zh, en=en)
+    for lang in ("zh", "en"):
+        for text in (out["md"][lang], out["html"][lang]):
+            assert "2026-10-05" in text and "2026-10-11" in text
+        row = "| 上期 | 2026-10-05 | 2026-10-11 |" if lang == "zh" else "| previous | 2026-10-05 | 2026-10-11 |"
+        assert row in out["md"][lang].splitlines()
+    svgs = [f for f in out["result"]["files"] if f.endswith(".svg") and "/zh/" in f]
+    svg = Path(svgs[0]).read_text(encoding="utf-8")  # the axis shows month-day
+    assert svgs and ">10-05<" in svg and ">10-07<" in svg

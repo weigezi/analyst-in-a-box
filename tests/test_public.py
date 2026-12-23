@@ -25,7 +25,12 @@ def test_public_data_runs_through_first_use(tmp_path):
     out = draft.confirm(ws_dir, answers)
     ws = Workspace(ws_dir)
     assert all_problems(ws) == []
-    s = run(ws, out["first_run"], out_dir=tmp_path / "first")
-    assert not s["blocked"], [c for c in s["checks"] if not c["pass"]]
-    assert s["cuts"] and all(c["result"]["closed"] for c in s["cuts"])
-    assert (tmp_path / "first" / "report.en.md").exists()
+    import datetime as dt
+    from aib.ops import additive
+    from aib.workspace import window
+    fr = out["first_run"]
+    cur = window(*fr["current"])
+    base = (cur[0] - dt.timedelta(days=364), cur[1] - dt.timedelta(days=364)) if fr["base"] == "yoy" else (cur[0] - dt.timedelta(days=(cur[1] - cur[0]).days + 1), cur[0] - dt.timedelta(days=1))
+    for dim in list(ws.dimensions)[:2]:
+        res = additive.decompose(ws.segments(fr["metric"], dim, base, cur))
+        assert res["closed"] is True and res["segments"]

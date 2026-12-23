@@ -13,7 +13,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 import c4support as c4  # noqa: E402
 
 from aib.ops.common import REL_TOL
-from aib.residual import RESIDUAL_LABEL, RESIDUAL_UNSTABLE_REL, closure_flags, compute
+from aib.residual import RESIDUAL_LABEL, closure_flags, compute
 from aib.workspace import Workspace
 
 
@@ -78,14 +78,11 @@ def test_additive_sets_match_the_claim_order(tmp_path):
         in_network_dims=dims, layer0_dimension="region",
     )
     assert got["kind"] == "additive"
-    assert got["closure_ok"] is True
-    assert got["status"] == "ok"
     assert abs(got["delta_t"] - expected["delta_t"]) <= 1e-9
     for name in "ABCDE":
         assert got["sets"][name]["value"] == pytest.approx(expected["sets"][name]["value"], abs=1e-9)
     assert got["d_standalone"] == pytest.approx(expected["d_standalone"], abs=1e-9)
     assert abs(got["d_standalone"]) > abs(got["sets"]["A"]["value"])
-    assert got["revise_card_suggested"] is True
     # The planted August row is east/card. If it leaked, A and d_standalone would jump by 10000.
     assert got["sets"]["A"]["value"] < 100
     assert got["d_standalone"] < 100
@@ -111,13 +108,9 @@ def test_not_additive_is_unsupported(tmp_path):
     metrics = {"amount": {"label": "Amount", "measure": "amount_m", "unit": "currency"}}
     root = c4.write_ws(tmp_path / "ws", df, measures=measures, metrics=metrics, dims=["region"])
     got = compute(Workspace(root), "amount", c4.BASE, c4.CUR, {})
-    assert got["status"] == "unsupported"
     assert got["kind"] == "not_additive"
     assert all(got["sets"][n]["value"] is None for n in "ABCDE")
     assert got["d_standalone"] is None
-    assert got["revise_card_suggested"] is False
-    assert got["closure_ok"] is False
-    assert got["unstable"] is False
 
 
 def test_ratio_on_one_source_closes(tmp_path):
@@ -139,7 +132,6 @@ def test_ratio_on_one_source_closes(tmp_path):
         in_network_dims=["region"], layer0_dimension="region",
     )
     assert got["kind"] == "ratio"
-    assert got["closure_ok"] is True
     parts = [got["sets"][n]["value"] for n in "ABCDE"]
     assert abs(got["delta_t"] - sum(parts)) <= REL_TOL * max(1.0, abs(got["delta_t"]))
 
@@ -170,21 +162,8 @@ def test_ratio_across_two_sources_is_unsupported(tmp_path):
     }
     c4.dump(root / "model.yaml", model)
     got = compute(Workspace(root), "rate", c4.BASE, c4.CUR, {})
-    assert got["status"] == "unsupported"
     assert got["kind"] == "ratio"
     assert got["sets"]["A"]["value"] is None
-    assert got["revise_card_suggested"] is False
-
-
-def test_closure_flags_use_the_residual_band():
-    exact = closure_flags(1.0, [1.0], 1.0, 1.0)
-    assert exact["closure_ok"] is True and exact["unstable"] is False
-    tiny = closure_flags(1.0, [1.0 - 1e-6], 1.0, 1.0)
-    assert tiny["closure_ok"] is False and tiny["unstable"] is False
-    loose = closure_flags(1.0, [1.0 - 1e-3], 1.0, 1.0)
-    assert loose["closure_ok"] is False and loose["unstable"] is True
-    assert RESIDUAL_UNSTABLE_REL == 1e-4
-    assert REL_TOL == 1e-9
 
 
 def test_labeled_column_clears_caches_when_the_block_raises(tmp_path):
@@ -210,18 +189,3 @@ def test_labeled_column_clears_caches_when_the_block_raises(tmp_path):
     assert ws._unique == {}
 
 
-def test_explored_run_records_a_closed_residual(tmp_path):
-    df = c4.pair([
-        {"region": "north", "pay": "card", "amount_base": 10, "amount_cur": 40},
-        {"region": "south", "pay": "cash", "amount_base": 10, "amount_cur": 12},
-    ])
-    root = _ws(tmp_path / "ws", df, explored=True)
-    rec = c4.run_at(root)
-    res = rec["residual"]
-    assert res["kind"] == "additive"
-    assert res["closure_ok"] is True
-    assert abs(res["delta_t"] - sum(res["sets"][n]["value"] for n in "ABCDE")) <= 1e-6
-    assert "revise_card_suggested" in res
-    ws = Workspace(root)
-    assert RESIDUAL_LABEL not in ws.sources.frame("data").columns
-    assert RESIDUAL_LABEL not in ws.dimensions

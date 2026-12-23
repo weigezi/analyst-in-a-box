@@ -1,0 +1,108 @@
+{
+ "ok": true,
+ "problems": [],
+ "provenance": {
+  "by_kind": {
+   "user": {
+    "total": 12,
+    "with_quote": 1,
+    "without_quote": 11
+   },
+   "formula": {
+    "total": 6,
+    "with_quote": 0,
+    "without_quote": 6
+   },
+   "demo_setting": {
+    "total": 13,
+    "with_quote": 0,
+    "without_quote": 13
+   },
+   "data": {
+    "total": 32,
+    "with_quote": 0,
+    "without_quote": 32
+   },
+   "document": {
+    "total": 3,
+    "with_quote": 3,
+    "without_quote": 0
+   },
+   "system_record": {
+    "total": 3,
+    "with_quote": 0,
+    "without_quote": 3
+   }
+  },
+  "without_quote": [
+   "model.metrics.revenue",
+   "model.metrics.gross_profit",
+   "model.metrics.visits",
+   "model.metrics.id_count",
+   "model.metrics.per_id",
+   "model.metrics.margin",
+   "model.metrics.conversion",
+   "model.identities[revenue_by_per_id]",
+   "model.identities[gross_profit_by_margin]",
+   "model.identities[id_count_by_conversion]",
+   "model.priorities.revenue",
+   "model.priorities.gross_profit",
+   "model.priorities.visits",
+   "model.priorities.id_count",
+   "model.priorities.per_id",
+   "model.priorities.margin",
+   "model.priorities.conversion",
+   "rules.params.intake_link_ask_min",
+   "rules.params.intake_link_suggest_min",
+   "rules.params.intake_link_order_min",
+   "rules.params.intake_link_range_min",
+   "rules.params.intake_small_key_min_rows",
+   "rules.params.intake_id_distinct_share",
+   "rules.params.measure_id_unique_share",
+   "rules.params.measure_id_range_ratio",
+   "rules.params.intake_measure_min_distinct",
+   "rules.params.intake_event_table_max_rows",
+   "rules.params.intake_quote_min_chars",
+   "rules.params.intake_grain_match_min",
+   "rules.params.intake_grain_tolerance",
+   "world.entities[channel:app]",
+   "world.entities[channel:marketplace]",
+   "world.entities[channel:web]",
+   "world.entities[category:bouquet]",
+   "world.entities[category:fruit_basket]",
+   "world.entities[category:gift_box]",
+   "world.entities[category:plant]",
+   "world.entities[region:east]",
+   "world.entities[region:north]",
+   "world.entities[region:south]",
+   "world.entities[region:west]",
+   "world.entities[city:Beijing]",
+   "world.entities[city:Chengdu]",
+   "world.entities[city:Chongqing]",
+   "world.entities[city:Guangzhou]",
+   "world.entities[city:Hangzhou]",
+   "world.entities[city:Shanghai]",
+   "world.entities[city:Shenzhen]",
+   "world.entities[city:Tianjin]",
+   "world.entities[delivery:pickup]",
+   "world.entities[delivery:same_day]",
+   "world.entities[delivery:scheduled]",
+   "world.entities[customer_type:new]",
+   "world.entities[customer_type:returning]",
+   "world.relations[rel:city:Beijing>region:north]",
+   "world.relations[rel:city:Tianjin>region:north]",
+   "world.relations[rel:city:Hangzhou>region:east]",
+   "world.relations[rel:city:Shanghai>region:east]",
+   "world.relations[rel:city:Guangzhou>region:south]",
+   "world.relations[rel:city:Shenzhen>region:south]",
+   "world.relations[rel:city:Chongqing>region:west]",
+   "world.relations[rel:city:Chengdu>region:west]",
+   "world.events[ev_price_changes_1]",
+   "world.events[ev_promotions_1]",
+   "world.events[ev_promotions_2]"
+  ]
+ },
+ "evidence": {
+  "actions_without_owner": []
+ }
+}

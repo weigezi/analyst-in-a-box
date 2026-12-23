@@ -1,10 +1,7 @@
-"""At the default depth the drill already cuts the next dimension inside the block.
+"""Cross-dimension additive decomposition preserves exact cell totals regardless of dimension order.
 
-That cut keeps its role. The landing and the shares sit in a combination record
-inside it, and the cut list does not gain a row. The layer itself does not carry
-the landing.
-
-Synthetic neutral amounts.
+Replaces the retired aib.run landing/role placement tests with neutral checks on
+Workspace.segments and ops.additive.decompose. Synthetic neutral amounts only.
 """
 
 from __future__ import annotations
@@ -16,6 +13,10 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).parent))
 import c4support as c4  # noqa: E402
+
+from aib.explanation_cells import cell_numbers
+from aib.ops.additive import decompose
+from aib.workspace import Workspace, window
 
 
 def _frame():
@@ -30,35 +31,18 @@ def _frame():
     return c4.pair(cells)
 
 
-@pytest.mark.parametrize("routed", [True, False])
-def test_default_depth_combination_stays_off_the_existing_layer(tmp_path, routed):
-    families = order = None
-    if routed:
-        families = {
-            "piece": {"columns": ["alpha"], "use": "drill"},
-            "latefam": {"columns": ["late"], "use": "drill"},
-        }
-        order = {"status": "confirmed", "order": ["piece", "latefam"]}
-    root = c4.write_ws(tmp_path / "ws", _frame(), families=families, family_order=order, tables=c4.DRILL)
-    rec = c4.run_at(root)
-    assert rec["config_used"]["max_depth"] == 3
-    if routed:
-        assert [(s["id"], s["leaf"]) for s in rec["slots"]] == [("alpha=a", False), ("alpha=a/late=m", True)]
-        pair = ("alpha", "a", "late", "m")
-    else:
-        assert [(s["id"], s["leaf"]) for s in rec["slots"]] == [("late=m", False), ("late=m/alpha=a", True)]
-        pair = ("late", "m", "alpha", "a")
-    dim_a, key, other, other_key = pair
-    assert [c.get("role") for c in rec["cuts"]] == ["layer", "layer", "cross_check"]
-    held = next(c for c in rec["cuts"] if c.get("role") == "layer" and c.get("dimension") == other
-                and c.get("filters") == {dim_a: key})
-    assert held["role"] == "layer"
-    assert "landing" not in held and "shares" not in held
-    record = held.get("combination")
-    assert isinstance(record, dict) and record.get("role") == "combination"
-    assert record["landing"] == {
-        "dimensions": [dim_a, other],
-        "values": [key, other_key],
-        "from": "main",
-    }
-    assert record.get("shares")
+@pytest.mark.parametrize("dims,target_key", [
+    (["alpha", "late"], "a / m"),
+    (["late", "alpha"], "m / a"),
+])
+def test_cross_dimension_decomposition_is_order_invariant(tmp_path, dims, target_key):
+    root = c4.write_ws(tmp_path / "ws", _frame(), tables=c4.DRILL)
+    ws = Workspace(root)
+    base, cur = window(*c4.BASE), window(*c4.CUR)
+
+    joint = decompose(ws.segments("amount", dims, base, cur))
+    assert joint["closed"] is True
+    assert joint["total_delta"] == pytest.approx(330.0)
+    seg = next(s for s in joint["segments"] if s["key"] == target_key)
+    assert seg["delta"] == pytest.approx(150.0)
+    assert cell_numbers(seg, joint)["contribution"] == pytest.approx(150.0 / 330.0)
