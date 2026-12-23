@@ -425,17 +425,6 @@ def case_view(cid, case, world_params, entries=None):
     assert_tree_closes(tree, cid)
     pv = s.get("pvm")
     kind = case.get("kind")
-    # Label distribution rows for the general-change body.
-    narr = dict(n)
-    dim_for_dist = (narr.get("explanation") or {}).get("dimension") or (tree or {}).get("dimension_id")
-    if not dim_for_dist and tree:
-        # tree.dimension is already a bilingual label dict; prefer explanation dimension id from cuts
-        dim_for_dist = (s.get("cuts") or [{}])[0].get("dimension")
-    labeled_dist = []
-    for row in narr.get("distribution") or []:
-        key = row.get("key")
-        labeled_dist.append({**row, "label": lab.value(dim_for_dist, key) if dim_for_dist and key is not None else None})
-    narr["distribution"] = labeled_dist
     view = {
         "id": cid, "kind": kind, "question": case.get("question"), "metric": lab.metric(s["metric"]),
         "currency": "GBP" if cid == "public" else "CNY",
@@ -447,7 +436,7 @@ def case_view(cid, case, world_params, entries=None):
                   "growth": None if ratio else q["current_change"]},
         "q": q, "verdict": s["verdict_unusual"]["then"]["verdict"],
         "z_line": world_params["unusual_z"], "history_n": q["history_n"], "left_out": q["history_basis"]["left_out_for_holidays"],
-        "range": s["charts"]["range"], "narrative": narr, "main": main, "secondary": n.get("secondary"),
+        "range": s["charts"]["range"], "narrative": n, "main": main, "secondary": n.get("secondary"),
         "main_label": lab.value(main["dimension"], main["key"]) if main else None,
         "main_dim": lab.dim(main["dimension"]) if main else None,
         "secondary_label": lab.value(n["secondary"]["dimension"], n["secondary"]["key"]) if n.get("secondary") else None,
