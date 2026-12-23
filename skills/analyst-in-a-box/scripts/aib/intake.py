@@ -591,7 +591,7 @@ def confirm(workspace, answers: dict, today: dt.date | None = None) -> dict:
                                                ensure_ascii=False, indent=1, default=str), encoding="utf-8")
     from . import explore
     return {"north_star": north, "metrics": list(metrics), "dimensions": dims, "intake": record, "problems": problems,
-            "first_run": draft.first_run(ws, north) if north else None, "next": explore.next_after_intake_confirm(lang)}
+            "date_range": draft.available_range(ws, north) if north else None, "next": explore.next_after_intake_confirm(lang)}
 
 
 def _name_derived(derived, names, answers):

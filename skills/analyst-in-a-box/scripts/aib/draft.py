@@ -455,27 +455,17 @@ def confirm(workspace, answers: dict, today: dt.date | None = None) -> dict:
     _dump(ws / "world.yaml", {"entities": entities, "relations": relations, "mechanisms": [], "events": [], "actions": []})
     from . import explore
     return {"north_star": north, "metrics": list(metrics), "dimensions": dims,
-            "first_run": first_run(ws, north) if north else None,
+            "date_range": available_range(ws, north) if north else None,
             "next": explore.next_after_intake_confirm(lang)}
 
 
-def first_run(workspace, metric) -> dict:
-    """The last complete Monday-to-Sunday week before the data's last day (which is often only partly loaded),
-    compared with the same weekdays a year earlier if the data reaches back, else with the week before."""
+def available_range(workspace, metric) -> dict:
+    """The first and last date the metric's data covers, as read: evidence only. Which week or month to look at, and what
+    to compare it with, is the caller's choice; nothing here picks a window."""
     from .workspace import Workspace
     w = Workspace(workspace)
     m = w.measures[w.metric_measures(metric)[0]]
     dates = w.sources.frame(m["source"])[m["date"]]
-    lo, hi = dates.min().date(), dates.max().date()
-    if (dates.dt.day == 1).all():
-        # dates that are all the first of a month (year + month): compare the last full month with the one before
-        # it, or with the same month a year earlier when the data reaches back that far
-        last = dates.max()
-        cur = (last.date(), (last + pd.offsets.MonthEnd(0)).date())
-        yoy = (last - pd.DateOffset(years=1)).date()
-        base = "yoy" if yoy >= lo else "pop"
-        return {"metric": metric, "current": [cur[0].isoformat(), cur[1].isoformat()], "base": base}
-    end = hi - dt.timedelta(days=(hi.weekday() + 1) % 7 or 7)
-    cur = (end - dt.timedelta(days=6), end)
-    base = "yoy" if cur[0] - dt.timedelta(days=364) >= lo else "pop"
-    return {"metric": metric, "current": [cur[0].isoformat(), cur[1].isoformat()], "base": base}
+    lo, hi = dates.min(), dates.max()
+    iso = lambda x: None if pd.isna(x) else x.date().isoformat()  # noqa: E731
+    return {"metric": metric, "source": m["source"], "date_column": m["date"], "first": iso(lo), "last": iso(hi)}
