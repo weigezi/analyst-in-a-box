@@ -60,7 +60,9 @@ def onset(rows):
     When fewer than two valid days exist, nothing is judged and nothing is
     blocked: missing_points says how many points are missing on each side
     (the earliest valid day counts as the "before" side), and n_days is
-    handed back as counted.
+    handed back as counted. With only two valid days the fit is exact
+    (residual 0), so that candidate day carries no statistical weight: read
+    n_days before relying on it.
     """
     missing = [name for name in REQUIRED_COLUMNS if name not in _header_keys(rows)]
     if missing:
@@ -112,5 +114,3 @@ def onset(rows):
         "missing_points": {"before": 0, "after": 0},
     }
 
-
-calc_onset_changepoint = onset
