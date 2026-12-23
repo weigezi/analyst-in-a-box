@@ -275,6 +275,18 @@ def test_report_source_kind_labels_for_inferred_and_default():
     assert "default" in report.SOURCE_KINDS["zh"]
 
 
+# ----- page labels (the knowledge page owns its source wording; report.py has none) -----
+
+def test_page_source_labels_cover_inferred_and_default_in_both_languages():
+    import sys
+    root = Path(__file__).resolve().parent.parent / "site"
+    sys.path[:0] = [str(root / "vendor"), str(root)]
+    import pages_more
+    for kind in ("inferred", "default"):
+        for lang in ("en", "zh"):
+            assert pages_more.src_text({"kind": kind}, lang) != kind
+
+
 def test_skill_files_require_bulk_accept_when_user_accepts_all():
     root = Path(__file__).resolve().parent.parent / "skills" / "analyst-in-a-box"
     en = (root / "SKILL.md").read_text(encoding="utf-8")
