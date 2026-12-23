@@ -153,17 +153,16 @@ def test_bulk_accept_threshold_is_default_when_switch_false(tmp_path):
     assert p["status"] == "proposed"
 
 
-# ----- quote required -----
+# ----- quote optional (card 2: empty quote stored, not raised) -----
 
-def test_evolve_apply_refuses_empty_quote(tmp_path):
+def test_evolve_apply_accepts_empty_quote(tmp_path):
     ws = _write_single_table_ws(tmp_path, {"single_point_share": 0.5})
-    with pytest.raises(evolve.QuoteRequired) as ei:
-        evolve.apply(ws, {
-            "type": "add_mechanism",
-            "quote": "",
-            "entry": {"claim": {"en": "x", "zh": "x"}, "direction": "lower", "metrics": ["revenue"]},
-        })
-    assert ei.value.error_id == "quote_required"
+    out = evolve.apply(ws, {
+        "type": "add_mechanism",
+        "quote": "",
+        "entry": {"claim": {"en": "x", "zh": "x"}, "direction": "lower", "metrics": ["revenue"]},
+    })
+    assert out["correction"]["quote"] == ""
 
 
 def test_check_lists_user_without_quote_in_provenance(tmp_path):
@@ -180,9 +179,9 @@ def test_check_lists_user_without_quote_in_provenance(tmp_path):
     assert isinstance(out.get("problems"), list)
 
 
-# ----- refuse inferred as definition -----
+# ----- inferred definitions are usable (card 2: no caliber block) -----
 
-def test_refuse_inferred_metric_definition(tmp_path):
+def test_inferred_metric_definition_is_usable(tmp_path):
     ws = _write_single_table_ws(tmp_path, {"single_point_share": 0.5})
     model = yaml.safe_load((ws / "model.yaml").read_text(encoding="utf-8"))
     model["metrics"]["bogus"] = {
@@ -190,23 +189,18 @@ def test_refuse_inferred_metric_definition(tmp_path):
         "source": {"kind": "inferred", "by": "agent"}, "status": "proposed",
     }
     (ws / "model.yaml").write_text(yaml.safe_dump(model), encoding="utf-8")
-    with pytest.raises(workspace.InferredNotADefinition) as ei:
-        workspace.require_usable_definition(Workspace(ws).metrics["bogus"], what="metric")
-    assert ei.value.error_id == "inferred_not_a_definition"
+    got = workspace.require_usable_definition(Workspace(ws).metrics["bogus"], what="metric")
+    assert got["status"] == "proposed"
 
 
-def test_refuse_inferred_filter_definition():
+def test_inferred_filter_definition_is_usable():
     item = {"source": {"kind": "inferred"}, "status": "proposed", "include": {"channel": ["web"]}}
-    with pytest.raises(workspace.InferredNotADefinition) as ei:
-        workspace.require_usable_definition(item, what="filter")
-    assert ei.value.error_id == "inferred_not_a_definition"
+    assert workspace.require_usable_definition(item, what="filter") is item
 
 
-def test_refuse_inferred_threshold():
+def test_inferred_threshold_is_usable():
     item = {"value": 0.5, "source": {"kind": "inferred"}, "status": "proposed"}
-    with pytest.raises(workspace.InferredNotADefinition) as ei:
-        workspace.require_usable_definition(item, what="threshold")
-    assert ei.value.error_id == "inferred_not_a_definition"
+    assert workspace.require_usable_definition(item, what="threshold") is item
 
 
 def test_proposed_ratio_and_default_threshold_still_usable(tmp_path):
@@ -240,10 +234,9 @@ def test_confirm_candidate_sets_user_source_and_fact_tier(tmp_path):
     world = yaml.safe_load((ws / "world.yaml").read_text(encoding="utf-8"))
     entry = next(x for x in world["candidates"] if x["id"] == "cand_channel2")
     assert entry["status"] == "confirmed"
-    assert entry["source"]["kind"] == "user"
-    assert entry["source"]["quote"]
+    # Card 2: confirm does not force-rewrite source; original inferred source stays.
+    assert entry["source"]["kind"] == "inferred"
     assert entry.get("history")
-    assert netpage.tier_of(entry) == "fact"
 
 
 def test_confirm_mechanism_leaves_source_unchanged(tmp_path):
@@ -282,8 +275,8 @@ def test_confirm_family_in_model_yaml(tmp_path):
     model = yaml.safe_load((ws / "model.yaml").read_text(encoding="utf-8"))
     fam = model["families"]["channel"]
     assert fam["status"] == "confirmed"
-    assert fam["source"]["kind"] == "user"
-    assert netpage.tier_of(fam) == "fact"
+    # Card 2: no forced source promotion on confirm.
+    assert fam["source"]["kind"] == "inferred"
 
 
 # ----- report labels -----
