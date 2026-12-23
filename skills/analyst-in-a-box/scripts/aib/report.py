@@ -52,20 +52,24 @@ def _m(text: str) -> str:
     return MINUS + text[1:] if text.startswith("-") else text
 
 
+def _num(v, signed, spec, tiny, suffix="") -> str:
+    """Format v with spec. A non-zero value that would show as zero is written as "less than one smallest unit"
+    (tiny), with its real sign; a true zero (also -0.0) stays zero and never gets a minus."""
+    if v == 0:
+        v = 0.0
+    text = format(v, "+" + spec if signed else spec)
+    if v != 0 and not any(ch in "123456789" for ch in text):
+        sign = "+" if v > 0 and signed else MINUS if v < 0 else ""
+        return f"{sign}<{tiny}"
+    return _m(text) + suffix
+
+
 def _fmt(value, unit=None, signed=False) -> str:
-    if value is None or (isinstance(value, float) and not math.isfinite(value)):
-        return "—"
-    if unit == "ratio":
-        return _m(f"{value:+.2%}" if signed else f"{value:.2%}")
-    if unit == "count":
-        return _m(f"{value:+,.0f}" if signed else f"{value:,.0f}")
-    if abs(value) >= 1000:
-        return _m(f"{value:+,.0f}" if signed else f"{value:,.0f}")
-    return _m(f"{value:+,.2f}" if signed else f"{value:,.2f}")
+    return fmt(value, unit, signed)
 
 
 def _pct(value) -> str:
-    return "—" if value is None else _m(f"{value:.1%}")
+    return "—" if value is None else _num(value, False, ".1%", "0.1%")
 
 
 # ---- display helpers restored verbatim from main 415681ef (no logic changed) ----
@@ -78,20 +82,20 @@ def fmt(v, unit=None, signed=False):
     if v is None or (isinstance(v, float) and not math.isfinite(v)):
         return "—"
     if unit == "ratio":
-        return _m(f"{v:+.2%}" if signed else f"{v:.2%}")
+        return _num(v, signed, ".2%", "0.01%")
     if unit == "count":
-        return _m(f"{v:+,.0f}" if signed else f"{v:,.0f}")
+        return _num(v, signed, ",.0f", "1")
     if abs(v) >= 1000:
-        return _m(f"{v:+,.0f}" if signed else f"{v:,.0f}")
-    return _m(f"{v:+,.2f}" if signed else f"{v:,.2f}")
+        return _num(v, signed, ",.0f", "1")
+    return _num(v, signed, ",.2f", "0.01")
 
 
 def pct(v, signed=True):
-    return "—" if v is None else _m(f"{v:+.1%}" if signed else f"{v:.1%}")
+    return "—" if v is None else _num(v, signed, ".1%", "0.1%")
 
 
 def pp(v):
-    return "—" if v is None else _m(f"{v * 100:+.1f}pp")
+    return "—" if v is None else _num(v * 100, True, ".1f", "0.1pp", "pp")
 
 
 BLANK = {"en": "(blank)", "zh": "(空)"}
