@@ -5,7 +5,7 @@ the hand-written workspace.
 
 1. build_tables.py splits the shop's data into system-shaped tables (demo/intake/tables/)
 2. init     reads the folder and writes the questions                    (workspace/draft.json)
-3. confirm  stores the owner's answers, exactly as answers.yaml says them (workspace/*.yaml)
+3. confirm  stores the owner's answers from answers.yaml (workspace/*.yaml); a ratio marked yes there stays proposed
 4. propose  records what an AI tool read in the weekly report (proposals.yaml); every quote is checked
 5. check workspace   lists the workspace's problems (evidence only)
 6. calc     the fixed-header calculators on one week against the same week a year earlier (numbers only)
@@ -31,6 +31,7 @@ import io
 import json
 import shutil
 import sys
+import warnings
 from pathlib import Path
 
 import yaml
@@ -101,6 +102,16 @@ def _must(argv: list, out: Path | None = None, root: Path | None = None):
     if code != 0:
         raise RuntimeError(f"aib {' '.join(argv[:2])} exited {code}: {(err or json.dumps(result, ensure_ascii=False))[:300]}")
     return result
+
+
+def _load_answers(path: Path):
+    """answers.yaml as the owner's answers. A missing or empty file is said in plain words, not left to fail inside confirm."""
+    if not path.is_file():
+        raise RuntimeError(f"{path.name} is missing: expected the owner's answers at {path}")
+    answers = yaml.safe_load(path.read_text(encoding="utf-8"))
+    if not answers:
+        raise RuntimeError(f"{path.name} is empty: it must hold the owner's answers ({path})")
+    return answers
 
 
 def _write_csv(path: Path, head: list, rows: list):
@@ -182,6 +193,7 @@ def form(ws: Path = WS, tables: Path | None = None, *, write_tracked: bool = Tru
     """Run the flow and return the facts (also saved as <workspace>/flow/facts.json)."""
     tables = tables or HERE / "tables"
     ws = Path(ws)
+    answers = _load_answers(HERE / "answers.yaml")
     steps = []
     build_tables.main(tables)
     if ws.exists():
@@ -191,16 +203,20 @@ def form(ws: Path = WS, tables: Path | None = None, *, write_tracked: bool = Tru
     flow = ws / FLOW
     flow.mkdir(parents=True, exist_ok=True)
     _write_json(flow / "step1_init.json", d)
-    # What answers.yaml says, and nothing more: the formula-pack ratios stay proposed.
-    answers = yaml.safe_load((HERE / "answers.yaml").read_text(encoding="utf-8"))
+    # What answers.yaml says goes to confirm. A ratio metric marked yes there stays proposed (no error): the formula
+    # pack's ratios are never confirmed by this script.
     out = intake.confirm(ws, answers, today=DEMO_DAY)
     steps.append("confirm")
     _write_json(flow / "step2_confirm.json", out)
     spec = yaml.safe_load((HERE / "proposals.yaml").read_text(encoding="utf-8"))
     proposed = intake.propose(ws, HERE / spec["doc"], spec["items"], today=DEMO_DAY)
     steps.append("propose")
-    # Evidence only: a workspace with problems is listed, not stopped.
-    _code, checked, _err = _cli(["check", "workspace", "--workspace", str(ws)], flow / "step3a_check_ws.json", ws)
+    # Evidence only: a workspace with problems is listed, not stopped. A check that crashed (non-zero exit and no problem
+    # list on stdout) is not "no problems": it is an error report.
+    code, checked, err = _cli(["check", "workspace", "--workspace", str(ws)], flow / "step3a_check_ws.json", ws)
+    if code != 0 and not (isinstance(checked, dict) and "problems" in checked):
+        detail = ((err or json.dumps(checked, ensure_ascii=False)) if (err or checked) else "no output")[:300]
+        raise RuntimeError(f"aib check workspace exited {code} and printed no problem list: {detail}")
     steps.append("check_workspace")
     problems = (checked or {}).get("problems", [])
 
@@ -282,11 +298,14 @@ def main(ws: Path = WS, tables: Path | None = None, *, write_tracked: bool = Tru
     """Run the intake demo and return the workspace path.
 
     The workspace holds the formed files plus report_blocks.zh.json / report_blocks.en.json, so a caller can run
-    `aib.reportpage.draw(workspace, lang="both")` itself. `runs` is accepted and ignored (there are no run folders now).
+    `aib.reportpage.draw(workspace, lang="both")` itself. `runs` is accepted and ignored, with a DeprecationWarning (there are no run folders now).
 
     `write_tracked=True` (CLI default) refreshes tracked capture files under demo/intake/.
     Site generation passes `write_tracked=False` and a temp workspace so a build does not rewrite tracked files.
     """
+    if runs is not None:
+        warnings.warn("run_intake.main(runs=...) is ignored: the new flow makes no run folders; drop the argument",
+                      DeprecationWarning, stacklevel=2)
     form(ws, tables, write_tracked=write_tracked)
     return Path(ws)
 
