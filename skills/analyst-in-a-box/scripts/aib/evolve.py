@@ -216,7 +216,7 @@ def apply(ws_root, correction: dict, today: dt.date | None = None) -> dict:
     return {"correction": record, "regression": str(path), "target": target}
 
 
-def check(ws: Workspace, state: dict | None, expectation: dict) -> tuple[bool, str]:
+def check(ws: Workspace, state: dict | None, expectation: dict) -> tuple[bool | None, str]:
     e = expectation
     # Card 2: slot / first_cut / actions_include bound to the retired run state machine are not executed (never pass).
     if "slot" in e or "first_cut" in e or "actions_include" in e:
