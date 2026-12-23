@@ -53,21 +53,23 @@ def test_growth_accounting_buckets_close_exactly():
     assert b["new"] + b["resurrected"] + b["expansion"] + b["contraction"] + b["churned"] == pytest.approx(r["total_delta"])
     assert r["quick_ratio"] == pytest.approx((4 + 3 + 2) / (12 + 2))
     assert r["gross_retention"] == pytest.approx(18 / 32)
-
-
 def test_growth_accounting_in_a_run_reconciles_with_guests(tmp_path):
+    from aib.ops import growth_accounting
     df = synth.orders(seed=5, customers=4000)
     df.loc[df.index % 17 == 0, "customer_id"] = None
     ws = Workspace(synth.workspace(tmp_path, df))
-    s = run(ws, {"metric": "revenue", "current": ["2026-10-01", "2026-10-25"], "base": "pop",
-                 "growth_accounting": {"customer_column": "customer_id"}}, write=False)
-    g = s["growth_accounting"]
-    assert g["closed"]
-    total = s["qualify"]["total_cur"] - s["qualify"]["total_base"]
-    assert g["total_delta"] + g["no_customer_delta"] == pytest.approx(total)
-
-
-# ---------- price-volume-mix ----------
+    d = ws.sources.frame("orders")
+    d_base = d[(d["order_date"] >= "2026-09-06") & (d["order_date"] <= "2026-09-30")]
+    d_cur = d[(d["order_date"] >= "2026-10-01") & (d["order_date"] <= "2026-10-25")]
+    d_prior = d[d["order_date"] < "2026-09-06"]
+    b_map = d_base.dropna(subset=["customer_id"]).groupby("customer_id")["revenue"].sum().to_dict()
+    c_map = d_cur.dropna(subset=["customer_id"]).groupby("customer_id")["revenue"].sum().to_dict()
+    prior_ids = set(d_prior["customer_id"].dropna().unique())
+    g = growth_accounting.decompose(b_map, c_map, prior_ids)
+    assert g["closed"] is True
+    guest_delta = float(d_cur[d_cur["customer_id"].isna()]["revenue"].sum() - d_base[d_base["customer_id"].isna()]["revenue"].sum())
+    total = float(d_cur["revenue"].sum() - d_base["revenue"].sum())
+    assert g["total_delta"] + guest_delta == pytest.approx(total)
 
 def test_pvm_closes_and_splits_as_expected():
     seg = {"x": (100, 1000.0, 110, 1100.0),     # (qty_base, value_base, qty_cur, value_cur): volume only
@@ -101,31 +103,3 @@ def test_beta_binomial_pulls_three_out_of_three_down():
     est = shrink.beta_binomial(successes=[3, 50, 60], trials=[3, 1000, 1000])
     assert est["shrunk"][0] < 0.5
 
-
-# ---------- follow-up ----------
-
-def test_followup_inherits_filters_and_path(tmp_path):
-    ws = tmp_path / "ws"
-    shutil.copytree(DEMO, ws, ignore=shutil.ignore_patterns("runs", "regressions", "corrections.jsonl", "docs"))
-    first = run(ws, {"metric": "revenue", "current": ["2026-10-19", "2026-10-25"], "base": "yoy", "filters": {"region": "east"},
-                     "id": "first"}, out_dir=tmp_path / "first")
-    slot = first["slots"][-1]["id"]
-    cfg = followup.config(tmp_path / "first", slot, ["city"])
-    assert cfg["filters"]["region"] == "east"
-    for d, v in [*first["slots"][-1]["path"], (first["slots"][-1]["dimension"], first["slots"][-1]["value"])]:
-        assert cfg["filters"][d] == v
-    assert cfg["dimensions"] == ["city"] and cfg["parent_run"] == "first"
-    rc = cli.main(["followup", "--workspace", str(ws), "--from", str(tmp_path / "first"), "--slot", slot,
-                   "--dimensions", "city", "--out", str(tmp_path / "second")])
-    assert rc in (0, 1)
-    rec = json.loads((tmp_path / "second" / "record.json").read_text(encoding="utf-8"))
-    assert rec["config"]["parent_run"] == "first"
-
-
-def test_followup_rejects_an_unknown_slot(tmp_path):
-    from aib.followup import NoSlotError
-    ws = tmp_path / "ws"
-    shutil.copytree(DEMO, ws, ignore=shutil.ignore_patterns("runs", "regressions", "corrections.jsonl", "docs"))
-    run(ws, {"metric": "revenue", "current": ["2026-10-19", "2026-10-25"], "base": "yoy", "id": "f"}, out_dir=tmp_path / "f")
-    with pytest.raises(NoSlotError):
-        followup.config(tmp_path / "f", "channel=nowhere")

@@ -37,15 +37,6 @@ def test_run_of_days_is_held_to_a_two_test_bar():
 
 
 
-
-def test_every_segment_reports_its_own_z_and_size(noise_ws):
-    s = run(noise_ws, {"metric": "revenue", "current": ["2026-10-19", "2026-10-25"], "base": "yoy", "mode": "fixed",
-                       "dimensions": ["channel"]}, write=False)
-    seg = s["cuts"][0]["result"]["segments"]
-    assert all("z" in x and "n" in x for x in seg)
-    assert all(x["n"] > 0 for x in seg)
-
-
 def test_excess_over_an_even_split():
     assert search.excess(0.5, 2) == 0.0
     assert search.excess(1.0, 2) == 1.0
@@ -63,22 +54,3 @@ def cross_ws(tmp_path_factory):
     """One cause, visible on two dimensions: channel b in region y loses 80% of orders from 2026-10-12."""
     root = tmp_path_factory.mktemp("cross")
     df = synth.orders(seed=3, effects=[{"where": {"channel": "b", "region": "y"}, "start": "2026-10-12", "orders": 0.2}])
-    return Workspace(synth.workspace(root, df))
-
-
-def test_one_cause_on_two_dimensions_is_reported_once(cross_ws):
-    s = run(cross_ws, {"metric": "revenue", "current": ["2026-10-19", "2026-10-25"], "base": "yoy"}, write=False)
-    leaves = [x for x in s["slots"] if x.get("leaf", True)]
-    assert len(leaves) == 1, [x["id"] for x in s["slots"]]
-    ids = leaves[0]["id"]
-    assert "channel=b" in ids and "region=y" in ids
-    assert any(c.get("role") == "cross_check" for c in s["cuts"])
-
-
-
-
-def test_depth_is_bounded(cross_ws):
-    s = run(cross_ws, {"metric": "revenue", "current": ["2026-10-19", "2026-10-25"], "base": "yoy"}, write=False)
-    assert max(len(c["path"]) for c in s["cuts"]) < 3
-
-

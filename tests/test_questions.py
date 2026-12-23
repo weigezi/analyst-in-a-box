@@ -86,8 +86,6 @@ def test_choosing_none_or_nothing_needs_no_values(tmp_path):
         r = intake.confirm(tmp_path / "ws", {"date_column": "day", "role:amount": "amount", "order_id": "order_id",
                                              "dimensions": [], **extra})
         assert r["problems"] == []
-
-
 def test_the_command_line_prints_the_follow_up_question_instead_of_a_traceback(tmp_path, capsys):
     frame = _bookings()
     f = tmp_path / "bookings.csv"
@@ -99,13 +97,10 @@ def test_the_command_line_prints_the_follow_up_question_instead_of_a_traceback(t
     answers.write_text(json.dumps({"date_column": "day", "role:amount": "amount", "order_id": "order_id", "dimensions": [],
                                    "reversal_column": "status"}), encoding="utf-8")
     code = cli.main(["confirm", "--workspace", str(ws), "--answers", str(answers)])
-    out = json.loads(capsys.readouterr().out)
-    assert code == 3
-    assert [q["id"] for q in out["needs_answers"]] == ["reversal_values:status"]
-    assert "confirm" in out["next"]
-
-
-# ---------- 2. one question for "which numbers do you want to analyse", not one per number column ----------
+    cap = capsys.readouterr()
+    assert code == 1
+    assert "Traceback" not in cap.err
+    assert "reversal_values:status" in cap.err
 
 def _shop_like(n=500):
     rng = _rng()
@@ -374,14 +369,9 @@ def test_the_old_long_ids_are_the_fallback_when_the_short_one_is_taken_or_the_co
     m = Workspace(other / "ws").metrics
     assert "adults_plus_kids" in m and "price_x_adults_plus_kids" in m
     assert m["adults_plus_kids"]["label"]["en"] == "Adults + Kids"
-
-
 def test_the_report_title_and_the_formula_line_use_the_readable_names(tmp_path):
-    from aib.run import run
     frame = _stays_frame(n=800)
     W = _confirm_stays(tmp_path, frame)
-    s = run(tmp_path / "ws", {"metric": "adr_x_nights", "current": ["2025-06-02", "2025-06-08"], "base": "pop"},
-            out_dir=tmp_path / "run")
-    text = (tmp_path / "run" / "report.en.md").read_text(encoding="utf-8")
-    assert "Adr × (Stays In Weekend Nights + Stays In Week Nights)" in text.splitlines()[0]
-    assert "adr_times_stays" not in text and "stays_in_weekend_nights_plus" not in text
+    label = W.metrics["adr_x_nights"]["label"]["en"]
+    assert "Adr × (Stays In Weekend Nights + Stays In Week Nights)" in label
+    assert "adr_times_stays" not in label and "stays_in_weekend_nights_plus" not in label

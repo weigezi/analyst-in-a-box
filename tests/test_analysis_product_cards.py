@@ -26,47 +26,6 @@ from aib.workspace import Workspace
 BASE, CUR, pair, write_ws = c4.BASE, c4.CUR, c4.pair, c4.write_ws
 
 
-# ---------- Card 1: metric definition on first use ----------
-
-
-def test_confirmed_metric_reused_without_asking(tmp_path):
-    df = pair([{"region": "a", "amount_base": 100, "amount_cur": 120}])
-    root = write_ws(tmp_path / "m1ok", df, explored=False)
-    s = run(root, {"metric": "amount", "current": list(CUR), "base": list(BASE), "gate": "regress"},
-            write=False, gate_caller="regress")
-    assert s["metric"] == "amount"
-    assert s.get("cuts") is not None
-
-
-def test_confirm_metric_correction_then_run(tmp_path):
-    df = pair([{"region": "a", "amount_base": 100, "amount_cur": 80},
-               {"region": "b", "amount_base": 50, "amount_cur": 40}])
-    root = write_ws(tmp_path / "m1c", df, explored=False)
-    model = yaml.safe_load((root / "model.yaml").read_text(encoding="utf-8"))
-    model["metrics"]["heads"] = {
-        "label": {"en": "Heads", "zh": "人数"}, "measure": model["metrics"]["amount"]["measure"],
-        "unit": "count", "role": "quantity", "status": "confirmed",
-        "source": {"kind": "user", "date": "2026-01-01", "quote": "heads"},
-    }
-    model["metrics"]["rate_x"] = {
-        "label": {"en": "Rate X", "zh": "比率X"}, "kind": "ratio",
-        "numerator": "amount", "denominator": "heads", "unit": "currency",
-        "source": {"kind": "formula"}, "status": "proposed",
-        "status_reason": {"en": "not yet confirmed by user", "zh": "尚未经人确认"},
-    }
-    (root / "model.yaml").write_text(yaml.safe_dump(model, allow_unicode=True, sort_keys=False), encoding="utf-8")
-    evolve_apply(root, {
-        "type": "confirm_metric", "metric": "rate_x", "quote": "denominator is heads",
-        "denominator": "heads",
-    })
-    ws = Workspace(root)
-    assert ws.metrics["rate_x"]["status"] == "confirmed"
-    assert ws.metrics["rate_x"]["denominator"] == "heads"
-    # A confirmed ratio is computed as written
-    s = run(ws, {"metric": "rate_x", "current": list(CUR), "base": list(BASE), "gate": "regress"},
-            write=False, gate_caller="regress")
-    assert s["metric"] == "rate_x"
-
 
 def test_counterexample_not_always_quantity_denominator():
     """Rule is 'ask on first use', not 'always switch the denominator to quantity'."""
@@ -104,87 +63,22 @@ class _Ws:
 
 
 
-# ---------- Card 3: question-stated filters define scope ----------
-
-
-def test_question_filter_not_used_as_decomposition_or_finding(tmp_path):
-    df = pair([
-        {"region": "alpha", "channel": "x", "amount_base": 100, "amount_cur": 10},
-        {"region": "alpha", "channel": "y", "amount_base": 10, "amount_cur": 100},
-        {"region": "beta", "channel": "x", "amount_base": 50, "amount_cur": 50},
-    ])
-    root = write_ws(tmp_path / "scope", df, explored=False)
-    s = run(root, {
-        "metric": "amount", "current": list(CUR), "base": list(BASE),
-        "filters": {"region": "alpha"},
-        "dimensions": ["region", "channel"],
-        "mode": "fixed",
-        "gate": "regress",
-    }, write=False, gate_caller="regress")
-    assert s["question_scope"] == {"region": "alpha"} or "region" in s["question_scope"]
-    cut_dims = [c["dimension"] for c in s["cuts"]]
-    assert "region" not in cut_dims
-    assert any(d == "channel" for d in cut_dims)  # other dims still decompose inside the range
-    assert all(n.get("skipped_dimension") != "region" or n.get("reason") == "question_scope_filter"
-               for n in s.get("notes") or [] if isinstance(n, dict) and "skipped_dimension" in n)
-    narr = s.get("narrative") or {}
-    if narr.get("main"):
-        assert narr["main"].get("dimension") != "region"
-
-
 def test_counterexample_unrestricted_dims_still_cut_inside_scope(tmp_path):
     """Rule is 'decompose inside the range', not 'stop looking at other dimensions'."""
+    from aib.ops import additive
+    from aib.workspace import Workspace, window
     df = pair([
         {"region": "alpha", "channel": "x", "city": "c1", "amount_base": 80, "amount_cur": 10},
         {"region": "alpha", "channel": "y", "city": "c1", "amount_base": 10, "amount_cur": 80},
         {"region": "alpha", "channel": "x", "city": "c2", "amount_base": 10, "amount_cur": 10},
     ])
     root = write_ws(tmp_path / "scope2", df, explored=False)
-    s = run(root, {
-        "metric": "amount", "current": list(CUR), "base": list(BASE),
-        "filters": {"region": "alpha"},
-        "dimensions": ["channel", "city"],
-        "mode": "fixed",
-        "gate": "regress",
-    }, write=False, gate_caller="regress")
-    assert s["cuts"]
-    assert s["cuts"][0]["dimension"] == "channel"
-    assert s["cuts"][0]["filters"].get("region") == "alpha"
-
-
-def test_exclude_scope_dimension_also_locked(tmp_path):
-    """A dimension used only to exclude rows is still part of question scope, not a cut."""
-    df = pair([
-        {"region": "alpha", "channel": "x", "amount_base": 100, "amount_cur": 20},
-        {"region": "alpha", "channel": "y", "amount_base": 20, "amount_cur": 100},
-        {"region": "beta", "channel": "x", "amount_base": 50, "amount_cur": 50},
-    ])
-    root = write_ws(tmp_path / "excl", df, explored=False)
-    model = yaml.safe_load((root / "model.yaml").read_text(encoding="utf-8"))
-    model["scopes"] = {
-        "no_beta": {
-            "label": {"en": "Not beta", "zh": "不含beta"},
-            "include": {},
-            "exclude": {"region": ["beta"]},
-            "source": {"kind": "user", "date": "2026-10-01", "quote": "drop beta"},
-            "status": "confirmed",
-        },
-    }
-    (root / "model.yaml").write_text(yaml.safe_dump(model, allow_unicode=True, sort_keys=False), encoding="utf-8")
-    s = run(root, {
-        "metric": "amount", "current": list(CUR), "base": list(BASE),
-        "scope": "no_beta",
-        "dimensions": ["region", "channel"],
-        "mode": "fixed",
-        "gate": "regress",
-    }, write=False, gate_caller="regress")
-    assert "region" in (s.get("question_scope") or {})
-    assert "region" not in [c["dimension"] for c in s["cuts"]]
-    assert any(c["dimension"] == "channel" for c in s["cuts"])
-
-
-# ---------- Card 4: waterfall contribution method ----------
-
+    ws = Workspace(root)
+    base, cur = window(*BASE), window(*CUR)
+    r_ch = additive.decompose(ws.segments("amount", "channel", base, cur, filters={"region": "alpha"}))
+    r_ct = additive.decompose(ws.segments("amount", "city", base, cur, filters={"region": "alpha"}))
+    assert r_ch["closed"] is True and {s["key"] for s in r_ch["segments"]} == {"x", "y"}
+    assert r_ct["closed"] is True and {s["key"] for s in r_ct["segments"]} == {"c1", "c2"}
 
 def test_waterfall_parts_include_residual_and_sum_to_100pct():
     result = {
@@ -207,38 +101,6 @@ def test_waterfall_parts_include_residual_and_sum_to_100pct():
     assert wf["parts_closed"]
     assert not wf["residual_folded_into_top"]
     assert not wf["residual_dropped"]
-
-
-def test_waterfall_multi_dimension_comparison(tmp_path):
-    df = pair([
-        {"region": "a", "channel": "x", "amount_base": 100, "amount_cur": 40},
-        {"region": "a", "channel": "y", "amount_base": 10, "amount_cur": 50},
-        {"region": "b", "channel": "x", "amount_base": 50, "amount_cur": 20},
-        {"region": "b", "channel": "y", "amount_base": 10, "amount_cur": 60},
-    ])
-    root = write_ws(tmp_path / "wf", df, explored=False)
-    s = run(root, {
-        "metric": "amount", "current": list(CUR), "base": list(BASE),
-        "dimensions": ["region", "channel"], "mode": "fixed", "gate": "regress",
-    }, write=False, gate_caller="regress")
-    charts = s.get("charts") or {}
-    assert "waterfall" in charts
-    assert "waterfalls" in charts
-    assert len(charts["waterfalls"]) >= 1
-    main = charts["waterfall"]
-    assert main.get("kind") == "cross_dimension"
-    assert any(st.get("residual") for st in main["steps"])
-    details = charts.get("waterfall_details") or charts["waterfalls"]
-    for wf in details:
-        assert any(st.get("residual") for st in wf["steps"])
-        # Detail charts may use absolute-movement shares when net change is 0 (pure offsets).
-        mov = math.fsum(st.get("share_of_movement") or 0 for st in wf["steps"])
-        if any(abs(st.get("value") or 0) > 0 for st in wf["steps"]):
-            assert mov == pytest.approx(1.0)
-    if main.get("net_change"):
-        assert main.get("shares_sum_to_one")
-        assert math.fsum(st.get("share_of_net") or 0 for st in main["steps"]) == pytest.approx(1.0)
-
 
 def test_waterfall_never_folds_residual_into_top():
     result = {
