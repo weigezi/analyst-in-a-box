@@ -71,7 +71,7 @@ def test_workspace_no_longer_has_shift_window():
 
 
 def test_callers_still_use_days():
-    for mod in ("aib.quality", "aib.narrative"):
-        assert importlib.import_module(mod).days is windows.days
+    # Card 10 reduced narrative.py to onset(rows) only; quality and search still use windows.days.
+    assert importlib.import_module("aib.quality").days is windows.days
     search = importlib.import_module("aib.search")
     assert search.windows.days is windows.days
