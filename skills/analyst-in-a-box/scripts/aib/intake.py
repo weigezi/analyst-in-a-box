@@ -1842,10 +1842,14 @@ def _landing_questions(ws: Path, d: dict, lang: str) -> tuple[list[dict], list[d
 
     if len(tables) > 1:
         t_names = list(tables.keys())
+        table_counts = ", ".join(
+            f"{name}: {int((tables[name] or {}).get('rows') or 0)} rows"
+            for name in t_names
+        )
         text = (
-            f"检测到 {len(tables)} 张表（{', '.join(t_names)}），主分析表是「{main}」吗？"
+            f"检测到 {len(tables)} 张表（{', '.join(t_names)}），本次分析的主分析表是哪张？"
             if zh else
-            f"Found {len(tables)} tables ({', '.join(t_names)}). Is '{main}' the main table?"
+            f"Found {len(tables)} tables ({', '.join(t_names)}). Which table is the main table for this analysis?"
         )
         candidates.append({
             "id": "main_table",
@@ -1854,8 +1858,7 @@ def _landing_questions(ws: Path, d: dict, lang: str) -> tuple[list[dict], list[d
             "question": text,
             "ask": text,
             "options": t_names,
-            "suggested": main,
-            "evidence": _ev(t_names, rows, f"{len(tables)} tables; {main} has {rows} rows"),
+            "evidence": _ev(t_names, rows, f"{len(tables)} tables ({table_counts})"),
         })
 
     if len(date_candidates) != 1:
