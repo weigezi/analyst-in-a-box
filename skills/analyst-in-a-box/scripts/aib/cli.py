@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -264,6 +265,34 @@ def cmd_calc(a):
     return 0
 
 
+_REQUIRED_RE = re.compile(r"the following arguments are required: (.+)$")
+_BAD_KIND_RE = re.compile(r"argument kind: invalid choice: '([^']*)'")
+_EXCLUSIVE_RE = re.compile(r"argument (--[\w-]+): not allowed with argument (--[\w-]+)")
+_NO_VALUE_RE = re.compile(r"argument (--[\w-]+): expected one argument")
+
+
+def _calc_error(self, message):
+    """Command-line mistakes under "aib calc": one Chinese sentence on stderr, exit 2 (same as table-content errors).
+
+    Bound onto the calc parsers only, so every other command keeps argparse's own messages."""
+    kinds = "、".join(calc.KIND_FUNCS)
+    if m := _REQUIRED_RE.match(message):
+        names = ["计算类型" if n == "kind" else n for n in m.group(1).split(", ")]
+        text = "缺少必填参数：" + "、".join(names)
+        if "计算类型" in names:
+            text += "，可选：" + kinds
+    elif m := _BAD_KIND_RE.search(message):
+        text = f"计算类型 值不认识：{m.group(1)}，可选：{kinds}"
+    elif _EXCLUSIVE_RE.search(message):
+        text = "--relative 和 --absolute 只能给一个"
+    elif m := _NO_VALUE_RE.search(message):
+        text = f"参数 {m.group(1)} 缺少取值"
+    else:
+        text = f"命令行用法不对：{message}"
+    print(text, file=sys.stderr)
+    self.exit(2)
+
+
 def _value_after(argv, flags):
     return [argv[i + 1] for i, x in enumerate(argv[:-1]) if x in flags]
 
@@ -428,6 +457,8 @@ def _main(argv):
             sp.add_argument("--method", default=None,
                             help="auto | lmdi | shapley (required; no silent default; auto is resolved by ops: lmdi if every factor is positive, else shapley)")
         sp.set_defaults(fn=cmd_calc)
+        sp.error = _calc_error.__get__(sp)
+    calc_p.error = _calc_error.__get__(calc_p)
     a = ap.parse_args(argv)
     return a.fn(a) or 0
 

@@ -186,7 +186,7 @@ def _load_table(source: str | Path | list[dict]) -> list[dict]:
         return [dict(r) for r in source]
     path = Path(source)
     try:
-        text = path.read_text(encoding="utf-8")
+        text = path.read_text(encoding="utf-8-sig")  # utf-8-sig: a BOM (Excel "CSV UTF-8") is not part of the first header
     except FileNotFoundError as exc:
         raise CalcFormatError(f"找不到输入文件：{source}") from exc
     except UnicodeDecodeError as exc:
@@ -200,9 +200,14 @@ def _load_table(source: str | Path | list[dict]) -> list[dict]:
             raise CalcFormatError("JSON 输入必须是行对象的列表")
         return [dict(r) for r in data]
     # CSV
-    with path.open(encoding="utf-8", newline="") as f:
+    with path.open(encoding="utf-8-sig", newline="") as f:
         reader = csv.DictReader(f)
-        return [dict(r) for r in reader]
+        rows = [dict(r) for r in reader]
+    # DictReader files cells beyond the header under the key None. Dropping them silently could drop data.
+    extra = [i for i, r in enumerate(rows, start=1) if None in r]
+    if extra:
+        raise CalcFormatError("；".join(f"第 {i} 行 列数多于表头" for i in extra))
+    return rows
 
 
 # --- public calculators ------------------------------------------------------
@@ -248,6 +253,7 @@ def additive(rows: list[dict]) -> dict:
             **m,
             "变化量": delta,
             "贡献度": contrib,
+            "contribution_defined": contrib is not None,  # False when the total change is 0: a share of nothing
             "绝对变动占比": abs_share,
             "基期占比": base_share,
             "当期占比": cur_share,
@@ -678,6 +684,14 @@ def growth(rows: list[dict]) -> dict:
         if earlier_col_present:
             earlier = _parse_boolish(raw.get("更早是否活跃"), row_index=i, column="更早是否活跃")
         parsed.append({"实体编号": str(eid), "基期": b, "当期": c, "更早是否活跃": earlier})
+
+    # A repeated entity id: never merge or pick a row for the caller. List every row that carries a repeated id.
+    seen: dict[str, int] = {}
+    for r in parsed:
+        seen[r["实体编号"]] = seen.get(r["实体编号"], 0) + 1
+    dup_rows = [f"第 {i} 行 实体编号 {r['实体编号']} 重复" for i, r in enumerate(parsed, start=1) if seen[r["实体编号"]] > 1]
+    if dup_rows:
+        raise CalcFormatError("；".join(dup_rows))
 
     base, cur, earlier_set = {}, {}, set()
     for r in parsed:
