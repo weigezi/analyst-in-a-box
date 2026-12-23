@@ -25,7 +25,7 @@ from pathlib import Path
 
 import yaml
 
-from . import checks, confirm_card, docs_gen, draft, evolve, explore, findings, intake, netpage
+from . import calc, checks, confirm_card, docs_gen, draft, evolve, explore, findings, intake, netpage
 from .validate import all_problems
 from .workspace import Workspace
 
@@ -209,6 +209,29 @@ def cmd_coverage(a):
     _out({"runs": rows})
 
 
+def cmd_calc(a):
+    """Fixed-header calculator entry. Format errors print one line and exit 2."""
+    params = {}
+    if a.kind == "ratio":
+        # --mode and --relative/--absolute are required flags (operator defaults exposed explicitly).
+        params["mode"] = a.mode
+        params["relative"] = False if a.absolute else True
+    if a.kind == "multiply":
+        method = getattr(a, "method", None)
+        if method is None:
+            print("missing required parameter: method", file=sys.stderr)
+            return 2
+        params["method"] = method
+    try:
+        rows = calc._load_table(a.input)
+        result = calc.run_kind(a.kind, rows, **params)
+    except calc.CalcFormatError as exc:
+        print(exc.message, file=sys.stderr)
+        return 2
+    _out(result)
+    return 0
+
+
 def _value_after(argv, flags):
     return [argv[i + 1] for i, x in enumerate(argv[:-1]) if x in flags]
 
@@ -353,6 +376,31 @@ def _main(argv):
     p.add_argument("--workspace", required=True)
     p.add_argument("--json", required=True, help="a JSON/YAML file or string describing the correction")
     p.set_defaults(fn=cmd_correct)
+    calc_p = commands.add_parser("calc", help="fixed-header calculator tools (numbers only)")
+    calc_sub = calc_p.add_subparsers(dest="kind", required=True)
+    for kind, help_text in (
+        ("add", "additive decomposition"),
+        ("ratio", "ratio / rate decomposition"),
+        ("multiply", "multiplicative decomposition"),
+        ("pvm", "price-volume-mix"),
+        ("second-order", "second-order across time or sides"),
+        ("growth", "growth accounting"),
+    ):
+        sp = calc_sub.add_parser(kind, help=help_text)
+        sp.add_argument("--input", required=True, help="CSV file or JSON list of row objects")
+        if kind == "ratio":
+            sp.add_argument("--mode", required=True, choices=["three_term", "two_term"],
+                            help="operator mode (no silent default; caller must pass)")
+            rel = sp.add_mutually_exclusive_group(required=True)
+            rel.add_argument("--relative", dest="relative_flag", action="store_true",
+                             help="relative structure (operator default when used via ops directly)")
+            rel.add_argument("--absolute", action="store_true",
+                             help="absolute structure (relative=False)")
+        if kind == "multiply":
+            # No default: missing --method is a format-style error (exit 2) from cmd_calc.
+            sp.add_argument("--method", choices=["auto", "lmdi", "shapley"], default=None,
+                            help="decomposition method (required; no silent default)")
+        sp.set_defaults(fn=cmd_calc)
     a = ap.parse_args(argv)
     return a.fn(a) or 0
 
