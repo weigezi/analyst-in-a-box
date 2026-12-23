@@ -17,13 +17,14 @@ UI = {
     "zh": {
         "page_suffix": "分析报告",
         "checks_title": "核对证据",
-        "check_name": "核对项",
-        "expected": "期望",
-        "actual": "实际",
-        "diff": "差值",
-        "matched": "是否一致",
-        "matched_yes": "一致",
-        "matched_no": "不一致",
+        "check": "核对项",
+        "got": "实际 got",
+        "want": "期望 want",
+        "gap": "差值 gap",
+        "closed": "是否对上 closed",
+        "other": "其他字段",
+        "closed_yes": "对上",
+        "closed_no": "没对上",
         "range_title": "过去各期的变化，和这一期",
         "range_now": "本期",
         "range_band": "给定区间",
@@ -33,13 +34,14 @@ UI = {
     "en": {
         "page_suffix": "Analysis report",
         "checks_title": "Check evidence",
-        "check_name": "Check",
-        "expected": "Expected",
-        "actual": "Actual",
-        "diff": "Diff",
-        "matched": "Matched",
-        "matched_yes": "yes",
-        "matched_no": "no",
+        "check": "Check",
+        "got": "Got",
+        "want": "Want",
+        "gap": "Gap",
+        "closed": "Closed",
+        "other": "Other fields",
+        "closed_yes": "yes",
+        "closed_no": "no",
         "range_title": "Past periods' change, and this one",
         "range_now": "now",
         "range_band": "given band",
@@ -49,7 +51,7 @@ UI = {
 }
 
 _HISTORY_REQUIRED = ("period_label", "change")
-_CHECK_REQUIRED = ("check_name", "matched")
+_CHECK_REQUIRED = ("check", "got", "want", "gap", "closed")
 _CSS = """
 body{font-family:sans-serif;margin:24px;color:#1f2328;line-height:1.5;background:#fff}
 h1,h2,h3,h4,h5,h6{line-height:1.25}
@@ -305,32 +307,47 @@ def _cell(value) -> str:
         return "—"
     if isinstance(value, bool):
         return "true" if value else "false"
+    if isinstance(value, float) and math.isnan(value):
+        return "NaN"
     if isinstance(value, float) and math.isfinite(value):
         return _e(f"{value:g}" if not value.is_integer() else f"{value:.1f}")
     return _e(value)
 
 
+def _other_fields(row: dict) -> str:
+    """Every field beyond the five required ones, as key=value, in the order given."""
+    parts = []
+    for key, value in row.items():
+        if key in _CHECK_REQUIRED:
+            continue
+        shown = "NaN" if isinstance(value, float) and math.isnan(value) else str(value)
+        parts.append(f"{key}={shown}")
+    return "; ".join(parts)
+
+
 def _checks_html(checks: list, lang: str) -> str:
     ui = UI[lang]
-    head = "".join(
-        f"<th>{_e(ui[k])}</th>" for k in ("check_name", "expected", "actual", "diff", "matched")
-    )
+    has_other = any(_other_fields(row) for row in checks)
+    cols = ("check", "got", "want", "gap", "closed") + (("other",) if has_other else ())
+    head = "".join(f"<th>{_e(ui[k])}</th>" for k in cols)
     body = []
     for row in checks:
-        matched = row["matched"]
-        if matched is True:
-            matched_text = ui["matched_yes"]
-        elif matched is False:
-            matched_text = ui["matched_no"]
+        closed = row["closed"]
+        if closed is True:
+            closed_text = ui["closed_yes"]
+        elif closed is False:
+            closed_text = ui["closed_no"]
         else:
-            matched_text = _cell(matched)
+            closed_text = _cell(closed)
+        other = f"<td>{_e(_other_fields(row))}</td>" if has_other else ""
         body.append(
             "<tr>"
-            f"<td>{_e(row['check_name'])}</td>"
-            f"<td class=\"r\">{_cell(row.get('expected'))}</td>"
-            f"<td class=\"r\">{_cell(row.get('actual'))}</td>"
-            f"<td class=\"r\">{_cell(row.get('diff'))}</td>"
-            f"<td>{matched_text}</td>"
+            f"<td>{_e(row['check'])}</td>"
+            f"<td class=\"r\">{_cell(row['got'])}</td>"
+            f"<td class=\"r\">{_cell(row['want'])}</td>"
+            f"<td class=\"r\">{_cell(row['gap'])}</td>"
+            f"<td>{closed_text}</td>"
+            f"{other}"
             "</tr>"
         )
     return (

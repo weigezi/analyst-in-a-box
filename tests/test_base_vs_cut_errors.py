@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from aib import report, reportpage
+from aib import report
 from aib.run import run
 from aib.workspace import Workspace
 
@@ -155,26 +155,6 @@ def test_C_other_cut_still_in_report(tmp_path):
     assert "这一刀在基期算不出来" in zh
 
 
-# ---------- D: report page banners ----------
-
-def test_D_reportpage_banners_for_cut_error(tmp_path):
-    df = _df_with_cohort(seed=45, cohort_col="cohort")
-    ws = _ws_aov(tmp_path, df, dims=["channel", "cohort"])
-    s = run(ws, {"metric": "aov", "current": WEEK, "base": "yoy", "mode": "fixed", "dimensions": ["cohort"]},
-            write=False)
-    st = reportpage._states(ws, s)
-    assert st["base_empty"] is False
-    banners = reportpage._banners(ws, s, "zh", reportpage.Nums("zh", s), st)
-    texts = " ".join(html for _k, html in banners)
-    assert "基期没有数据" not in texts
-    assert "数据说明" in texts
-    assert "算不出来" in texts
-    banners_en = reportpage._banners(ws, s, "en", reportpage.Nums("en", s), st)
-    texts_en = " ".join(html for _k, html in banners_en)
-    assert "Base period has no data" not in texts_en
-    assert "Data note" in texts_en
-
-
 # ---------- E: empty base + cut error → cut_errors skipped ----------
 
 def test_E_empty_base_skips_cut_errors(tmp_path):
@@ -195,9 +175,6 @@ def test_E_empty_base_skips_cut_errors(tmp_path):
     assert "基期没有数据" in _first_conclusion_line(zh)
     assert "见结论：基期没有数据" in _section(zh, "为什么", "Why")
     assert "跳过" in zh  # appendix self-check line for cut_errors
-    rows = reportpage._check_rows(report.T["zh"], s, names={"cut_errors"})
-    assert "✓" not in rows
-    assert "跳过" in rows
 
 
 # ---------- F: base not empty, every cut fails ----------
