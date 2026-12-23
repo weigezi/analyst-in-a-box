@@ -6,7 +6,7 @@
 
 `confirm` 每一轮（包括还要追问、退出码 3）还会写出 `intake.html`：根据 `draft.json` 和当前答案画出已答/待答。四个 yaml 要到成功那一轮才写；在此之前录入页只读 draft。
 
-目录：1 命令 · 2 画了什么 · 3 可信程度 · 4 怎么用 · 5 局限
+目录：1 命令 · 2 画了什么 · 3 出处和状态，按原样显示 · 4 怎么用 · 5 局限
 
 ## 1. 命令
 
@@ -27,38 +27,31 @@ python scripts/aib_cli.py network --workspace <dir> [--lang zh|en] [--out FILE]
 
 事件按开始日期被拉向一条日期轴。指标能切、但没有记录顺序的维度，只在详情面板里列出，不画。
 
-## 3. 可信程度
+## 3. 出处和状态，按原样显示
 
-节点或连线的档位只看它自己那条记录的 `source.kind` 和 `status`。
-可信程度只有这一套。附加字段（如 `confidence`、`check`、`edge`、`origin`、`numbers_resolved`）不改变档位。
+页面把每条记录的 `source` 和 `status` 按写下的样子显示。不分档、不排名，没有图例、徽章，也没有隐藏记录的开关。
 
-| 档位 | 规则 | 样子 |
+- 节点或连线在面板里显示它自己那条记录的 `source.kind` 和 `status`，记录里有原话和日期就带上。字段是空的就显示「未填」。
+- 知识面板按每条记录的 `status` 原值分组计数，每个不同的值一组，没有 `status` 的另算一项。不把一个值并进另一个值，也不用「已知值」名单。
+- 附加字段（如 `confidence`、`check`、`edge`、`origin`、`numbers_resolved`）作为字段显示，不改变记录怎么显示。
+- 结构层的指标表按原样显示每个指标自己的 `source` 和 `status`，字段是空的就显示「未填」。不从它所在的公式里继承。
+- 哪些记录可信、该确认、该追问，由读页面的 AI 判断；页面不替它预先判断。
+
+入职（E0–E2）新条目如何存储：
+
+| 这条是什么 | `source.kind` | `status` |
 |---|---|---|
-| 事实 | `source.kind` 是 `user`、`system_record`、`data` 或 `formula`，且 `status` 是 `confirmed` | 实线轮廓、蓝色底、对勾 |
-| 待确认 | `status` 是 `proposed`，或 `source.kind` 是 `document` 或 `default` | 虚线轮廓、「待确认」标记，面板里引用原句 |
-| AI 推断 | `source.kind` 是 `general_knowledge`、`demo_setting` 或 `inferred` | 点线轮廓、浅色底、「推断」标记 |
-| 已作废 | `status` 是 `retired`（优先于其他档） | 灰色、加删除线 |
-| 无出处记录 | 没有任何公式记录提到的指标；没有待人确认的说法 | 中性灰点划线轮廓、「无出处」标记 |
-
-入职（E0–E2）新条目如何落入以上档位：
-
-| 这条是什么 | `source.kind` | `status` | 档位 |
-|---|---|---|---|
-| AI 提出的探查条目，未改动 | `inferred` | `proposed` | AI 推断 |
-| 同一条，用户确认或编辑过 | `user`（带原话） | `confirmed` | 事实 |
-| 未作答的阈值或选项 | `default` | `proposed` | 待确认 |
-| 网络外候选或发现，尚未回答 | `inferred` | `proposed` | AI 推断 |
-| 同一条，用户确认过 | `user`（带原话） | `confirmed` | 事实 |
-| 任何已作废 | 任意 | `retired` | 已作废 |
-| 探查条目未通过数据核对 | `inferred` | `retired`（保留失败的 `check`） | 已作废 |
-
-即使标了 `confirmed`，推断仍然是推断（这句话只针对 kind 仍是推断类的记录）。没有可用出处的记录显示为「待确认」，绝不当事实。
-指标自己没有出处：取它所在公式里最弱的一档，并在面板里写明。没有出现在任何公式里的指标显示为「无出处记录」：模型里用到了它，但没有任何记录说明它从哪来。维度取提到它的切分顺序里最弱的一档。
-图例用大白话解释这几档，开关可以隐藏 AI 推断。
+| AI 提出的探查条目，未改动 | `inferred` | `proposed` |
+| 同一条，用户确认或编辑过 | `user`（带原话） | `confirmed` |
+| 未作答的阈值或选项 | `default` | `proposed` |
+| 网络外候选或发现，尚未回答 | `inferred` | `proposed` |
+| 同一条，用户确认过 | `user`（带原话） | `confirmed` |
+| 任何已作废 | 任意 | `retired` |
+| 探查条目未通过数据核对 | `inferred` | `retired`（保留失败的 `check`） |
 
 `ACCEPT_ALL_CONFIRMS` 为 false：整张假设卡只确认方向；用户没有逐条编辑或勾选的条目保持 `inferred` / `default`。用户说「全部接受建议」时，答案里要标 `bulk_accept`，存储规则相同。可见核对是计数：报告页脚和 `intake.html` 显示 **采纳建议 N / 手选 M**（只统计有建议答案的题；N = `bulk_accept` 或答案等于建议，M = 其余）。`_via` 不会在接入页当成额外答案列出。
 
-演示工作目录的设定（`demo_setting`）有意显示为 AI 推断，直到有人确认。
+演示工作目录的设定有意存成 `source.kind` 为 `demo_setting`，直到有人确认；页面按原值显示。
 
 ## 4. 怎么用
 

@@ -12,7 +12,7 @@ Each `confirm` round (including when more answers are needed, exit code 3) also 
 pending questions from `draft.json` and the current answers. The four yaml files are written only on the successful
 round; until then the intake page is a draft-only view.
 
-Contents: 1 Command · 2 What is drawn · 3 Trust tiers · 4 Using the page · 5 Limits
+Contents: 1 Command · 2 What is drawn · 3 Source and status, as stored · 4 Using the page · 5 Limits
 
 ## 1. Command
 
@@ -34,39 +34,31 @@ Run it again after the workspace changes; the page is rebuilt from the YAML and 
 Events are pulled toward a date axis by their start date. Dimensions a metric can be cut by but that have no recorded
 order are listed in the detail panel, not drawn.
 
-## 3. Trust tiers
+## 3. Source and status, as stored
 
-The tier of a card or link comes only from `source.kind` and `status` of its own record.
-There is one trust scale. Additive fields such as `confidence`, `check`, `edge`, `origin` and
-`numbers_resolved` do not change a tier.
+The page shows the `source` and `status` of each record as they are written. It sorts nothing into tiers, ranks nothing, and has no legend, no badge and no switch that hides records.
 
-| Tier | Rule | Look |
+- A card or link shows the record's own `source.kind` and `status` in the panel, with the quoted sentence and date when the record has them. A field that is empty shows "not filled in".
+- The knowledge panel counts records by their `status` value exactly as written, one group per distinct value, and a separate count for records with no `status`. No value is merged into another and no list of "known" values is used.
+- Additive fields such as `confidence`, `check`, `edge`, `origin` and `numbers_resolved` are shown as fields; they do not change how a record is shown.
+- The structure layer's metric table shows each metric's own `source` and `status` as stored; an empty field shows "not filled in". Nothing is inherited from the formulas it appears in.
+- Which records to trust, confirm or ask about is for the AI reading the page to judge; the page does not pre-judge it.
+
+How onboarding (入职 E0–E2) items are stored:
+
+| What the item is | `source.kind` | `status` |
 |---|---|---|
-| Fact | `source.kind` is `user`, `system_record`, `data` or `formula`, and `status` is `confirmed` | solid outline, blue fill, tick |
-| To confirm | `status` is `proposed`, or `source.kind` is `document` or `default` | dashed outline, "to confirm" badge, the quoted sentence in the panel |
-| AI inference | `source.kind` is `general_knowledge`, `demo_setting` or `inferred` | dotted outline, light fill, "inference" badge |
-| Retired | `status` is `retired` (wins over the others) | grey, struck through |
-| No source recorded | a metric that no formula record names; there is no claim for a person to confirm | neutral grey dash-dot outline, "no source" badge |
-
-How new onboarding (入职 E0–E2) items land in those tiers:
-
-| What the item is | `source.kind` | `status` | Tier |
-|---|---|---|---|
-| An exploration item the AI proposed, untouched | `inferred` | `proposed` | AI inference |
-| Same item, the user confirmed or edited it | `user` (with quote) | `confirmed` | fact |
-| An unanswered threshold or choice | `default` | `proposed` | to confirm |
-| An outside-network candidate or a finding, not yet answered | `inferred` | `proposed` | AI inference |
-| Same, the user confirmed it | `user` (with quote) | `confirmed` | fact |
-| Anything retired | any | `retired` | retired |
-| An exploration item that failed its data check | `inferred` | `retired` (failed `check` kept) | retired |
-
-Inference stays inference even when marked `confirmed` (that sentence is about records whose kind is still an inference kind). A record with no usable source is shown as "to confirm", never
-as a fact. A metric has no source of its own: it takes the weakest tier of the formulas it appears in, and says so. A metric that appears in no formula is "no source recorded": the model uses it, but no record says where it came from.
-A dimension takes the weakest tier of the cut orders that name it. The legend explains the tiers and a switch hides AI inference.
+| An exploration item the AI proposed, untouched | `inferred` | `proposed` |
+| Same item, the user confirmed or edited it | `user` (with quote) | `confirmed` |
+| An unanswered threshold or choice | `default` | `proposed` |
+| An outside-network candidate or a finding, not yet answered | `inferred` | `proposed` |
+| Same, the user confirmed it | `user` (with quote) | `confirmed` |
+| Anything retired | any | `retired` |
+| An exploration item that failed its data check | `inferred` | `retired` (failed `check` kept) |
 
 `ACCEPT_ALL_CONFIRMS` is false: passing the whole hypothesis card only confirms direction; items the user did not edit or individually tick stay `inferred` / `default`. A `bulk_accept` answer (when the user asked to accept all suggestions) is stored the same way. The visible check is a count: the report footer and `intake.html` show **matches suggestion N / chosen by hand M** over questions that have a suggested answer (N = `bulk_accept` or answer equals the suggestion; M = the rest). `_via` is never listed as an extra answer on the intake page.
 
-A demo workspace's settings (`demo_setting`) are shown as AI inference on purpose, until a person confirms them.
+A demo workspace's settings are stored with `source.kind` `demo_setting`, on purpose, until a person confirms them; the page shows that value as written.
 
 ## 4. Using the page
 
