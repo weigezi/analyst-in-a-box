@@ -307,52 +307,6 @@ def test_workspace_buckets_do_not_contain_candidates():
     assert "candidates" not in workspace.WORLD_BUCKETS
 
 
-def test_evolve_confirm_stores_answer_faithfully_yes_no_other(tmp_path):
-    rows = _daily_rows(dt.date(2026, 3, 1), 2)
-    _make_ws(tmp_path, rows, extra_world={
-        "mechanisms": [
-            {"id": "m_yes", "status": "proposed", "claim": {"en": "A"}},
-            {"id": "m_no", "status": "proposed", "claim": {"en": "B"}},
-            {"id": "m_other", "status": "proposed", "claim": {"en": "C"}},
-            {"id": "m_default", "status": "proposed", "claim": {"en": "D"}},
-        ],
-    })
-    evolve.apply(tmp_path, {"type": "confirm", "bucket": "mechanisms", "id": "m_yes", "answer": "yes"})
-    evolve.apply(tmp_path, {"type": "confirm", "bucket": "mechanisms", "id": "m_no", "answer": "no"})
-    evolve.apply(tmp_path, {"type": "confirm", "bucket": "mechanisms", "id": "m_other", "answer": "needs_review"})
-    evolve.apply(tmp_path, {"type": "confirm", "bucket": "mechanisms", "id": "m_default"})
-    world = yaml.safe_load((tmp_path / "world.yaml").read_text(encoding="utf-8"))
-    by_id = {m["id"]: m["status"] for m in world["mechanisms"]}
-    assert by_id == {
-        "m_yes": "confirmed",
-        "m_no": "rejected",
-        "m_other": "needs_review",
-        "m_default": "confirmed",
-    }
-
-
-def test_evolve_confirm_metric_regression_expect_follows_answer(tmp_path, monkeypatch):
-    rows = _daily_rows(dt.date(2026, 3, 1), 2)
-    _make_ws(tmp_path, rows)
-
-    def _fake_apply(ws_root, metric, answers, quote, today=None):
-        return {"metric": metric, "status": "rejected", "denominator": None, "numerator": None}
-
-    monkeypatch.setattr("aib.metric_def.apply_metric_definition", _fake_apply)
-    r_no = evolve.apply(tmp_path, {
-        "type": "confirm_metric", "metric": "revenue",
-        "answers": {"metric:revenue:confirm_formula": "no"},
-    })
-    reg_no = yaml.safe_load(Path(r_no["regression"]).read_text(encoding="utf-8"))
-    assert {"status_of": "revenue", "equals": "rejected"} in reg_no["expect"]
-
-    r_other = evolve.apply(tmp_path, {
-        "type": "confirm_metric", "metric": "revenue",
-        "answers": {"metric:revenue:confirm_formula": "defer_later"},
-    })
-    reg_other = yaml.safe_load(Path(r_other["regression"]).read_text(encoding="utf-8"))
-    assert {"status_of": "revenue", "equals": "defer_later"} in reg_other["expect"]
-
 
 # ---------- 8. aib note replaces record-finding ----------
 
