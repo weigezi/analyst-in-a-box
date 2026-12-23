@@ -53,19 +53,6 @@ def _hint(entry: dict) -> str:
     return text.get("en") or next(iter(text.values()), "user") if isinstance(text, dict) else str(text)
 
 
-def _status_from_answer(answer) -> str:
-    """Map confirm answers faithfully: yes -> confirmed, no -> rejected, other -> verbatim."""
-    if answer is None:
-        return "confirmed"
-    s = str(answer)
-    low = s.strip().lower()
-    if low == "yes":
-        return "confirmed"
-    if low == "no":
-        return "rejected"
-    return s
-
-
 def _quote_or_empty(correction: dict) -> str:
     """Missing or blank quote is stored as empty — never raises."""
     quote = correction.get("quote")
@@ -183,7 +170,12 @@ def apply(ws_root, correction: dict, today: dt.date | None = None) -> dict:
         world, model = _load(world_p), _load(model_p)
         bucket_name = correction["bucket"]
         where, block, entry, is_map = _find_bucket_entry(world, model, bucket_name, correction["id"])
-        entry["status"] = _status_from_answer(correction.get("answer")) if kind == "confirm" else "retired"
+        if kind == "confirm":
+            if "answer" in correction:
+                entry["answer"] = correction["answer"]
+            entry["status"] = correction.get("status")
+        else:
+            entry["status"] = "retired"
         entry.setdefault("history", []).append({**source, "change": kind, "reason": correction.get("reason", "")})
         if where == "model":
             _dump(model_p, model)
@@ -202,12 +194,7 @@ def apply(ws_root, correction: dict, today: dt.date | None = None) -> dict:
                        f"metric:{metric}:confirm_formula": "yes"}
         applied = apply_metric_definition(root, metric, answers, quote, today=today.isoformat())
         target = metric
-        raw_ans = next(
-            (answers[k] for k in (f"metric:{metric}:confirm_formula", f"metric:{metric}:confirm_definition", "confirm")
-             if k in answers and answers[k] is not None),
-            correction.get("answer"),
-        )
-        expected_status = _status_from_answer(raw_ans) if raw_ans is not None else _status_from_answer(applied.get("status"))
+        expected_status = correction.get("status") if "status" in correction else applied.get("status")
         expect.append({"status_of": metric, "equals": expected_status})
         if applied.get("denominator"):
             expect.append({"metric_denominator": {"metric": metric, "equals": applied["denominator"]}})
