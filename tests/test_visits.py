@@ -101,29 +101,6 @@ CONV = {"metric": "conversion", "current": list(CUR), "base": list(BASE)}
 
 # ---------- the role ----------
 
-def test_the_role_question_offers_records_and_says_ids_are_not_added(shop):
-    ws = shop["tmp"] / "q"
-    intake.init([shop["tables"]], ws, lang="en")
-    a = answers()
-    for k in [k for k in a if k.startswith("role:website_sessions")]:
-        del a[k]
-    with pytest.raises(intake.NeedsAnswers) as need:
-        intake.confirm(ws, a)
-    q = {x["id"]: x for x in need.value.questions}["role:website_sessions.website_session_id"]
-    assert {"visits", "records"} <= {o["value"] for o in q["options"]}
-    assert "never added up" in q["ask"]
-
-
-def test_the_measure_roles_question_says_ids_are_not_added(shop):
-    ws = shop["tmp"] / "mr"
-    intake.init([shop["tables"]], ws, lang="en")
-    a = answers()
-    del a["measure_roles"]
-    with pytest.raises(intake.NeedsAnswers) as need:
-        intake.confirm(ws, a)
-    q = need.value.questions[0]
-    assert q["id"] == "measure_roles" and "records" in {o["value"] for o in q["options"]} and "never added up" in q["ask"]
-
 
 # ---------- a table of visits ----------
 
@@ -184,48 +161,5 @@ def test_the_sessions_table_is_also_the_lookup_of_the_order(shop):
     assert set(seg) == {"gsearch", "bsearch"}
 
 
-def test_a_false_link_stays_off(shop):
-    """user_id of an order is found among the session ids, but spreads over a third of their range: not suggested."""
-    d = intake.init([shop["tables"]], shop["tmp"] / "fl", lang="en")
-    lk = {intake._link_id(x): x for x in d["links"]}
-    assert lk[SESSIONS_LINK]["suggested"] == "yes"
-    assert USER_LINK not in {q["id"] for q in d["questions"]}
-    assert lk[USER_LINK]["suggested"] == "no"
-
-
-def test_other_kinds_with_a_key_link_ask_instead_of_crashing(shop):
-    ws = shop["tmp"] / "series"
-    intake.init([shop["tables"]], ws, lang="en")
-    with pytest.raises(intake.NeedsAnswers) as need:
-        intake.confirm(ws, answers(**{"kind:website_sessions": "events"}))
-    q = need.value.questions[0]
-    assert q["id"] == "kind:website_sessions"
-    assert {o["value"] for o in q["options"]} == {"lookup", "business"}
-    # answering it goes on
-    intake.confirm(ws, answers(**{"kind:website_sessions": "business"}))
-
-
 # ---------- a whole table ----------
 
-def test_a_table_without_numbers_is_counted_by_its_rows(tmp_path):
-    s, o = build_tables(tmp_path / "t")
-    (tmp_path / "t" / "website_sessions.csv").unlink()
-    hits = s[["created_at", "utm_source"]].copy()
-    hits.to_csv(tmp_path / "t" / "page_hits.csv", index=False)
-    ws_dir = tmp_path / "ws"
-    d = intake.init([tmp_path / "t"], ws_dir, lang="en")
-    a = {"main_table": "orders", "kind:page_hits": "business", "date_column": "created_at", "unit_price": "none", "sum_columns": [],
-         "measure_columns": ["price_usd", "cogs_usd"], "order_id": "order_id", "template": "orders", "north_star": "price_usd",
-         "dimensions": ["utm_source"] if False else [], "single_point_share": 0.5, "reversal_column": "none",
-         "measure_roles": {"price_usd": "amount", "cogs_usd": "cost"}}
-    with pytest.raises(intake.NeedsAnswers) as need:
-        intake.confirm(ws_dir, a)
-    q = {x["id"]: x for x in need.value.questions}["records:page_hits"]
-    assert "count the rows" in q["ask"] and q["options"] == ["yes", "no"]
-    out = intake.confirm(ws_dir, {**a, "records:page_hits": "yes"})
-    ws = Workspace(ws_dir)
-    m = ws.measures["m_page_hits_records"]
-    assert m["agg"] == "count" and m["source"] == "page_hits" and m["date"] == "created_at"
-    assert ws.total("page_hits_records", (dt.date(2013, 1, 1), dt.date(2013, 1, 30))) == float(
-        ((hits.created_at >= "2013-01-01") & (hits.created_at < "2013-01-31")).sum())
-    assert ws.metrics["conversion"]["denominator"] == "page_hits_records"

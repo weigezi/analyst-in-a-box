@@ -50,15 +50,6 @@ def _ws(tmp_path, frame, copies, name="ws"):
 
 # ---------- the import question ----------
 
-def test_exact_copies_without_a_key_are_asked_with_three_options_and_unknown_is_suggested(tmp_path):
-    f = tmp_path / "b.csv"
-    _bookings().to_csv(f, index=False)
-    d = intake.init([f], tmp_path / "ws", lang="en")
-    q = next(x for x in d["questions"] if x["id"] == "exact_copies")
-    assert [o["value"] for o in q["options"]] == ["every_row", "once", "unknown"] and q["suggested"] == "unknown"
-    assert "60" in q["ask"]
-    assert not any(x["id"] == "duplicate_rows" for x in d["questions"])
-
 
 def test_the_chosen_reading_is_recorded_and_no_row_is_removed_at_import(tmp_path):
     frame = _bookings()

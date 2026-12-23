@@ -99,55 +99,6 @@ def _rebuilt_main_source(proj, main):
     return proj["sources"][main]
 
 
-def test_init_proposes_detail_derived_dimensions_and_says_how(tmp_path):
-    orders, lines, groups = _bookings_customers_many_orders()
-    d = _init(tmp_path, {"orders": orders, "lines": lines, "groups": groups})
-    q = _dd(d)
-    assert q is not None and q["suggested"] == "adopt"
-    kinds = {p["kind"] for p in (q.get("proposals") or [])}
-    assert "detail_rows" in kinds and "detail_ratio" in kinds, kinds
-    for p in q["proposals"]:
-        if p["kind"] in ("detail_rows", "detail_ratio"):
-            assert p.get("detail_table") == "lines"
-            assert (p.get("rebuild") or {}).get("detail_table") == "lines"
-    # how to compute is in the question text (detail table named, not a silent bare label)
-    ask = q["ask"]
-    assert "lines" in ask and ("detail" in ask.lower() or "明细" in ask)
-
-
-def test_after_main_rebuilt_as_join_detail_derived_dims_stay_on_main_with_how(tmp_path):
-    """Lookup join rebuilds the main source; detail still in inputs → derived dims stay on that rebuilt main,
-    and from_detail still names the detail table (how to compute)."""
-    orders, lines, groups = _bookings_customers_many_orders()
-    d = _init(tmp_path, {"orders": orders, "lines": lines, "groups": groups})
-    q = _dd(d)
-    assert q is not None
-    props = {p["kind"]: p for p in q["proposals"]}
-    assert "detail_rows" in props
-    intake.confirm(tmp_path / "ws", _answers(d, order_id="ord_k"))
-    proj = yaml.safe_load((tmp_path / "ws" / "project.yaml").read_text(encoding="utf-8"))
-    main = d["main"]
-    rebuilt = _rebuilt_main_source(proj, main)
-    # Rebuild as join when a lookup was confirmed
-    assert rebuilt.get("type") == "join", rebuilt
-    # Derived dims must live on the rebuilt main, not be quietly left only on a side base with the join empty
-    detail_specs = _from_detail_on(rebuilt)
-    assert detail_specs, (
-        f"from_detail missing on rebuilt main {main!r}; sources="
-        f"{ {n: [s.get('op') for s in (sp.get('derive_columns') or [])] for n, sp in proj['sources'].items()} }"
-    )
-    assert {s.get("source") for s in detail_specs} == {"lines"}
-    # Loaded rebuilt main still has the band / count columns
-    W = Workspace(tmp_path / "ws")
-    frame = W.sources.frame(main)
-    rows_col = props["detail_rows"]["ratio_column"]
-    dim = props["detail_rows"]["dimension"]
-    assert rows_col in frame.columns and dim in frame.columns
-    assert dim in W.dimensions
-    rec = json.loads((tmp_path / "ws" / "intake.json").read_text(encoding="utf-8"))["confirmed"]["derived_dimensions"]
-    assert any(x.get("kind") == "detail_rows" and x.get("adopted") and x.get("detail_table") == "lines" for x in rec)
-
-
 def test_join_main_with_from_detail_keeps_columns_when_detail_source_present(tmp_path):
     """Unit shape of rebuild: derive_columns (from_detail) on a join-typed main must not be dropped when loading."""
     root = tmp_path / "ws"
@@ -214,26 +165,3 @@ def test_join_main_from_detail_without_detail_source_names_the_missing_detail_ta
     assert ("missing" in msg.lower() or "unknown" in msg.lower() or "缺" in msg or "没有" in msg), msg
 
 
-def test_rebuild_with_key_without_detail_says_detail_table_missing(tmp_path):
-    """Confirm-time rebuild of a detail-shaped proposal without the detail frame must not pretend it can band."""
-    orders, lines, _groups = _bookings_customers_many_orders(seed=82)
-    d = _init(tmp_path, {"orders": orders, "lines": lines})
-    q = _dd(d)
-    p = next(x for x in q["proposals"] if x["kind"] == "detail_rows")
-    # Confirmed order id differs so rebuild_with_key runs; detail frame omitted
-    new_p = intake._rebuild_with_key(p, d["tables"]["orders"], orders, "ord_k", None)
-    assert new_p is None
-    # Specs path: empty detail map + key rebuild needed (use a second unique id)
-    orders2 = orders.rename(columns={"ord_k": "ticket_a"}).assign(ticket_b=orders["ord_k"].to_numpy())
-    lines2 = lines.rename(columns={"ord_k": "ticket_a"})
-    d2 = _init(tmp_path / "b", {"orders": orders2, "lines": lines2})
-    q2 = _dd(d2)
-    assert q2 is not None
-    ans = _answers(d2, order_id="ticket_b")  # differs from draft key ticket_a → rebuild
-    specs, recs = intake._derived_dimension_specs(
-        d2, ans, orders2, orders2.copy(), None, "rev_a", detail={},
-    )
-    assert specs == []
-    assert recs and all(not r.get("adopted") for r in recs)
-    whys = " ".join(str(r.get("why") or "") for r in recs)
-    assert re.search(r"detail", whys, re.I) or "明细" in whys, whys

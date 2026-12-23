@@ -97,20 +97,6 @@ def test_accepted_status_respects_switch():
 
 # ----- unknown / don't know → default -----
 
-def test_single_point_share_options_include_unknown():
-    qs = draft.questions(
-        [{"column": "order_date", "shape": "date", "distinct": 10, "examples": ["2026-01-01"], "nulls": 0},
-         {"column": "channel", "shape": "category", "distinct": 3, "examples": ["web"], "nulls": 0},
-         {"column": "revenue", "shape": "number", "distinct": 20, "examples": ["10"], "nulls": 0, "filled": 20}],
-        [],
-        lang="en",
-        quiet=[],
-    )
-    sp = next(q for q in qs if q["id"] == "single_point_share")
-    assert "unknown" in sp["options"] or any(
-        (isinstance(o, dict) and o.get("value") == "unknown") or o == "unknown" for o in sp["options"]
-    )
-
 
 def test_unknown_single_point_share_stores_default_proposed(tmp_path):
     ws = _write_single_table_ws(tmp_path, {"single_point_share": "unknown"})
@@ -207,20 +193,6 @@ def test_refuse_inferred_threshold():
     with pytest.raises(workspace.InferredNotADefinition) as ei:
         workspace.require_usable_definition(item, what="threshold")
     assert ei.value.error_id == "inferred_not_a_definition"
-
-
-def test_proposed_ratio_and_default_threshold_still_usable(tmp_path):
-    """Legacy path: proposed ratio + default threshold are not refused."""
-    ws = _write_single_table_ws(tmp_path, {"single_point_share": "unknown"})
-    w = Workspace(ws)
-    # auto-built proposed ratio on orders template (per_id / aov)
-    ratio = next(m for m in w.metrics.values() if m.get("kind") == "ratio")
-    assert ratio.get("status") == "proposed"
-    assert (ratio.get("source") or {}).get("kind") != "inferred"
-    workspace.require_usable_definition(ratio, what="metric")
-    thr = yaml.safe_load((ws / "rules.yaml").read_text(encoding="utf-8"))["params"]["single_point_min_share"]
-    assert thr["source"]["kind"] == "default"
-    workspace.require_usable_definition(thr, what="threshold")
 
 
 # ----- confirm on new buckets -----

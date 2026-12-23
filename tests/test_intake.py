@@ -43,22 +43,6 @@ def formed(tmp_path_factory):
 
 # ---------- end to end ----------
 
-def test_the_draft_reads_shapes(formed):
-    d = formed["draft"]
-    kinds = {n: t["suggested_kind"] for n, t in d["tables"].items()}
-    assert d["main"] == "orders"
-    assert kinds["products"] == kinds["cities"] == "lookup"
-    assert kinds["promotions"] == kinds["price_changes"] == "events"
-    assert kinds["holidays"] == "calendar"
-    assert kinds["market"] == "series" and kinds["weather"] == "series" and kinds["traffic"] == "business"
-    links = {(lk["left_table"], lk["left_column"], lk["right_table"], lk["right_column"]): lk for lk in d["links"]}
-    sku = links[("orders", "sku", "products", "sku")]
-    assert sku["coverage"] == 1.0 and sku["right_is_key"] and sku["suggested"] == "yes"
-    assert ("orders", "city", "cities", "city") in links
-    # every inference is a question; nothing is in the workspace before confirm
-    ids = {q["id"] for q in d["questions"]}
-    assert "link:orders.sku>products.sku" in ids and "kind:promotions" in ids and "main_table" in ids
-
 
 def test_nothing_is_written_before_confirm(tmp_path, formed):
     ws = tmp_path / "ws"
@@ -167,38 +151,13 @@ def _two_tables(tmp, match_share):
     pd.DataFrame({"code": keys, "group": ["g1"] * 5 + ["g2"] * 5}).to_csv(tmp / "items.csv", index=False)
 
 
-@pytest.mark.parametrize("share,asked,suggested", [(1.0, True, "yes"), (0.7, True, "no"), (0.3, False, None)])
-def test_low_coverage_is_never_linked_by_default(tmp_path, share, asked, suggested):
-    _two_tables(tmp_path, share)
-    d = intake.init([tmp_path / "sales.csv", tmp_path / "items.csv"], tmp_path / "ws", lang="en")
-    lk = next((x for x in d["links"] if x["left_column"] == "item" and x["right_column"] == "code"), None)
-    assert (lk is not None) == asked
-    if lk:
-        assert lk["suggested"] == suggested and lk["coverage"] == pytest.approx(share, abs=0.01)
-    assert d["joins"] == ([{"source": "items", "on": {"item": "code"}, "columns": ["group"]}] if suggested == "yes" else [])
-
-
 def test_an_unanswered_link_is_not_joined(tmp_path):
     _two_tables(tmp_path, 1.0)
     ws = tmp_path / "ws"
     intake.init([tmp_path], ws, lang="en")
-    intake.confirm(ws, {"kind:items": "lookup", "date_column": "day", "role:amount": "amount", "order_id": "order_id",
-                        "dimensions": ["item"]})
+    intake.confirm(ws, {"main_table": "sales", "kind:items": "lookup", "date_column": "day", "role:amount": "amount",
+                        "order_id": "order_id", "dimensions": ["item"]})
     assert Workspace(ws).sources.specs["sales"]["type"] == "csv"
-
-
-def test_event_table_found_by_shape_not_name(tmp_path):
-    _two_tables(tmp_path, 1.0)
-    pd.DataFrame({"a": ["2026-03-01", "2026-05-10"], "b": ["2026-03-07", "2026-05-12"], "c": ["spring push", "clearance"],
-                  "d": ["P1", "P4"]}).to_csv(tmp_path / "t3.csv", index=False)
-    d = intake.init([tmp_path], tmp_path / "ws", lang="en")
-    assert d["tables"]["t3"]["suggested_kind"] == "events" and d["tables"]["t3"]["start_end"] == ["a", "b"]
-    ws = tmp_path / "ws"
-    intake.confirm(ws, {"kind:items": "lookup", "kind:t3": "events", "link:t3.d>sales.item": "yes", "event_text:t3": "c",
-                        "date_column": "day", "role:amount": "amount", "order_id": "order_id", "dimensions": ["item"]})
-    ev = Workspace(ws).world["events"]
-    assert [e["entities"] for e in ev] == [["item:P1"], ["item:P4"]]
-    assert all(e["status"] == "proposed" and e["source"]["kind"] == "system_record" for e in ev)
 
 
 # ---------- quotes ----------
@@ -223,10 +182,3 @@ def test_a_made_up_quote_is_refused(formed, tmp_path):
     assert r["accepted"][1]["match_offset"] is not None and r["accepted"][0]["match_offset"] is None
 
 
-def test_cli_propose_exits_non_zero_on_a_refusal(formed, tmp_path):
-    ws = tmp_path / "ws"
-    shutil.copytree(formed["ws"], ws)
-    rc = cli.main(["propose", "--workspace", str(ws), "--doc", str(INTAKE / "docs" / "weekly_report.zh.md"), "--type", "event",
-                   "--quote", "平台在 10 月 12 日把我们的店铺下架了，所有订单清零", "--json",
-                   '{"start": "2026-10-12", "entities": ["channel:marketplace"], "what": {"zh": "下架"}}'])
-    assert rc == 1

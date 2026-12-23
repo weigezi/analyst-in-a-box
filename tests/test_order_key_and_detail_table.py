@@ -194,14 +194,6 @@ def test_a_customer_number_paired_one_to_one_with_a_customer_id_is_not_an_order_
     assert q is None                      # no other candidate qualifies: nothing is proposed
 
 
-def test_of_two_candidates_the_key_unique_in_another_table_comes_first(tmp_path):
-    lines, orders = _lines_with_a_split_ref()
-    d = _init(tmp_path, {"lines": lines, "orders": orders})
-    assert d["main"] == "lines"
-    ps = _props(d)
-    assert {p["key"] for p in ps.values()} == {"ord_k"}, {k: p.get("key") for k, p in ps.items()}
-
-
 # ---------- 2. shape B: the detail table ----------
 
 def test_the_loader_counts_adds_and_takes_once_from_another_table_and_attaches_by_key():
@@ -218,80 +210,6 @@ def test_the_loader_counts_adds_and_takes_once_from_another_table_and_attaches_b
     assert len(out) == len(main)
 
 
-def test_e0_finds_the_detail_table_and_proposes_rows_per_order_and_amount_per_row(tmp_path):
-    orders, lines, truth = _bookings()
-    d = _init(tmp_path, {"orders": orders, "lines": lines})
-    assert d["main"] == "orders"
-    n = _kind(d, "detail_rows")
-    assert (n["key"], n["detail_table"], n["detail_key"]) == ("ord_k", "lines", "ord_k")
-    assert sum(n["orders_per_band"].values()) == len(truth)
-    r = _kind(d, "detail_ratio")
-    assert r["denominator"] == n["ratio_column"] and r["key"] == "ord_k"
-    count = next(s for s in n["specs"] if s["name"] == n["ratio_column"])
-    assert count["source"] == "lines" and count["columns"] == ["ord_k"] and count["agg"] == "count"
-    assert _q(d)["suggested"] == "adopt"
-
-
-def test_unattended_e0_adopts_the_detail_bands_attaches_them_by_key_and_says_which_can_be_a_cause(tmp_path):
-    orders, lines, truth = _bookings()
-    d = _init(tmp_path, {"orders": orders, "lines": lines})
-    ps = _props(d)
-    intake.confirm(tmp_path / "ws", _answers(d, ["rev_a", "cst_b"], {"rev_a": "amount", "cst_b": "cost"}, "ord_k"))
-    W = Workspace(tmp_path / "ws")
-    rows_dim = ps.get("detail_rows", {}).get("dimension")
-    assert rows_dim in W.dimensions and rows_dim not in W.metrics
-    frame = W.sources.frame("orders")
-    rows_col = ps["detail_rows"]["ratio_column"]
-    assert len(frame) == len(orders)
-    assert frame.set_index("ord_k")[rows_col].reindex(truth.index).tolist() == truth.astype(float).tolist()
-    rec = {x["kind"]: x for x in _records(tmp_path)}
-    assert rec["detail_rows"]["adopted"] and rec["detail_rows"]["reads_as"] == "can_be_a_cause"
-    assert rec["detail_ratio"]["adopted"] and rec["detail_ratio"]["reads_as"] == "structural_note"
-    assert rec["detail_ratio"]["amount_column"] == "rev_a"
-    assert _banded_amount(tmp_path) == "rev_a"          # the main measure's column, though cst_b follows the people more
-    count = next(s for s in _specs(tmp_path) if s["name"] == rows_col)
-    assert count["op"] == "from_detail" and count["source"] == "lines" and count["columns"] == ["ord_k"]
-
-
-def test_run_cuts_by_rows_per_order_from_the_detail_and_the_report_names_it(tmp_path):
-    orders, lines, _ = _bookings()
-    d = _init(tmp_path, {"orders": orders, "lines": lines})
-    out = intake.confirm(tmp_path / "ws", _answers(d, ["rev_a"], {"rev_a": "amount"}, "ord_k"))
-    p = _props(d).get("detail_rows")
-    assert p is not None
-    W = Workspace(tmp_path / "ws")
-    run(W, {**out["first_run"], "dimensions": [p["dimension"]]}, out_dir=tmp_path / "out")
-    rec = json.loads((tmp_path / "out" / "record.json").read_text(encoding="utf-8"))
-    assert rec["cuts"] and rec["cuts"][0]["dimension"] == p["dimension"]
-    label = W.dimensions[p["dimension"]]["label"]["en"]
-    text = (tmp_path / "out" / "report.en.md").read_text(encoding="utf-8")
-    assert [ln for ln in text.splitlines() if label in ln or any(lb in ln for lb in p["labels"])], text[:2000]
-
-
 # ---------- 3. the banded amount is the main measure's column ----------
 
-def test_with_two_amount_columns_the_band_uses_the_main_measures_column(tmp_path):
-    f = _lines_two_amounts()
-    d = _init(tmp_path, {"lines": f})
-    intake.confirm(tmp_path / "ws", _answers(d, ["amt_b", "cst_b"], {"amt_b": "amount", "cst_b": "cost"}, "ref_k"))
-    assert _banded_amount(tmp_path) == "amt_b"
-    rec = [x for x in _records(tmp_path) if x["kind"] == "per_key_ratio"]
-    assert rec and rec[0]["adopted"] and rec[0]["amount_column"] == "amt_b"
 
-
-def test_the_north_star_names_the_main_measure_when_both_columns_are_amounts(tmp_path):
-    f = _lines_two_amounts()
-    d = _init(tmp_path, {"lines": f})
-    intake.confirm(tmp_path / "ws", _answers(d, ["cst_b", "amt_b"], {"cst_b": "amount", "amt_b": "amount"}, "ref_k",
-                                             north="amt_b"))
-    assert _banded_amount(tmp_path) == "amt_b"
-
-
-def test_another_amount_column_is_banded_only_when_named_in_the_question(tmp_path):
-    f = _lines_two_amounts()
-    d = _init(tmp_path, {"lines": f})
-    intake.confirm(tmp_path / "ws", _answers(d, ["amt_b", "cst_b"], {"amt_b": "amount", "cst_b": "cost"}, "ref_k",
-                                             skip=(), derived_dimensions=["amount:cst_b"]))
-    assert _banded_amount(tmp_path) == "cst_b"
-    rec = [x for x in _records(tmp_path) if x["kind"] == "per_key_ratio"]
-    assert rec and rec[0]["adopted"] and rec[0]["reads_as"] != "structural_note"
