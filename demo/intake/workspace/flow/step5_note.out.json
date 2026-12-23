@@ -2,5 +2,5 @@
  "ok": true,
  "stored": 2,
  "missing_paths": [],
- "world": "/workspace/aib-dev/采集与口径/wt-runintake/demo/intake/workspace/world.yaml"
+ "world": "world.yaml"
 }
