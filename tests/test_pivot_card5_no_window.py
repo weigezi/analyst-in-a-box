@@ -15,7 +15,7 @@ import pytest
 from aib import draft, intake
 
 DRAFT_SRC = Path(draft.__file__).read_text(encoding="utf-8")
-RANGE_KEYS = {"metric", "source", "date_column", "first", "last"}
+RANGE_KEYS = {"metric", "source", "date_column", "first", "last", "unparsed_count", "unparsed_examples"}
 
 
 def _daily(first="2024-01-01", days=500):
@@ -101,3 +101,54 @@ def test_intake_confirm_without_a_named_number_has_no_range(tmp_path):
     intake.init([folder], ws, lang="en")
     out = intake.confirm(ws, {"main_table": "shop", "date_column": "sold_on", "dimensions": ["region"]})
     assert out["date_range"] is None and "first_run" not in out
+
+
+def test_available_range_reports_unreadable_dates_as_evidence_without_blocking(tmp_path):
+    """Unreadable dates are counted and sampled as evidence — never silently ignored and never blocking."""
+    csv_path = tmp_path / "dirty_orders.csv"
+    pd.DataFrame({
+        "sold_on": ["2025-02-01", "not-a-date", "2025-02-05", "TBD", "2025-02-10", "not-a-date"],
+        "amount": [10.0, 20.0, 30.0, 40.0, 50.0, 60.0],
+        "region": ["N", "S", "N", "S", "N", "S"],
+    }).to_csv(csv_path, index=False)
+    ws = tmp_path / "ws"
+    draft.init(csv_path, ws, lang="en")
+    out = draft.confirm(ws, {"date_column": "sold_on", "role:amount": "amount", "dimensions": ["region"]})
+    ar = out["date_range"]
+    assert ar["first"] == "2025-02-01"
+    assert ar["last"] == "2025-02-10"
+    assert ar["unparsed_count"] == 3
+    assert set(ar["unparsed_examples"]) == {"not-a-date", "TBD"}
+
+
+def test_available_range_clean_dates_reports_zero_unparsed(tmp_path):
+    csv_path = tmp_path / "clean_orders.csv"
+    pd.DataFrame({
+        "sold_on": ["2025-03-01", "2025-03-02", "2025-03-03"],
+        "amount": [10.0, 20.0, 30.0],
+        "region": ["N", "S", "N"],
+    }).to_csv(csv_path, index=False)
+    ws = tmp_path / "ws"
+    draft.init(csv_path, ws, lang="en")
+    out = draft.confirm(ws, {"date_column": "sold_on", "role:amount": "amount", "dimensions": ["region"]})
+    ar = out["date_range"]
+    assert ar["first"] == "2025-03-01"
+    assert ar["last"] == "2025-03-03"
+    assert ar["unparsed_count"] == 0
+    assert ar["unparsed_examples"] == []
+
+
+def test_available_range_all_unreadable_dates_returns_evidence_without_raising(tmp_path):
+    csv_path = tmp_path / "all_bad_dates.csv"
+    pd.DataFrame({
+        "sold_on": ["bad1", "bad2", "bad3"],
+        "amount": [10.0, 20.0, 30.0],
+        "region": ["N", "S", "N"],
+    }).to_csv(csv_path, index=False)
+    ws = tmp_path / "ws"
+    draft.init(csv_path, ws, lang="en")
+    out = draft.confirm(ws, {"date_column": "sold_on", "role:amount": "amount", "dimensions": ["region"]})
+    ar = out["date_range"]
+    assert ar["first"] is None and ar["last"] is None
+    assert ar["unparsed_count"] == 3
+    assert set(ar["unparsed_examples"]) == {"bad1", "bad2", "bad3"}

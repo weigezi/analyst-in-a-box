@@ -486,4 +486,7 @@ def available_range(workspace, metric) -> dict:
     dates = w.sources.frame(m["source"])[m["date"]]
     lo, hi = dates.min(), dates.max()
     iso = lambda x: None if pd.isna(x) else x.date().isoformat()  # noqa: E731
-    return {"metric": metric, "source": m["source"], "date_column": m["date"], "first": iso(lo), "last": iso(hi)}
+    ev = (getattr(w.sources, "_date_evidence", None) or {}).get(m["source"], {}).get(m["date"], {})
+    return {"metric": metric, "source": m["source"], "date_column": m["date"], "first": iso(lo), "last": iso(hi),
+            "unparsed_count": int(ev.get("unparsed_count", 0)),
+            "unparsed_examples": list(ev.get("unparsed_samples", []))}

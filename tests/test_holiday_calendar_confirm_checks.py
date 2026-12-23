@@ -200,8 +200,9 @@ def test_date_only_calendar_without_a_name_column_names_the_missing_answer(tmp_p
     ws = tmp_path / "ws"
     answers = _base_answers("holidays")
     answers.pop("event_text:holidays", None)
-    with pytest.raises(ValueError, match="event_text:holidays"):
+    with pytest.raises(ValueError, match="missing answer: event_text:holidays") as exc_info:
         intake.confirm(ws, answers)
+    assert type(exc_info.value) is ValueError  # plain missing-answer ValueError, not legacy NeedsAnswers
     assert not _external_has_calendar(ws, "holidays")
 
 
