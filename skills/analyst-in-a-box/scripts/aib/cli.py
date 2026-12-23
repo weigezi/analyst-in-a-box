@@ -294,15 +294,16 @@ def cmd_calc(a):
     """Fixed-header calculator entry. Format errors print one line and exit 2."""
     params = {}
     if a.kind == "ratio":
-        # --mode and --relative/--absolute are required flags (operator defaults exposed explicitly).
-        params["mode"] = a.mode
-        params["relative"] = False if a.absolute else True
+        # --mode and --relative/--absolute must be passed (no hidden default); calc names what is missing.
+        params["mode"] = getattr(a, "mode", None)
+        if getattr(a, "absolute", False):
+            params["relative"] = False
+        elif getattr(a, "relative_flag", False):
+            params["relative"] = True
+        else:
+            params["relative"] = None
     if a.kind == "multiply":
-        method = getattr(a, "method", None)
-        if method is None:
-            print("missing required parameter: method", file=sys.stderr)
-            return 2
-        params["method"] = method
+        params["method"] = getattr(a, "method", None)
     try:
         rows = calc._load_table(a.input)
         result = calc.run_kind(a.kind, rows, **params)
@@ -478,17 +479,18 @@ def _main(argv):
         sp = calc_sub.add_parser(kind, help=help_text)
         sp.add_argument("--input", required=True, help="CSV file or JSON list of row objects")
         if kind == "ratio":
-            sp.add_argument("--mode", required=True, choices=["three_term", "two_term"],
-                            help="operator mode (no silent default; caller must pass)")
-            rel = sp.add_mutually_exclusive_group(required=True)
+            # Not argparse-required / choices: calc reports a missing or unknown value as a fixed Chinese sentence (exit 2).
+            sp.add_argument("--mode", default=None,
+                            help="three_term | two_term (required; no silent default)")
+            rel = sp.add_mutually_exclusive_group()
             rel.add_argument("--relative", dest="relative_flag", action="store_true",
                              help="relative structure (operator default when used via ops directly)")
             rel.add_argument("--absolute", action="store_true",
                              help="absolute structure (relative=False)")
         if kind == "multiply":
-            # No default: missing --method is a format-style error (exit 2) from cmd_calc.
-            sp.add_argument("--method", choices=["auto", "lmdi", "shapley"], default=None,
-                            help="decomposition method (required; no silent default)")
+            # No default: missing or unknown --method is a Chinese format error (exit 2) from calc.
+            sp.add_argument("--method", default=None,
+                            help="auto | lmdi | shapley (required; no silent default; auto is resolved by ops: lmdi if every factor is positive, else shapley)")
         sp.set_defaults(fn=cmd_calc)
     a = ap.parse_args(argv)
     return a.fn(a) or 0
