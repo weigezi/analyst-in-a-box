@@ -45,6 +45,8 @@ def _workspace(tmp_path: Path, lang: str, approval=None, *, with_approval: bool 
 
 
 def _visible(html: str) -> str:
+    """The page's own words: the stored text (the <pre> blocks) is left out, because a stored value may contain any words."""
+    html = re.sub(r'<pre class="kn-pre">.*?</pre>', " ", html, flags=re.S)
     return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", html))
 
 
