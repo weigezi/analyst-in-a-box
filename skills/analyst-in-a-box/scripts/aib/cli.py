@@ -385,7 +385,7 @@ def _main(argv):
     p = check_subs.add_parser("every-decomposition-closes", help="got/want/gap/closed for decomposition rows")
     _add_check_input_args(p)
     p.set_defaults(fn=cmd_check_every_decomposition_closes)
-    p = check_subs.add_parser("contribution-shares", help="shares sum to 100%")
+    p = check_subs.add_parser("contribution-shares", help="shares sum to 100%%")
     _add_check_input_args(p)
     p.set_defaults(fn=cmd_check_contribution_shares)
     p = check_subs.add_parser("segments-add-up", help="group sums vs expected totals")
