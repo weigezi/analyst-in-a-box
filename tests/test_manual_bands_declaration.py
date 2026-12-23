@@ -109,7 +109,9 @@ def test_the_same_works_on_a_workspace_that_intake_wrote(tmp_path):
     (root / "model.yaml").write_text(yaml.safe_dump(model, allow_unicode=True, sort_keys=False), encoding="utf-8")
     W = Workspace(root)
     assert all_problems(W) == []
-    s = run(W, {**out["first_run"], "dimensions": ["amt_b_band"]}, out_dir=tmp_path / "out")
+    hi = out["date_range"]["last"]
+    cur = [(pd.Timestamp(hi) - pd.Timedelta(days=6)).strftime("%Y-%m-%d"), hi]
+    s = run(W, {"metric": out["north_star"], "current": cur, "base": "pop", "dimensions": ["amt_b_band"]}, out_dir=tmp_path / "out")
     assert s["cuts"] and s["cuts"][0]["dimension"] == "amt_b_band" and not s["errors"]
 
 

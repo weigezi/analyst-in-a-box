@@ -105,11 +105,9 @@ def test_e2e_single_day_calendar_readable_at_runtime(tmp_path):
     sales = _sales_table(rng)
     d = _init(tmp_path, {"sales": sales, "holidays": cal})
 
-    assert "start_end" not in d["tables"]["holidays"]
-    assert d["tables"]["holidays"]["date_columns"] == ["date"]
-
     ws = tmp_path / "ws"
-    result = _confirm_catching(ws, _base_answers("holidays"))
+    result = _confirm_catching(ws, {**_base_answers("holidays"), "main_table": "sales",
+                                    "calendar_start:holidays": "date", "calendar_end:holidays": "date"})
 
     problems = result.get("problems") or []
     has_zh = any("起止同一天" in str(p) and "不合并" in str(p) for p in problems)

@@ -26,7 +26,7 @@ def public_run(tmp_path_factory):
     draft.init(data, ws, lang="zh")
     answers = yaml.safe_load((PUBLIC / "answers.yaml").read_text(encoding="utf-8"))
     out = draft.confirm(ws, answers)
-    s = run(ws, {**out["first_run"], "current": ["2011-10-03", "2011-10-09"], "base": "pop",
+    s = run(ws, {"metric": out["north_star"], "current": ["2011-10-03", "2011-10-09"], "base": "pop",
                  "question": "2011年10月3日那一周营收为什么变了？", "id": "rev-oct"}, out_dir=tmp / "run")
     return s, tmp / "run", Workspace(ws)
 

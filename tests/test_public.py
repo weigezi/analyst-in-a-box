@@ -25,7 +25,7 @@ def test_public_data_runs_through_first_use(tmp_path):
     out = draft.confirm(ws_dir, answers)
     ws = Workspace(ws_dir)
     assert all_problems(ws) == []
-    s = run(ws, out["first_run"], out_dir=tmp_path / "first")
+    s = run(ws, {"metric": out["north_star"], "current": ["2011-11-28", "2011-12-04"], "base": "pop"}, out_dir=tmp_path / "first")
     assert not s["blocked"], [c for c in s["checks"] if not c["pass"]]
     assert s["cuts"] and all(c["result"]["closed"] for c in s["cuts"])
     assert (tmp_path / "first" / "report.en.md").exists()

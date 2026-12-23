@@ -116,7 +116,8 @@ def test_public_quiet_week_marks_p3_empty(tmp_path):
     ws = tmp_path / "ws"
     draft.init(data, ws, lang="zh")
     answers = yaml.safe_load((public / "answers.yaml").read_text(encoding="utf-8"))
-    first = draft.confirm(ws, answers)["first_run"]
+    draft.confirm(ws, answers)
+    first = {"metric": "revenue", "current": ["2011-11-28", "2011-12-04"], "base": "pop"}  # the caller names the window
     s = run(ws, {**first, "current": ["2011-10-03", "2011-10-09"], "base": "pop", "id": "quiet"},
             out_dir=tmp_path / "out")
     assert s["slots"] == []

@@ -126,7 +126,8 @@ def public_workspace(tmp_path_factory):
     d.mkdir(parents=True)
     shutil.copy(src, d / src.name)
     draft.init(d / src.name, d / "ws", lang="zh")
-    first = draft.confirm(d / "ws", answers)["first_run"]
+    draft.confirm(d / "ws", answers)
+    first = {"metric": "revenue", "current": ["2011-11-28", "2011-12-04"], "base": "pop"}  # the caller names the window
     return Workspace(d / "ws"), first
 
 
