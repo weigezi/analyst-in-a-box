@@ -249,6 +249,39 @@ def test_page_has_no_script_tag_when_charts_drawn_by_the_tool_are_inlined():
         assert not re.search(r"\son\w+\s*=", html)
 
 
+SUSPECT_NOTE_MD = (
+    "# Neutral weekly note\n\n"
+    "Data note: the workspace data was marked suspect (quality: suspect). The report is still produced.\n\n"
+    "## Section one\n\nThe measure moved by 3.0 points; the note above does not change it.\n\n"
+    "## Section two\n\nA second paragraph that must survive untouched.\n"
+)
+
+
+def test_page_is_still_built_with_the_markdown_passed_through_when_data_is_marked_suspect():
+    """The workspace data marked suspect does not stop the page: nothing is withheld, shortened or rewritten."""
+    suspect_check = dict(UNMATCHED_CHECK, quality="suspect")
+    for lang in ("zh", "en"):
+        plain = reportpage.render_report_html(title="Neutral", markdown=SUSPECT_NOTE_MD, checks=[MATCHED_CHECK], lang=lang)
+        suspect = reportpage.render_report_html(title="Neutral", markdown=SUSPECT_NOTE_MD, checks=[suspect_check], lang=lang)
+        assert suspect["missing_columns"] == []
+        html = suspect["html"]
+        assert html and "<html" in html.lower()
+        # every sentence the AI wrote is in the page as written
+        for sentence in (
+            "Data note: the workspace data was marked suspect (quality: suspect). The report is still produced.",
+            "The measure moved by 3.0 points; the note above does not change it.",
+            "A second paragraph that must survive untouched.",
+        ):
+            assert sentence in html
+        assert html.count("<h2") == plain["html"].count("<h2")  # same sections as a page with clean data
+        assert "Section one" in html and "Section two" in html
+        # the failed check row is shown, with its extra field as key=value
+        assert "parts_add_up" in html and "quality=suspect" in html
+        # no banner, no yellow tag, no "blocked" wording added by the packer
+        _assert_no_banners(html)
+        assert "blocked" not in html.lower().replace("blocked_banner", "")
+
+
 def test_html_has_no_remote_resources_and_can_stand_alone(tmp_path):
     html = _page()["html"]
     assert not re.search(r"""(?:src|href)\s*=\s*["']?(?:https?:)?//""", html)
