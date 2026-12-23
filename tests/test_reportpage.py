@@ -15,20 +15,24 @@ HISTORY = [
 ]
 
 MATCHED_CHECK = {
-    "check_name": "parts_add_up",
-    "expected": 10.0,
-    "actual": 10.0,
-    "diff": 0.0,
-    "matched": True,
+    "check": "parts_add_up",
+    "got": 10.0,
+    "want": 10.0,
+    "gap": 0.0,
+    "closed": True,
 }
 
 UNMATCHED_CHECK = {
-    "check_name": "parts_add_up",
-    "expected": 10.0,
-    "actual": 7.5,
-    "diff": 2.5,
-    "matched": False,
+    "check": "parts_add_up",
+    "got": 7.5,
+    "want": 10.0,
+    "gap": -2.5,
+    "closed": False,
 }
+
+CHART_CHECK = {"check": "main-chart", "got": 120.0, "want": 125.0, "gap": -5.0, "closed": False}
+NAN_CHECK = {"check": "nan-case", "got": float("nan"), "want": 125.0, "gap": float("nan"), "closed": False}
+OLD_NAME_CHECK = {"check_name": "parts_add_up", "expected": 10.0, "actual": 7.5, "diff": 2.5, "matched": False}
 
 TINY_SVG = (
     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10">'
@@ -222,18 +226,58 @@ def test_render_report_html_missing_markdown_returns_missing_columns():
     assert out.get("embedded_svgs", 0) == 0
 
 
-def test_checks_missing_check_name_returns_missing_columns():
-    row = {"expected": 1.0, "actual": 1.0, "diff": 0.0, "matched": True}
+def test_checks_missing_check_returns_missing_columns():
+    row = {"got": 1.0, "want": 1.0, "gap": 0.0, "closed": True}
     out = _page(checks=[row])
-    assert "check_name" in out["missing_columns"]
+    assert "check" in out["missing_columns"]
     assert out.get("html", "") == ""
 
 
-def test_checks_missing_matched_returns_missing_columns():
-    row = {"check_name": "parts_add_up", "expected": 1.0, "actual": 1.0, "diff": 0.0}
+def test_checks_missing_closed_returns_missing_columns():
+    row = {"check": "parts_add_up", "got": 1.0, "want": 1.0, "gap": 0.0}
     out = _page(checks=[row])
-    assert "matched" in out["missing_columns"]
+    assert "closed" in out["missing_columns"]
     assert out.get("html", "") == ""
+
+
+def test_checks_each_of_the_five_columns_is_required():
+    full = {"check": "parts_add_up", "got": 1.0, "want": 1.0, "gap": 0.0, "closed": True}
+    for col in ("check", "got", "want", "gap", "closed"):
+        row = {k: v for k, v in full.items() if k != col}
+        out = _page(checks=[row])
+        assert out["missing_columns"] == [col], col
+        assert out.get("html", "") == ""
+
+
+def test_checks_with_the_old_field_names_are_refused_not_translated():
+    out = _page(checks=[OLD_NAME_CHECK])
+    assert out["missing_columns"] == ["check", "got", "want", "gap", "closed"]
+    assert out.get("html", "") == ""
+
+
+def test_open_check_row_is_shown_as_given_with_got_want_gap():
+    out = _page(checks=[CHART_CHECK])
+    assert out["missing_columns"] == []
+    html = out["html"]
+    assert "main-chart" in html
+    for shown in ("120.0", "125.0", "-5.0"):
+        assert shown in html
+    _assert_no_banners(html)
+
+
+def test_nan_in_got_or_gap_is_written_as_NaN():
+    html = _page(checks=[NAN_CHECK])["html"]
+    assert html.count(">NaN<") == 2
+    assert "nan" not in html.replace("NaN", "").replace("nan-case", "").lower()
+
+
+def test_other_fields_are_shown_as_key_value_in_the_order_given():
+    row = dict(CHART_CHECK, labels="a|b", sum_base=10.0, closed_base=True)
+    html = _page(checks=[row])["html"]
+    first, second, third = (html.index(x) for x in ("labels=a|b", "sum_base=10.0", "closed_base=True"))
+    assert first < second < third
+    plain = _page(checks=[CHART_CHECK])["html"]
+    assert "sum_base=" not in plain and "labels=" not in plain
 
 
 def test_intake_empty_list_answer_counts_as_answered(tmp_path):
