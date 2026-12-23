@@ -21,6 +21,14 @@ from typing import Any
 from .ops.common import is_closed, safe_div
 from .params import positive_int_or_none
 
+# A note (never a change of any value) is put on the shares when |net change| is smaller than this share of the total
+# movement (the sum of every member's |value|): dividing by a net that small makes every share of net huge.
+NET_TINY_VS_MOVEMENT = 1e-6
+NOTE_NET_ZERO = "net change is 0, a share of it cannot be computed"
+NOTE_NET_TINY = "net change is tiny next to the total movement, so every share of net is huge"
+NOTE_VALUE_MISSING = "value is missing"
+NOTE_NO_MOVEMENT = "movement is 0, a share of it cannot be computed"
+
 
 def _value_field(result: dict) -> str:
     op = result.get("operator")
@@ -104,6 +112,30 @@ def moves_against_total(step: dict) -> bool:
     return float(share) < 0
 
 
+def _merged_item(x: dict, vf: str, net: float, net_note: str | None, step_movement: float) -> dict:
+    """One value that went into the merged step, with its own number.
+
+    share_of_net is value / net change. share_of_movement is |value| / the sum of |value| of the steps (the same
+    denominator the steps' own share_of_movement uses). A share that cannot be computed is None and says why in a
+    *_note field (never 0.0, which would read as "no contribution"); a missing value stays None."""
+    raw = x.get(vf)
+    item: dict[str, Any] = {"key": x.get("key"), "value": None if raw is None else float(raw)}
+    if raw is None:
+        item.update(share_of_net=None, share_of_movement=None,
+                    share_of_net_note=NOTE_VALUE_MISSING, share_of_movement_note=NOTE_VALUE_MISSING)
+        return item
+    val = float(raw)
+    item["share_of_net"] = safe_div(val, net) if net else None
+    if net_note:
+        item["share_of_net_note"] = net_note
+    if step_movement:
+        item["share_of_movement"] = safe_div(abs(val), step_movement)
+    else:
+        item["share_of_movement"] = None
+        item["share_of_movement_note"] = NOTE_NO_MOVEMENT
+    return item
+
+
 def contribution_steps(result: dict, *, dimension: str, keep: int | None = None,
                        filters: dict | None = None) -> dict[str, Any]:
     """Per-dimension detail waterfall (not the main conclusion).
@@ -144,12 +176,19 @@ def contribution_steps(result: dict, *, dimension: str, keep: int | None = None,
         net = (cur or 0.0) - (base or 0.0)
     else:
         net = math.fsum(float(x.get(vf) or 0.0) for x in segs)
-    steps[-1]["merged"] = [
-        {"key": x.get("key"), "value": float(x.get(vf) or 0.0),
-         "share_of_net": safe_div(float(x.get(vf) or 0.0), net) if net else 0.0}
-        for x in rest
-    ]
     _attach_share_of_net(steps, net)
+    movement = math.fsum(abs(float(x.get(vf) or 0.0)) for x in segs)
+    if not net:
+        net_note = NOTE_NET_ZERO
+    elif movement and abs(net) < NET_TINY_VS_MOVEMENT * movement:
+        net_note = NOTE_NET_TINY
+    else:
+        net_note = None
+    if net_note:
+        for s in steps:
+            s["share_of_net_note"] = net_note   # the values stay as they are; the note says how to read them
+    step_movement = math.fsum(abs(s["value"]) for s in steps)
+    steps[-1]["merged"] = [_merged_item(x, vf, net, net_note, step_movement) for x in rest]
     values = [s["value"] for s in steps]
     share_sum = math.fsum(s["share_of_net"] for s in steps)
     if result.get("operator") == "additive":
@@ -165,6 +204,8 @@ def contribution_steps(result: dict, *, dimension: str, keep: int | None = None,
         "base": base,
         "current": cur,
         "net_change": net,
+        "movement": movement,
+        "share_of_net_note": net_note,
         "steps": steps,
         "value_field": vf,
         "parts_closed": closed,

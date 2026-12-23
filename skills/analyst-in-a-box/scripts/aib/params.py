@@ -8,17 +8,22 @@ caller says what happens then (for a list of values: every value is kept).
 
 from __future__ import annotations
 
+import math
+import numbers
+
 
 class BadParam(ValueError):
     """A parameter the AI gave is not usable. str(exc) is one sentence naming the parameter and the value."""
 
 
 def positive_int_or_none(name: str, value):
-    """None stays None (not given). A positive whole number comes back as it is. Anything else raises BadParam.
-
-    A bool is not a number here, and neither is 2.5 or the text "10": the error shows the value as it was given."""
+    """None stays None (not given). A positive whole number comes back as an int: 3, numpy.int64(3) and the
+    integral float 3.0 all give 3. Anything else raises BadParam: a bool, text such as "10", 2.5, nan, inf, 0 or a
+    negative. The error shows the value as it was given."""
     if value is None:
         return None
-    if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+    if isinstance(value, bool) or not isinstance(value, numbers.Real):
         raise BadParam(f"参数 {name} 收到 {value!r}，需要正整数")
-    return value
+    if not math.isfinite(float(value)) or float(value) != int(value) or value < 1:
+        raise BadParam(f"参数 {name} 收到 {value!r}，需要正整数")
+    return int(value)
