@@ -34,16 +34,6 @@ def safe_div(a: float, b: float) -> float | None:
     return float(a) / float(b)
 
 
-def top_fields(rows: list, field: str) -> dict:
-    """rows sorted by |field| descending -> top1 key and the top segments' share of all movement."""
-    abs_sum = math.fsum(abs(r[field]) for r in rows)
-    out = {"top1_key": rows[0]["key"] if rows else None, "top1_abs_share": None, "top2_cum_abs_share": None}
-    if rows and abs_sum:
-        out["top1_abs_share"] = abs(rows[0][field]) / abs_sum
-        out["top2_cum_abs_share"] = math.fsum(abs(r[field]) for r in rows[:2]) / abs_sum
-    return out
-
-
 def key_str(key) -> str:
     if isinstance(key, tuple):
         return " / ".join(str(k) for k in key)

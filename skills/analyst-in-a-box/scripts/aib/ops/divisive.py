@@ -21,14 +21,13 @@ from __future__ import annotations
 
 import math
 
-from .common import closure_gap, is_closed, key_str, safe_div, share, top_fields
+from .common import closure_gap, is_closed, key_str, safe_div, share
 
 OUTPUT_FIELDS = (
-    "top1_key", "top1_abs_share", "top2_cum_abs_share",
     "rate_base", "rate_cur", "rate_delta", "mode",
     "structure_total", "rate_total", "interaction_total",
     "structure_share", "rate_share", "interaction_share",
-    "larger_effect", "closure_gap", "closed",
+    "closure_gap", "closed",
 )
 
 
@@ -84,11 +83,8 @@ def decompose(segments: dict, label: str = "", mode: str = "three_term", relativ
     S = math.fsum(r["structure"] for r in rows)
     RT = math.fsum(r["rate"] for r in rows)
     IX = math.fsum(r["interaction"] for r in rows)
-    larger = "structure" if abs(S) > abs(RT) else "rate" if abs(RT) > abs(S) else "tie"
     terms = [S, RT, IX]
-    top = top_fields(rows, "total")
     return {
-        **top,
         "operator": "divisive",
         "label": label,
         "mode": mode,
@@ -102,7 +98,6 @@ def decompose(segments: dict, label: str = "", mode: str = "three_term", relativ
         "structure_share": share(S, dR),
         "rate_share": share(RT, dR),
         "interaction_share": share(IX, dR),
-        "larger_effect": larger,
         "closure_gap": closure_gap(dR, terms),
         "closed": is_closed(dR, terms),
     }

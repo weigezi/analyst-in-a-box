@@ -15,7 +15,6 @@ from .common import closure_gap, is_closed, key_str, safe_div, share
 
 OUTPUT_FIELDS = (
     "total_base", "total_cur", "total_delta", "total_growth",
-    "top1_key", "top1_share", "top1_abs_share", "top2_cum_abs_share",
     "same_direction_share", "n_segments", "closure_gap", "closed",
 )
 
@@ -42,8 +41,6 @@ def decompose(segments: dict, label: str = "") -> dict:
     direction = 1 if total_delta > 0 else -1 if total_delta < 0 else 0
     same_dir = math.fsum(abs(r["delta"]) for r in rows if direction and r["delta"] * direction > 0)
 
-    top1 = rows[0] if rows else None
-    top2_abs = math.fsum(r["abs_share"] or 0.0 for r in rows[:2])
     return {
         "operator": "additive",
         "label": label,
@@ -52,10 +49,6 @@ def decompose(segments: dict, label: str = "") -> dict:
         "total_delta": total_delta,
         "total_growth": safe_div(total_delta, total_base),
         "segments": rows,
-        "top1_key": top1["key"] if top1 else None,
-        "top1_share": top1["share"] if top1 else None,
-        "top1_abs_share": top1["abs_share"] if top1 else None,
-        "top2_cum_abs_share": top2_abs if rows else None,
         "same_direction_share": safe_div(same_dir, abs_sum),
         "n_segments": len(rows),
         "closure_gap": closure_gap(total_delta, (r["delta"] for r in rows)),
