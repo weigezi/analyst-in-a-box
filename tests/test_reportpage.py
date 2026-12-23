@@ -7,6 +7,7 @@ import re
 from pathlib import Path
 
 from aib import netpage, reportpage
+from aib.run import fingerprint
 
 HISTORY = [
     {"period_label": "P-A", "change": 1.5},
@@ -278,6 +279,22 @@ def test_other_fields_are_shown_as_key_value_in_the_order_given():
     assert first < second < third
     plain = _page(checks=[CHART_CHECK])["html"]
     assert "sum_base=" not in plain and "labels=" not in plain
+
+
+def test_fingerprint_stable_without_created_at():
+    """Restored from the old file: run.fingerprint, not the page. A hand-built fictional record, no run."""
+    rec = {"config": {"metric": "m", "current": ["2026-01-05", "2026-01-11"]}, "cuts": [{"dimension": "d", "keys": ["a", "b"]}],
+           "created_at": "2026-02-01T08:00:00"}
+    fp = fingerprint(rec)
+    assert len(fp) == 12
+    rec["fingerprint"] = fp
+    assert fingerprint(rec) == fp  # the stored value does not feed back into itself
+    rec2 = dict(rec)
+    rec2["created_at"] = "1999-01-01T00:00:00"
+    assert fingerprint(rec2) == fp
+    rec3 = dict(rec)
+    rec3["cuts"] = [{"dimension": "d", "keys": ["a", "c"]}]
+    assert fingerprint(rec3) != fp  # content still counts
 
 
 def test_intake_empty_list_answer_counts_as_answered(tmp_path):
