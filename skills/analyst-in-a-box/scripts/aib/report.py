@@ -98,11 +98,11 @@ BLANK = {"en": "(blank)", "zh": "(空)"}
 
 
 def is_blank(key) -> bool:
-    """An empty cell or the word NULL: a row with no recorded value, not a group called NULL. Display only; the
-    group keeps its key, so no number and no grouping changes."""
+    """Only None, NaN, the empty string and a whitespace-only string are blank. Any other string, the word NULL
+    included, is a real value and is shown exactly as given. Display only; no number and no grouping changes."""
     if key is None or (isinstance(key, float) and key != key):
         return True
-    return str(key).strip().casefold() in ("", "null")
+    return str(key).strip() == ""
 
 
 def seg_label(ws, world, dim, key, lang):
