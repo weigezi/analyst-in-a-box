@@ -43,4 +43,6 @@ def test_answer_key_per_cut_larger_effect_is_not_verified_never_passed():
     assert ok is False
     assert "not_verified" in desc
     # Not counted in passed total
-    assert sum(1 for _, ok in rows if ok) == len(rows) - 1
+    nv_rows = [(d, ok) for d, ok in rows if d.startswith("[not_verified]")]
+    assert len(nv_rows) == 2 and all(ok is False for _, ok in nv_rows)
+    assert sum(1 for _, ok in rows if ok) == len(rows) - 2
