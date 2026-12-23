@@ -283,6 +283,19 @@ def check(ws: Workspace, state: dict | None, expectation: dict) -> tuple[bool | 
     return False, f"unknown expectation {e}"
 
 
+def regress_date_evidence(ws_root) -> dict:
+    """The rows_with_unparsed_date field for the regression expectations that compute a metric over a window
+    (scope_resolves_to_same_rows). Total 0 and no tables when no expectation reads a window."""
+    ws = Workspace(ws_root)
+    metrics = []
+    for path in sorted((Path(ws_root) / "regressions").glob("*.yaml")):
+        for e in _load(path).get("expect", []):
+            spec = e.get("scope_resolves_to_same_rows") if isinstance(e, dict) else None
+            if spec and spec.get("metric") in ws.metrics:
+                metrics.append(spec["metric"])
+    return ws.rows_with_unparsed_date(metrics=metrics)
+
+
 def regress(ws_root) -> list[dict]:
     """Replay regression expectations that do not need the retired run state machine."""
     ws = Workspace(ws_root)

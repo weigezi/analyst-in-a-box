@@ -180,7 +180,8 @@ def cmd_correct(a):
 def cmd_regress(a):
     rows = evolve.regress(a.workspace)
     not_run = sum(r.get("status") == "not_run" for r in rows)
-    _out({"passed": sum(bool(r["pass"]) for r in rows), "not_run": not_run, "total": len(rows), "rows": rows})
+    _out({"passed": sum(bool(r["pass"]) for r in rows), "not_run": not_run, "total": len(rows), "rows": rows,
+          "rows_with_unparsed_date": evolve.regress_date_evidence(a.workspace)})
     return 0 if all(r["pass"] for r in rows) else 1
 
 

@@ -8,6 +8,7 @@ import statistics
 
 import pandas as pd
 
+from . import date_evidence
 from .sources import to_dates
 from .windows import days
 from .workspace import AuxiliarySourceSkipped
@@ -264,7 +265,8 @@ def assess(ws, metric, base, cur, filters, holidays=frozenset(), metrics=None, p
             if key not in seen_skipped:
                 seen_skipped.add(key)
                 skipped_sources.append(entry)
-    return {"checks": checks, "notes": notes, "skipped_sources": skipped_sources}
+    return {"checks": checks, "notes": notes, "skipped_sources": skipped_sources,
+            date_evidence.FIELD: ws.rows_with_unparsed_date(metrics=metrics)}
 
 def _frame(ws, measure, w, filters):
     spec = ws.measures[measure]
@@ -537,4 +539,5 @@ def scope_facts(ws, s) -> dict:
                 if "checks" in s else {"ran": None, "note": "not computed: 'checks' missing in record"}
             ),
             "quality": {"ran": len(qc)},
-            "notes": len(s.get("quality", {}).get("notes", []))}
+            "notes": len(s.get("quality", {}).get("notes", [])),
+            date_evidence.FIELD: ws.rows_with_unparsed_date(measures=[x["name"] for x in measures])}

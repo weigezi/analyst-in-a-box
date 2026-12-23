@@ -7,7 +7,7 @@ from __future__ import annotations
 import datetime as dt
 import math
 
-from . import judge
+from . import date_evidence, judge
 from .sources import AGGS
 from .workspace import Workspace, label
 
@@ -241,6 +241,8 @@ def check(ws: Workspace, data_window: tuple | None = None) -> dict:
     evidence = world_evidence(ws)
     if data_window:
         evidence["identities"] = identity_evidence(ws, data_window)
+        in_identities = [x for i in ws.model.get("identities", []) for x in [i.get("left"), *(i.get("factors") or [])]]
+        evidence[date_evidence.FIELD] = ws.rows_with_unparsed_date(metrics=in_identities)
     return {"problems": all_problems(ws), "provenance": provenance_evidence(ws), "evidence": evidence}
 
 

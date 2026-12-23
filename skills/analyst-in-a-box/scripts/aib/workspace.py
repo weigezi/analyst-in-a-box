@@ -651,6 +651,12 @@ class Workspace:
                 self._unique.clear()
         return cm()
 
+    def rows_with_unparsed_date(self, *, metrics=(), measures=(), sources=(), external=()) -> dict:
+        """Evidence: rows of the tables behind these metrics whose date cannot be read, so no date window can include them
+        (see date_evidence). Numbers only; nothing is changed, blocked or judged."""
+        from . import date_evidence
+        return date_evidence.count(self, metrics=metrics, measures=measures, sources=sources, external=external)
+
     def days_in(self, w: tuple) -> int:
         n = (w[1] - w[0]).days + 1
         return n - sum(1 for d in self.exclude_days if w[0] <= d <= w[1])
