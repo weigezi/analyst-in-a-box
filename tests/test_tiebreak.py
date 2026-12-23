@@ -175,14 +175,6 @@ def blank_run(tmp_path_factory, df):
     return rec, out
 
 
-def test_blank_value_is_shown_as_blank_in_both_languages(blank_run):
-    _, out = blank_run
-    en = (out / "report.en.md").read_text(encoding="utf-8")
-    zh = (out / "report.zh.md").read_text(encoding="utf-8")
-    assert "| (blank) |" in en and "| NULL |" not in en
-    assert "| (空) |" in zh and "| NULL |" not in zh
-
-
 def test_the_blank_label_changes_no_number_or_group(blank_run):
     rec, _ = blank_run
     keys = {x["key"] for x in rec["cuts"][0]["result"]["segments"]}

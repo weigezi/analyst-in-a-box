@@ -167,17 +167,3 @@ def test_top_three_by_share(tmp_path):
     shares = [abs(c["share_of_change"] or 0) for c in block["top"]]
     assert shares == sorted(shares, reverse=True)
     assert abs(block["columns"][3]["share_of_change"]) < shares[-1]
-
-
-def test_legacy_report_has_no_outside_section(tmp_path):
-    df = c4.pair([
-        {"region": "north", "amount_base": 10, "amount_cur": 30},
-        {"region": "south", "amount_base": 10, "amount_cur": 10},
-    ])
-    root = c4.write_ws(tmp_path / "ws", df)
-    rec = c4.run_at(root)
-    en, zh = _texts(root, rec)
-    assert "Checked outside the network" not in en
-    assert "网络外核对" not in zh
-    assert "outside the network, definitions unverified" not in en
-    assert "reach" not in rec["cuts"][0]

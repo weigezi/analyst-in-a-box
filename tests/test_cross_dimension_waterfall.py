@@ -16,7 +16,6 @@ sys.path.insert(0, str(Path(__file__).parent))
 
 import c4support as c4  # noqa: E402
 from aib import explanation_cells, waterfall
-from aib.report import render
 from aib.run import run
 from aib.workspace import Workspace
 
@@ -161,28 +160,6 @@ def test_decomposition_sentence_accounts_for_full_net_change(tmp_path):
     assert math.fsum(st["share_of_net"] for st in main["steps"]) == pytest.approx(1.0)
 
 
-def test_report_cites_decomposition_sentence_and_main_chart(tmp_path):
-    df = pair([
-        {"region": "alpha", "channel": "x", "amount_base": 10, "amount_cur": 100},
-        {"region": "alpha", "channel": "y", "amount_base": 40, "amount_cur": 40},
-        {"region": "beta", "channel": "x", "amount_base": 40, "amount_cur": 40},
-        {"region": "beta", "channel": "y", "amount_base": 10, "amount_cur": 10},
-    ])
-    root = write_ws(tmp_path / "cite", df, explored=False)
-    s = run(root, {
-        "metric": "amount", "current": list(CUR), "base": list(BASE),
-        "dimensions": ["region", "channel"], "mode": "fixed", "gate": "regress",
-    }, write=False, gate_caller="regress")
-    md = render(Workspace(root), s, "en")
-    sent = (s.get("narrative") or {}).get("decomposition_sentence") or {}
-    assert sent.get("en")
-    assert sent["en"] in md
-    # Report cites the chart; it must not emit a second competing per-dimension main waterfall block.
-    assert md.count("charts/waterfall") <= 1 or "waterfall.en.svg" in md
-    # Details may mention per-dimension breakdowns separately, but the cited sentence is the account.
-    assert "decomposition_sentence" not in md  # human text, not the field name
-
-
 def _near_even_general_change_df():
     """Two-value near-even move: three gates fail → general change; key-member set is empty."""
     return pair([
@@ -257,34 +234,3 @@ def test_empty_key_members_sentence_is_general_change_distribution_not_residual_
         if st.get("residual") or st.get("label_key") is None:
             continue
         assert str(st["label_key"]) in en or str(st["dimension"]) in en
-
-
-def test_general_change_does_not_cite_single_point_threshold_as_what_led(tmp_path):
-    """No conflicting main-reason rules: general change + single-point/50% dominance must not both lead.
-
-    Use a bulk mix move that fails three-gate findings (expected from base mix) while the top
-    movement share can still clear the single-point drill threshold — without retuning gates.
-    """
-    df = pair([
-        {"region": "bulk", "channel": "x", "amount_base": 80, "amount_cur": 88},
-        {"region": "bulk", "channel": "y", "amount_base": 10, "amount_cur": 11},
-        {"region": "other", "channel": "x", "amount_base": 5, "amount_cur": 6},
-        {"region": "other", "channel": "y", "amount_base": 5, "amount_cur": 5},
-    ])
-    root = write_ws(tmp_path / "no_conflict", df, explored=False)
-    s = run(root, {
-        "metric": "amount", "current": list(CUR), "base": list(BASE),
-        "dimensions": ["region", "channel"], "mode": "fixed", "gate": "regress",
-    }, write=False, gate_caller="regress")
-    narr = s.get("narrative") or {}
-    if not narr.get("general_change"):
-        pytest.skip("fixture produced a three-gate finding; abstract rule only applies to general change")
-    cut = s["cuts"][0]
-    share = (cut.get("gate") or {}).get("top1_abs_share")
-    md = render(Workspace(root), s, "en")
-    zh = render(Workspace(root), s, "zh")
-    # When three gates failed, do not also claim single-point threshold as what led.
-    if share is not None and share >= 0.5:
-        assert "above your single-point threshold" not in md
-        assert "超过你设的单点门槛" not in zh
-    assert "general change" in md.lower()

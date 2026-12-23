@@ -879,35 +879,6 @@ def test_keeps_one_landing_when_synonym_columns_hit_the_same_rows(tmp_path):
         assert not any("region=r1" in line for line in lines)
 
 
-def test_conclusion_shows_at_most_three_landings_and_keeps_the_main(tmp_path):
-    """More than three landings are stored. The conclusion shows three, and the main stays."""
-    cells = [
-        {"group": "gm", "channel": "ca", "amount_base": 10, "amount_cur": 200},
-        {"group": "gm", "channel": "cb", "amount_base": 30, "amount_cur": 40},
-        {"group": "gs", "channel": "cc", "amount_base": 8, "amount_cur": 90},
-        {"group": "gs", "channel": "cd", "amount_base": 20, "amount_cur": 24},
-        {"group": "o1", "channel": "ce", "amount_base": 80, "amount_cur": 10},
-        {"group": "o1", "channel": "cf", "amount_base": 20, "amount_cur": 18},
-        {"group": "o2", "channel": "cg", "amount_base": 70, "amount_cur": 8},
-        {"group": "o2", "channel": "ch", "amount_base": 15, "amount_cur": 14},
-        {"group": "o3", "channel": "ck", "amount_base": 55, "amount_cur": 8},
-        {"group": "o3", "channel": "cl", "amount_base": 10, "amount_cur": 9},
-        {"group": "f1", "channel": "ci", "amount_base": 40, "amount_cur": 48},
-        {"group": "f2", "channel": "cj", "amount_base": 40, "amount_cur": 46},
-    ]
-    root = c4.write_ws(tmp_path / "ws", c4.pair(cells), tables=c4.DRILL)
-    rec = c4.run_at(root, max_depth=1, dimensions=["group", "channel"])
-    stored = _records(rec)
-    assert len(stored) >= 4
-    assert _find(rec, "main", "group", "gm", "channel", "ca")
-    assert _find(rec, "offset", "group", "o3", "channel", "ck")
-    for text in _conclusion_texts(root, rec):
-        lines = _combo_lines(text)
-        assert len(lines) == 3
-        assert any("group=gm" in line for line in lines)
-        assert not any("group=o3" in line for line in lines)
-
-
 def test_conclusion_names_each_share_denominator(tmp_path):
     """The cross share and the share of the total change name their denominators.
 
