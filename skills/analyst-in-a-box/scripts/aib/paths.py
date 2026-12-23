@@ -16,8 +16,9 @@ A path is steps joined as in these examples (dot and bracket forms can be mixed 
 If a record holds both a list "b" and a literal key "b[0]", the path b[0] reads item 0 of the list: the list wins. The
 literal key is reached by quoting it, ["b[0]"]. When there is no list b, b[0] still finds the literal key (older plain form).
 
-Every path the older plain dot form could find is still found. Nothing here picks, repairs or guesses: a path that is
-malformed or does not exist in the record is reported as such.
+Every path the older plain dot form could find is still found. Apart from the one rule written above (a list wins over
+a same-named literal bracket key), nothing here picks, repairs or guesses: a path that is malformed or does not exist in
+the record is reported as such.
 
 Interface (parse, resolve, MISSING, PathError, is_missing are stable; lookup, parse_steps and Step were added later):
     MISSING                  the sentinel that resolve() returns when the path has no value in the record

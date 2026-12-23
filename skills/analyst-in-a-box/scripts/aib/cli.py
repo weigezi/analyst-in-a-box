@@ -214,8 +214,6 @@ def cmd_draw(a):
     return 2 if res.get("problems") else 0
 
 
-_MISSING = paths.MISSING
-
 
 def cmd_note(a):
     raw_input = a.file or a.json
