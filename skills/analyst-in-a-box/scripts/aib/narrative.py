@@ -14,8 +14,6 @@ import math
 import statistics
 
 REQUIRED_COLUMNS = ("day", "cur_value", "base_value")
-# Original series needed two weeks of valid paired days before a split was searched.
-MIN_VALID_DAYS = 14
 
 
 def _header_keys(rows) -> set[str]:
@@ -54,8 +52,15 @@ def onset(rows):
     Input rows use the fixed header day / cur_value / base_value. Missing
     required columns return only ``missing_columns``. Otherwise the result
     always carries candidate_day, mean_before, mean_after, shift_in_sd,
-    n_days and missing_columns. There is no size gate: a small standardised
-    shift is still reported.
+    n_days, missing_columns and missing_points. There is no size gate and no
+    minimum number of days beyond what the arithmetic needs: a split needs one
+    point on each side, so two valid days are enough. The caller chooses the
+    rows (the window); nothing here defaults or infers a window length.
+
+    When fewer than two valid days exist, nothing is judged and nothing is
+    blocked: missing_points says how many points are missing on each side
+    (the earliest valid day counts as the "before" side), and n_days is
+    handed back as counted.
     """
     missing = [name for name in REQUIRED_COLUMNS if name not in _header_keys(rows)]
     if missing:
@@ -80,12 +85,13 @@ def onset(rows):
         "shift_in_sd": None,
         "n_days": n,
         "missing_columns": [],
+        "missing_points": {"before": max(0, 1 - n), "after": max(0, 2 - max(n, 1))},
     }
-    if n < MIN_VALID_DAYS:
+    if n < 2:
         return blank
 
     best = None
-    for k in range(7, n - 2):
+    for k in range(1, n):
         left, right = gaps[:k], gaps[k:]
         mean_left, mean_right = statistics.fmean(left), statistics.fmean(right)
         sse = math.fsum((x - mean_left) ** 2 for x in left) + math.fsum(
@@ -103,6 +109,7 @@ def onset(rows):
         "shift_in_sd": shift,
         "n_days": n,
         "missing_columns": [],
+        "missing_points": {"before": 0, "after": 0},
     }
 
 
