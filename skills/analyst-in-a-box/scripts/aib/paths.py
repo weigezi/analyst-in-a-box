@@ -6,10 +6,15 @@ A path is steps joined as in these examples (dot and bracket forms can be mixed 
     cuts[0].result.got       bracket form; [n] is a list index (a mapping with the key "n" also matches)
     a["b.c"]  a['b']         bracket with a quoted key; use it for keys that hold dots, brackets or spaces
     [0].x                    a path may start with a bracket step
-    by_month.01              the key "01": a digit step is matched by its own text first (so "01" is never read as "1"),
-                             then as a number
+    by_month.01              a digit step with a leading zero ("01", "007") matches on a mapping ONLY the key written the
+                             same way: a record that has just the key "1" does not answer by_month.01. On a LIST the same
+                             step is the index (l.01 is l[1]). A step without a leading zero ("1") matches the key "1",
+                             then an int key 1.
     a.k[usd]                 the key "k[usd]": a path that does not parse is read as the older plain form, split on dots,
                              each part taken as a key text (or a list index when it is digits)
+
+If a record holds both a list "b" and a literal key "b[0]", the path b[0] reads item 0 of the list: the list wins. The
+literal key is reached by quoting it, ["b[0]"]. When there is no list b, b[0] still finds the literal key (older plain form).
 
 Every path the older plain dot form could find is still found. Nothing here picks, repairs or guesses: a path that is
 malformed or does not exist in the record is reported as such.
@@ -111,7 +116,10 @@ def _walk(obj, steps: list[Step]):
     cur = obj
     for s in steps:
         if isinstance(cur, dict):
-            for k in (s.raw, str(s.value), s.value):  # the text as written first (so "01" never lands on "1"), then the int
+            # A leading-zero step ("01": raw differs from str(int)) matches only its own text on a mapping, never the key "1".
+            # Any other step matches its text first, then an int key.
+            tries = (s.raw,) if isinstance(s.value, int) and s.raw != str(s.value) else (s.raw, s.value)
+            for k in tries:
                 if k in cur:
                     cur = cur[k]
                     break

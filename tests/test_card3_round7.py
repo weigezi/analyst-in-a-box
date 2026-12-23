@@ -110,7 +110,6 @@ def _need_paths():
 def test_old_plain_dot_forms_are_found_again(path, expected):
     _need_paths()
     assert paths.resolve(REC, path) == expected
-    assert cli._resolve_path(REC, path) == expected
 
 
 def test_every_path_the_old_access_found_gives_the_same_value_now():

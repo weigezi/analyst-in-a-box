@@ -96,10 +96,25 @@ def _has_explicit_answer(answers) -> bool:
     return any(v is not None and not (isinstance(v, str) and not v.strip()) for v in answers.values())
 
 
-def _pending(wanted: dict, why: str) -> dict:
+def _is_window(w) -> bool:
+    """A window is a [start, end] pair of ISO dates."""
+    if not isinstance(w, (list, tuple)) or len(w) != 2:
+        return False
+    try:
+        window(*w)
+    except (ValueError, TypeError):
+        return False
+    return True
+
+
+NO_WINDOW_PAIR = ("not written as a regression: run.current and run.base must each be a [start, end] pair of dates; "
+                  "this window was not one, so the check could not be replayed")
+
+
+def _pending(wanted: dict, why: str, status: str = "needs_check_method") -> dict:
     """A check the user's correction calls for but regress cannot run. Written beside the expectations, not in them:
     it is not a regression and never passes or fails; it waits until a check method exists for it."""
-    return {"status": "needs_check_method", "wanted": wanted, "why": why}
+    return {"status": status, "wanted": wanted, "why": why}
 
 
 def apply(ws_root, correction: dict, today: dt.date | None = None) -> dict:
@@ -163,7 +178,10 @@ def apply(ws_root, correction: dict, today: dt.date | None = None) -> dict:
             "base": run_cfg.get("base"),
         }}
         if run_cfg.get("metric") and run_cfg.get("current") and run_cfg.get("base"):
-            expect.append(scope_check)
+            if _is_window(run_cfg["current"]) and _is_window(run_cfg["base"]):
+                expect.append(scope_check)
+            else:  # a string or a dict here would crash regress later; it is reported as a wanted check instead
+                pending.append(_pending(scope_check, NO_WINDOW_PAIR, status="needs_window_pair"))
         else:  # without the metric and both windows this check could only ever fail, so it is not written as a regression
             pending.append(_pending(scope_check, NO_METHOD_SCOPE_RUN))
     elif kind == "set_priority":
@@ -297,7 +315,7 @@ def check(ws: Workspace, state: dict | None, expectation: dict) -> tuple[bool | 
             return False, f"stored scope {inc_s}/{exc_s} != expected {inc_e}/{exc_e}"
 
         def rows(w_cfg, include, exclude):
-            w = window(*w_cfg) if isinstance(w_cfg, (list, tuple)) else w
+            w = window(*w_cfg)
             measure = ws.metrics[metric]["measure"]
             prev = ws.run_exclude
             try:
@@ -310,6 +328,8 @@ def check(ws: Workspace, state: dict | None, expectation: dict) -> tuple[bool | 
         cur, base = spec.get("current"), spec.get("base")
         if not cur or not base:
             return False, "scope check needs current and base windows"
+        if not (_is_window(cur) and _is_window(base)):
+            return None, "not_run: current and base must each be a [start, end] pair of dates"
         for w in (cur, base):
             if rows(w, inc_s, exc_s) != rows(w, inc_e, exc_e):
                 return False, f"row count mismatch in window {w}"

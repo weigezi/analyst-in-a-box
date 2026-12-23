@@ -119,19 +119,7 @@ def test_paths_a_present_none_or_falsy_value_is_not_missing():
     assert [paths.resolve(rec, f"a[{i}]") for i in range(3)] == [None, 0, ""]
 
 
-def test_cli_uses_the_shared_paths_helper(monkeypatch):
-    assert cli._MISSING is paths.MISSING
-    monkeypatch.setattr(paths, "resolve", lambda obj, path: ("via paths.resolve", obj, path))
-    assert cli._resolve_path({"a": 1}, "a") == ("via paths.resolve", {"a": 1}, "a")
-
-
 # ---------- A. note --from accepts bracket notation too ----------
-
-def test_cli_resolve_path_finds_an_existing_path_written_with_brackets():
-    assert cli._resolve_path({"cuts": [{"result": {"got": 5}}]}, "cuts[0].result.got") == 5
-    assert cli._resolve_path({"cuts": [{"result": {"got": 5}}]}, 'cuts[0].result["got"]') == 5
-    assert cli._resolve_path({"cuts": [{"result": {"got": 5}}]}, "cuts[1].result.got") is cli._MISSING
-
 
 def test_note_from_reports_only_the_really_missing_paths_for_dot_and_bracket_forms(tmp_path, capsys):
     pd.DataFrame(_one_row()).to_csv(tmp_path / "sales.csv", index=False)

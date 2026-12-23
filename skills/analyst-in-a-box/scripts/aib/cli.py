@@ -180,9 +180,18 @@ def cmd_regress(a):
     rows = evolve.regress(a.workspace)
     not_run = sum(r.get("status") == "not_run" for r in rows)
     pending = evolve.pending_checks(a.workspace)
-    out = {"passed": sum(bool(r["pass"]) for r in rows), "not_run": not_run, "total": len(rows), "rows": rows,
-           "pending_checks": len(pending), "pending": pending}
-    if not rows:  # a fact only: the exit code is decided below exactly as before
+    ran = sum(r.get("status") in ("pass", "fail") for r in rows)
+    did_not_run = not_run + len(pending)  # expectations regress could not run + wanted checks waiting for a method
+    # Facts only, in the order a reader meets them: nothing_ran first, the counts next, the long lists last.
+    # The exit code is decided below exactly as before.
+    out = {"nothing_ran": ran == 0,
+           "passed": sum(bool(r["pass"]) for r in rows), "total": len(rows), "not_run": not_run,
+           "did_not_run": did_not_run}
+    if did_not_run:
+        out["did_not_run_note"] = (f"{did_not_run} \u6761\u6ca1\u8dd1 / {did_not_run} did not run: {not_run} expectation(s) not run, "
+                                   f"{len(pending)} wanted check(s) waiting for a check method")
+    out.update({"pending_checks": len(pending), "rows": rows, "pending": pending})
+    if not rows:
         out["note"] = "checks: 0 / nothing ran"
     _out(out)
     return 0 if all(r["pass"] for r in rows) else 1
@@ -206,11 +215,6 @@ def cmd_draw(a):
 
 
 _MISSING = paths.MISSING
-
-
-def _resolve_path(obj, path: str):
-    """Value at a note path, dot or bracket form (cuts.0.result.got, cuts[0].result.got); _MISSING when absent. See paths.py."""
-    return paths.resolve(obj, path)
 
 
 def cmd_note(a):
@@ -276,7 +280,14 @@ def cmd_note(a):
         bucket.append(entry)
 
     world_p.write_text(yaml.safe_dump(world, allow_unicode=True, sort_keys=False, width=120), encoding="utf-8")
-    _out({"ok": True, "stored": len(items), "missing_paths": missing_paths, "world": str(world_p)})
+    out = {"ok": True}
+    if missing_paths:  # still ok and exit 0 (the notes are stored); said first so it is not missed
+        names = ", ".join(f"{m['key']} ({m['path']})" for m in missing_paths)
+        out["warning"] = (f"{len(missing_paths)} path(s) not found in the record, so the number(s) they name were not "
+                          f"checked: {names}. A path may be badly formed, the record may not hold it, or the key name may "
+                          f"be misspelled (\u4e5f\u53ef\u80fd\u662f\u952e\u540d\u62fc\u9519); see missing_paths[].reason.")
+    out.update({"stored": len(items), "missing_paths": missing_paths, "world": str(world_p)})
+    _out(out)
     return 0
 
 

@@ -89,9 +89,6 @@ def test_note_from_accepts_a_record_file_path_as_well_as_a_run_folder(tmp_path, 
 def test_cli_does_not_reach_into_reportpage_for_path_lookup_and_matches_integration_helper_names():
     src = inspect.getsource(cli)
     assert "reportpage.resolve" not in src and "reportpage._MISSING" not in src
-    assert cli._resolve_path({"a": [{"b": 1}]}, "a.0.b") == 1
-    assert cli._resolve_path({"a": [{"b": 1}]}, "a.1.b") is cli._MISSING
-    assert cli._resolve_path({"a": 1}, "a.b") is cli._MISSING
 
 
 def test_note_from_missing_record_still_exits_nonzero_without_writing(tmp_path, capsys):
