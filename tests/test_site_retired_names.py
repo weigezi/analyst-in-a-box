@@ -35,8 +35,9 @@ def test_pages_more_imports_with_the_current_aib_report():
 @pytest.mark.parametrize("lang", ["zh", "en"])
 @pytest.mark.parametrize("kind", KINDS)
 def test_every_source_kind_has_a_label_in_both_languages(kind, lang):
-    text = _module("pages_more").src_text({"kind": kind}, lang)
-    assert text and text != kind
+    pm = _module("pages_more")
+    assert kind in pm.SOURCE_LABEL[lang]
+    assert pm.src_text({"kind": kind}, lang) == pm.SOURCE_LABEL[lang][kind]
 
 
 @pytest.mark.parametrize("lang", ["zh", "en"])
