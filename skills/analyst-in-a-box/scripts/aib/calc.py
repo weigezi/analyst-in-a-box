@@ -46,8 +46,7 @@ GROWTH_OPT = ("更早是否活跃",)
 
 # Keys stripped from operator output (judgment / ranking — forbidden here).
 _STRIP = {
-    "top1_key", "top1_share", "top1_abs_share", "top2_cum_abs_share",
-    "same_direction_share", "larger_effect", "dominant_factor", "dominant_share",
+    "same_direction_share",
     "structure_share", "rate_share", "interaction_share", "mix_share",
     "performance_share", "top_price_key",
 }
