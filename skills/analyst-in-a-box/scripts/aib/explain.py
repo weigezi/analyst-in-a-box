@@ -142,7 +142,7 @@ def external_checks(ws: Workspace, world: World, event: dict, metric: str, base:
 
     # evidence only: rows the windows (and the outside table's day match) could not include because their date is not a date
     out["rows_with_unparsed_date"] = ws.rows_with_unparsed_date(
-        metrics=[metric], external=[ev["source"]] if ev.get("source") in ws.external.specs else [])
+        metrics=[metric], external=[ev["source"]] if ev.get("source") in ws.external.specs else [], filters=slice_filters)
     return out
 
 

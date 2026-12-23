@@ -59,9 +59,14 @@ def _workspace(tmp_path, bad=True):
     return Workspace(synth.workspace(tmp_path, df, dims=["channel"])), df
 
 
+def _core(ev):
+    """Round 2 added scope / includes_blank_dates / fact to the field; round 1 pins the numbers, so compare without them."""
+    return {k: v for k, v in ev.items() if k not in ("scope", "includes_blank_dates", "fact")}
+
+
 def _field(out, where="output"):
     assert isinstance(out, dict) and FIELD in out, f"{where} has no '{FIELD}' (keys: {sorted(out) if isinstance(out, dict) else type(out)})"
-    return out[FIELD]
+    return _core(out[FIELD])
 
 
 def _entry(source, column, rows, of_rows, origin="source"):
@@ -74,7 +79,7 @@ def test_workspace_helper_counts_rows_per_table_and_date_column(tmp_path):
     ws, df = _workspace(tmp_path)
     fn = getattr(ws, "rows_with_unparsed_date", None)
     assert fn is not None, "Workspace has no rows_with_unparsed_date()"
-    ev = fn(metrics=["revenue"])
+    ev = _core(fn(metrics=["revenue"]))
     assert ev == {"total": 2, "by_source": [_entry("orders", "order_date", 2, len(df))]}
 
 
@@ -82,14 +87,14 @@ def test_workspace_helper_shows_zero_on_clean_data(tmp_path):
     ws, df = _workspace(tmp_path / "clean", bad=False)
     fn = getattr(ws, "rows_with_unparsed_date", None)
     assert fn is not None, "Workspace has no rows_with_unparsed_date()"
-    assert fn(metrics=["revenue"]) == {"total": 0, "by_source": [_entry("orders", "order_date", 0, len(df))]}
+    assert _core(fn(metrics=["revenue"])) == {"total": 0, "by_source": [_entry("orders", "order_date", 0, len(df))]}
 
 
 def test_workspace_helper_counts_each_table_and_column_once_across_metrics(tmp_path):
     ws, df = _workspace(tmp_path)
     fn = getattr(ws, "rows_with_unparsed_date", None)
     assert fn is not None, "Workspace has no rows_with_unparsed_date()"
-    ev = fn(metrics=["revenue", "orders", "aov"])
+    ev = _core(fn(metrics=["revenue", "orders", "aov"]))
     assert ev == {"total": 2, "by_source": [_entry("orders", "order_date", 2, len(df))]}
 
 

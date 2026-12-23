@@ -266,7 +266,7 @@ def assess(ws, metric, base, cur, filters, holidays=frozenset(), metrics=None, p
                 seen_skipped.add(key)
                 skipped_sources.append(entry)
     return {"checks": checks, "notes": notes, "skipped_sources": skipped_sources,
-            date_evidence.FIELD: ws.rows_with_unparsed_date(metrics=metrics)}
+            date_evidence.FIELD: ws.rows_with_unparsed_date(metrics=metrics, filters=filters)}
 
 def _frame(ws, measure, w, filters):
     spec = ws.measures[measure]
@@ -540,4 +540,5 @@ def scope_facts(ws, s) -> dict:
             ),
             "quality": {"ran": len(qc)},
             "notes": len(s.get("quality", {}).get("notes", [])),
-            date_evidence.FIELD: ws.rows_with_unparsed_date(measures=[x["name"] for x in measures])}
+            date_evidence.FIELD: ws.rows_with_unparsed_date(measures=[x["name"] for x in measures],
+                                                                       filters=s.get("filters"))}

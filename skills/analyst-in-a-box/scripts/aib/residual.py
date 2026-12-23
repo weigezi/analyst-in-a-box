@@ -229,7 +229,7 @@ def compute(ws, metric: str, base, cur, filters: dict | None = None, *, in_netwo
     out = _compute(ws, metric, base, cur, filters, in_network_cells=in_network_cells, outside_cells=outside_cells,
                    in_network_dims=in_network_dims, layer0_dimension=layer0_dimension, tol=tol)
     # evidence only: rows no window of this metric could include because their date cannot be read
-    out["rows_with_unparsed_date"] = ws.rows_with_unparsed_date(metrics=[metric])
+    out["rows_with_unparsed_date"] = ws.rows_with_unparsed_date(metrics=[metric], filters=filters)
     return out
 
 

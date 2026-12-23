@@ -172,7 +172,7 @@ def waterfalls_for_dimensions(ws, metric: str, base, cur, filters: dict,
             continue
         wf = contribution_steps(res, dimension=dim, keep=keep, filters=filters)
         wf["unit"] = (ws.metrics.get(metric) or {}).get("unit")
-        wf["rows_with_unparsed_date"] = ws.rows_with_unparsed_date(metrics=[metric])
+        wf["rows_with_unparsed_date"] = ws.rows_with_unparsed_date(metrics=[metric], filters=filters)
         out.append(wf)
     return out
 
@@ -406,5 +406,5 @@ def cross_dimension_waterfall(ws, metric: str, base, cur, filters: dict,
         out = _cross_dimension_ratio(ws, metric, base, cur, filt, key_members, net_change=float(net_change))
     else:
         out = _cross_dimension_additive(ws, metric, base, cur, filt, key_members, net_change=float(net_change))
-    out["rows_with_unparsed_date"] = ws.rows_with_unparsed_date(metrics=[metric])
+    out["rows_with_unparsed_date"] = ws.rows_with_unparsed_date(metrics=[metric], filters=filt)
     return out

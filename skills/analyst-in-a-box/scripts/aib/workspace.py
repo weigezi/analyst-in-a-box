@@ -651,11 +651,13 @@ class Workspace:
                 self._unique.clear()
         return cm()
 
-    def rows_with_unparsed_date(self, *, metrics=(), measures=(), sources=(), external=()) -> dict:
+    def rows_with_unparsed_date(self, *, metrics=(), measures=(), sources=(), external=(), filters=None) -> dict:
         """Evidence: rows of the tables behind these metrics whose date cannot be read, so no date window can include them
-        (see date_evidence). Numbers only; nothing is changed, blocked or judged."""
+        (see date_evidence). Whole-table count; with `filters` each entry also gives rows_in_slice. Numbers only; nothing is
+        changed, blocked or judged."""
         from . import date_evidence
-        return date_evidence.count(self, metrics=metrics, measures=measures, sources=sources, external=external)
+        return date_evidence.count(self, metrics=metrics, measures=measures, sources=sources, external=external,
+                                   filters=filters)
 
     def days_in(self, w: tuple) -> int:
         n = (w[1] - w[0]).days + 1
