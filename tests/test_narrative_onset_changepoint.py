@@ -200,6 +200,15 @@ def test_last_single_day_can_be_the_after_segment():
     assert out["mean_after"] == pytest.approx(7.0)
 
 
+def test_waterfall_top_enums_param_is_gone_from_defaults_demo_config_and_narrative():
+    assert "waterfall_top_enums" not in defaults.PARAMS
+    root = Path(__file__).resolve().parents[1]
+    rules = root / "demo" / "intake" / "workspace" / "rules.yaml"
+    assert "waterfall_top_enums" not in rules.read_text(encoding="utf-8")
+    assert "waterfall_top_enums" not in inspect.getsource(narrative)
+    assert "top_enums" not in inspect.getsource(narrative)
+
+
 def test_candidate_day_is_a_real_date_and_absent_calendar_days_are_just_not_counted():
     days = ["2024-02-26", "2024-02-27", "2024-02-28", "2024-03-01", "2024-03-02", "2024-03-04"]
     gaps = [0.0, 0.0, 0.0, 5.0, 5.0, 5.0]  # 02-29 and 03-03 are absent from the rows
