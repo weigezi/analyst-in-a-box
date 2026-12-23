@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import html
 import math
+import os
 import re
 
 UI = {
@@ -766,7 +767,26 @@ def _draw_text(value, lang: str):
     return None
 
 
+def _draw_leaves(prefix: str, value):
+    """Yield (path, text) for every scalar inside value; a dict or list is never written as Python text."""
+    if isinstance(value, dict):
+        for key, inner in value.items():
+            yield from _draw_leaves(f"{prefix}.{key}" if prefix else str(key), inner)
+    elif isinstance(value, (list, tuple)):
+        for i, inner in enumerate(value):
+            yield from _draw_leaves(f"{prefix}[{i}]", inner)
+    elif value is None:
+        yield prefix, None
+    else:
+        text = str(value)
+        yield prefix, _DRAW_NONFINITE.get(text, text)
+
+
 def _draw_shown(value) -> str:
+    if isinstance(value, (dict, list, tuple)):
+        # a structure where a single value was expected: its leaves, as path=value, never its Python form
+        shown = [f"{path}={_DRAW_BLANK if leaf is None else leaf}" for path, leaf in _draw_leaves("", value)]
+        return ", ".join(shown) or _DRAW_BLANK
     text = str(value)
     return _DRAW_NONFINITE.get(text, text)
 
@@ -792,6 +812,21 @@ def _draw_number(row: dict, key: str, name: str, logical: str, lang: str, block:
     if row[key] is None:
         return _draw_null(row, name, logical, lang)
     return f"{name} {_draw_shown(row[key])}"
+
+
+def _draw_is_report_block(root: _Path, target: _Path) -> bool:
+    """True when target is the same file as one of the two report block files (by identity, not by name).
+
+    A hard link under another name, or a symlink that leads back to the block, is the same file.
+    """
+    for name in _DRAW_REPORT_FILES:
+        block = root / name
+        try:
+            if block.exists() and os.path.samefile(block, target):
+                return True
+        except OSError:
+            continue
+    return False
 
 
 def _draw_cause(workspace: _Path, cause, lang: str, block: str, file: str, problems: list):
@@ -826,7 +861,7 @@ def _draw_cause(workspace: _Path, cause, lang: str, block: str, file: str, probl
             continue
         target = _Path(root, raw.strip()).resolve()
         inside = target == root or root in target.parents
-        if not inside or not target.is_file() or target.parent == root and target.name in _DRAW_REPORT_FILES:
+        if not inside or not target.is_file() or _draw_is_report_block(root, target):
             bad.append(where + ".路径")
             continue
         field = entry.get("字段")
@@ -848,9 +883,9 @@ def _draw_cause(workspace: _Path, cause, lang: str, block: str, file: str, probl
     return f"{t['cause']}{t['colon']}{text}{t['open']}{t['evidence']}{t['colon']}{joined}{t['close']}"
 
 
-def _draw_recon_line(index: int, row, workspace: _Path, lang: str, file: str, problems: list):
+def _draw_recon_line(index, row, workspace: _Path, lang: str, file: str, problems: list):
     t = _DRAW_HONEST[lang]
-    block = f"对账[{index}]"
+    block = index if isinstance(index, str) else f"对账[{index}]"
     if not isinstance(row, dict):
         problems.append(_draw_problem(lang, file, block, "对账内容"))
         return None
@@ -897,12 +932,32 @@ def _draw_recon_line(index: int, row, workspace: _Path, lang: str, file: str, pr
         parts.append(_draw_number(row, "相对差", t["relative_gap"], "relative_gap", lang, block, file, problems))
     for key, value in row.items():
         if key not in _DRAW_RECON_KEYS:
-            parts.append(f"{key}={_draw_shown(value)}")
+            if isinstance(value, (dict, list, tuple)):
+                leaves = list(_draw_leaves(str(key), value)) or [(str(key), None)]
+                parts.extend(f"{path}={t['none'] if leaf is None else leaf}" for path, leaf in leaves)
+            else:
+                parts.append(f"{key}={t['none'] if value is None else _draw_shown(value)}")
     gap = row.get("差值")
     has_gap = isinstance(gap, (int, float)) and not isinstance(gap, bool) and gap != 0
     if "原因" in row or has_gap:
         parts.append(_draw_cause(workspace, row.get("原因"), lang, block, file, problems))
     return f"- **{label}**{t['colon']}" + t["sep"].join(parts)
+
+
+def _draw_recon_lines(index: int, row, workspace: _Path, lang: str, file: str, problems: list) -> list:
+    """The lines of one entry of the block. calc reconcile's result carries its per-row detail
+    in "rows" (a list of dicts): each of those rows is a reconciliation line of its own, and the
+    entry itself is drawn without them (and not at all when "rows" was all it held)."""
+    rows = row.get("rows") if isinstance(row, dict) else None
+    if not (isinstance(rows, list) and any(isinstance(r, dict) for r in rows)):
+        return [_draw_recon_line(index, row, workspace, lang, file, problems)]
+    lines = []
+    rest = {k: v for k, v in row.items() if k != "rows"}
+    if rest:
+        lines.append(_draw_recon_line(index, rest, workspace, lang, file, problems))
+    for j, one in enumerate(rows):
+        lines.append(_draw_recon_line(f"对账[{index}].rows[{j}]", one, workspace, lang, file, problems))
+    return lines
 
 
 def _draw_recon_section(workspace: _Path, raw, lang: str, file: str, problems: list):
@@ -911,7 +966,9 @@ def _draw_recon_section(workspace: _Path, raw, lang: str, file: str, problems: l
     if not isinstance(raw, list):
         problems.append(_draw_problem(lang, file, "报告", "对账"))
         return None
-    lines = [_draw_recon_line(i, row, workspace, lang, file, problems) for i, row in enumerate(raw)]
+    lines = []
+    for i, row in enumerate(raw):
+        lines.extend(_draw_recon_lines(i, row, workspace, lang, file, problems))
     lines = [line for line in lines if line]
     if not lines:
         return None
