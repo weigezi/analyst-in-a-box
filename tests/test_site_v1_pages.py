@@ -33,7 +33,7 @@ EXPECTED_BOTH = EXPECTED | {"en/" + p for p in EXPECTED}
 
 
 def _v1_data():
-    state = {"verdict_unusual": {"then": {"verdict": "usual"}}, "qualify": {"current_change": 0.01},
+    state = {"verdict_unusual": {"then": {"verdict": "within_usual_range"}}, "qualify": {"current_change": 0.01},
              "current": ["2026-10-19", "2026-10-25"]}
     return {
         "report": {"files": [], "sections": {"zh": 1, "en": 1}, "charts": {"zh": 0, "en": 0}, "problems": []},
@@ -67,6 +67,7 @@ def built(tmp_path, monkeypatch):
 
     monkeypatch.setattr(sitedata, "collect", lambda ws: _v1_data())
     monkeypatch.setattr(build, "DIST", dist)
+    monkeypatch.setattr(build, "ROOT", tmp_path)  # build() prints DIST relative to ROOT
     monkeypatch.setattr(build, "case_view", lambda cid, case, params, entries=None: ({"id": cid}, {}))
     monkeypatch.setattr(build, "render", fake_render)
     monkeypatch.setattr(build, "make_env", lambda: type("E", (), {"globals": {}})())
