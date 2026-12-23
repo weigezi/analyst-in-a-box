@@ -126,18 +126,12 @@ metrics:
     denominator: id_count
     unit: currency
     source:
-      kind: user
-      date: '2026-10-31'
-      quote: demo intake confirms per_id
-    status: confirmed
+      kind: formula
+      ref: templates/formulas/orders.yaml
+    status: proposed
     status_reason:
-      en: confirmed by user before first use
-      zh: 首次使用前经人确认
-    history:
-    - kind: user
-      date: '2026-10-31'
-      quote: demo intake confirms per_id
-      change: confirm_metric
+      en: not yet confirmed by user
+      zh: 尚未经人确认
   margin:
     label:
       en: Margin rate
@@ -147,18 +141,12 @@ metrics:
     denominator: revenue
     unit: ratio
     source:
-      kind: user
-      date: '2026-10-31'
-      quote: demo intake confirms margin
-    status: confirmed
+      kind: formula
+      ref: templates/formulas/orders.yaml
+    status: proposed
     status_reason:
-      en: confirmed by user before first use
-      zh: 首次使用前经人确认
-    history:
-    - kind: user
-      date: '2026-10-31'
-      quote: demo intake confirms margin
-      change: confirm_metric
+      en: not yet confirmed by user
+      zh: 尚未经人确认
   conversion:
     label:
       en: Conversion rate
@@ -168,18 +156,12 @@ metrics:
     denominator: visits
     unit: ratio
     source:
-      kind: user
-      date: '2026-10-31'
-      quote: demo intake confirms conversion
-    status: confirmed
+      kind: formula
+      ref: templates/formulas/orders.yaml
+    status: proposed
     status_reason:
-      en: confirmed by user before first use
-      zh: 首次使用前经人确认
-    history:
-    - kind: user
-      date: '2026-10-31'
-      quote: demo intake confirms conversion
-      change: confirm_metric
+      en: grain cannot be determined
+      zh: 粒度无法判断
 identities:
 - id: revenue_by_per_id
   left: revenue
@@ -188,13 +170,11 @@ identities:
   - per_id
   operator: multiply
   source:
-    kind: user
-    date: '2026-10-31'
-    quote: demo intake confirms per_id
-  status: confirmed
+    kind: formula
+  status: proposed
   status_reason:
-    en: confirmed with metric definition
-    zh: 随指标口径一并确认
+    en: not yet confirmed by user
+    zh: 尚未经人确认
 - id: gross_profit_by_margin
   left: gross_profit
   factors:
@@ -202,13 +182,11 @@ identities:
   - margin
   operator: multiply
   source:
-    kind: user
-    date: '2026-10-31'
-    quote: demo intake confirms margin
-  status: confirmed
+    kind: formula
+  status: proposed
   status_reason:
-    en: confirmed with metric definition
-    zh: 随指标口径一并确认
+    en: not yet confirmed by user
+    zh: 尚未经人确认
 - id: id_count_by_conversion
   left: id_count
   factors:
@@ -216,13 +194,11 @@ identities:
   - conversion
   operator: multiply
   source:
-    kind: user
-    date: '2026-10-31'
-    quote: demo intake confirms conversion
-  status: confirmed
+    kind: formula
+  status: proposed
   status_reason:
-    en: confirmed with metric definition
-    zh: 随指标口径一并确认
+    en: grain cannot be determined
+    zh: 粒度无法判断
 dimensions:
   channel:
     label:
