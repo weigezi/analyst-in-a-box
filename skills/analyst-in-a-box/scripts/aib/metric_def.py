@@ -115,8 +115,10 @@ def definition_questions(ws, metric: str) -> list[dict]:
 
 def apply_metric_definition(ws_root: str | Path, metric: str, answers: dict,
                             quote: str, today: str | None = None) -> dict:
-    """Save a metric formula from the given answers. Only a metric or denominator that is not in the workspace
-    is refused, and the error names it."""
+    """Store exactly what was answered. A denominator answer is stored as given; a confirm answer sets the status
+    as given: "yes" is confirmed, "no" is rejected, any other word is stored as that word. No answer to the confirm
+    question means the status is left as it was (no default is filled in). Nothing is filtered. Only a metric or
+    denominator that is not in the workspace is refused, and the error names it."""
     import datetime as dt
 
     from .workspace import user_source
@@ -130,6 +132,10 @@ def apply_metric_definition(ws_root: str | Path, metric: str, answers: dict,
     entry = metrics[metric]
     today = today or dt.date.today().isoformat()
     src = user_source(quote, today)
+
+    confirm_keys = (f"metric:{metric}:confirm_formula", f"metric:{metric}:confirm_definition", "confirm")
+    given = next((answers[k] for k in confirm_keys if k in answers), None)
+    status = None if given is None else {"yes": "confirmed", "no": "rejected"}.get(given, given)
 
     den_key = f"metric:{metric}:denominator"
     if entry.get("kind") == "ratio" and den_key in answers:
@@ -147,16 +153,21 @@ def apply_metric_definition(ws_root: str | Path, metric: str, answers: dict,
                 ident["factors"] = [den if f == old_den else f for f in factors]
                 if den not in ident["factors"]:
                     ident["factors"] = [den, metric]
-                ident["status"] = "confirmed"
+                if status is not None:
+                    ident["status"] = status
                 ident["source"] = dict(src)
-                ident["status_reason"] = {"en": "confirmed with metric definition", "zh": "随指标口径一并确认"}
+                if status == "confirmed":
+                    ident["status_reason"] = {"en": "confirmed with metric definition", "zh": "随指标口径一并确认"}
 
-    entry["status"] = "confirmed"
+    if status is not None:
+        entry["status"] = status
+        entry["answered"] = given
+        if status == "confirmed":
+            entry["status_reason"] = {"en": "confirmed by user before first use", "zh": "首次使用前经人确认"}
     entry["source"] = dict(src)
-    entry["status_reason"] = {"en": "confirmed by user before first use", "zh": "首次使用前经人确认"}
-    entry.setdefault("history", []).append({**src, "change": "confirm_metric"})
+    entry.setdefault("history", []).append({**src, "change": "confirm_metric", "answers": dict(answers)})
     model_p.write_text(yaml.dump(model, allow_unicode=True, sort_keys=False, width=120), encoding="utf-8")
-    return {"metric": metric, "status": "confirmed", "denominator": entry.get("denominator"),
+    return {"metric": metric, "status": entry.get("status"), "denominator": entry.get("denominator"),
             "numerator": entry.get("numerator")}
 
 

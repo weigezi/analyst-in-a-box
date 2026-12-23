@@ -318,14 +318,62 @@ def test_a_ratio_can_be_the_denominator_and_no_yes_is_needed(tmp_path):
     assert _saved(root)["rate_a"]["source"]["quote"] == "team agreed"
 
 
-def test_answers_are_saved_as_given_without_a_literal_yes(tmp_path):
+def test_a_no_answer_is_stored_as_rejected_and_never_as_confirmed(tmp_path):
     root = _def_root(tmp_path)
-    metric_def.apply_metric_definition(root, "rate_a", {"metric:rate_a:confirm_formula": "no"}, "as written",
+    answers = {"metric:rate_a:denominator": "visits", "metric:rate_a:confirm_formula": "no"}
+    out = metric_def.apply_metric_definition(root, "rate_a", answers, "as written", today="2026-01-02")
+    saved = _saved(root)["rate_a"]
+    assert out["status"] == "rejected" and saved["status"] == "rejected"
+    assert saved["answered"] == "no"
+    assert saved["denominator"] == "visits"  # the denominator is stored as answered, even beside a "no"
+    assert saved["history"][-1]["answers"] == answers  # the answers are kept word for word
+    assert "status_reason" not in saved
+
+
+def test_a_no_answer_does_not_mark_the_matching_identity_confirmed(tmp_path):
+    root = _def_root(tmp_path)
+    model = yaml.safe_load((root / "model.yaml").read_text(encoding="utf-8"))
+    model["identities"] = [{"id": "amt", "left": "amount", "factors": ["qty", "rate_a"], "operator": "multiply",
+                            "status": "proposed"}]
+    _write(root, "model", model)
+    metric_def.apply_metric_definition(root, "rate_a", {"metric:rate_a:denominator": "visits",
+                                                        "metric:rate_a:confirm_formula": "no"}, "q", today="2026-01-02")
+    ident = yaml.safe_load((root / "model.yaml").read_text(encoding="utf-8"))["identities"][0]
+    assert ident["status"] == "rejected" and ident["factors"] == ["visits", "rate_a"]
+
+
+def test_a_yes_answer_is_stored_as_confirmed(tmp_path):
+    root = _def_root(tmp_path)
+    out = metric_def.apply_metric_definition(root, "rate_a", {"metric:rate_a:confirm_formula": "yes"}, "ok",
+                                             today="2026-01-02")
+    saved = _saved(root)["rate_a"]
+    assert out["status"] == "confirmed" and saved["status"] == "confirmed" and saved["answered"] == "yes"
+
+
+def test_a_definition_question_for_a_plain_metric_is_stored_as_answered(tmp_path):
+    root = _def_root(tmp_path)
+    metric_def.apply_metric_definition(root, "qty", {"metric:qty:confirm_definition": "no"}, "q", today="2026-01-02")
+    assert _saved(root)["qty"]["status"] == "rejected"
+
+
+def test_any_other_word_is_stored_as_that_word(tmp_path):
+    root = _def_root(tmp_path)
+    metric_def.apply_metric_definition(root, "rate_a", {"metric:rate_a:confirm_formula": "maybe"}, "q",
                                        today="2026-01-02")
-    assert _saved(root)["rate_a"]["status"] == "confirmed"
+    saved = _saved(root)["rate_a"]
+    assert saved["status"] == "maybe" and saved["answered"] == "maybe"
+
+
+def test_no_answer_to_the_confirm_question_fills_in_no_default(tmp_path):
+    root = _def_root(tmp_path)
+    out = metric_def.apply_metric_definition(root, "rate_a", {"metric:rate_a:denominator": "visits"}, "q",
+                                             today="2026-01-02")
+    saved = _saved(root)["rate_a"]
+    assert saved["status"] == "proposed" and out["status"] == "proposed"  # left exactly as it was
+    assert "answered" not in saved and saved["denominator"] == "visits"
     root2 = _def_root(tmp_path / "again")
-    metric_def.apply_metric_definition(root2, "rate_a", {}, "as written", today="2026-01-02")
-    assert _saved(root2)["rate_a"]["denominator"] == "qty"
+    metric_def.apply_metric_definition(root2, "rate_a", {}, "q", today="2026-01-02")
+    assert _saved(root2)["rate_a"]["status"] == "proposed" and _saved(root2)["rate_a"]["denominator"] == "qty"
 
 
 def test_a_missing_denominator_is_named_as_missing(tmp_path):
@@ -422,3 +470,100 @@ def test_card_hash_still_moves_with_real_definition_content():
     b = {"purpose": {"decision": {"en": "two"}}}
     assert card.card_hash(a) == card.card_hash(dict(a))
     assert card.card_hash(a) != card.card_hash(b)
+
+
+# ---------------------------------------------------------------- validate: what the calculator cannot do is a fixable message
+
+
+def _msgs(tmp_path, **kw):
+    ws = Workspace(_shop(tmp_path, **kw))
+    return ws, validate.all_problems(ws)
+
+
+def _only(problems, *needles):
+    hits = [p for p in problems if all(n in p for n in needles)]
+    assert len(hits) == 1, (needles, problems)
+    return hits[0]
+
+
+def test_unknown_agg_names_the_field_the_value_and_what_is_supported(tmp_path):
+    ws, problems = _msgs(tmp_path, model_extra={"measures": {"amount_m": {
+        "source": "shop", "agg": "median", "column": "amount", "date": "order_date", "dimensions": ["region"]}}})
+    msg = _only(problems, "measure amount_m", "field agg = 'median'")
+    assert "cannot be computed" in msg and "sum" in msg and "set agg to one of them" in msg
+    assert ws.measures["amount_m"]["agg"] == "median"  # nothing was swapped for the reader
+
+
+def test_missing_column_and_date_name_the_field_and_the_fix(tmp_path):
+    _, problems = _msgs(tmp_path, model_extra={"measures": {"amount_m": {
+        "source": "shop", "agg": "sum", "dimensions": ["region"]}}})
+    assert "set column to a column of the source" in _only(problems, "field column = missing")
+    assert "set date to a date column of the source" in _only(problems, "field date = missing")
+
+
+def test_a_count_needs_no_column(tmp_path):
+    _, problems = _msgs(tmp_path, model_extra={"measures": {"n_m": {
+        "source": "shop", "agg": "count", "date": "order_date", "dimensions": ["region"]}}})
+    assert not [p for p in problems if "n_m" in p]
+
+
+def test_unknown_operator_is_a_fixable_message_and_evidence_does_not_swap_it(tmp_path):
+    ws, problems = _msgs(tmp_path, model_extra={"identities": [
+        {"id": "amt", "left": "amount", "factors": ["qty", "price"], "operator": "power"}]})
+    msg = _only(problems, "identity amt", "field operator = 'power'")
+    assert "cannot be computed" in msg and "multiply" in msg and "divide" in msg
+    ev = validate.identity_evidence(ws, WINDOW)
+    assert ev[0]["closed"] is None and ev[0]["left"] is None and "operator" in ev[0]["error"]
+
+
+def test_divide_needs_exactly_two_factors_and_says_so(tmp_path):
+    ws, problems = _msgs(tmp_path, model_extra={"identities": [
+        {"id": "amt", "left": "amount", "factors": ["qty", "price", "clicks"], "operator": "divide"}]})
+    msg = _only(problems, "identity amt", "field factors")
+    assert "exactly two factors, found 3" in msg
+    assert "factors" in validate.identity_evidence(ws, WINDOW)[0]["error"]
+
+
+def test_comparison_sides_message_says_how_many_were_found(tmp_path):
+    _, problems = _msgs(tmp_path, model_extra={"comparisons": [
+        {"id": "c1", "dimension": "region", "sides": ["west", "east", "north"]}]})
+    msg = _only(problems, "comparison c1", "field sides")
+    assert "exactly two sides, found 3" in msg and "list exactly two sides" in msg
+
+
+def test_alias_clash_names_the_other_entity(tmp_path):
+    _, problems = _msgs(tmp_path, world={"entities": [
+        {"id": "region:west", "dimension": "region", "label": "west"},
+        {"id": "region:east", "dimension": "region", "label": "east", "aliases": ["west"]}]})
+    msg = _only(problems, "entity region:east", "field aliases = 'west'")
+    assert "region:west" in msg and "cannot be computed" in msg
+
+
+def test_event_dates_say_which_field_is_wrong_and_nothing_is_swapped(tmp_path):
+    ws, problems = _msgs(tmp_path, world={"entities": [], "events": [
+        {"id": "back", "entities": [], "start": "2026-02-10", "end": "2026-02-01"},
+        {"id": "nostart", "entities": []},
+        {"id": "badend", "entities": [], "start": "2026-02-01", "end": "soon"}]})
+    assert "is before start = '2026-02-10'" in _only(problems, "event back", "field end = '2026-02-01'")
+    assert "set start to a date" in _only(problems, "event nostart", "field start = missing")
+    assert "set end to a date" in _only(problems, "event badend", "field end = 'soon'")
+    assert ws.world["events"][0]["start"] == "2026-02-10" and ws.world["events"][0]["end"] == "2026-02-01"
+
+
+def test_every_problem_is_listed_together_and_nothing_is_raised(tmp_path):
+    _, problems = _msgs(tmp_path, model_extra={
+        "measures": {"amount_m": {"source": "shop", "agg": "median", "column": "amount", "date": "order_date",
+                                  "dimensions": ["region"]}},
+        "identities": [{"id": "amt", "left": "amount", "factors": ["qty", "price"], "operator": "power"}],
+        "comparisons": [{"id": "c1", "dimension": "region", "sides": ["west"]}]})
+    _only(problems, "field agg")
+    _only(problems, "field operator")
+    _only(problems, "field sides")
+
+
+def test_valid_agg_operator_and_two_sides_give_no_such_message(tmp_path):
+    _, problems = _msgs(tmp_path, model_extra={
+        "identities": [{"id": "amt", "left": "amount", "factors": ["qty", "price"], "operator": "multiply"},
+                       {"id": "ratio", "left": "amount", "factors": ["amount", "qty"], "operator": "divide"}],
+        "comparisons": [{"id": "c1", "dimension": "region", "sides": ["west", "east"]}]})
+    assert problems == []
