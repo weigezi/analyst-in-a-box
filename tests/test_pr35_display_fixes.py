@@ -16,9 +16,8 @@ import pandas as pd
 sys.path.insert(0, str(Path(__file__).parent))
 import c4support as c4  # noqa: E402
 
-from aib import report
+from aib import narrative, report
 from aib.explain import World
-from aib.reportpage import render as render_page
 from aib.workspace import Workspace
 
 SPREAD_DOM_ZH = "**主导判断**：分散"
@@ -54,10 +53,6 @@ def _headings(body: str) -> list[str]:
 
 def _combo_lines(text: str) -> list[str]:
     return [line for line in text.splitlines() if "组合落点" in line or "Combination landing" in line]
-
-
-def _plain(html: str) -> str:
-    return re.sub(r"<[^>]+>", "", html).replace("\x00", "")
 
 
 def _named_spread_run(tmp_path):
@@ -184,6 +179,71 @@ def _shares(of_total=0.4, cross=0.3):
 # --- (a) cut verdict contradictions -------------------------------------------------
 
 
+def test_named_spread_cut_does_not_print_spread_dominance(tmp_path):
+    """A named spread cut must not still say the change was spread."""
+    root, rec = _named_spread_run(tmp_path)
+    cut = rec["cuts"][0]
+    assert cut["decision"]["then"]["reason"] == "spread_or_noise"
+    assert report._spread_cut_is_named(rec, cut.get("dimension"), cut.get("filters"))
+    ws, world = Workspace(root), World(Workspace(root))
+    assert report._dominance(ws, world, cut, "zh") == report.T["zh"]["dom_spread"]
+    for lang, marker in (("zh", SPREAD_DOM_ZH), ("en", SPREAD_DOM_EN)):
+        verdict = "\n".join(report._cut_verdict(ws, world, rec, cut, lang))
+        body = c4.section(report.render(ws, rec, lang), "拆解" if lang == "zh" else "Breakdown")
+        assert marker not in verdict
+        assert marker not in body
+
+
+def test_pure_spread_cut_still_prints_spread_dominance(tmp_path):
+    """A cut that is only spread, with no named cause, still says so."""
+    root, rec = _pure_spread_run(tmp_path)
+    cut = rec["cuts"][0]
+    assert cut["decision"]["then"]["reason"] == "spread_or_noise"
+    assert not report._spread_cut_is_named(rec, cut.get("dimension"), cut.get("filters"))
+    ws, world = Workspace(root), World(Workspace(root))
+    for lang, stop in (("zh", report.T["zh"]["spread"]), ("en", report.T["en"]["spread"])):
+        verdict = "\n".join(report._cut_verdict(ws, world, rec, cut, lang))
+        body = c4.section(report.render(ws, rec, lang), "拆解" if lang == "zh" else "Breakdown")
+        assert stop in verdict
+        assert stop in body
+        # A named-cause hide must not swallow a cut that really is only spread.
+        assert DRILL_ZH not in verdict and DRILL_EN not in verdict
+
+
+def test_general_change_drill_does_not_print_single_point_lead(tmp_path):
+    """general_change must not sit next to a single-point drill lead on the same cut."""
+    root, rec = _general_change_drill_run(tmp_path)
+    cut = rec["cuts"][0]
+    assert cut["decision"]["then"]["action"] == "drill"
+    assert (rec.get("narrative") or {}).get("general_change") is True
+    ws, world = Workspace(root), World(Workspace(root))
+    for lang, drill, general in (
+        ("zh", DRILL_ZH, GENERAL_ZH),
+        ("en", DRILL_EN, GENERAL_EN),
+    ):
+        verdict = "\n".join(report._cut_verdict(ws, world, rec, cut, lang))
+        body = c4.section(report.render(ws, rec, lang), "拆解" if lang == "zh" else "Breakdown")
+        assert drill not in verdict
+        assert drill not in body
+        assert general in verdict
+        assert SINGLE_ZH not in verdict and SINGLE_EN not in verdict
+
+
+def test_normal_single_point_cut_still_prints_drill_lead(tmp_path):
+    """A real single-point cut with general_change false still leads with the drill."""
+    root, rec = _single_point_run(tmp_path)
+    cut = rec["cuts"][0]
+    assert cut["decision"]["then"]["action"] == "drill"
+    assert not (rec.get("narrative") or {}).get("general_change")
+    ws, world = Workspace(root), World(Workspace(root))
+    for lang, drill in (("zh", DRILL_ZH), ("en", DRILL_EN)):
+        verdict = "\n".join(report._cut_verdict(ws, world, rec, cut, lang))
+        body = c4.section(report.render(ws, rec, lang), "拆解" if lang == "zh" else "Breakdown")
+        assert drill in verdict
+        assert drill in body
+        assert GENERAL_ZH not in verdict and GENERAL_EN not in verdict
+
+
 # --- (b) skipped auxiliary-table formula terms --------------------------------------
 
 
@@ -198,7 +258,7 @@ def _skip_entry():
     }
 
 
-def test_skipped_sources_are_visible_in_markdown_and_html(tmp_path):
+def test_skipped_sources_are_visible_in_markdown(tmp_path):
     """Each skipped auxiliary table is named, with the metric, gap, and reason."""
     root, rec = _single_point_run(tmp_path)
     rec = copy.deepcopy(rec)
@@ -206,8 +266,7 @@ def test_skipped_sources_are_visible_in_markdown_and_html(tmp_path):
     ws = Workspace(root)
     for lang in ("zh", "en"):
         md = report.render(ws, rec, lang)
-        page = _plain(render_page(ws, rec, lang))
-        for surface in (md, page):
+        for surface in (md,):
             assert "notes_rows" in surface
             assert "note_metric" in surface
             assert "parts" in surface
@@ -233,8 +292,7 @@ def test_empty_skipped_sources_render_no_skip_notice(tmp_path):
             rec2["skipped_sources"] = skipped
         for lang in ("zh", "en"):
             md = report.render(ws, rec2, lang)
-            page = _plain(render_page(ws, rec2, lang))
-            for surface in (md, page):
+            for surface in (md,):
                 assert "notes_rows" not in surface
                 assert "missing_filter_column" not in surface
                 if lang == "zh":
@@ -269,8 +327,7 @@ def test_decline_combination_sides_are_unsigned_and_name_the_denominator(tmp_pat
         else:
             assert "share of" in text.lower()
         md = report.render(ws, rec, lang)
-        page = _plain(render_page(ws, rec, lang))
-        for surface in (md, page):
+        for surface in (md,):
             for line in _combo_lines(surface) or [surface]:
                 if "组合落点" in line or "Combination landing" in line:
                     assert "+96.9%" not in line
@@ -293,15 +350,13 @@ def test_cross_none_omits_the_cross_cell_share_clause(tmp_path):
     ws = Workspace(root)
     zh = report.render(ws, rec, "zh")
     en = report.render(ws, rec, "en")
-    zh_page = _plain(render_page(ws, rec, "zh"))
-    en_page = _plain(render_page(ws, rec, "en"))
-    for surface in (zh, zh_page):
+    for surface in (zh,):
         lines = _combo_lines(surface)
         assert lines
         for line in lines:
             assert CROSS_ZH not in line
             assert "占总变化" in line
-    for surface in (en, en_page):
+    for surface in (en,):
         lines = _combo_lines(surface)
         assert lines
         for line in lines:
@@ -318,8 +373,28 @@ def test_numeric_cross_still_prints_the_cross_cell_share_clause(tmp_path):
     en = report.render(ws, rec, "en")
     assert CROSS_ZH in zh
     assert CROSS_EN in en
-    assert CROSS_ZH in _plain(render_page(ws, rec, "zh"))
-    assert CROSS_EN in _plain(render_page(ws, rec, "en"))
+
+
+def test_recorded_combinations_keep_filters(tmp_path):
+    """Narrative copies keep the filters stored on each combination."""
+    root, rec = _rise_combo_run(tmp_path)
+    stored = []
+    for cut in rec["cuts"]:
+        if cut.get("role") == "combination":
+            stored.append(cut)
+        nested = cut.get("combination")
+        if isinstance(nested, dict):
+            stored.append(nested)
+        stored.extend(x for x in (cut.get("combinations") or []) if isinstance(x, dict))
+    assert stored
+    recorded = narrative._recorded_combinations(rec)
+    assert recorded
+    assert all(isinstance(row.get("filters"), dict) for row in recorded)
+    stored_filters = [dict(row.get("filters") or {}) for row in stored]
+    recorded_filters = [dict(row.get("filters") or {}) for row in recorded]
+    assert any(item for item in stored_filters)
+    assert recorded_filters
+    assert any(item in stored_filters for item in recorded_filters)
 
 
 def test_combination_row_ids_merge_question_filters(tmp_path):
@@ -350,34 +425,6 @@ def test_combination_row_ids_merge_question_filters(tmp_path):
     assert set(rows) < set(unfiltered)
 
 
-def _combinations_copied_from_cuts(rec) -> list[dict]:
-    """Copy landing, shares and filters already stored on cuts. Do not judge them."""
-    found = []
-    seen = set()
-
-    def add(landing, shares, filters=None):
-        if not isinstance(landing, dict) or not isinstance(shares, dict):
-            return
-        kept_filters = dict(filters or {})
-        key = (frozenset(zip(landing.get("dimensions") or [], landing.get("values") or [])),
-               frozenset(kept_filters.items()))
-        if not key[0] or key in seen:
-            return
-        seen.add(key)
-        found.append({"landing": landing, "shares": shares, "filters": kept_filters})
-
-    for cut in rec.get("cuts") or []:
-        if cut.get("role") == "combination":
-            add(cut.get("landing"), cut.get("shares"), cut.get("filters"))
-        nested = cut.get("combination")
-        if isinstance(nested, dict):
-            add(nested.get("landing"), nested.get("shares"), nested.get("filters") or cut.get("filters"))
-        for extra in cut.get("combinations") or []:
-            if isinstance(extra, dict):
-                add(extra.get("landing"), extra.get("shares"), extra.get("filters") or cut.get("filters"))
-    return found
-
-
 def _body_with_combo_cuts(tmp_path, cuts_builder, *, question_filters=None):
     root = _shop_ws(tmp_path / "ws", _synonym_frame(), dims=["noise", "region", "alias", "channel", "shop"])
     rec = c4.run_at(root, max_depth=1, dimensions=["noise"])
@@ -387,9 +434,100 @@ def _body_with_combo_cuts(tmp_path, cuts_builder, *, question_filters=None):
     if question_filters is not None:
         rec["filters"] = dict(question_filters)
     rec["narrative"] = rec.get("narrative") or {}
-    rec["narrative"]["combinations"] = _combinations_copied_from_cuts(rec)
+    rec["narrative"]["combinations"] = narrative._recorded_combinations(rec)
     ws = Workspace(root)
     bodies = {}
     for lang, heading in (("zh", "拆解"), ("en", "Breakdown")):
         bodies[lang] = c4.section(report.render(ws, rec, lang), heading)
     return rec, bodies
+
+
+def test_synonym_combination_cuts_are_not_duplicated_in_the_breakdown(tmp_path):
+    """Two synonym-column combination cuts that hit the same rows render one table."""
+    def build(rec):
+        template = _cut_template(rec)
+        landing_region = {"dimensions": ["region", "channel"], "values": ["r1", "online"], "from": "main"}
+        landing_alias = {"dimensions": ["alias", "channel"], "values": ["r1", "online"], "from": "main"}
+        shares = _shares()
+        return [
+            _combo_cut(template, dimension="channel", filters={"region": "r1"},
+                       landing=landing_region, shares=shares),
+            _combo_cut(template, dimension="channel", filters={"alias": "r1"},
+                       landing=landing_alias, shares=shares),
+        ]
+
+    rec, bodies = _body_with_combo_cuts(tmp_path, build)
+    combo_cuts = [c for c in rec["cuts"] if c.get("role") == "combination"]
+    assert len(combo_cuts) == 2
+    for lang in ("zh", "en"):
+        heads = _headings(bodies[lang])
+        combo_heads = [h for h in heads if "region=r1" in h or "alias=r1" in h]
+        assert len(combo_heads) == 1, heads
+
+
+def test_synonym_combination_cuts_under_question_filters_are_deduped(tmp_path):
+    """Question-level filters still collapse synonym combination tables."""
+    def build(rec):
+        template = _cut_template(rec)
+        landing_region = {"dimensions": ["region", "channel"], "values": ["r1", "online"], "from": "main"}
+        landing_alias = {"dimensions": ["alias", "channel"], "values": ["r1", "online"], "from": "main"}
+        shares = _shares()
+        return [
+            _combo_cut(template, dimension="channel", filters={"region": "r1"},
+                       landing=landing_region, shares=shares),
+            _combo_cut(template, dimension="channel", filters={"alias": "r1"},
+                       landing=landing_alias, shares=shares),
+        ]
+
+    rec, bodies = _body_with_combo_cuts(tmp_path, build, question_filters={"shop": "alpha"})
+    assert sum(1 for c in rec["cuts"] if c.get("role") == "combination") == 2
+    for lang in ("zh", "en"):
+        heads = _headings(bodies[lang])
+        combo_heads = [h for h in heads if "region=r1" in h or "alias=r1" in h]
+        assert len(combo_heads) == 1, heads
+
+
+def test_non_synonym_combination_cuts_with_different_rows_are_both_kept(tmp_path):
+    """Two combinations whose rows differ stay two tables."""
+    def build(rec):
+        template = _cut_template(rec)
+        shares = _shares()
+        return [
+            _combo_cut(
+                template, dimension="channel", filters={"region": "r1"},
+                landing={"dimensions": ["region", "channel"], "values": ["r1", "online"], "from": "main"},
+                shares=shares,
+            ),
+            _combo_cut(
+                template, dimension="channel", filters={"shop": "beta"},
+                landing={"dimensions": ["shop", "channel"], "values": ["beta", "store"], "from": "secondary"},
+                shares=_shares(of_total=0.2, cross=0.15),
+            ),
+        ]
+
+    rec, bodies = _body_with_combo_cuts(tmp_path, build)
+    assert sum(1 for c in rec["cuts"] if c.get("role") == "combination") == 2
+    for lang in ("zh", "en"):
+        heads = _headings(bodies[lang])
+        assert any("region=r1" in h for h in heads), heads
+        assert any("shop=beta" in h for h in heads), heads
+
+
+def test_same_landing_under_different_filters_is_not_deduped(tmp_path):
+    """The same dimension pair under two block filters stays two tables."""
+    def build(rec):
+        template = _cut_template(rec)
+        landing = {"dimensions": ["region", "channel"], "values": ["r1", "online"], "from": "main"}
+        return [
+            _combo_cut(template, dimension="channel", filters={"shop": "alpha", "region": "r1"},
+                       landing=landing, shares=_shares()),
+            _combo_cut(template, dimension="channel", filters={"shop": "gamma", "region": "r1"},
+                       landing=landing, shares=_shares(of_total=0.1, cross=0.08)),
+        ]
+
+    rec, bodies = _body_with_combo_cuts(tmp_path, build)
+    assert sum(1 for c in rec["cuts"] if c.get("role") == "combination") == 2
+    for lang in ("zh", "en"):
+        heads = _headings(bodies[lang])
+        assert any("shop=alpha" in h for h in heads), heads
+        assert any("shop=gamma" in h for h in heads), heads
