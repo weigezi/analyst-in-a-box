@@ -160,6 +160,7 @@ python3 scripts/aib_cli.py <命令> --workspace <目录> ...
 
 | 文件 | 什么时候读 |
 |---|---|
+| [references/landing.zh.md](references/landing.zh.md) | 工作区有 `landing.json`：持续 landing（调研优先阅读指南） |
 | [references/intake.zh.md](references/intake.zh.md) | 用户给了好几张表或文档；问采集的选择题、记 `propose` |
 | [references/workspace.zh.md](references/workspace.zh.md) | 读写任何工作目录文件 |
 | [references/questions.zh.md](references/questions.zh.md) | 把一个不常见的问题对应成一次运行 |

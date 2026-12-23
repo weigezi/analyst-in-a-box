@@ -1775,8 +1775,205 @@ def _name_derived_dimensions(records, names, answers):
         put(x["dimension"], f"{r['zh']}（分档）", f"{r['en']} (bands)")
 
 
+def register_landing_materials(paths, workspace, **kwargs) -> dict:
+    """Continuous landing entry: archive received materials read-only and write landing.json."""
+    from .landing_materials import register_materials
+    return register_materials(paths, workspace, landing=True, **kwargs)
+
+
+def _find_table_material(ws: Path, table_meta: dict) -> str:
+    """Locate the registered material path in materials.json for a table."""
+    from .landing_materials import load_materials
+    mats = load_materials(ws)
+    target_name = Path(str(table_meta.get("path") or "")).name
+    for row in mats:
+        p = str(row.get("path") or "")
+        if row.get("original_name") == target_name or Path(p).name == target_name:
+            return p
+    for row in mats:
+        if row.get("kind") == "table" and row.get("path"):
+            return str(row["path"])
+    return str(table_meta.get("path") or "")
+
+
+def _landing_questions(ws: Path, d: dict, lang: str) -> tuple[list[dict], list[dict]]:
+    """Build minimal evidenced onboarding questions for continuous landing.
+
+    Replaces the legacy init questionnaire dump. Emits only genuinely open
+    high-level ambiguities (at most 3-5), attaches concrete workspace evidence
+    to every question, and suppresses categories previously rejected by the user
+    on the same table with explicit 'suppressed by prior rejection' evidence.
+    """
+    from . import knowledge
+
+    zh = lang == "zh"
+    main = d["main"]
+    tables = d["tables"]
+    mt = tables[main]
+    rows = int(mt.get("rows") or 0)
+    mat_rel = _find_table_material(ws, mt)
+    prof = d.get("joined_profile") or []
+    prof_by_col = {p["column"]: p for p in prof if isinstance(p, dict) and p.get("column")}
+
+    date_candidates = list(mt.get("date_columns") or []) + [
+        f"composite:{cd['name']}" for cd in (mt.get("composite_dates") or [])
+    ]
+    id_cols = set(mt.get("id_columns") or []) | set(mt.get("keys") or [])
+    measure_candidates = [c for c in (mt.get("measure_columns") or []) if c not in id_cols]
+    dim_candidates = [
+        p["column"] for p in prof
+        if isinstance(p, dict)
+        and p.get("shape") == "category"
+        and int(p.get("distinct") or 0) >= 2
+        and p["column"] not in id_cols
+        and p["column"] not in date_candidates
+    ]
+    suggested_links = [lk for lk in (d.get("links") or []) if lk.get("suggested") != "no"]
+
+    def _ev(cols: list[str], matched: int, detail: str) -> dict:
+        return {
+            "material": mat_rel,
+            "table": main,
+            "sample_size": rows,
+            "matched_rows": int(matched),
+            "columns": list(cols),
+            "detail": detail,
+        }
+
+    candidates: list[dict] = []
+
+    if len(tables) > 1:
+        t_names = list(tables.keys())
+        text = (
+            f"检测到 {len(tables)} 张表（{', '.join(t_names)}），主分析表是「{main}」吗？"
+            if zh else
+            f"Found {len(tables)} tables ({', '.join(t_names)}). Is '{main}' the main table?"
+        )
+        candidates.append({
+            "id": "main_table",
+            "category": "main_table",
+            "table": main,
+            "question": text,
+            "ask": text,
+            "options": t_names,
+            "suggested": main,
+            "evidence": _ev(t_names, rows, f"{len(tables)} tables; {main} has {rows} rows"),
+        })
+
+    if len(date_candidates) != 1:
+        matched_dates = max(
+            (rows - int((prof_by_col.get(c) or {}).get("missing") or 0) for c in date_candidates if c in prof_by_col),
+            default=rows,
+        )
+        text = (
+            f"「{main}」有 {len(date_candidates)} 个日期列候选（{', '.join(date_candidates) or '无'}），本次分析按哪个日期列切时间？"
+            if zh else
+            f"Table '{main}' has {len(date_candidates)} date column candidates ({', '.join(date_candidates) or 'none'}). Which date column should be used?"
+        )
+        candidates.append({
+            "id": "date_column",
+            "category": "date_column",
+            "table": main,
+            "question": text,
+            "ask": text,
+            "options": date_candidates,
+            "evidence": _ev(date_candidates, matched_dates, f"{len(date_candidates)} date candidates in {main} ({rows} rows)"),
+        })
+
+    if len(measure_candidates) > 1:
+        matched_m = max(
+            (rows - int((prof_by_col.get(c) or {}).get("missing") or 0) for c in measure_candidates if c in prof_by_col),
+            default=rows,
+        )
+        text = (
+            f"「{main}」有 {len(measure_candidates)} 个数值指标列（{', '.join(measure_candidates[:6])}），核心分析指标是哪一个？"
+            if zh else
+            f"Table '{main}' has {len(measure_candidates)} numeric measure columns ({', '.join(measure_candidates[:6])}). Which metric is the primary focus?"
+        )
+        candidates.append({
+            "id": "north_star",
+            "category": "metric_definition",
+            "table": main,
+            "question": text,
+            "ask": text,
+            "options": measure_candidates,
+            "evidence": _ev(measure_candidates, matched_m, f"{len(measure_candidates)} numeric measure columns in {main} ({rows} rows)"),
+        })
+
+    if dim_candidates:
+        matched_d = max(
+            (rows - int((prof_by_col.get(c) or {}).get("missing") or 0) for c in dim_candidates if c in prof_by_col),
+            default=rows,
+        )
+        text = (
+            f"「{main}」有 {len(dim_candidates)} 个可切分维度（{', '.join(dim_candidates[:6])}），本次优先按哪些维度拆解？"
+            if zh else
+            f"Table '{main}' has {len(dim_candidates)} categorical dimensions ({', '.join(dim_candidates[:6])}). Which dimensions should be prioritized?"
+        )
+        candidates.append({
+            "id": "dimensions",
+            "category": "dimensions",
+            "table": main,
+            "question": text,
+            "ask": text,
+            "options": dim_candidates,
+            "evidence": _ev(dim_candidates, matched_d, f"{len(dim_candidates)} categorical dimensions in {main} ({rows} rows)"),
+        })
+
+    if len(tables) > 1 and suggested_links:
+        link_cols = [f"{lk['left_table']}.{lk['left_column']}={lk['right_table']}.{lk['right_column']}" for lk in suggested_links]
+        matched_lk = max((int(lk.get("matched_rows") or 0) for lk in suggested_links), default=0)
+        text = (
+            f"发现 {len(suggested_links)} 条候选表连接（{', '.join(link_cols[:4])}），哪些需要关联使用？"
+            if zh else
+            f"Found {len(suggested_links)} candidate table links ({', '.join(link_cols[:4])}). Which links should be joined?"
+        )
+        candidates.append({
+            "id": "table_links",
+            "category": "table_links",
+            "table": main,
+            "question": text,
+            "ask": text,
+            "options": link_cols,
+            "evidence": _ev(link_cols, matched_lk, f"{len(suggested_links)} candidate links; max matched rows={matched_lk}"),
+        })
+
+    rejected = knowledge.rejected_categories(ws, table=main)
+    emitted: list[dict] = []
+    suppressed: list[dict] = []
+    seen_suppressed: set[str] = set()
+
+    for q in candidates:
+        cat = q["category"]
+        qid = q["id"]
+        hit = cat if cat in rejected else (qid if qid in rejected else None)
+        if hit is not None:
+            suppressed.append({
+                "id": qid,
+                "category": hit,
+                "table": main,
+                "reason": "suppressed by prior rejection",
+                "rejection_ids": rejected[hit],
+            })
+            seen_suppressed.add(hit)
+        else:
+            emitted.append(q)
+
+    for cat, rids in rejected.items():
+        if cat not in seen_suppressed:
+            suppressed.append({
+                "id": cat,
+                "category": cat,
+                "table": main,
+                "reason": "suppressed by prior rejection",
+                "rejection_ids": rids,
+            })
+
+    return emitted, suppressed
+
+
 def init(paths, workspace, lang="zh", main=None) -> dict:
-    """Read every table, propose what each one is and how they connect, and write draft.json with the questions."""
+    """Continuous-landing onboarding: register materials, profile tables as evidence, and emit minimal evidenced questions."""
     ws = Path(workspace)
     prev_seq = 0
     prev_path = ws / "draft.json"
@@ -1787,7 +1984,19 @@ def init(paths, workspace, lang="zh", main=None) -> dict:
                 prev_seq = prev["read_seq"]
         except (OSError, json.JSONDecodeError, TypeError):
             prev_seq = 0
+    reg = register_landing_materials(paths, ws)
     d = _derive(paths, workspace, lang, main)
+    questions, suppressed = _landing_questions(ws, d, lang)
+    d["landing"] = True
+    d["materials"] = reg["materials"]
+    d["questions"] = questions
+    d["suppressed_questions"] = suppressed
+    d["evidence"] = {
+        "suppressed": suppressed,
+        "materials_count": len(reg["materials"]),
+        "main_table": d["main"],
+        "main_rows": d["tables"][d["main"]]["rows"],
+    }
     d["read_seq"] = prev_seq + 1
     (ws / "draft.json").write_text(json.dumps(d, ensure_ascii=False, indent=1, default=str), encoding="utf-8")
     return d

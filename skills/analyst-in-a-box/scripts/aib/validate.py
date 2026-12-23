@@ -9,7 +9,7 @@ import math
 
 from . import judge
 from .sources import AGGS
-from .workspace import Workspace, label
+from .workspace import SOURCE_KINDS, Workspace, label
 
 
 def _cannot(where: str, field: str, value, why: str, fix: str) -> str:

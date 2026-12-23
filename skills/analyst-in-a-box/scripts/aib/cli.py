@@ -24,7 +24,7 @@ from pathlib import Path
 
 import yaml
 
-from . import calc, checks, confirm_card, draft, evolve, explore, intake, netpage, paths, quality
+from . import assemble, calc, checks, confirm_card, draft, evolve, explore, intake, landing_materials, netpage, paths, quality
 from .validate import all_problems
 from .workspace import Workspace
 
@@ -42,11 +42,15 @@ def _load_json_or_yaml(arg: str):
 
 def cmd_init(a):
     d = intake.init(a.data, a.workspace, a.lang, main=a.main)
-    _out({"main": d["main"], "tables": {n: {"rows": t["rows"], "suggested_kind": t["suggested_kind"]} for n, t in d["tables"].items()},
-          "links": d["links"], "unparsed_dates": d.get("unparsed_dates", []),
-          "constant_columns": d.get("constant_columns", []), "questions": d["questions"],
-          "next": "ask every question as multiple choice (show the suggested answer and its evidence), then run confirm; "
-                  + explore.next_after_intake_confirm(a.lang)})
+    _out({"landing": True, "main": d["main"],
+          "tables": {n: {"rows": t["rows"], "suggested_kind": t["suggested_kind"]} for n, t in d["tables"].items()},
+          "links": d["links"],
+          "unparsed_dates": d.get("unparsed_dates", []),
+          "constant_columns": d.get("constant_columns", []),
+          "questions": d["questions"],
+          "suppressed_questions": d.get("suppressed_questions", []),
+          "evidence": d.get("evidence", {}),
+          "next": "continuous landing: research materials first, ask only evidenced open questions (check via knowledge-check-questions), then record knowledge or confirm"})
 
 
 def cmd_explore(a):
@@ -307,6 +311,33 @@ def cmd_calc(a):
     return 0
 
 
+
+
+def cmd_assemble(a):
+    """Assemble per-question model/project from landing.json + knowledge/records.jsonl."""
+    raw = a.json or a.config
+    if not raw:
+        raise SystemExit("give --json or --config with the question parameters")
+    question = _load_json_or_yaml(raw)
+    out = assemble.assemble(a.workspace, question)
+    _out(out)
+    return 0 if out.get("ok") else 1
+
+
+def cmd_register_materials(a):
+    """Archive received materials read-only under materials/ and write landing.json."""
+    out = landing_materials.register_materials(a.data, a.workspace, landing=True)
+    _out(out)
+    return 0
+
+
+def cmd_verify_materials(a):
+    """Verify materials.json hashes against files on disk."""
+    mats = landing_materials.verify_materials(a.workspace)
+    _out({"ok": True, "materials": mats})
+    return 0
+
+
 def _value_after(argv, flags):
     return [argv[i + 1] for i, x in enumerate(argv[:-1]) if x in flags]
 
@@ -485,6 +516,18 @@ def _main(argv):
             sp.add_argument("--method", default=None,
                             help="auto | lmdi | shapley (required; no silent default; auto is resolved by ops: lmdi if every factor is positive, else shapley)")
         sp.set_defaults(fn=cmd_calc)
+    p = commands.add_parser("assemble", help="landing: assemble model.yaml/project.yaml for one question from knowledge records")
+    p.add_argument("--workspace", required=True)
+    p.add_argument("--json", help="a JSON/YAML file or string with question parameters")
+    p.add_argument("--config", help="same as --json: question parameters for this assemble")
+    p.set_defaults(fn=cmd_assemble)
+    p = commands.add_parser("register-materials", help="archive received materials read-only under materials/ and write landing.json")
+    p.add_argument("data", nargs="+", help="a file, several files, or a folder of materials")
+    p.add_argument("--workspace", required=True)
+    p.set_defaults(fn=cmd_register_materials)
+    p = commands.add_parser("verify-materials", help="check materials.json hashes against files on disk")
+    p.add_argument("--workspace", required=True)
+    p.set_defaults(fn=cmd_verify_materials)
     a = ap.parse_args(argv)
     return a.fn(a) or 0
 

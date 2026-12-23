@@ -2,6 +2,8 @@
 
 [English](intake.md)
 
+**分流：** 工作区里已有 `landing.json` 时，走持续 landing，不用本文件的问卷——见 [landing.zh.md](landing.zh.md)。
+
 `init <文件夹或几个文件> --workspace W` 读每一张表，提出每张表是什么、它们怎么对上，把问题写进 `draft.json`。
 `confirm` 只把答了的题变成工作目录。代码在 `scripts/aib/intake.py`。
 
