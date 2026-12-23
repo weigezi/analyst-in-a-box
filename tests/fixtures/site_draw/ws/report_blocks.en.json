@@ -1,0 +1,250 @@
+{
+ "标题": "Public Retail Invoices (2011-11-28 to 2011-12-04): Weekly Revenue Change",
+ "章节": [
+  {
+   "小标题": "What happened this week",
+   "正文": "Total revenue in the current week (2011-11-28 to 2011-12-04) was GBP 324,370.83, compared with GBP 316,412.16 in the prior week (2011-11-21 to 2011-11-27), a change of GBP +7,958.67 (+2.52%).\n\n- United Kingdom: GBP +15,445.94\n- Netherlands: GBP -10,769.24\n- France: GBP +3,730.67\n- Spain: GBP -3,425.22\n- Other: GBP +4,073.87\n- Remaining 4 country groups (Germany/EIRE/Australia/Switzerland): GBP -1,097.35",
+   "图": [
+    {
+     "类型": "瀑布",
+     "标题": "Contribution of each country group to weekly revenue change",
+     "说明": "From GBP 316,412.16 in base week to GBP 324,370.83 in current week",
+     "基期": 316412.16,
+     "当期": 324370.83,
+     "单位": "currency",
+     "步": [
+      {
+       "标签": "United Kingdom",
+       "数值": 15445.94
+      },
+      {
+       "标签": "Netherlands",
+       "数值": -10769.24
+      },
+      {
+       "标签": "Other",
+       "数值": 4073.87
+      },
+      {
+       "标签": "France",
+       "数值": 3730.67
+      },
+      {
+       "标签": "Spain",
+       "数值": -3425.22
+      },
+      {
+       "标签": "Remaining groups",
+       "数值": -1097.35,
+       "是否余差": true
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "小标题": "By market and customer status",
+   "正文": "By market: domestic changed by GBP +15,445.94 (contribution 194.08%), and international changed by GBP -7,487.27 (contribution -94.08%).\n\nBy customer status: returning GBP +9,474.33, guest GBP +5,703.13, first_seen GBP -7,218.79.\n\nAOV (revenue per invoice) by market moved from GBP 511.17 to GBP 487.78 (change -23.39): structure -1.49, rate -22.76, interaction +0.85.",
+   "表格": [
+    {
+     "表头": [
+      "Market",
+      "Change (GBP)",
+      "Contribution",
+      "Abs. change share"
+     ],
+     "行": [
+      [
+       "domestic",
+       "+15,445.94",
+       "194.08%",
+       "67.35%"
+      ],
+      [
+       "international",
+       "-7,487.27",
+       "-94.08%",
+       "32.65%"
+      ]
+     ]
+    }
+   ],
+   "图": [
+    {
+     "类型": "条形",
+     "标题": "Revenue change by customer status",
+     "行": [
+      {
+       "标签": "returning",
+       "数值": 9474.33,
+       "占比": 0.42
+      },
+      {
+       "标签": "guest",
+       "数值": 5703.13,
+       "占比": 0.25
+      },
+      {
+       "标签": "first_seen",
+       "数值": -7218.79,
+       "占比": 0.32
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "小标题": "Day by day",
+   "正文": "Daily revenue for current week (2011-11-28 to 2011-12-04) aligned by weekday against base week (2011-11-21 to 2011-11-27).",
+   "图": [
+    {
+     "类型": "日趋势",
+     "标题": "Daily revenue: current week vs base week",
+     "单位": "currency",
+     "行": [
+      {
+       "日期": "Mon",
+       "序列": "当期",
+       "数值": 57165.19
+      },
+      {
+       "日期": "Tue",
+       "序列": "当期",
+       "数值": 72595.93
+      },
+      {
+       "日期": "Wed",
+       "序列": "当期",
+       "数值": 60126.96
+      },
+      {
+       "日期": "Thu",
+       "序列": "当期",
+       "数值": 52197.25
+      },
+      {
+       "日期": "Fri",
+       "序列": "当期",
+       "数值": 57664.07
+      },
+      {
+       "日期": "Sat",
+       "序列": "当期",
+       "数值": 0
+      },
+      {
+       "日期": "Sun",
+       "序列": "当期",
+       "数值": 24621.43
+      },
+      {
+       "日期": "Mon",
+       "序列": "基期",
+       "数值": 49805.72
+      },
+      {
+       "日期": "Tue",
+       "序列": "基期",
+       "数值": 64089.82
+      },
+      {
+       "日期": "Wed",
+       "序列": "基期",
+       "数值": 80104.18
+      },
+      {
+       "日期": "Thu",
+       "序列": "基期",
+       "数值": 50978.63
+      },
+      {
+       "日期": "Fri",
+       "序列": "基期",
+       "数值": 50822.73
+      },
+      {
+       "日期": "Sat",
+       "序列": "基期",
+       "数值": 0
+      },
+      {
+       "日期": "Sun",
+       "序列": "基期",
+       "数值": 20611.08
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "小标题": "Against past 6 weeks",
+   "正文": "The past 6 weekly WoW changes ranged from -18.58% to +22.57%. Current week WoW change is +2.52%.",
+   "图": [
+    {
+     "类型": "历史波动",
+     "说明": "WoW revenue change over the past 6 weeks and current week",
+     "历史": [
+      {
+       "期标签": "10-17",
+       "变化": 20.93
+      },
+      {
+       "期标签": "10-24",
+       "变化": -5.82
+      },
+      {
+       "期标签": "10-31",
+       "变化": 15.87
+      },
+      {
+       "期标签": "11-07",
+       "变化": 22.57
+      },
+      {
+       "期标签": "11-14",
+       "变化": 5.02
+      },
+      {
+       "期标签": "11-21",
+       "变化": -18.58
+      }
+     ],
+     "当期变化": 2.52,
+     "区间下沿": -18.58,
+     "区间上沿": 22.57,
+     "单位": "%"
+    }
+   ]
+  }
+ ],
+ "核对证据": [
+  {
+   "核对项": "Market sum reconciles to total change (reconcile)",
+   "期望值": 7958.67,
+   "实算值": 7958.67,
+   "差值": 0,
+   "是否对上": true
+  },
+  {
+   "核对项": "All 4 decompositions close (every-decomposition-closes)",
+   "期望值": 0,
+   "实算值": 0,
+   "差值": 0,
+   "是否对上": true
+  },
+  {
+   "核对项": "Market contribution shares sum to 100% (contribution-shares)",
+   "期望值": 1,
+   "实算值": 1.0000000000000022,
+   "差值": 2.220446049250313e-15,
+   "是否对上": true
+  },
+  {
+   "核对项": "Country group waterfall steps add up to net change (main-chart)",
+   "期望值": 7958.67,
+   "实算值": 7958.670000000001,
+   "差值": 9.094947017729282e-13,
+   "是否对上": true
+  }
+ ]
+}

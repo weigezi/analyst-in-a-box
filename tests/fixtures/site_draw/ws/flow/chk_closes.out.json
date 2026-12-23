@@ -1,0 +1,12 @@
+{
+ "got": 0.0,
+ "want": 0.0,
+ "gap": 0.0,
+ "closed": true,
+ "labels": [
+  "add:market",
+  "add:country_group",
+  "add:customer_status",
+  "ratio:market"
+ ]
+}
