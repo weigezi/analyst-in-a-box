@@ -19,7 +19,10 @@ sys.path.insert(0, str(SITE / "vendor"))
 sys.path.insert(0, str(SITE))
 sys.path.insert(0, str(ROOT / "skills" / "analyst-in-a-box" / "scripts"))
 
-KINDS = ("user", "document", "data", "system_record", "general_knowledge", "demo_setting", "formula", "inferred", "default")
+from aib import workspace  # noqa: E402
+
+KINDS = workspace.SOURCE_KINDS  # a kind added there without a page label turns the tests below red
+SAME_AS_KIND_IN_EN = {"document", "formula"}  # the English word is the kind name itself
 
 
 def _module(name: str):
@@ -38,6 +41,8 @@ def test_every_source_kind_has_a_label_in_both_languages(kind, lang):
     pm = _module("pages_more")
     assert kind in pm.SOURCE_LABEL[lang]
     assert pm.src_text({"kind": kind}, lang) == pm.SOURCE_LABEL[lang][kind]
+    if lang == "zh" or kind not in SAME_AS_KIND_IN_EN:
+        assert pm.SOURCE_LABEL[lang][kind] != kind, f"{lang} label for {kind} is not translated"
 
 
 @pytest.mark.parametrize("lang", ["zh", "en"])
