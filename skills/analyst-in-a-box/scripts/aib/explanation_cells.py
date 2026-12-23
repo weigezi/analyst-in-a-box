@@ -65,13 +65,19 @@ def cell_numbers(seg: dict, result: dict) -> dict[str, Any]:
     }
 
 
-def distribution_and_residual(result: dict, keep: int = 4) -> dict:
-    """How the change is spread, plus residual (everything beyond the listed enums)."""
+def distribution_and_residual(result: dict, keep: int | None = None) -> dict:
+    """How the change is spread, plus residual (everything beyond the listed enums).
+
+    keep is the caller's choice: without it every group is listed and the residual is empty.
+    A zero or negative keep is an input error (ValueError).
+    """
+    if keep is not None and keep < 1:
+        raise ValueError(f"keep must be a whole number of 1 or more, or None to keep every item; got {keep}")
     segs = list(result.get("segments") or [])
     field = "total" if result.get("operator") == "divisive" else "delta"
     total_abs = math.fsum(abs(x.get(field) or 0.0) for x in segs) or 0.0
     ranked = sorted(segs, key=lambda x: abs(x.get(field) or 0.0), reverse=True)
-    main, rest = ranked[:keep], ranked[keep:]
+    main, rest = (ranked, []) if keep is None else (ranked[:keep], ranked[keep:])
     residual_value = math.fsum(x.get(field) or 0.0 for x in rest)
     residual_abs = math.fsum(abs(x.get(field) or 0.0) for x in rest)
     return {

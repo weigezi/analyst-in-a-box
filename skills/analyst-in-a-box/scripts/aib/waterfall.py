@@ -102,9 +102,16 @@ def moves_against_total(step: dict) -> bool:
     return float(share) < 0
 
 
+def _check_keep(keep: int | None) -> None:
+    """keep is the caller's choice. None keeps every item; 0 or a negative number is an input error."""
+    if keep is not None and keep < 1:
+        raise ValueError(f"keep must be a whole number of 1 or more, or None to keep every item; got {keep}")
+
+
 def contribution_steps(result: dict, *, dimension: str, keep: int | None = None,
                        filters: dict | None = None) -> dict[str, Any]:
     """Per-dimension detail waterfall: top enums + separate residual (not the main conclusion)."""
+    _check_keep(keep)
     vf = _value_field(result)
     segs = list(result.get("segments") or [])
     segs = sorted(segs, key=lambda x: abs(x.get(vf) or 0.0), reverse=True)
@@ -162,6 +169,7 @@ def waterfalls_for_dimensions(ws, metric: str, base, cur, filters: dict,
     """Per-dimension detail waterfalls (not the main cross-dimension conclusion)."""
     from . import search
 
+    _check_keep(keep)
     out = []
     for dim in dimensions:
         try:
