@@ -20,7 +20,7 @@ T = {
                  "下面把自动形成的工作区（`workspace/`）和手写的演示工作区（`../store/workspace/`）逐项对照。本报告由 `run_intake.py` 生成，数字都是从两个工作区读出来的。",
         "s_counts": "一、四类来源各有多少", "s_machine": "二、机器自己从数据推出来的", "s_user": "三、用户在选择题里确认的",
         "s_docs": "四、从文档抽出来、待确认的", "s_person": "五、只有人能补的", "s_compare": "六、和手写工作区逐项对照",
-        "s_answers": "七、拿形成的工作区答题", "s_gaps": "八、没对上的地方",
+        "s_answers": "七、用形成的工作区算一周的变化（只出数字）", "s_gaps": "八、没对上的地方",
         "kind": "类", "count": "数量", "what": "内容",
         "c_machine": "机器从数据推出（再经选择题确认）", "c_user": "选择题（问了 / 答了）", "c_docs": "从文档抽出、待确认（收下 / 拒收）",
         "c_person": "只有人能补、目前空着",
@@ -31,13 +31,8 @@ T = {
         "d_head": ["类型", "原句", "记成"], "rejected": "拒收",
         "p_head": ["要补的", "为什么只有人能补"],
         "cmp_head": ["项目", "手写工作区", "自动形成", "对得上吗"], "yes": "对上", "no": "没对上", "partly": "部分对上",
-        "a_head": ["问题", "主因", "引用", "状态"],
-        "status": {"explained": "已解释", "hypothesis": "推测 / 待确认", "gap": "缺口", "data_suspect": "数据存疑"},
-        "src": {"document": "文档", "system_record": "系统记录", "user": "用户", "data": "数据", "demo_setting": "演示设定",
-                "general_knowledge": "通用常识"},
-        "cstatus": {"proposed": "待确认", "confirmed": "已确认"},
-        "checks": {"supported": "对着天气数据过了三道检查", "timing_only": "只有时间对得上", "not_supported": "时间对不上"},
-        "note_east": "暴雨虽然来自周报，却算已解释：外部事件看的是对着外部数据（这里是降雨量）的三道检查，不看谁确认过。这是 0.1 起对外部事件的规则，没有改。",
+        "a_head": ["计算", "指标 × 维度", "总变化", "加总对得上"],
+        "note_flow": "脚本只给数字和加总是否对上；怎么解读这些数字，是 AI 的事，不在这张表里。", "yes_closed": "对上", "no_closed": "没对上",
     },
     "en": {
         "title": "Formation report: from a few raw tables to a workspace that answers questions",
@@ -50,7 +45,7 @@ T = {
         "s_counts": "1. How much came from each source", "s_machine": "2. What the machine inferred from the data",
         "s_user": "3. What the user confirmed in the questions", "s_docs": "4. What was taken from a document, to confirm",
         "s_person": "5. What only a person can add", "s_compare": "6. Against the hand-written workspace",
-        "s_answers": "7. Asking the formed workspace", "s_gaps": "8. Where it does not match",
+        "s_answers": "7. What the formed workspace calculates for one week (numbers only)", "s_gaps": "8. Where it does not match",
         "kind": "Kind", "count": "Count", "what": "What",
         "c_machine": "inferred from the data (then confirmed in a question)", "c_user": "questions (asked / answered)",
         "c_docs": "from a document, to confirm (accepted / refused)", "c_person": "only a person can add; empty so far",
@@ -63,15 +58,9 @@ T = {
         "d_head": ["Type", "Sentence", "Recorded as"], "rejected": "refused",
         "p_head": ["To add", "Why only a person can"],
         "cmp_head": ["Part", "Hand-written", "Formed", "Match"], "yes": "match", "no": "differs", "partly": "partly",
-        "a_head": ["Question", "Main cause", "Cites", "Status"],
-        "status": {"explained": "explained", "hypothesis": "hypothesis / to confirm", "gap": "gap", "data_suspect": "data in doubt"},
-        "src": {"document": "document", "system_record": "system record", "user": "user", "data": "data", "demo_setting": "demo setting",
-                "general_knowledge": "general knowledge"},
-        "cstatus": {"proposed": "to confirm", "confirmed": "confirmed"},
-        "checks": {"supported": "passed the three checks against the weather data", "timing_only": "timing matches only",
-                   "not_supported": "timing does not match"},
-        "note_east": "The rainstorm counts as explained although it came from the report: an outside event is judged by the three checks "
-                     "against outside data (here the rainfall), not by who confirmed it. That is the 0.1 rule for outside events, kept.",
+        "a_head": ["Calculation", "Metric × dimension", "Total change", "Adds up"],
+        "note_flow": "The scripts give numbers and whether the parts add up; reading those numbers is the AI's job, not this table's.",
+        "yes_closed": "yes", "no_closed": "no",
         "person": {
             "mechanisms": ("mechanisms", "why a group's number is naturally different (a commission, a cheaper category); {have} so far, all "
                                          "from the report and waiting for confirmation, {confirmed} confirmed"),
@@ -250,18 +239,10 @@ def render(ws_root, store_root, facts, lang):
     L += _table(t["cmp_head"], [[PART[lang][p], fmtv(a), fmtv(b), t[m]] for p, a, b, m in rows]) + [""]
 
     L += [f"## {t['s_answers']}", ""]
-    arows = []
-    for k, r in facts["runs"].items():
-        leaf = next((x for x in r["slots"] if x["leaf"]), None)
-        if not leaf:
-            arows.append([k, "—", "—", "—"])
-            continue
-        sep = "，" if lang == "zh" else ", "
-        cites = "; ".join(f"`{c['id']}` ({t['src'].get(c['source'], c['source'])}{sep}{t['cstatus'].get(c['status'], c['status'])}"
-                          + (f"{sep}{t['checks'].get(c['checks'], c['checks'])}" if c.get("checks") else "") + ")"
-                          for c in leaf["citations"] if c.get("explains") == "change")
-        arows.append([k, f"`{leaf['id']}`", cites or "—", t["status"].get(leaf["status"], leaf["status"])])
-    L += _table(t["a_head"], arows) + ["", t["note_east"], ""]
+    arows = [[f"`{k}`", f"{c['metric']} × {c['dimension']}", f"{c['total_change']:+,.2f}",
+              t["yes_closed" if c["closed"] else "no_closed"]]
+             for k, c in facts["flow"]["calc"].items()]
+    L += _table(t["a_head"], arows) + ["", t["note_flow"], ""]
 
     L += [f"## {t['s_gaps']}", ""]
     mismatched = {p for p, _, _, m in rows if m != "yes"}
