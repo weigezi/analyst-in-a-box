@@ -767,7 +767,7 @@ def structure_html(ws: Workspace, lang: str | None = None, writes: int | None = 
     lead = f'<p class="st-lead">{_e(st["lead"])}</p>'
     badge = f'<span class="st-badge">{_e(st["layer"])}</span>'
     if collapsible:
-        return (f'<details class="structure" id="structure" open><summary>{badge} {_e(st["title"])}</summary>'
+        return (f'<details class="structure" id="structure"><summary>{badge} {_e(st["title"])}</summary>'
                 f'<div class="st-body">{lead}{inner}</div></details>')
     return f'<section class="structure" id="structure"><h2>{badge} {_e(st["title"])}</h2>{lead}{inner}</section>'
 
