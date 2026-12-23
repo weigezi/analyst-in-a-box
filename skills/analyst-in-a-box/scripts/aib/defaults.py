@@ -1,7 +1,7 @@
 """Named params every new workspace starts with.
 
-Judging thresholds and decision tables were removed in card 2. Intake params stay for
-the intake track. Quality check params stay for the quality track (card 3).
+Judging thresholds, decision tables, and quality_* thresholds were removed in card 2.
+Intake params stay for the intake track.
 """
 
 from __future__ import annotations
@@ -16,35 +16,7 @@ def _p(value, ref=None, note=None):
     return {"value": value, "source": src, "status": "confirmed" if ref else "proposed"}
 
 
-def _maint(value, note):
-    """A default the project maintainer decided (docs/decisions, 2026-10-31). Still a default: a user may change it."""
-    return {"value": value, "source": {"kind": "user", "date": "2026-10-31", "note": "project maintainer decided: " + note},
-            "status": "confirmed"}
-
-
 PARAMS = {
-    # quality checks (card 3 / quality.py) — kept so that track still has its params
-    "quality_missing_days_max": _p(0, note="Any expected day with no rows makes the data suspect. " + EXAMPLE),
-    "quality_duplicate_key_max_share": _p(0.0, note="A declared key is unique by definition."),
-    "quality_jump_high": _p(1.8, note="A day with 1.8x the rows of the same weekday's recent median looks loaded twice. " + EXAMPLE),
-    "quality_jump_low": _p(0.25, note="A day with a quarter of the usual rows looks partly loaded. " + EXAMPLE),
-    "quality_value_jump": _p(5.0, note="A day whose total is 5x (or 1/5) the usual looks like a unit or definition change. " + EXAMPLE),
-    "quality_jump_lookback_weeks": _p(8, note="Weeks of the same weekday used as the reference. " + EXAMPLE),
-    "quality_row_ratio_max": _p(3.0, note="Rows in one period more than 3x the other is worth a warning. " + EXAMPLE),
-    "quality_single_row_max_share": _p(0.2, note="One row carrying 20% of the change is named. " + EXAMPLE),
-    "quality_single_row_fail_share": _p(0.5, note="One row carrying half of the change makes the data suspect. " + EXAMPLE),
-    "quality_top_rows": _p(5, note="How many extreme rows to list. " + EXAMPLE),
-    "quality_top_rows_note_share": _p(0.4, note="When the top quality_top_rows rows together carry at least this share "
-                                                "of the change, a data note says so (never a block). " + EXAMPLE),
-    "quality_extreme_row_times": _p(20, note="A row is extreme when its effect is at least 20x the median row's. " + EXAMPLE),
-    "quality_check_levels": _maint(
-        {"key_unique": "block", "calendar_complete": "block", "row_ratio": "block", "daily_value_steady": "block",
-         "daily_volume_steady": "warn", "dimension_values_stable": "warn", "no_single_row_dominates": "warn"},
-        "Checks that would make the numbers wrong stop the report; the others are named at the top."),
-    "quality_blank_note_min_share": _p(0.0, note="Any blank cell in a summed amount is stated with its share. " + EXAMPLE),
-    "quality_zero_note_min_share": _p(0.005, note="Rows whose summed amount is exactly 0 are named from half a percent. " + EXAMPLE),
-    "quality_stock_min_entities": _p(20, note="A column is called possibly a level only if at least 20 entities appear on two or more dates. " + EXAMPLE),
-    "quality_stock_min_share": _p(0.9, note="...and at least 90% of them carry the same value on every date. " + EXAMPLE),
     # intake: how sure the reader must be before it even asks, and what counts as a quote
     "intake_link_ask_min": _p(0.5, note="Two columns are offered as a link only when at least half the rows of one find a "
                                         "match in the other. " + EXAMPLE),
