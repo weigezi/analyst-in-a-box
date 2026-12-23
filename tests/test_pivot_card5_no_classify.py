@@ -707,7 +707,7 @@ def test_links_and_table_questions_carry_no_suggested_answer(tmp_path):
     _write_csv(folder / "dim.csv", [{"shop_id": 1, "tag": "a"}, {"shop_id": 2, "tag": "b"}])
     d = intake.init([folder], tmp_path / "ws", lang="en")
     assert not [q["id"] for q in d["questions"] if "suggested" in q]
-    assert [q["id"] for q in d["questions"]] == ["main_table", "kind:dim", "kind:shop"]
+    assert [q["id"] for q in d["questions"]] == ["main_table", "table_links"]
     assert d["main"] is None                              # no table was chosen for the caller
     for t in d["tables"].values():
         assert set(t) == {"name", "path", "rows", "duplicate_rows", "columns"}
@@ -720,15 +720,12 @@ def test_main_table_options_are_name_ordered_and_the_big_table_is_not_first(tmp_
     _write_csv(folder / "z_big.csv", [{"k": i, "sold_on": "2025-01-01", "amount_x": float(i)} for i in range(1, 8)])
     d = intake.init([folder], tmp_path / "ws", lang="en")
     mq = next(q for q in d["questions"] if q["id"] == "main_table")
-    assert [o["value"] for o in mq["options"]] == ["a_small", "z_big"]
-    rows = {o["value"]: o["rows"] for o in mq["options"]}
-    assert rows == {"a_small": 1, "z_big": 7}
-    for o in mq["options"]:
-        assert not ({"suggested", "default", "preferred", "recommended"} & set(o))
-        assert [c["name"] for c in o["columns"]]          # every column is listed with its raw type
-    big = next(o for o in mq["options"] if o["value"] == "z_big")
-    assert big["number_columns"] == ["k", "amount_x"]     # numeric by raw type only
-    assert "evidence" not in mq or "suggest" not in mq["evidence"].lower()
+    assert mq["options"] == ["a_small", "z_big"]
+    assert not ({"suggested", "default", "preferred", "recommended"} & set(mq))
+    assert d["tables"]["a_small"]["rows"] == 1 and d["tables"]["z_big"]["rows"] == 7
+    for name in ("a_small", "z_big"):
+        assert [c["name"] for c in d["tables"][name]["columns"]]  # every column is listed with its raw type
+    assert "suggest" not in json.dumps(mq.get("evidence", ""), ensure_ascii=False).lower()
 
 
 def test_agg_words_pass_through_to_the_measure_unchecked(tmp_path):

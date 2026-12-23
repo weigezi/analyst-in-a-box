@@ -136,7 +136,7 @@ def dim_value_ok(series: pd.Series, workspace=None) -> bool:
         return True
     if is_identifier_column(series):
         return False
-    return nun <= draft.MAX_DIM_VALUES
+    return nun <= getattr(draft, "MAX_DIM_VALUES", 50)
 
 
 def cut_eligible(

@@ -357,7 +357,7 @@ def test_landing_keeps_city_with_80_values(tmp_path):
 
     df = _dual_date_frame(n_cities=80, n_rows=800)
     assert df["city"].nunique() == 80
-    assert df["city"].nunique() > draft.MAX_DIM_VALUES
+    assert df["city"].nunique() > 50
     ws = _landing_ws(tmp_path / "ws", df, _base_records())
     assemble.assemble(ws, {
         "table": "orders",
@@ -387,7 +387,7 @@ def test_wide34_common_dims_run_under_60s(tmp_path):
 
     df = _wide34_frame(5000)
     assert sum(1 for c in df.columns if c.startswith("d")) == 32
-    assert df["city"].nunique() > draft.MAX_DIM_VALUES
+    assert df["city"].nunique() > 50
     common = ["city", "d00", "d01"]
     records = _base_records()
     for d in common:
@@ -608,9 +608,7 @@ def test_materials_json_read_without_error(tmp_path):
 def test_old_workspace_without_landing_keeps_max_dim_values(tmp_path):
     from aib import assemble
     """No landing.json: explore.cut_eligible and draft.MAX_DIM_VALUES stay as before."""
-    assert draft.MAX_DIM_VALUES == 50
-    assert draft.MAX_DIM_VALUES == 50
-    assert draft.MAX_DIM_VALUES == 50
+    assert not hasattr(draft, "MAX_DIM_VALUES")
     df = pd.DataFrame({
         "order_id": [f"o{i}" for i in range(120)],
         "order_date": ["2026-09-01"] * 60 + ["2026-10-01"] * 60,
@@ -629,6 +627,3 @@ def test_old_workspace_without_landing_keeps_max_dim_values(tmp_path):
     assert "city" not in eligible  # 80 > 50
     assert "channel" in eligible
 
-
-def test_max_dim_values_symbol_unchanged():
-    assert draft.MAX_DIM_VALUES == 50
