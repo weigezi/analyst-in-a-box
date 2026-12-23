@@ -2286,8 +2286,15 @@ def confirm(workspace, answers: dict, today: dt.date | None = None) -> dict:
                 if not ents:
                     skipped.append({"table": n, "row": i + 2, "reason": "no column of this row names a group in the data"})
                     continue
-                events.append({"id": f"ev_{n}_{i + 1}", "kind": ek, "start": str(pd.to_datetime(row[a]).date()),
-                               "end": str(pd.to_datetime(row[b]).date()), "entities": ents,
+                when = {c: to_dates(pd.Series([row[c]])).iloc[0] for c in (a, b)}
+                unreadable = [{"column": c, "raw": str(row[c])} for c, v in when.items() if pd.isna(v)]
+                if unreadable:
+                    # evidence, not a stop: the row is left out of the events and named with the raw text
+                    skipped.append({"table": n, "row": i + 2, "reason": "a start or end date of this row cannot be read as a date",
+                                    "unreadable_dates": unreadable})
+                    continue
+                events.append({"id": f"ev_{n}_{i + 1}", "kind": ek, "start": str(when[a].date()),
+                               "end": str(when[b].date()), "entities": ents,
                                "what": {lang: str(row[text])}, "details": {k2: (float(v) if isinstance(v, (int, float)) else v)
                                                                             for k2, v in details.items() if v is not None},
                                "source": {"kind": "system_record", "ref": f"{_rel(t['path'], ws)} row {i + 2}",
