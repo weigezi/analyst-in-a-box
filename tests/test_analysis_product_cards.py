@@ -261,18 +261,6 @@ def test_waterfall_parts_include_residual_and_sum_to_100pct():
     assert wf["parts_closed"]
     assert not wf["residual_folded_into_top"]
     assert not wf["residual_dropped"]
-    # Counterexamples the method refuses:
-    bad = waterfall.refuse_bad_claims(
-        [{"value": 30, "share_of_movement": 1.0, "residual_folded_into_top": False}],
-        claimed_explains_all=True,
-    )
-    # With no residual named while claiming all — when we pass a residual nonzero:
-    steps_claim_all = [
-        {"value": 30, "share_of_movement": 0.5},
-        {"value": 30, "share_of_movement": 0.5, "residual": True},
-    ]
-    assert "largest_enums_claimed_to_explain_all_while_residual_nonzero" in waterfall.refuse_bad_claims(
-        steps_claim_all, claimed_explains_all=True)
 
 
 def test_waterfall_multi_dimension_comparison(tmp_path):

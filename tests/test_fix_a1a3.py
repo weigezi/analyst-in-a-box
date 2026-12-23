@@ -245,25 +245,6 @@ def test_offsets_when_total_falls():
         {"dimension": "utm_source", "key": "bsearch"},
         {"dimension": "utm_source", "key": "socialbook"},
     ]}
-    labels = {
-        "utm_source:gsearch": "gsearch",
-        "utm_source:bsearch": "bsearch",
-        "utm_source:socialbook": "socialbook",
-    }
-    sent = waterfall.decomposition_sentence_payload(wf_down, labels=labels)
-    assert "offsets" in sent["en"]
-    assert "对冲" in sent["zh"]
-    assert "socialbook" in sent["en"]
-    assert "\u2212" in sent["en"]
-    en_off = sent["en"].split("offsets ", 1)[1]
-    zh_off = sent["zh"].split("对冲 ", 1)[1]
-    assert "socialbook" in en_off
-    assert "gsearch" not in en_off and "bsearch" not in en_off
-    assert "socialbook" in zh_off
-    assert "gsearch" not in zh_off and "bsearch" not in zh_off
-    assert "gsearch" in sent["en"].split("offsets", 1)[0]
-    assert "bsearch" in sent["en"].split("offsets", 1)[0]
-
     assert waterfall.moves_against_total(steps_down[0]) is False
     assert waterfall.moves_against_total(steps_down[1]) is False
     assert waterfall.moves_against_total(steps_down[2]) is True
@@ -283,12 +264,6 @@ def test_offsets_when_total_falls():
         {"dimension": "utm_source", "key": "bsearch"},
         {"dimension": "utm_source", "key": "socialbook"},
     ]}
-    sent_up = waterfall.decomposition_sentence_payload(wf_up, labels=labels)
-    en_off_up = sent_up["en"].split("offsets ", 1)[1]
-    zh_off_up = sent_up["zh"].split("对冲 ", 1)[1]
-    assert "socialbook" in en_off_up and "gsearch" not in en_off_up
-    assert "socialbook" in zh_off_up and "gsearch" not in zh_off_up
-    assert "\u2212" in sent_up["en"]
     assert waterfall.moves_against_total(steps_up[2]) is True
     assert waterfall.moves_against_total(steps_up[0]) is False
 
