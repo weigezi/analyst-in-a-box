@@ -34,16 +34,16 @@ def test_top_k_none_draws_every_row_and_a_good_top_k_still_merges():
     assert render_bar_svg(ROWS, title="t", top_k=9)["row_count"] == 5
 
 
-# ---- unit: only the units the tools know ------------------------------------------------------------
+# ---- unit: free text is accepted (see test_report_free_unit.py); only unreadable units are errors ------------------------------------------------------------
 
-@pytest.mark.parametrize("unit", ["percent", "pct", "Ratio", "", "dollars", 3])
-def test_waterfall_with_an_unknown_unit_is_an_error(unit):
+@pytest.mark.parametrize("unit", ["", 3])
+def test_waterfall_with_an_unreadable_unit_is_an_error(unit):
     with pytest.raises(ValueError):
         render_waterfall_svg([{"label": "a", "value": 1.0}], base=1.0, current=2.0, title="t", unit=unit)
 
 
-@pytest.mark.parametrize("unit", ["percent", "pct", "Ratio", "", "dollars", 3])
-def test_daily_with_an_unknown_unit_is_an_error(unit):
+@pytest.mark.parametrize("unit", ["", 3])
+def test_daily_with_an_unreadable_unit_is_an_error(unit):
     rows = [{"day": "2026-03-01", "series": "current", "value": 1.0},
             {"day": "2026-03-01", "series": "base", "value": 2.0}]
     with pytest.raises(ValueError):

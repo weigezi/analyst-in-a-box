@@ -127,12 +127,25 @@ def _only_missing(missing: list[str]) -> dict:
     return {"missing_columns": missing}
 
 
-_UNITS = (None, "ratio", "count", "currency")
+_KNOWN_UNITS = ("ratio", "count", "currency")
 
 
 def _check_unit(unit) -> None:
-    if not any(unit is u or (isinstance(unit, str) and unit == u) for u in _UNITS):
-        raise ValueError(f"unit must be one of None, 'ratio', 'count', 'currency'; got {unit!r}")
+    """None, or any text with something in it. 'ratio', 'count' and 'currency' have their own number formats; any
+    other text is the AI's own unit and is printed as written. Not text (a number, list, dict, bool) or only
+    whitespace raises ValueError."""
+    if unit is None:
+        return
+    if not isinstance(unit, str) or not unit.strip():
+        raise ValueError(f"unit must be None or a non-empty text; got {unit!r}")
+
+
+def _with_unit(text: str, unit) -> str:
+    """Put a free text unit after a formatted number, one space between, exactly as written. Known units, None
+    and a missing number ('—') get nothing added."""
+    if unit is None or unit in _KNOWN_UNITS or text == "—":
+        return text
+    return f"{text} {unit}"
 
 
 def _as_float(value) -> float:
@@ -219,7 +232,9 @@ def render_bar_svg(rows, *, title, lang="zh", top_k=None):
 def render_waterfall_svg(steps, *, base, current, title, unit=None, lang="zh"):
     """Draw base, signed steps, and current. Always returns the add-up difference.
 
-    ``unit`` is None, 'ratio', 'count' or 'currency'; anything else raises ValueError."""
+    ``unit`` is None or any non-empty text. 'ratio', 'count' and 'currency' keep their own number formats; any
+    other text is printed after each number, one space between, exactly as written (not translated, not converted).
+    A unit that is not text, or is empty or only whitespace, raises ValueError."""
     _check_unit(unit)
     missing = _missing_columns(steps, _WATERFALL_REQUIRED)
     if missing:
@@ -277,7 +292,7 @@ def render_waterfall_svg(steps, *, base, current, title, unit=None, lang="zh"):
             f'<rect x="{x:.1f}" y="{y0:.1f}" width="{bar_w * 0.7:.1f}" '
             f'height="{max(y1 - y0, 1):.1f}" fill="{color}"/>'
         )
-        shown = fmt(value, unit) if kind == "total" else fmt(value, unit, True)
+        shown = _with_unit(fmt(value, unit) if kind == "total" else fmt(value, unit, True), unit)
         if kind == "total":
             ink = "#1f2328"
         elif residual:
@@ -324,7 +339,9 @@ def render_daily_svg(series, *, title, unit=None, lang="zh", label_days=None):
     - A gap is written on the chart only for the days named in ``label_days`` (None: no day is marked).
       Named days without a gap are listed in ``label_days_without_gap``.
     ``point_count`` is the number of rows received; ``drawn_count`` is the number of points on the chart.
-    ``unit`` is None, 'ratio', 'count' or 'currency'; anything else raises ValueError.
+    ``unit`` is None or any non-empty text: 'ratio', 'count' and 'currency' keep their own number formats; any
+    other text is printed after each number (gap labels and the two axis numbers), one space between, as written.
+    A unit that is not text, or is empty or only whitespace, raises ValueError.
     """
     _check_unit(unit)
     if label_days is not None and (isinstance(label_days, (str, bytes)) or not hasattr(label_days, "__iter__")):
@@ -451,15 +468,15 @@ def render_daily_svg(series, *, title, unit=None, lang="zh", label_days=None):
             if day in labeled:
                 out.append(
                     f'<text x="{x_of(i):.1f}" y="{height - bottom + 46}" text-anchor="middle" '
-                    f'fill="{UP if gap >= 0 else DOWN_TEXT}">{_esc(fmt(gap, unit, True))}</text>'
+                    f'fill="{UP if gap >= 0 else DOWN_TEXT}">{_esc(_with_unit(fmt(gap, unit, True), unit))}</text>'
                 )
         if i % date_every == 0:
             out.append(
                 f'<text x="{x_of(i):.1f}" y="{height - bottom + 30}" text-anchor="middle">'
                 f"{_esc(day[5:] if len(day) >= 10 else day)}</text>"
             )
-    out.append(f'<text x="{left - 6}" y="{y_of(hi) + 4:.1f}" text-anchor="end">{_esc(fmt(hi, unit))}</text>')
-    out.append(f'<text x="{left - 6}" y="{y_of(lo) + 4:.1f}" text-anchor="end">{_esc(fmt(lo, unit))}</text>')
+    out.append(f'<text x="{left - 6}" y="{y_of(hi) + 4:.1f}" text-anchor="end">{_esc(_with_unit(fmt(hi, unit), unit))}</text>')
+    out.append(f'<text x="{left - 6}" y="{y_of(lo) + 4:.1f}" text-anchor="end">{_esc(_with_unit(fmt(lo, unit), unit))}</text>')
     out.append(
         f'<text x="{width - 200}" y="18" fill="{UP}">— {_esc(labels["current"])}</text>'
         f'<text x="{width - 110}" y="18" fill="#424a53">- - {_esc(labels["base"])}</text>'
