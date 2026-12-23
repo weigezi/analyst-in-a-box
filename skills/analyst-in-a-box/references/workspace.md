@@ -137,7 +137,7 @@ but it has no noise gate; copy the table from `defaults.py`. Params by group:
 | waterfall | `waterfall_top_enums`, `waterfall_compare_dims` |
 | search | `search_max_depth`, `search_top_k`, `same_cause_min_share`, `shrink_ratio_segments` |
 | data quality | `quality_check_levels` (each check `block` or `warn`), `quality_jump_high` / `_low`, `quality_value_jump`, `quality_row_ratio_max` / `_block`, `quality_single_row_max_share` / `_fail_share`, `quality_extreme_row_times`, `quality_new_value_min_share` |
-| history | `history_skip_misaligned_holidays`, `onset_lookback_weeks`, `onset_min_shift_sd` |
+| history | `history_skip_misaligned_holidays` |
 Operators: `gte gt lte lt eq ne in not_null`, combinable with `all` / `any`. `check` rejects a table whose
 last row is not the fallback, whose rows can never fire, or whose inputs or params do not exist.
 

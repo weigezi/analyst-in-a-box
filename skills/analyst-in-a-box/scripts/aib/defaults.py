@@ -74,8 +74,6 @@ PARAMS = {
                                       "change is at least this far from its own history (robust z; same cut-off as unusual_z)."),
     "drill_quiet_total_when_group_stands_out": _maint(True, "Whole number within its usual range but one group stands far "
                                                             "out from its own past swings: drill into it."),
-    "onset_lookback_weeks": _p(8, note="Weeks of daily data searched for the day the main group's gap shifted. " + EXAMPLE),
-    "onset_min_shift_sd": _p(2.0, note="A start date is named only when the shift is at least 2 residual sd. " + EXAMPLE),
     "history_skip_misaligned_holidays": _p(True, note="A past period whose two windows hold different holidays is left out "
                                                       "of the history the z-score is judged against, and named. " + EXAMPLE),
     "quality_row_ratio_block": _p(20.0, note="One period with 20x the rows of the other (or none) cannot be compared. " + EXAMPLE),

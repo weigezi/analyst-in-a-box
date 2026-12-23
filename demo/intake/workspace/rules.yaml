@@ -217,20 +217,6 @@ params:
       note: 'project maintainer decided: Whole number within its usual range but one group stands far out from its own past
         swings: drill into it.'
     status: confirmed
-  onset_lookback_weeks:
-    value: 8
-    source:
-      kind: demo_setting
-      note: Weeks of daily data searched for the day the main group's gap shifted. example default, waiting for the user to
-        confirm
-    status: proposed
-  onset_min_shift_sd:
-    value: 2.0
-    source:
-      kind: demo_setting
-      note: A start date is named only when the shift is at least 2 residual sd. example default, waiting for the user to
-        confirm
-    status: proposed
   history_skip_misaligned_holidays:
     value: true
     source:
