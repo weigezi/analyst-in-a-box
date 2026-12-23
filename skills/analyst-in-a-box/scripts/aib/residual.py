@@ -39,7 +39,7 @@ def closure_flags(delta_t: float, parts: list[float], base_level: float, cur_lev
         "closure_gap": gap,
         "rel_gap": abs(gap) / scale,
         "scale": scale,
-        "tol": None if tol is None else float(tol),
+        "tol": eff_tol,  # the tolerance actually used (REL_TOL when the caller gave none)
         "closed": abs(gap) <= eff_tol * scale,
     }
 
@@ -182,7 +182,7 @@ def label_rows(ws, metric: str, base, cur, filters: dict, *, in_network_cells, o
     return labels, standalone, source
 
 
-def _unsupported(kind: str, reason: str, delta_t, layer0, tol: float | None = None) -> dict:
+def _unsupported(kind: str, reason: str, delta_t, layer0) -> dict:
     return {
         "kind": kind,
         "reason": reason,
@@ -192,8 +192,8 @@ def _unsupported(kind: str, reason: str, delta_t, layer0, tol: float | None = No
         "d_standalone": None,
         "closure_gap": None,
         "rel_gap": None,
-        "tol": None if tol is None else float(tol),
-        "closed": False,
+        "tol": None,  # nothing was computed, so no tolerance was used
+        "closed": None,  # not computed: neither closed nor open
         "layer0_dimension": layer0,
     }
 

@@ -55,7 +55,7 @@ def test_residual_closure_flags_uses_closed_rel_gap_and_explicit_tol():
     assert not (set(exact) & {"closure_ok", "unstable", "status"})
     assert exact["closure_gap"] == pytest.approx(0.0)
     assert exact["rel_gap"] == pytest.approx(0.0)
-    assert exact["tol"] is None
+    assert exact["tol"] == pytest.approx(1e-9)  # S3: the tolerance actually used (REL_TOL), not None
     assert exact["closed"] is True
 
     # Gap = 0.5 on scale 100 -> rel_gap = 0.005
@@ -277,10 +277,11 @@ def test_quality_promo_jump_exact_3_25x_and_5_5x(tmp_path):
 
 
 def test_quality_data_notes_real_repeats_per_entity_data_gets_no_label(tmp_path):
-    # 6 distinct entities, each repeating the exact same amount across 4 dates -> triggers old _repeats_per_entity
+    # 25 distinct entities (the old _repeats_per_entity only labelled from 20 entities up), each repeating the exact same
+    # amount across 4 dates -> the old code attached a repeats_per_entity label here.
     rows = []
     oid = 1
-    for ent_idx in range(6):
+    for ent_idx in range(25):
         fixed_amt = 100.0 * (ent_idx + 1)
         for day_off in range(4):
             d = dt.date(2026, 2, 25) + dt.timedelta(days=day_off)
@@ -297,7 +298,7 @@ def test_quality_data_notes_real_repeats_per_entity_data_gets_no_label(tmp_path)
         {},
     )
     assert not any(n.get("note") == "repeats_per_entity" for n in notes)
-    assert any(n.get("column") == "amount" and n.get("rows") == 12 for n in notes)
+    assert any(n.get("column") == "amount" and n.get("rows") == 50 and n.get("base_rows") == 50 for n in notes)
 
 
 # ---------- 6. explain.py docstring updated ----------

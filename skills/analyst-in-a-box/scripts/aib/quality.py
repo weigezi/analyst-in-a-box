@@ -102,7 +102,9 @@ def expected_months(w) -> list:
 
 def _jump(series_by_day: pd.Series, check_days, holidays, weeks):
     """Ratio of each day to the median of the same weekday in the previous `weeks` weeks.
-    Returns (computed_rows, not_computed_reasons). Zero-value days with >=3 reference days report ratio=0.0."""
+    Returns (computed_rows, not_computed_reasons). A day needs at least one reference day to be computed (the median of
+    nothing does not exist); each row says how many reference days it used and does not judge whether that is enough.
+    Zero-value days report ratio=0.0."""
     rows, skipped = [], []
     for day in check_days:
         if day in holidays:
@@ -115,11 +117,11 @@ def _jump(series_by_day: pd.Series, check_days, holidays, weeks):
             x = float(series_by_day.get(pd.Timestamp(past), float("nan")))
             if past not in holidays and math.isfinite(x) and x > 0:
                 ref.append(x)
-        if len(ref) < 3:
-            skipped.append({"day": day.isoformat(), "reason": "fewer_than_3_reference_days", "reference_days": len(ref)})
+        if not ref:
+            skipped.append({"day": day.isoformat(), "reason": "no_reference_days", "reference_days_used": 0})
             continue
         med = statistics.median(ref)
-        rows.append({"day": day.isoformat(), "value": v, "usual": med, "ratio": v / med})
+        rows.append({"day": day.isoformat(), "value": v, "usual": med, "ratio": v / med, "reference_days_used": len(ref)})
     return rows, skipped
 
 
