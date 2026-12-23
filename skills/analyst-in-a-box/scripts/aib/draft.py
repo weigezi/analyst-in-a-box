@@ -16,7 +16,7 @@ import pandas as pd
 import yaml
 
 from . import defaults
-from .sources import ISO_DATE as ISO_DATE_PATTERN, LOADERS, to_dates
+from .sources import ISO_DATE as ISO_DATE_PATTERN, LOADERS, has_readable_date, to_dates
 
 ROLES = {
     "amount": {"en": "Money in (sales amount)", "zh": "收入金额（卖了多少钱）"},
@@ -284,10 +284,11 @@ def _kind(s: pd.Series, n: int) -> str:
         return "date"
     sample = s.dropna().astype(str).head(200)
     if len(sample) and not pd.api.types.is_numeric_dtype(s):
-        # A column with at least one value that reads as a date is a date column, however its missing dates are written
-        # ("null", "-", an untranslated word for unknown): no word list and no share decides it. The values that do
-        # not read as dates are counted in the evidence (sources.unparsed_dates), and the AI or the user decides.
-        if s.dropna().astype(str).str.match(ISO_DATE).any():
+        # A column in which at least one value is actually read as a date (an ISO-style value that to_dates parses) is a
+        # date column, however its missing dates are written ("null", "-", an untranslated word for unknown): no word
+        # list and no share decides it. A label that only starts like a date ("2026-11-11 some text") is not read as
+        # one. The values that do not read as dates are counted in the evidence (sources.unparsed_dates).
+        if has_readable_date(s):
             return "date"
     if pd.api.types.is_numeric_dtype(s) and not pd.api.types.is_bool_dtype(s):
         return "number"

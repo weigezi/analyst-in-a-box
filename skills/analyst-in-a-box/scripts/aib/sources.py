@@ -28,6 +28,14 @@ def to_dates(s: pd.Series) -> pd.Series:
         return pd.to_datetime(s, format="mixed", errors="coerce")
 
 
+def has_readable_date(s: pd.Series, chunk: int = 1000) -> bool:
+    """True when at least one distinct ISO-style value of the column is actually read as a date by `to_dates` (the ISO
+    pattern only picks the values worth trying; the reading decides). No share of the column is involved."""
+    vals = pd.Series(s.dropna().astype(str).unique())
+    cand = vals[vals.str.match(ISO_DATE)]
+    return any(to_dates(cand.iloc[i:i + chunk]).notna().any() for i in range(0, len(cand), chunk))
+
+
 def unparsed_dates(df: pd.DataFrame, table: str, columns, examples: int = 5) -> list[dict]:
     """Evidence, one entry per date column that has values that cannot be read as a date: the column, how many values
     read as dates and how many did not (of the non-empty ones), and a few raw examples of the ones that did not (most
