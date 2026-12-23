@@ -103,6 +103,34 @@ def test_range_svg_english_labels_when_lang_is_en():
     assert "now" in out["svg"].lower() or "current" in out["svg"].lower()
 
 
+# ---------- range chart: rows it cannot draw are counted, not dropped silently ----------
+
+
+def test_range_svg_counts_rows_with_unusable_change_as_skipped():
+    rows = HISTORY + [
+        {"period_label": "P-X", "change": float("nan")},
+        {"period_label": "P-Y", "change": "abc"},
+        {"period_label": "P-Z", "change": True},
+    ]
+    out = reportpage.render_range_svg(rows, current_change=0.25)
+    assert out["missing_columns"] == []
+    assert out["history_count"] == 3
+    assert out["skipped"] == 3
+    assert "P-X" not in out["svg"] and "P-Y" not in out["svg"] and "P-Z" not in out["svg"]
+
+
+def test_range_svg_skipped_is_zero_when_every_row_is_drawn():
+    out = reportpage.render_range_svg(HISTORY, current_change=0.25)
+    assert out["skipped"] == 0
+    assert out["history_count"] == len(HISTORY)
+
+
+def test_range_svg_missing_columns_return_has_zero_skipped():
+    out = reportpage.render_range_svg([{"change": 1.0}], current_change=0.25)
+    assert out["missing_columns"] == ["period_label"]
+    assert out["skipped"] == 0
+
+
 # ---------- range chart: should not invent a chart ----------
 
 
