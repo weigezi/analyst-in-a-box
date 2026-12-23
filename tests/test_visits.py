@@ -13,8 +13,7 @@ import pandas as pd
 import pytest
 import yaml
 
-from aib import cli, draft, intake
-from aib.run import run
+from aib import calc, cli, draft, intake
 from aib.validate import all_problems
 from aib.workspace import Workspace
 
@@ -100,6 +99,19 @@ def formed(shop, name, a):
 CONV = {"metric": "conversion", "current": list(CUR), "base": list(BASE)}
 
 
+def _w(w):
+    return tuple(dt.date.fromisoformat(x) for x in w)
+
+
+def conversion_calc(ws, by="utm_source"):
+    """The ratio calculator on the workspace's conversion segments (orders / sessions), by one dimension: numbers only.
+    Replaces the retired aib.run.run, which used to return the same totals in its state."""
+    seg = ws.segments("conversion", by, _w(BASE), _w(CUR))
+    rows = [{"维度": by, "维度值": k, "基期分子": nb, "基期分母": db, "当期分子": nc, "当期分母": dc}
+            for k, (nb, db, nc, dc) in seg.items()]
+    return calc.run_kind("ratio", rows, mode="three_term", relative=True)
+
+
 # ---------- the role ----------
 
 def test_the_role_question_offers_records_and_says_ids_are_not_added(shop):
@@ -138,23 +150,24 @@ def test_conversion_is_orders_over_sessions_counted(shop, role):
     assert m["date"] == "created_at"
     n0, d0, c0 = truth(shop["s"], shop["o"], BASE)
     n1, d1, c1 = truth(shop["s"], shop["o"], CUR)
-    s = run(ws_dir, CONV, out_dir=shop["tmp"] / f"run_{role}")
-    assert not s["blocked"], [c for c in s["checks"] if not c["pass"]]
-    q = s["qualify"]
-    assert q["total_base"] == pytest.approx(c0) and q["total_cur"] == pytest.approx(c1)
+    out = conversion_calc(ws)
+    assert out["closed"] is True
+    assert out["基期总比率"] == pytest.approx(c0) and out["当期总比率"] == pytest.approx(c1)
+    assert ws.total("conversion", _w(BASE)) == pytest.approx(c0) and ws.total("conversion", _w(CUR)) == pytest.approx(c1)
     assert ws.total("id_count", (dt.date(2013, 1, 1), dt.date(2013, 1, 30))) == n1
     assert ws.total(ws.metrics["conversion"]["denominator"], (dt.date(2013, 1, 1), dt.date(2013, 1, 30))) == d1
     assert 0.03 < c0 < 0.08 and 0.03 < c1 < 0.09
 
 
-def test_the_report_does_not_say_zero(shop):
+def test_the_calculated_rates_are_not_zero(shop):
+    """Replaces test_the_report_does_not_say_zero: there is no run report now; the figure a report would print is the
+    calculator's rate, which must be the real rate and must not round to 0.00%."""
     ws_dir, _ = formed(shop, "rep", answers())
-    s = run(ws_dir, CONV, out_dir=shop["tmp"] / "run_rep")
-    text = (shop["tmp"] / "run_rep" / "report.en.md").read_text(encoding="utf-8")
+    out = conversion_calc(Workspace(ws_dir))
     n0, d0, c0 = truth(shop["s"], shop["o"], BASE)
     n1, d1, c1 = truth(shop["s"], shop["o"], CUR)
-    assert f"{c0:.2%}" in text and f"{c1:.2%}" in text
-    assert "from 0.00% to 0.00%" not in text
+    assert f"{out['基期总比率']:.2%}" == f"{c0:.2%}" and f"{out['当期总比率']:.2%}" == f"{c1:.2%}"
+    assert f"{out['基期总比率']:.2%}" != "0.00%" and f"{out['当期总比率']:.2%}" != "0.00%"
 
 
 def test_conversion_can_be_cut_by_channel(shop):
@@ -168,8 +181,8 @@ def test_conversion_can_be_cut_by_channel(shop):
         nb, db, nc, dc = seg[src]
         assert (nb, db, nc, dc) == (n0[src], d0[src], n1[src], d1[src])
         assert nc / dc == pytest.approx(c1[src])
-    s = run(ws_dir, {**CONV, "dimensions": ["utm_source"]}, out_dir=shop["tmp"] / "run_cut")
-    assert any(c["dimension"] == "utm_source" for c in s["cuts"])
+    out = conversion_calc(ws, "utm_source")
+    assert {r["维度值"] for r in out["rows"]} == {"gsearch", "bsearch"} and out["closed"] is True
 
 
 def test_the_sessions_table_is_also_the_lookup_of_the_order(shop):
