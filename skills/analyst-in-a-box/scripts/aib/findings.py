@@ -18,9 +18,12 @@ class FindingsError(ValueError):
 def _load(path: Path) -> dict:
     return (yaml.safe_load(path.read_text(encoding="utf-8")) or {}) if path.exists() else {}
 
+class _NoAliasDumper(yaml.SafeDumper):
+    def ignore_aliases(self, data):
+        return True
+
 def _dump(path: Path, data: dict) -> None:
-    dumped = yaml.dump(data, Dumper=yaml.SafeDumper, allow_unicode=True, sort_keys=False, width=120)
-    path.write_text(dumped, encoding="utf-8")
+    path.write_text(yaml.dump(data, Dumper=_NoAliasDumper, allow_unicode=True, sort_keys=False, width=120), encoding="utf-8")
 
 def _bucket(world: dict, world_p: Path) -> list:
     if world.get("findings") is None:

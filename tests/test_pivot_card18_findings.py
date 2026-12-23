@@ -87,8 +87,8 @@ def test_bad_path_still_saves_both_findings_and_lists_unresolved(tmp_path):
     assert out["unresolved_paths"] == [
         {"finding_id": "find_bad", "key": "delta", "path": "cuts[9].delta"},
     ]
-    assert "numbers_resolved" not in stored[0]
-    assert "numbers_resolved" not in stored[1]
+    assert set(stored[0]) == {"id", "observation", "numbers", "recorded_at"}
+    assert set(stored[1]) == {"id", "observation", "numbers", "recorded_at"}
 
 
 def test_blocked_record_still_records_finding(tmp_path):
@@ -118,7 +118,7 @@ def test_plain_chinese_and_english_observation_strings_are_accepted(tmp_path):
     assert stored[1]["claim"] == "west sales fell"
 
 
-def test_missing_numbers_paths_or_run_dir_still_saves_without_numbers_resolved(tmp_path):
+def test_missing_numbers_paths_or_run_dir_still_saves_with_only_given_fields(tmp_path):
     root = _shop(tmp_path)
     findings.record_finding(root, {"observation": "west sales fell"}, today="2026-12-01")
     findings.record_finding(
@@ -130,7 +130,8 @@ def test_missing_numbers_paths_or_run_dir_still_saves_without_numbers_resolved(t
     assert len(stored) == 2
     assert "numbers" not in stored[0]
     assert stored[1]["numbers"] == {"amount": 100}
-    assert all("numbers_resolved" not in x for x in stored)
+    assert set(stored[0]) == {"id", "observation", "recorded_at"}
+    assert set(stored[1]) == {"id", "observation", "numbers", "recorded_at"}
 
 
 def test_earlier_findings_returns_retired_and_other_statuses(tmp_path):
@@ -210,22 +211,28 @@ def test_legal_nested_path_resolves_and_unresolved_paths_empty(tmp_path):
     assert out["unresolved_paths"] == []
     stored = _world(root)["findings"][0]
     assert stored["numbers"] == {"c": "a.b[0].c"}
-    assert "numbers_resolved" not in stored
+    assert set(stored) == {"id", "observation", "numbers", "recorded_at"}
 
 
-def test_candidate_helpers_are_gone_and_recording_does_not_write_candidates(tmp_path):
+def test_module_only_offers_record_and_read_and_never_writes_candidates(tmp_path):
     root = _shop(tmp_path)
-    for name in (
-        "sync_candidates",
-        "promote_candidate_dimension",
-        "undo_candidate_promotion",
-        "_normalize_origin",
-        "_finding_source",
-        "_AUTO_ORIGINS",
-        "resolve_numbers",
-    ):
-        assert not hasattr(findings, name)
+    public = {n for n in vars(findings) if not n.startswith("_") and getattr(vars(findings)[n], "__module__", None) == findings.__name__}
+    assert public == {"FindingsError", "record_finding", "earlier_findings"}
     findings.record_finding(root, {"observation": "west sales fell"}, today="2026-12-01")
     world = _world(root)
     assert "candidates" not in world
     assert not (root / "network.html").exists()
+
+
+def test_shared_object_in_input_is_written_without_yaml_anchors(tmp_path):
+    root = _shop(tmp_path)
+    shared = {"kind": "note"}
+    findings.record_finding(
+        root,
+        {"findings": [{"observation": "west sales fell", "a": shared, "b": shared}]},
+        today="2026-12-01",
+    )
+    text = (root / "world.yaml").read_text(encoding="utf-8")
+    assert "&" not in text and "*id" not in text
+    stored = _world(root)["findings"][0]
+    assert stored["a"] == stored["b"] == {"kind": "note"}
