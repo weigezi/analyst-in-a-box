@@ -418,8 +418,9 @@ _DRAW_CHECK_COLS = {
 }
 _DRAW_CHECK_REQUIRED = ("check", "want", "got", "gap", "closed")
 _DRAW_CHECK_NUMBERS = ("want", "got", "gap")
-# The layout functions (render_report_md, render_report_html) still read these names, so
-# the fields are renamed once, right before they are called.
+# render_report_md (card 7) reads the card 2 names directly. render_report_html (card 9) still
+# reads these older names, so the fields are renamed once, right before it is called.
+# Delete this and _draw_to_layout when card 9 reads check/got/want/gap/closed.
 _DRAW_LAYOUT_CHECK_NAMES = {"check": "check_name", "got": "actual", "want": "expected", "gap": "diff", "closed": "matched"}
 # json.load reads NaN as a float; it is written out as NaN, never as a missing value.
 _DRAW_NONFINITE = {"nan": "NaN", "inf": "Infinity", "-inf": "-Infinity"}
@@ -660,14 +661,14 @@ def _draw_one_language(workspace: _Path, out: _Path, lang: str, problems: list, 
         chart_count += drawn
     checks = _draw_checks(data.get("核对证据"), lang, file, problems)
 
-    shown = _draw_to_layout(_draw_as_text(checks))
+    shown = _draw_as_text(checks)
     md = _report.render_report_md(sections, title=title, checks=shown, lang=lang)
     plain = _report.render_report_md(sections, title=title, checks=None, lang=lang)
     for col in md["missing_columns"]:
         problems.append(_draw_problem(lang, file, "报告", "排版." + col))
     _title, _gap, body = plain["markdown"].partition("\n\n")
     page = render_report_html(
-        title=title, markdown=body, svg_assets=assets, checks=shown, lang=lang
+        title=title, markdown=body, svg_assets=assets, checks=_draw_to_layout(shown), lang=lang
     )
     for col in page["missing_columns"]:
         problems.append(_draw_problem(lang, file, "报告", "网页." + col))
