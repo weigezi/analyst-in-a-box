@@ -221,17 +221,34 @@ def cmd_note(a):
     if a.from_dir:
         src_p = Path(a.from_dir)
         rec_path = src_p if src_p.is_file() else (src_p / "record.json")
-        if rec_path.is_file():
-            record = json.loads(rec_path.read_text(encoding="utf-8"))
+        if not rec_path.is_file():
+            _out({"ok": False, "error": "no_record",
+                  "message": f"record.json not found under {a.from_dir}; path check not run", "stored": 0})
+            return 1
+        record = json.loads(rec_path.read_text(encoding="utf-8"))
 
     world_p = Path(a.workspace) / "world.yaml"
-    world = yaml.safe_load(world_p.read_text(encoding="utf-8")) if world_p.exists() else {}
-    if not isinstance(world, dict):
+    if world_p.exists():
+        loaded = yaml.safe_load(world_p.read_text(encoding="utf-8"))
+        if loaded is None:
+            world = {}
+        elif isinstance(loaded, dict):
+            world = loaded
+        else:
+            _out({"ok": False, "error": "invalid_world",
+                  "message": f"world.yaml must be a mapping, got {type(loaded).__name__}; file left untouched",
+                  "stored": 0})
+            return 1
+    else:
         world = {}
-    bucket = world.setdefault("findings", [])
-    if not isinstance(bucket, list):
-        bucket = []
-        world["findings"] = bucket
+    if "findings" not in world or world["findings"] is None:
+        world["findings"] = []
+    elif not isinstance(world["findings"], list):
+        _out({"ok": False, "error": "invalid_world",
+              "message": f"world.yaml findings must be a list, got {type(world['findings']).__name__}; file left untouched",
+              "stored": 0})
+        return 1
+    bucket = world["findings"]
 
     missing_paths = []
     for idx, item in enumerate(items):

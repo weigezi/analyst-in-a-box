@@ -75,10 +75,12 @@ def expected_months(w) -> list:
 
 
 def _jump(series_by_day: pd.Series, check_days, holidays, weeks):
-    """Ratio of each day to the median of the same weekday in the previous `weeks` weeks."""
-    rows = []
+    """Ratio of each day to the median of the same weekday in the previous `weeks` weeks.
+    Returns (computed_rows, not_computed_reasons). Zero-value days with >=3 reference days report ratio=0.0."""
+    rows, skipped = [], []
     for day in check_days:
         if day in holidays:
+            skipped.append({"day": day.isoformat(), "reason": "holiday"})
             continue
         v = float(series_by_day.get(pd.Timestamp(day), 0.0))
         ref = []
@@ -87,11 +89,12 @@ def _jump(series_by_day: pd.Series, check_days, holidays, weeks):
             x = float(series_by_day.get(pd.Timestamp(past), float("nan")))
             if past not in holidays and math.isfinite(x) and x > 0:
                 ref.append(x)
-        if len(ref) < 3 or v == 0:
+        if len(ref) < 3:
+            skipped.append({"day": day.isoformat(), "reason": "fewer_than_3_reference_days", "reference_days": len(ref)})
             continue
         med = statistics.median(ref)
         rows.append({"day": day.isoformat(), "value": v, "usual": med, "ratio": v / med})
-    return rows
+    return rows, skipped
 
 
 def typical_change(ws, metric, pairs, filters) -> float | None:
@@ -152,23 +155,31 @@ def assess(ws, metric, base, cur, filters, holidays=frozenset(), metrics=None, p
     # 3. daily volume and value ratios (all comparable days, no threshold filtering)
     weeks = int(param(ws, "quality_jump_lookback_weeks"))
     check_days = [x for x in days(base) + days(cur) if x not in ws.exclude_days]
-    vol, val = [], []
+    vol, val, vol_nc, val_nc = [], [], [], []
     for src, (date, measures) in srcs.items():
         df = ws.sources.frame(src)
         if is_monthly(df, date):
+            vol_nc.append({"source": src, "reason": "monthly_source"})
+            val_nc.append({"source": src, "reason": "monthly_source"})
             continue
         lo_day = pd.Timestamp(min(base[0], cur[0]) - dt.timedelta(days=7 * weeks))
         part = df[(df[date] >= lo_day) & (df[date] <= pd.Timestamp(cur[1]))]
-        for h in _jump(_daily_rows(part, date), check_days, holidays, weeks):
+        v_rows, v_skip = _jump(_daily_rows(part, date), check_days, holidays, weeks)
+        for h in v_rows:
             vol.append({"source": src, **h})
+        for s_item in v_skip:
+            vol_nc.append({"source": src, **s_item})
         for name, spec in measures:
             if spec["agg"] != "sum":
                 continue
             s = part.groupby(date)[spec["column"]].sum()
-            for h in _jump(s, check_days, holidays, weeks):
+            m_rows, m_skip = _jump(s, check_days, holidays, weeks)
+            for h in m_rows:
                 val.append({"source": src, "measure": name, **h})
-    add("daily_volume_steady", days=vol)
-    add("daily_value_steady", days=val)
+            for s_item in m_skip:
+                val_nc.append({"source": src, "measure": name, **s_item})
+    add("daily_volume_steady", days=vol, not_computed=vol_nc)
+    add("daily_value_steady", days=val, not_computed=val_nc)
 
     # 4. row ratio
     rr = []
@@ -181,7 +192,11 @@ def assess(ws, metric, base, cur, filters, holidays=frozenset(), metrics=None, p
     add("row_ratio", sources=rr)
 
     # 5. leave one out
-    add("no_single_row_dominates", **_single_rows(ws, metric, base, cur, filters, typical_change(ws, metric, pairs, filters)))
+    tc = typical_change(ws, metric, pairs, filters)
+    sr_detail = _single_rows(ws, metric, base, cur, filters, tc)
+    if tc is None:
+        sr_detail["typical_change_note"] = "not computed: fewer than 3 historical pairs"
+    add("no_single_row_dominates", **sr_detail)
 
     # 6. dimension value changes
     add("dimension_values_stable", **_values(ws, metric, base, cur, filters))
@@ -451,8 +466,9 @@ def scope_facts(ws, s) -> dict:
             "removed": removed, "has_removal_rule": bool(removed), "copies_answer": (copies or {}).get("answer"),
             "copies_matter": copies is not None, "blank": blank, "external": list(dict.fromkeys(external)),
             "market_compared": (s.get("qualify") or {}).get("market_growth") is not None,
-            "checks": {
-                "ran": len([c for c in s.get("checks", []) if c.get("tier") != "evidence"]),
-            },
+            "checks": (
+                {"ran": len([c for c in s["checks"] if c.get("tier") != "evidence"])}
+                if "checks" in s else {"ran": None, "note": "not computed: 'checks' missing in record"}
+            ),
             "quality": {"ran": len(qc)},
             "notes": len(s.get("quality", {}).get("notes", []))}
