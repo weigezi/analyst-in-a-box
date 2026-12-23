@@ -52,18 +52,6 @@ def _m(text: str) -> str:
     return MINUS + text[1:] if text.startswith("-") else text
 
 
-def _fmt(value, unit=None, signed=False) -> str:
-    if value is None or (isinstance(value, float) and not math.isfinite(value)):
-        return "—"
-    if unit == "ratio":
-        return _m(f"{value:+.2%}" if signed else f"{value:.2%}")
-    if unit == "count":
-        return _m(f"{value:+,.0f}" if signed else f"{value:,.0f}")
-    if abs(value) >= 1000:
-        return _m(f"{value:+,.0f}" if signed else f"{value:,.0f}")
-    return _m(f"{value:+,.2f}" if signed else f"{value:,.2f}")
-
-
 def _pct(value) -> str:
     return "—" if value is None else _m(f"{value:.1%}")
 
@@ -74,16 +62,22 @@ PUNCT = {"zh": {"colon": "：", "comma": "，", "semi": "；", "open": "（", "c
          "en": {"colon": ": ", "comma": ", ", "semi": "; ", "open": " (", "close": ")", "stop": "."}}
 
 
+def _no_sign_on_zero(text: str) -> str:
+    """A number that rounds to zero is written as 0, never as a signed zero (no minus zero)."""
+    body = text.lstrip("+-")
+    return body if not any(ch in "123456789" for ch in body) else text
+
+
 def fmt(v, unit=None, signed=False):
     if v is None or (isinstance(v, float) and not math.isfinite(v)):
         return "—"
     if unit == "ratio":
-        return _m(f"{v:+.2%}" if signed else f"{v:.2%}")
+        return _m(_no_sign_on_zero(f"{v:+.2%}" if signed else f"{v:.2%}"))
     if unit == "count":
-        return _m(f"{v:+,.0f}" if signed else f"{v:,.0f}")
+        return _m(_no_sign_on_zero(f"{v:+,.0f}" if signed else f"{v:,.0f}"))
     if abs(v) >= 1000:
-        return _m(f"{v:+,.0f}" if signed else f"{v:,.0f}")
-    return _m(f"{v:+,.2f}" if signed else f"{v:,.2f}")
+        return _m(_no_sign_on_zero(f"{v:+,.0f}" if signed else f"{v:,.0f}"))
+    return _m(_no_sign_on_zero(f"{v:+,.2f}" if signed else f"{v:,.2f}"))
 
 
 def pct(v, signed=True):
@@ -133,6 +127,14 @@ def _only_missing(missing: list[str]) -> dict:
     return {"missing_columns": missing}
 
 
+_UNITS = (None, "ratio", "count", "currency")
+
+
+def _check_unit(unit) -> None:
+    if not any(unit is u or (isinstance(unit, str) and unit == u) for u in _UNITS):
+        raise ValueError(f"unit must be one of None, 'ratio', 'count', 'currency'; got {unit!r}")
+
+
 def _as_float(value) -> float:
     return float(value)
 
@@ -140,9 +142,11 @@ def _as_float(value) -> float:
 def render_bar_svg(rows, *, title, lang="zh", top_k=None):
     """Draw a horizontal bar chart from label/value rows.
 
-    ``top_k`` merges the tail only when it is a positive integer and there are
-    more rows than ``top_k``. ``top_k=None`` draws every row.
+    ``top_k=None`` draws every row. A positive integer merges the tail (ranked by abs(value)) when there are
+    more rows than ``top_k``. Anything else (0, negative, a string, a bool, a float) raises ValueError.
     """
+    if top_k is not None and (not isinstance(top_k, int) or isinstance(top_k, bool) or top_k < 1):
+        raise ValueError(f"top_k must be None or a positive integer; got {top_k!r}")
     missing = _missing_columns(rows, _BAR_REQUIRED)
     if missing:
         return _only_missing(missing)
@@ -156,7 +160,7 @@ def render_bar_svg(rows, *, title, lang="zh", top_k=None):
         }
         for row in rows
     ]
-    if isinstance(top_k, int) and not isinstance(top_k, bool) and top_k > 0 and len(drawn) > top_k:
+    if top_k is not None and len(drawn) > top_k:
         ranked = sorted(range(len(drawn)), key=lambda i: abs(drawn[i]["value"]), reverse=True)
         keep = set(ranked[:top_k])
         kept = [drawn[i] for i in range(len(drawn)) if i in keep]
@@ -197,7 +201,7 @@ def render_bar_svg(rows, *, title, lang="zh", top_k=None):
             f'<rect x="{x0:.1f}" y="{y + 5}" width="{max(x1 - x0, 1):.1f}" '
             f'height="{row_h - 10}" fill="{color}"/>'
         )
-        shown = item["display_value"] if item["display_value"] is not None else _fmt(value, None, True)
+        shown = item["display_value"] if item["display_value"] is not None else fmt(value, None, True)
         if item["share"] is not None:
             shown = f"{shown} ({_pct(item['share'])})"
         ink = UP if value >= 0 else DOWN_TEXT
@@ -213,7 +217,10 @@ def render_bar_svg(rows, *, title, lang="zh", top_k=None):
 
 
 def render_waterfall_svg(steps, *, base, current, title, unit=None, lang="zh"):
-    """Draw base, signed steps, and current. Always returns the add-up difference."""
+    """Draw base, signed steps, and current. Always returns the add-up difference.
+
+    ``unit`` is None, 'ratio', 'count' or 'currency'; anything else raises ValueError."""
+    _check_unit(unit)
     missing = _missing_columns(steps, _WATERFALL_REQUIRED)
     if missing:
         return _only_missing(missing)
@@ -270,7 +277,7 @@ def render_waterfall_svg(steps, *, base, current, title, unit=None, lang="zh"):
             f'<rect x="{x:.1f}" y="{y0:.1f}" width="{bar_w * 0.7:.1f}" '
             f'height="{max(y1 - y0, 1):.1f}" fill="{color}"/>'
         )
-        shown = _fmt(value, unit) if kind == "total" else _fmt(value, unit, True)
+        shown = fmt(value, unit) if kind == "total" else fmt(value, unit, True)
         if kind == "total":
             ink = "#1f2328"
         elif residual:
@@ -310,7 +317,9 @@ def render_daily_svg(series, *, title, unit=None, lang="zh", label_days=None):
     - A gap is written on the chart only for the days named in ``label_days`` (None: no day is marked).
       Named days without a gap are listed in ``label_days_without_gap``.
     ``point_count`` is the number of rows received; ``drawn_count`` is the number of points on the chart.
+    ``unit`` is None, 'ratio', 'count' or 'currency'; anything else raises ValueError.
     """
+    _check_unit(unit)
     if label_days is not None and (isinstance(label_days, (str, bytes)) or not hasattr(label_days, "__iter__")):
         raise ValueError("label_days must be a list of day strings or None")
     missing = _missing_columns(series, _DAILY_REQUIRED)
@@ -412,15 +421,15 @@ def render_daily_svg(series, *, title, unit=None, lang="zh", label_days=None):
             if day in labeled:
                 out.append(
                     f'<text x="{x_of(i):.1f}" y="{height - bottom + 46}" text-anchor="middle" '
-                    f'fill="{UP if gap >= 0 else DOWN_TEXT}">{_esc(_fmt(gap, unit, True))}</text>'
+                    f'fill="{UP if gap >= 0 else DOWN_TEXT}">{_esc(fmt(gap, unit, True))}</text>'
                 )
         if i % date_every == 0:
             out.append(
                 f'<text x="{x_of(i):.1f}" y="{height - bottom + 30}" text-anchor="middle">'
                 f"{_esc(day[5:] if len(day) >= 10 else day)}</text>"
             )
-    out.append(f'<text x="{left - 6}" y="{y_of(hi) + 4:.1f}" text-anchor="end">{_esc(_fmt(hi, unit))}</text>')
-    out.append(f'<text x="{left - 6}" y="{y_of(lo) + 4:.1f}" text-anchor="end">{_esc(_fmt(lo, unit))}</text>')
+    out.append(f'<text x="{left - 6}" y="{y_of(hi) + 4:.1f}" text-anchor="end">{_esc(fmt(hi, unit))}</text>')
+    out.append(f'<text x="{left - 6}" y="{y_of(lo) + 4:.1f}" text-anchor="end">{_esc(fmt(lo, unit))}</text>')
     out.append(
         f'<text x="{width - 200}" y="18" fill="{UP}">— {_esc(labels["current"])}</text>'
         f'<text x="{width - 110}" y="18" fill="#424a53">- - {_esc(labels["base"])}</text>'
