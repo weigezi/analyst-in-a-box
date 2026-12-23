@@ -197,3 +197,73 @@ def test_unknown_is_just_another_word_and_changes_nothing_by_itself(tmp_path):
     assert item["status"] == before["status"]
     assert item["source"] == before["source"]
     assert item["answered"] == "unknown"
+
+
+# (g)(h) an industry answer given as a bare string is a pick, never a confirmation
+
+@pytest.mark.parametrize("word", ["no", "不对"], ids=["g_no", "h_bu_dui"])
+def test_g_h_industry_bare_word_stays_unconfirmed_is_kept_and_has_evidence(tmp_path, word):
+    ws = _ws(tmp_path)
+    out = confirm_card.confirm_card(ws, {"industry": word})
+    ind = _model(ws)["industry"]
+    assert ind.get("status") not in ("confirmed", "rejected")
+    assert "source" not in ind
+    assert ind["answered"] == word
+    assert out["received"]["industry"]["confirmed"] is None
+    got = out["received"]["industry"]["received"]
+    assert (got["field"], got["value"], got["type"]) == (None, repr(word), "str")
+
+
+def test_industry_mapping_with_only_a_word_stays_unconfirmed_and_a_boolean_decides(tmp_path):
+    ws = _ws(tmp_path)
+    raw = {"select": "travel", "action": "no", "quote": "no"}
+    confirm_card.confirm_card(ws, {"industry": raw})
+    ind = _model(ws)["industry"]
+    assert ind.get("status") not in ("confirmed", "rejected")
+    assert ind["answered"] == raw
+    confirm_card.confirm_card(ws, {"industry": {**raw, "confirmed": True}})
+    assert _model(ws)["industry"]["status"] == "confirmed"
+
+
+# a card-level answer that is not approve_direction is kept, never dropped
+
+@pytest.mark.parametrize("raw", ["同意", "not_yet", {"action": "not_yet", "quote": "later"}, {"confirmed": True}])
+def test_card_level_answer_other_than_approve_direction_is_kept_as_received(tmp_path, raw):
+    ws = _ws(tmp_path)
+    out = confirm_card.confirm_card(ws, {"card": raw})
+    model = _model(ws)
+    assert model["card_answered"]["answered"] == raw
+    assert "direction_confirmation" not in model
+    assert out["approve_direction"] is False
+    assert out["direction_confirmation"] is None
+    assert "card" in out["received"]
+    assert "E2_confirmed" not in (yaml.safe_load((ws / "project.yaml").read_text(encoding="utf-8")).get("onboarding") or {})
+
+
+def test_card_level_non_approval_leaves_an_earlier_archive_in_place(tmp_path):
+    ws = _ws(tmp_path)
+    confirm_card.confirm_card(ws, {"card": "approve_direction", "quote": "first"})
+    confirm_card.confirm_card(ws, {"card": "同意"})
+    model = _model(ws)
+    assert model["direction_confirmation"]["quote"] == "first"
+    assert model["card_answered"]["answered"] == "同意"
+
+
+# the type of what arrived is reported, so a word turned into a boolean by YAML is visible
+
+@pytest.mark.parametrize("raw,type_name", [(False, "bool"), (True, "bool"), (0, "int"), ("no", "str"), (None, "NoneType")])
+def test_evidence_reports_the_type_of_a_bare_answer(tmp_path, raw, type_name):
+    ws = _ws(tmp_path)
+    out = confirm_card.confirm_card(ws, {KEY: raw})
+    assert out["received"][KEY]["received"]["type"] == type_name
+    assert out["received"][KEY]["confirmed"] is None
+    assert _item(ws)["status"] == "proposed"
+
+
+def test_evidence_reports_the_type_of_each_field_of_a_mapping_answer(tmp_path):
+    ws = _ws(tmp_path)
+    out = confirm_card.confirm_card(ws, {KEY: {"action": False, "quote": "no", "n": 1}})
+    got = out["received"][KEY]["received"]
+    assert got["type"] == "dict"
+    assert got["field_types"] == {"action": "bool", "quote": "str", "n": "int"}
+    assert _item(ws)["status"] == "proposed"
