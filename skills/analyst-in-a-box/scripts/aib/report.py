@@ -299,8 +299,20 @@ def render_waterfall_svg(steps, *, base, current, title, unit=None, lang="zh"):
     }
 
 
-def render_daily_svg(series, *, title, unit=None, lang="zh"):
-    """Draw current vs base day by day from long rows."""
+def render_daily_svg(series, *, title, unit=None, lang="zh", label_days=None):
+    """Draw current vs base day by day from long rows (day, series, value).
+
+    Nothing is chosen for the caller and nothing is dropped without a trace:
+    - ``series`` must be exactly 'current' or 'base'. Other names are listed in ``unknown_series``.
+    - A (day, series) pair given twice is listed in ``duplicate_days``; the later row is the one drawn.
+    - Days where current or base has no value are listed in ``unmatched_days``.
+    - ``gaps`` is the table [{day, current, base, gap}] for every day that has both values.
+    - A gap is written on the chart only for the days named in ``label_days`` (None: no day is marked).
+      Named days without a gap are listed in ``label_days_without_gap``.
+    ``point_count`` is the number of rows received; ``drawn_count`` is the number of points on the chart.
+    """
+    if label_days is not None and (isinstance(label_days, (str, bytes)) or not hasattr(label_days, "__iter__")):
+        raise ValueError("label_days must be a list of day strings or None")
     missing = _missing_columns(series, _DAILY_REQUIRED)
     if missing:
         return _only_missing(missing)
@@ -309,19 +321,52 @@ def render_daily_svg(series, *, title, unit=None, lang="zh"):
     seen = set()
     current_map: dict[str, float | None] = {}
     base_map: dict[str, float | None] = {}
+    unknown_series: list[str] = []
+    duplicate_days: list[dict] = []
+    duplicate_seen = set()
     for row in series:
         day = str(row["day"])
         if day not in seen:
             seen.add(day)
             days.append(day)
         value = None if row["value"] is None else _as_float(row["value"])
-        if row["series"] == "current":
-            current_map[day] = value
-        elif row["series"] == "base":
-            base_map[day] = value
+        name = row["series"]
+        if name not in ("current", "base") or not isinstance(name, str):
+            if str(name) not in unknown_series:
+                unknown_series.append(str(name))
+            continue
+        target = current_map if name == "current" else base_map
+        if day in target and (day, name) not in duplicate_seen:
+            duplicate_seen.add((day, name))
+            duplicate_days.append({"day": day, "series": name})
+        target[day] = value
 
     current_vals = [current_map.get(day) for day in days]
     base_vals = [base_map.get(day) for day in days]
+    gap_rows = [
+        {"day": day, "current": c, "base": b, "gap": c - b}
+        for day, c, b in zip(days, current_vals, base_vals)
+        if c is not None and b is not None
+    ]
+    gap_by_day = {item["day"]: item["gap"] for item in gap_rows}
+    unmatched_days = [day for day in days if day not in gap_by_day]
+    labeled: list[str] = []
+    without_gap: list[str] = []
+    for day in [] if label_days is None else [str(d) for d in label_days]:
+        bucket = labeled if day in gap_by_day else without_gap
+        if day not in bucket:
+            bucket.append(day)
+    result_extra = {
+        "point_count": len(series),
+        "drawn_count": sum(v is not None for v in current_vals + base_vals),
+        "unknown_series": unknown_series,
+        "duplicate_days": duplicate_days,
+        "unmatched_days": unmatched_days,
+        "gaps": gap_rows,
+        "labeled_days": labeled,
+        "label_days_without_gap": without_gap,
+        "missing_columns": [],
+    }
     finite = [v for v in current_vals + base_vals if v is not None]
     labels = _lang_text(lang)
     if not finite:
@@ -329,7 +374,7 @@ def render_daily_svg(series, *, title, unit=None, lang="zh"):
             f'<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 10 10">'
             f'<text x="0" y="8">{_esc(title)}</text></svg>'
         )
-        return {"svg": svg, "point_count": len(series), "missing_columns": []}
+        return {"svg": svg, **result_extra}
 
     width, height, top, bottom, left = 680, 276, 30, 66, 60
     lo, hi = min(finite), max(finite)
@@ -357,32 +402,22 @@ def render_daily_svg(series, *, title, unit=None, lang="zh"):
     ]
     step_px = (width - left - 20) / max(n - 1, 1)
     date_every = max(1, math.ceil(55 / step_px))
-    gaps = {
-        i: current_vals[i] - base_vals[i]
-        for i in range(n)
-        if current_vals[i] is not None and base_vals[i] is not None
-    }
-    if step_px >= 70 or len(gaps) <= 1:
-        valued = set(gaps)
-    else:
-        valued = {max(gaps, key=gaps.get), min(gaps, key=gaps.get)}
-        pair = sorted(valued, key=lambda k: -abs(gaps[k]))[:2] if len(valued) == 2 else (None, None)
-        if pair[1] is not None and abs(pair[0] - pair[1]) * step_px < 70:
-            valued = {pair[0]}
-    for i, gap in gaps.items():
-        out.append(
-            f'<circle cx="{x_of(i):.1f}" cy="{y_of(current_vals[i]):.1f}" r="3" '
-            f'fill="{UP if gap >= 0 else DOWN}"/>'
-        )
-        if i in valued:
+    for i, day in enumerate(days):
+        gap = gap_by_day.get(day)
+        if gap is not None:
             out.append(
-                f'<text x="{x_of(i):.1f}" y="{height - bottom + 46}" text-anchor="middle" '
-                f'fill="{UP if gap >= 0 else DOWN_TEXT}">{_esc(_fmt(gap, unit, True))}</text>'
+                f'<circle cx="{x_of(i):.1f}" cy="{y_of(current_vals[i]):.1f}" r="3" '
+                f'fill="{UP if gap >= 0 else DOWN}"/>'
             )
+            if day in labeled:
+                out.append(
+                    f'<text x="{x_of(i):.1f}" y="{height - bottom + 46}" text-anchor="middle" '
+                    f'fill="{UP if gap >= 0 else DOWN_TEXT}">{_esc(_fmt(gap, unit, True))}</text>'
+                )
         if i % date_every == 0:
             out.append(
                 f'<text x="{x_of(i):.1f}" y="{height - bottom + 30}" text-anchor="middle">'
-                f"{_esc(days[i][5:] if len(days[i]) >= 10 else days[i])}</text>"
+                f"{_esc(day[5:] if len(day) >= 10 else day)}</text>"
             )
     out.append(f'<text x="{left - 6}" y="{y_of(hi) + 4:.1f}" text-anchor="end">{_esc(_fmt(hi, unit))}</text>')
     out.append(f'<text x="{left - 6}" y="{y_of(lo) + 4:.1f}" text-anchor="end">{_esc(_fmt(lo, unit))}</text>')
@@ -391,7 +426,7 @@ def render_daily_svg(series, *, title, unit=None, lang="zh"):
         f'<text x="{width - 110}" y="18" fill="#424a53">- - {_esc(labels["base"])}</text>'
     )
     out.append("</svg>")
-    return {"svg": "\n".join(out), "point_count": len(series), "missing_columns": []}
+    return {"svg": "\n".join(out), **result_extra}
 
 
 def _md_table(headers, rows) -> list[str]:
