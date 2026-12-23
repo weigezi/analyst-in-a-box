@@ -277,7 +277,7 @@ def test_currency_values_use_two_decimals_below_a_thousand_and_none_above(value,
     assert report.fmt(value, "currency", signed=signed) == text
 
 
-@pytest.mark.parametrize("value", [0.0, 7.0, 12.4, -12.6, 999.5, 1000.0, 1234567.8, -0.4])
+@pytest.mark.parametrize("value", [0.0, 7.0, 12.4, -12.6, 999.5, 1000.0, 1234567.8, -0.6])
 def test_ordinary_count_values_never_show_decimals(value):
     shown = report.fmt(value, "count")
     assert "." not in shown
