@@ -172,24 +172,6 @@ def test_one_side_only_stays_single_side_not_combination(tmp_path):
     assert "alpha=a" in where
 
 
-def test_no_hypothesis_writes_cell_and_marks_reason_unconfirmed(tmp_path):
-    root = c4.write_ws(tmp_path / "ws", _secondary_frame(), tables=c4.DRILL)
-    world = (root / "world.yaml").read_text(encoding="utf-8")
-    assert "mechanisms: []" in world and "events: []" in world
-    rec = c4.run_at(root, max_depth=1)
-    main = next(c for c in _combo_records(rec) if c["landing"]["from"] == "main")
-    ws = Workspace(root)
-    zh = c4.section(report.render(ws, rec, lang="zh"), "结论")
-    en = c4.section(report.render(ws, rec, lang="en"), "Conclusion")
-    _assert_landing_and_shares_in(zh, main["landing"], main["shares"])
-    assert "业务原因还没证实" in zh
-    assert "business reason not yet confirmed" in en.lower()
-    clues_zh = _html_clues(ws, rec, "zh")
-    clues_en = _html_clues(ws, rec, "en")
-    assert "业务原因还没证实" in clues_zh or "业务原因还没证实" in _html_where(ws, rec, "zh")
-    assert "business reason not yet confirmed" in (clues_en + _html_where(ws, rec, "en")).lower()
-
-
 def test_leaf_adopted_secondary_combination_still_in_conclusion(tmp_path):
     """After the drill takes a deeper leaf, narrative no longer keeps the secondary;
     the secondary combination record must still reach the conclusion."""

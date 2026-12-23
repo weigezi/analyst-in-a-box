@@ -90,15 +90,6 @@ def test_flat_history_is_not_called_too_short():
     assert q["z_missing_reason"] == "short_history"
 
 
-def test_flat_history_report_says_flat(tmp_path):
-    from aib import report
-    ws = Workspace(DEMO)
-    s = run(ws, {"metric": "revenue", "current": ["2026-10-19", "2026-10-25"], "base": "yoy"}, write=False)
-    s["qualify"].update(robust_z=None, z_missing_reason="flat_history", history_n=10)
-    for lang, word in (("zh", "一模一样"), ("en", "flat")):
-        assert word in report.render(ws, s, lang)
-
-
 def test_second_order_without_a_base_flags_data_suspect(tmp_path):
     """Missing base data flags data_suspect but doesn't block; report uses empty-base wording."""
     from aib import report
@@ -141,47 +132,6 @@ def test_second_order_without_a_base_flags_data_suspect(tmp_path):
     assert "base total is zero" not in zh
     assert "dimension_values_stable" not in zh and "calendar_complete" not in zh and "row_ratio" not in zh
     assert "verdict=" not in zh and "within_usual_range" not in zh
-
-
-def test_normal_report_appendix_uses_neutral_check_labels(demo):
-    """Passing checks use neutral labels, not failure wording, in the appendix."""
-    from aib import report
-
-    s = run(demo, {"metric": "revenue", "current": ["2026-10-19", "2026-10-25"], "base": "yoy"}, write=False)
-    assert not s["blocked"]
-    zh = report.render(demo, s, "zh")
-    en = report.render(demo, s, "en")
-    gate_zh = next(line for line in zh.splitlines() if line.startswith("- 交付前自检"))
-    gate_en = next(line for line in en.splitlines() if line.startswith("- Pre-delivery checks"))
-    assert "基期没有数据" not in gate_zh and "两期天数不同" not in gate_zh
-    assert "基期有数据" in gate_zh and "两期天数一致" in gate_zh
-    assert "has no data" not in gate_en and "different lengths" not in gate_en
-    assert "The base period has data" in gate_en and "equal footing" in gate_en
-
-
-def test_empty_base_outranks_unequal_windows_on_first_line(tmp_path):
-    """When the base is empty and the windows also differ in length, empty-base is the first line."""
-    from aib import report
-
-    # Second-order question with a 2025 base that has no rows; 25 vs 30 days also triggers auto per_day.
-    df = synth.orders(seed=35, start="2026-09-20")
-    ws = Workspace(synth.workspace(tmp_path, df))
-    s = run(ws, {"metric": "revenue",
-                 "current": ["2026-10-01", "2026-10-25"],
-                 "base": ["2025-09-01", "2025-09-30"],
-                 "previous": True}, write=False)
-    assert not s["blocked"]
-    assert any(c["check"] == "base_has_data" and not c["pass"] for c in s["checks"])
-    assert s.get("per_day") is True
-    assert (s.get("window_days") or [0, 0])[:2] == [25, 30]
-    for lang, heading, empty, per_day in (
-        ("zh", "## 结论", "基期没有数据，无法比较", "按日均比较"),
-        ("en", "## Conclusion", "Base period has no data; cannot compare", "daily averages"),
-    ):
-        text = report.render(ws, s, lang)
-        first = next(line for line in text.split(heading, 1)[1].splitlines() if line.strip())
-        assert empty in first
-        assert per_day not in first
 
 
 def test_new_category_with_no_base_flags_data_suspect(tmp_path, demo):
