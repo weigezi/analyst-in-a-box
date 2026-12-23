@@ -1,8 +1,8 @@
-"""Wording and page contexts for the business knowledge graph, intake, learning and architecture pages.
+"""Wording and page contexts for the intake page (v1), and for the graph and learning pages (offline, see PAGES below).
 
     pages(data, lang) -> [{"path", "template", "context"}]   (data = sitedata.collect())
 
-Numbers and structure come from graphdata (which reads the run states in data["cases"] and the demo workspace);
+Numbers and structure come from graphdata (which reads data["cases"] and the demo workspace, for the offline pages);
 this module only turns them into words, in both languages, section for section.
 """
 
@@ -910,67 +910,19 @@ def learning_context(data, lang) -> dict:
             "caught": L["forget"]["caught"], "ids": [(a, ids[b]) for a, b in w["ids_rows"]]}
 
 
-# ---------------------------------------------------------------- architecture page
-# One question per page: "can I trust how it works?". Method details live in the skill's references, not here.
-REPO_REFS = "https://github.com/weigezi/analyst-in-a-box/blob/main/skills/analyst-in-a-box/references/"
-AW = {
-    "zh": {
-        "title": "怎么搭的",
-        "h1": ["数由脚本算，", "解释带出处，", "拿不准的由人定。"],
-        "lede": "一组在你电脑上跑的 Python 脚本，加一份写给 AI 的做法说明。数据只读，不出你的电脑。",
-        "s_roles": "三方各管一件事",
-        "roles": [("脚本", "算每一个数，拆完都核对加起来等于总变化"),
-                  ("AI 工具", "把结果讲成大白话，只引用有出处的记录"),
-                  ("你", "确认每列是什么、原因和负责人；纠正一次就记下")],
-        "s_flow": "一道题走过的步骤",
-        "step": {
-            "frame": ("定题", "看哪个数、和什么比"), "quality": ("查数据", "重复、缺天、突然跳"),
-            "qualify": ("算不算异常", "和自己的历史比"), "horizontal": ("按公式拆", "营收 = 订单数 × 客单价"),
-            "second_sides": ("比两边", "App 对比网页"), "second_time": ("比两段时间", "这期和上期比"),
-            "vertical": ("按维度切", "切到集中的那一组"), "explain": ("解释", "引用有出处的记录"),
-            "actions": ("该谁去做", "动作和负责人"), "checks": ("交付前自检", "不过就不交"), "record": ("记录", "这次用了什么"),
-        },
-        "methods": "拆分和判断用的是 12 种公开发表过的统计方法。",
-        "methods_link": "完整清单和出处",
-        "s_not": "还没做的", "not": ["AB 实验不做，只做经营分析。", "第一版一个人用，没有多人协作。"],
-    },
-    "en": {
-        "title": "How it is built",
-        "h1": ["Scripts do the arithmetic,", "explanations carry a source,", "and a person decides what is unclear."],
-        "lede": "A set of Python scripts that run on your computer, plus a written method for your AI tool. Your data is only read, and it stays on your machine.",
-        "s_roles": "Three parts, one job each",
-        "roles": [("Scripts", "compute every number, and check each breakdown adds up to the total change"),
-                  ("Your AI tool", "puts the results in plain words and cites only records with a source"),
-                  ("You", "confirm what each column means, the causes and the owners; a correction is kept")],
-        "s_flow": "The steps one question goes through",
-        "step": {
-            "frame": ("Frame", "which number, against what"), "quality": ("Check the data", "duplicates, gaps, jumps"),
-            "qualify": ("Unusual?", "against its own history"), "horizontal": ("By formula", "revenue = orders × AOV"),
-            "second_sides": ("Two sides", "app against web"), "second_time": ("Two periods", "this one against the last"),
-            "vertical": ("By dimension", "until it sits in one group"), "explain": ("Explain", "cite records with a source"),
-            "actions": ("Who acts", "actions and owners"), "checks": ("Final checks", "no pass, no report"), "record": ("Record", "what this run used"),
-        },
-        "methods": "The breakdowns and tests use 12 published statistical methods.",
-        "methods_link": "The full list and sources",
-        "s_not": "Not done yet", "not": ["No A/B testing; business analysis only.", "Version 1 is for one person; no team use."],
-    },
-}
-
-
-def arch_context(data, lang) -> dict:
-    w, zh = AW[lang], lang == "zh"
-    sp = zh_space if zh else (lambda s: s)
-    sm = G.state_machine()
-    steps = [{"id": s, "t": w["step"][s][0], "d": w["step"][s][1], "box": sm["boxes"][s], "col": sm["boxes"][s]["rank"]} for s in sm["steps"]]
-    return {"w": w, "page_title": w["title"], "description": ("" if zh else " ").join(w["h1"]), "lede": sp(w["lede"]),
-            "roles": [(a, sp(b)) for a, b in w["roles"]],
-            "flow": {"w": sm["w"], "h": sm["h"], "steps": sorted(steps, key=lambda x: (x["col"], x["box"]["y"])), "edges": sm["edges"]},
-            "methods": sp(w["methods"]), "methods_href": REPO_REFS + ("operators.zh.md" if zh else "operators.md")}
+# v1 (Chef, 2026-12-23): only the intake page is built here. The graph and learning pages are OFFLINE: their wording,
+# contexts and templates stay below and in graph.html.j2 / learning.html.j2, but nothing builds them, they have no
+# navigation entry, and the data they read (data["cases"], data["learning"]) is no longer collected.
+# To bring one back: move its row from OFFLINE_PAGES to PAGES, restore the data in sitedata.collect() and its NAV entry
+# in build.py, and update the page list in tools/browser-check (locked; needs Jerry's approval).
+# The architecture page (the engine's state machine) is deleted, not offline.
+# Each row: (path inside a language root, template, nav_active, name of the context function in this module).
+PAGES = [("intake.html", "intake.html.j2", "intake", "intake_context")]
+OFFLINE_PAGES = [("graph.html", "graph.html.j2", "graph", "graph_context"),
+                 ("learning.html", "learning.html.j2", "learning", "learning_context")]
 
 
 def pages(data, lang) -> list[dict]:
     """Paths are inside a language root (build.py page_ctx adds "en/", root, alt_href and lang)."""
-    return [{"path": "graph.html", "template": "graph.html.j2", "nav_active": "graph", "context": graph_context(data, lang)},
-            {"path": "intake.html", "template": "intake.html.j2", "nav_active": "intake", "context": intake_context(data, lang)},
-            {"path": "learning.html", "template": "learning.html.j2", "nav_active": "learning", "context": learning_context(data, lang)},
-            {"path": "architecture.html", "template": "architecture.html.j2", "nav_active": "architecture", "context": arch_context(data, lang)}]
+    return [{"path": path, "template": template, "nav_active": nav, "context": globals()[fn](data, lang)}
+            for path, template, nav, fn in PAGES]

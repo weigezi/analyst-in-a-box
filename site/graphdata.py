@@ -1,4 +1,4 @@
-"""Data and layout for the business knowledge graph page (and, later, intake / learning / architecture). No wording here.
+"""Data and layout for the business knowledge graph page (and the intake and learning pages). No wording here.
 
 Two views of the demo shop's workspace, laid out at build time so the page never runs a force simulation:
 
@@ -727,65 +727,6 @@ def learning(learn: dict) -> dict:
                 raise AssertionError(f"learning {tag}: coverage differs from sitedata.learning()")
             out[tag] = {lg: (Path(t) / tag / f"report.{lg}.md").read_text(encoding="utf-8") for lg in LANGS}
     return {"reports": out, "question": case["question"]}
-
-
-# ---------------------------------------------------------------- architecture: the engine's state machine
-
-def state_machine(box_w: int = 236, box_h: int = 62, gap_y: int = 18) -> dict:
-    """aib/run.py TRANSITIONS laid out top to bottom: rank = longest path from the first step. Where a step has
-    several next steps, the "otherwise" one (the usual path) stays in the middle lane and the others take side lanes,
-    left then right. A side-lane step runs straight down its own lane and joins the middle where its path rejoins it,
-    so no line crosses a box."""
-    from aib.run import TRANSITIONS
-    steps, nxt = [], {}
-    for a, b, why in TRANSITIONS:
-        for x in (a, b):
-            if x not in steps:
-                steps.append(x)
-        nxt.setdefault(a, []).append((b, why))
-    rank = {steps[0]: 0}
-    changed = True
-    while changed:
-        changed = False
-        for a, b, _ in TRANSITIONS:
-            if a in rank and rank.get(b, -1) < rank[a] + 1:
-                rank[b] = rank[a] + 1
-                changed = True
-    ins = {}
-    for a, b, _ in TRANSITIONS:
-        ins[b] = ins.get(b, 0) + 1
-    lane = {s: 0 for s in steps if ins.get(s, 0) > 1}     # where paths rejoin: the middle
-    lane[steps[0]] = 0
-    for a in steps:
-        outs = nxt.get(a, [])
-        main = next((b for b, why in outs if why.startswith("otherwise")), outs[0][0] if outs else None)
-        side = -1
-        for b, _ in outs:
-            if b in lane:
-                continue
-            if b == main or len(outs) == 1:
-                lane[b] = lane.get(a, 0)
-            else:
-                lane[b], side = side, -side
-    xs = {-1: 0, 0: (CANVAS_W - box_w) // 2, 1: CANVAS_W - box_w}
-    boxes = {s: {"x": xs[lane[s]], "y": rank[s] * (box_h + gap_y), "w": box_w, "h": box_h, "lane": lane[s], "rank": rank[s]} for s in steps}
-    edges = []
-    for a, b, why in TRANSITIONS:
-        p, q = boxes[a], boxes[b]
-        if p["lane"] == q["lane"]:
-            x = p["x"] + p["w"] / 2
-            d = f"M{x},{p['y'] + p['h']} V{q['y'] - 6}"
-        elif p["lane"] == 0:      # out of the middle into a side lane: from the box's side, then down into the top
-            x1 = p["x"] + (0 if q["lane"] < 0 else p["w"])
-            xq = q["x"] + q["w"] / 2
-            d = f"M{x1},{p['y'] + p['h'] / 2} H{xq} V{q['y'] - 6}"
-        else:                     # back from a side lane: down its own lane, then into the middle box's side
-            xp = p["x"] + p["w"] / 2
-            x2 = q["x"] + (0 if p["lane"] < 0 else q["w"])
-            d = f"M{xp},{p['y'] + p['h']} V{q['y'] + q['h'] / 2} H{x2 + (-6 if p['lane'] < 0 else 6)}"
-        edges.append({"from": a, "to": b, "why": why, "d": d, "branch": p["lane"] != q["lane"]})
-    h = max(b["y"] + b["h"] for b in boxes.values())
-    return {"steps": steps, "boxes": boxes, "edges": edges, "w": CANVAS_W, "h": h}
 
 
 # ---------------------------------------------------------------- entry point
