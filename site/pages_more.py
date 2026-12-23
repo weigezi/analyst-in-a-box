@@ -13,10 +13,19 @@ import json
 import re
 
 import graphdata as G
-from aib.report import SOURCE_KINDS
 
 MINUS = "\u2212"
 DIST = G.SITE / "dist"
+
+# Where a record came from, in words (the kinds are aib.workspace.SOURCE_KINDS). This page owns its wording.
+SOURCE_LABEL = {
+    "zh": {"user": "用户原话", "document": "文档", "data": "数据推出", "system_record": "系统记录",
+           "general_knowledge": "通用常识", "demo_setting": "演示设定", "formula": "公式",
+           "inferred": "AI 推断", "default": "未作答默认值"},
+    "en": {"user": "user's words", "document": "document", "data": "inferred from data", "system_record": "system record",
+           "general_knowledge": "general knowledge", "demo_setting": "demo setting", "formula": "formula",
+           "inferred": "AI inference", "default": "unanswered default"},
+}
 
 
 # ---------------------------------------------------------------- formatting (same conventions as the report pages)
@@ -212,7 +221,7 @@ REASON = {
 
 def src_text(src, lang):
     kind = (src or {}).get("kind")
-    t = SOURCE_KINDS[lang].get(kind, kind or ("未标" if lang == "zh" else "not marked"))
+    t = SOURCE_LABEL[lang].get(kind, kind or ("未标" if lang == "zh" else "not marked"))
     ref = ((src or {}).get("label") or {}).get(lang) or (src or {}).get("ref")
     return f"{t}（{ref}）" if ref and lang == "zh" else f"{t} ({ref})" if ref else t
 # ---------------------------------------------------------------- the graph page: words for each card
