@@ -1,0 +1,3135 @@
+diff --git a/demo/intake/oldws/draft.json b/demo/intake/oldws/draft.json
+new file mode 100644
+index 0000000..5563ab7
+--- /dev/null
++++ b/demo/intake/oldws/draft.json
+@@ -0,0 +1,1782 @@
++{
++ "kind": "tables",
++ "language": "zh",
++ "main": "orders",
++ "tables": {
++  "cities": {
++   "name": "cities",
++   "path": "../tables/cities.csv",
++   "rows": 8,
++   "profile": [
++    {
++     "column": "city",
++     "name": {
++      "zh": "城市",
++      "en": "City"
++     },
++     "shape": "unique",
++     "distinct": 8,
++     "nulls": 0,
++     "filled": 8,
++     "examples": [
++      "Beijing",
++      "Chengdu",
++      "Chongqing",
++      "Guangzhou",
++      "Hangzhou"
++     ]
++    },
++    {
++     "column": "region",
++     "name": {
++      "zh": "大区",
++      "en": "Region"
++     },
++     "shape": "category",
++     "distinct": 4,
++     "nulls": 0,
++     "filled": 8,
++     "examples": [
++      "north",
++      "west",
++      "south",
++      "east"
++     ]
++    }
++   ],
++   "date_columns": [],
++   "composite_dates": [],
++   "number_columns": [],
++   "measure_columns": [],
++   "id_columns": [],
++   "duplicate_rows": 0,
++   "row_keys": [],
++   "word_columns": [
++    "city",
++    "region"
++   ],
++   "keys": [
++    "city"
++   ],
++   "suggested_kind": "lookup"
++  },
++  "holidays": {
++   "name": "holidays",
++   "path": "../tables/holidays.csv",
++   "rows": 10,
++   "profile": [
++    {
++     "column": "name",
++     "name": {
++      "zh": "名称",
++      "en": "Name"
++     },
++     "shape": "category",
++     "distinct": 5,
++     "nulls": 0,
++     "filled": 10,
++     "examples": [
++      "spring_festival",
++      "valentines_day",
++      "mothers_day",
++      "mid_autumn",
++      "national_day"
++     ]
++    },
++    {
++     "column": "label_zh",
++     "name": {
++      "zh": "名称（中文）",
++      "en": "Name (Chinese)"
++     },
++     "shape": "category",
++     "distinct": 5,
++     "nulls": 0,
++     "filled": 10,
++     "examples": [
++      "春节送礼季",
++      "情人节",
++      "母亲节周",
++      "中秋送礼周",
++      "国庆"
++     ]
++    },
++    {
++     "column": "label_en",
++     "name": {
++      "zh": "名称（英文）",
++      "en": "Name (English)"
++     },
++     "shape": "category",
++     "distinct": 5,
++     "nulls": 0,
++     "filled": 10,
++     "examples": [
++      "Spring Festival gifting",
++      "Valentine's Day",
++      "Mother's Day week",
++      "Mid-Autumn gifting week",
++      "National Day"
++     ]
++    },
++    {
++     "column": "start",
++     "name": {
++      "zh": "开始",
++      "en": "Start"
++     },
++     "shape": "date",
++     "distinct": 10,
++     "nulls": 0,
++     "filled": 10,
++     "examples": [
++      "2025-01-28",
++      "2025-02-10",
++      "2025-05-05",
++      "2025-09-30",
++      "2025-10-01"
++     ]
++    },
++    {
++     "column": "end",
++     "name": {
++      "zh": "结束",
++      "en": "End"
++     },
++     "shape": "date",
++     "distinct": 10,
++     "nulls": 0,
++     "filled": 10,
++     "examples": [
++      "2025-02-04",
++      "2025-02-14",
++      "2025-05-11",
++      "2025-10-06",
++      "2025-10-08"
++     ]
++    }
++   ],
++   "date_columns": [
++    "start",
++    "end"
++   ],
++   "composite_dates": [],
++   "number_columns": [],
++   "measure_columns": [],
++   "id_columns": [],
++   "duplicate_rows": 0,
++   "row_keys": [],
++   "word_columns": [
++    "name",
++    "label_zh",
++    "label_en"
++   ],
++   "keys": [],
++   "start_end": [
++    "start",
++    "end"
++   ],
++   "suggested_kind": "calendar"
++  },
++  "market": {
++   "name": "market",
++   "path": "../tables/market.csv",
++   "rows": 663,
++   "profile": [
++    {
++     "column": "date",
++     "name": {
++      "zh": "日期",
++      "en": "Date"
++     },
++     "shape": "date",
++     "distinct": 663,
++     "nulls": 0,
++     "filled": 663,
++     "examples": [
++      "2025-01-01",
++      "2025-01-02",
++      "2025-01-03",
++      "2025-01-04",
++      "2025-01-05"
++     ]
++    },
++    {
++     "column": "market_sales",
++     "name": {
++      "zh": "市场销售额",
++      "en": "Market Sales"
++     },
++     "shape": "number",
++     "distinct": 659,
++     "nulls": 0,
++     "filled": 663,
++     "examples": [
++      "116203.0",
++      "117974.0",
++      "141720.0",
++      "149907.0",
++      "127496.0"
++     ],
++     "min": 99550.0,
++     "max": 186318.0
++    }
++   ],
++   "date_columns": [
++    "date"
++   ],
++   "composite_dates": [],
++   "number_columns": [
++    "market_sales"
++   ],
++   "measure_columns": [
++    "market_sales"
++   ],
++   "id_columns": [],
++   "duplicate_rows": 0,
++   "row_keys": [],
++   "word_columns": [],
++   "keys": [],
++   "per_date": [],
++   "suggested_kind": "series"
++  },
++  "orders": {
++   "name": "orders",
++   "path": "../tables/orders.csv.gz",
++   "rows": 226814,
++   "profile": [
++    {
++     "column": "order_id",
++     "name": {
++      "zh": "订单编号",
++      "en": "Order ID"
++     },
++     "shape": "unique",
++     "distinct": 226814,
++     "nulls": 0,
++     "filled": 226814,
++     "examples": [
++      "BB0000001",
++      "BB0000002",
++      "BB0000003",
++      "BB0000004",
++      "BB0000005"
++     ]
++    },
++    {
++     "column": "order_date",
++     "name": {
++      "zh": "订单日期",
++      "en": "Order Date"
++     },
++     "shape": "date",
++     "distinct": 663,
++     "nulls": 0,
++     "filled": 226814,
++     "examples": [
++      "2025-01-01",
++      "2025-01-02",
++      "2025-01-03",
++      "2025-01-04",
++      "2025-01-05"
++     ]
++    },
++    {
++     "column": "sku",
++     "name": {
++      "zh": "商品编号",
++      "en": "SKU"
++     },
++     "shape": "category",
++     "distinct": 12,
++     "nulls": 0,
++     "filled": 226814,
++     "examples": [
++      "BQ-ROSE",
++      "BQ-MIX",
++      "BQ-LILY",
++      "FB-SMALL",
++      "FB-DELUXE"
++     ]
++    },
++    {
++     "column": "channel",
++     "name": {
++      "zh": "渠道",
++      "en": "Channel"
++     },
++     "shape": "category",
++     "distinct": 3,
++     "nulls": 0,
++     "filled": 226814,
++     "examples": [
++      "app",
++      "marketplace",
++      "web"
++     ]
++    },
++    {
++     "column": "city",
++     "name": {
++      "zh": "城市",
++      "en": "City"
++     },
++     "shape": "category",
++     "distinct": 8,
++     "nulls": 0,
++     "filled": 226814,
++     "examples": [
++      "Beijing",
++      "Tianjin",
++      "Hangzhou",
++      "Shanghai",
++      "Guangzhou"
++     ]
++    },
++    {
++     "column": "delivery",
++     "name": {
++      "zh": "配送方式",
++      "en": "Delivery"
++     },
++     "shape": "category",
++     "distinct": 3,
++     "nulls": 0,
++     "filled": 226814,
++     "examples": [
++      "same_day",
++      "scheduled",
++      "pickup"
++     ]
++    },
++    {
++     "column": "customer_type",
++     "name": {
++      "zh": "客户类型",
++      "en": "Customer Type"
++     },
++     "shape": "category",
++     "distinct": 2,
++     "nulls": 0,
++     "filled": 226814,
++     "examples": [
++      "new",
++      "returning"
++     ]
++    },
++    {
++     "column": "revenue",
++     "name": {
++      "zh": "营收",
++      "en": "Revenue"
++     },
++     "shape": "number",
++     "distinct": 36392,
++     "nulls": 0,
++     "filled": 226814,
++     "examples": [
++      "332.54",
++      "185.35",
++      "397.7",
++      "198.66",
++      "289.69"
++     ],
++     "min": 46.95,
++     "max": 678.46
++    },
++    {
++     "column": "gross_profit",
++     "name": {
++      "zh": "毛利",
++      "en": "Gross Profit"
++     },
++     "shape": "number",
++     "distinct": 21022,
++     "nulls": 0,
++     "filled": 226814,
++     "examples": [
++      "182.9",
++      "101.94",
++      "218.74",
++      "109.26",
++      "159.33"
++     ],
++     "min": 13.15,
++     "max": 337.78
++    }
++   ],
++   "date_columns": [
++    "order_date"
++   ],
++   "composite_dates": [],
++   "number_columns": [
++    "revenue",
++    "gross_profit"
++   ],
++   "measure_columns": [
++    "revenue",
++    "gross_profit"
++   ],
++   "id_columns": [],
++   "duplicate_rows": 0,
++   "row_keys": [
++    "order_id"
++   ],
++   "word_columns": [
++    "order_id",
++    "sku",
++    "channel",
++    "city",
++    "delivery",
++    "customer_type"
++   ],
++   "keys": [],
++   "suggested_kind": "main"
++  },
++  "price_changes": {
++   "name": "price_changes",
++   "path": "../tables/price_changes.csv",
++   "rows": 1,
++   "profile": [
++    {
++     "column": "start",
++     "name": {
++      "zh": "开始",
++      "en": "Start"
++     },
++     "shape": "date",
++     "distinct": 1,
++     "nulls": 0,
++     "filled": 1,
++     "examples": [
++      "2026-06-01"
++     ]
++    },
++    {
++     "column": "end",
++     "name": {
++      "zh": "结束",
++      "en": "End"
++     },
++     "shape": "date",
++     "distinct": 1,
++     "nulls": 0,
++     "filled": 1,
++     "examples": [
++      "2026-06-30"
++     ]
++    },
++    {
++     "column": "category",
++     "name": {
++      "zh": "品类",
++      "en": "Category"
++     },
++     "shape": "unique",
++     "distinct": 1,
++     "nulls": 0,
++     "filled": 1,
++     "examples": [
++      "gift_box"
++     ]
++    },
++    {
++     "column": "change",
++     "name": {
++      "zh": "变动",
++      "en": "Change"
++     },
++     "shape": "number",
++     "distinct": 1,
++     "nulls": 0,
++     "filled": 1,
++     "examples": [
++      "0.15"
++     ],
++     "min": 0.15,
++     "max": 0.15
++    },
++    {
++     "column": "reason",
++     "name": {
++      "zh": "原因",
++      "en": "Reason"
++     },
++     "shape": "unique",
++     "distinct": 1,
++     "nulls": 0,
++     "filled": 1,
++     "examples": [
++      "供应商涨价，礼盒售价上调 15%"
++     ]
++    }
++   ],
++   "date_columns": [
++    "start",
++    "end"
++   ],
++   "composite_dates": [],
++   "number_columns": [
++    "change"
++   ],
++   "measure_columns": [],
++   "id_columns": [],
++   "duplicate_rows": 0,
++   "row_keys": [],
++   "word_columns": [
++    "category",
++    "reason"
++   ],
++   "keys": [],
++   "start_end": [
++    "start",
++    "end"
++   ],
++   "suggested_kind": "events"
++  },
++  "products": {
++   "name": "products",
++   "path": "../tables/products.csv",
++   "rows": 12,
++   "profile": [
++    {
++     "column": "sku",
++     "name": {
++      "zh": "商品编号",
++      "en": "SKU"
++     },
++     "shape": "unique",
++     "distinct": 12,
++     "nulls": 0,
++     "filled": 12,
++     "examples": [
++      "BQ-ROSE",
++      "BQ-LILY",
++      "BQ-MIX",
++      "FB-SMALL",
++      "FB-FAMILY"
++     ]
++    },
++    {
++     "column": "category",
++     "name": {
++      "zh": "品类",
++      "en": "Category"
++     },
++     "shape": "category",
++     "distinct": 4,
++     "nulls": 0,
++     "filled": 12,
++     "examples": [
++      "bouquet",
++      "fruit_basket",
++      "plant",
++      "gift_box"
++     ]
++    },
++    {
++     "column": "name",
++     "name": {
++      "zh": "名称",
++      "en": "Name"
++     },
++     "shape": "unique",
++     "distinct": 12,
++     "nulls": 0,
++     "filled": 12,
++     "examples": [
++      "红玫瑰花束",
++      "百合花束",
++      "混搭花束",
++      "小果篮",
++      "家庭果篮"
++     ]
++    },
++    {
++     "column": "list_price",
++     "name": {
++      "zh": "标价",
++      "en": "List price"
++     },
++     "shape": "number",
++     "distinct": 7,
++     "nulls": 0,
++     "filled": 12,
++     "examples": [
++      "249.0",
++      "248.0",
++      "115.0",
++      "114.0",
++      "143.0"
++     ],
++     "min": 114.0,
++     "max": 306.0
++    }
++   ],
++   "date_columns": [],
++   "composite_dates": [],
++   "number_columns": [
++    "list_price"
++   ],
++   "measure_columns": [
++    "list_price"
++   ],
++   "id_columns": [],
++   "duplicate_rows": 0,
++   "row_keys": [],
++   "word_columns": [
++    "sku",
++    "category",
++    "name"
++   ],
++   "keys": [
++    "sku",
++    "name"
++   ],
++   "suggested_kind": "lookup"
++  },
++  "promotions": {
++   "name": "promotions",
++   "path": "../tables/promotions.csv",
++   "rows": 2,
++   "profile": [
++    {
++     "column": "start",
++     "name": {
++      "zh": "开始",
++      "en": "Start"
++     },
++     "shape": "date",
++     "distinct": 2,
++     "nulls": 0,
++     "filled": 2,
++     "examples": [
++      "2026-02-07",
++      "2026-10-01"
++     ]
++    },
++    {
++     "column": "end",
++     "name": {
++      "zh": "结束",
++      "en": "End"
++     },
++     "shape": "date",
++     "distinct": 2,
++     "nulls": 0,
++     "filled": 2,
++     "examples": [
++      "2026-02-14",
++      "2026-10-31"
++     ]
++    },
++    {
++     "column": "campaign",
++     "name": {
++      "zh": "活动",
++      "en": "Campaign"
++     },
++     "shape": "unique",
++     "distinct": 2,
++     "nulls": 0,
++     "filled": 2,
++     "examples": [
++      "情人节花束主推",
++      "新客买果篮送贺卡"
++     ]
++    },
++    {
++     "column": "category",
++     "name": {
++      "zh": "品类",
++      "en": "Category"
++     },
++     "shape": "unique",
++     "distinct": 2,
++     "nulls": 0,
++     "filled": 2,
++     "examples": [
++      "bouquet",
++      "fruit_basket"
++     ]
++    },
++    {
++     "column": "customer_type",
++     "name": {
++      "zh": "客户类型",
++      "en": "Customer Type"
++     },
++     "shape": "category",
++     "distinct": 1,
++     "nulls": 1,
++     "filled": 1,
++     "examples": [
++      "new"
++     ]
++    }
++   ],
++   "date_columns": [
++    "start",
++    "end"
++   ],
++   "composite_dates": [],
++   "number_columns": [],
++   "measure_columns": [],
++   "id_columns": [],
++   "duplicate_rows": 0,
++   "row_keys": [],
++   "word_columns": [
++    "campaign",
++    "category",
++    "customer_type"
++   ],
++   "keys": [],
++   "start_end": [
++    "start",
++    "end"
++   ],
++   "suggested_kind": "events"
++  },
++  "traffic": {
++   "name": "traffic",
++   "path": "../tables/traffic.csv.gz",
++   "rows": 1989,
++   "profile": [
++    {
++     "column": "date",
++     "name": {
++      "zh": "日期",
++      "en": "Date"
++     },
++     "shape": "date",
++     "distinct": 663,
++     "nulls": 0,
++     "filled": 1989,
++     "examples": [
++      "2025-01-01",
++      "2025-01-02",
++      "2025-01-03",
++      "2025-01-04",
++      "2025-01-05"
++     ]
++    },
++    {
++     "column": "channel",
++     "name": {
++      "zh": "渠道",
++      "en": "Channel"
++     },
++     "shape": "category",
++     "distinct": 3,
++     "nulls": 0,
++     "filled": 1989,
++     "examples": [
++      "app",
++      "marketplace",
++      "web"
++     ]
++    },
++    {
++     "column": "visits",
++     "name": {
++      "zh": "访问量",
++      "en": "Visits"
++     },
++     "shape": "number",
++     "distinct": 1465,
++     "nulls": 0,
++     "filled": 1989,
++     "examples": [
++      "2311",
++      "1509",
++      "3903",
++      "2008",
++      "1413"
++     ],
++     "min": 400.0,
++     "max": 7552.0
++    }
++   ],
++   "date_columns": [
++    "date"
++   ],
++   "composite_dates": [],
++   "number_columns": [
++    "visits"
++   ],
++   "measure_columns": [],
++   "id_columns": [
++    "visits"
++   ],
++   "duplicate_rows": 0,
++   "row_keys": [],
++   "word_columns": [
++    "channel"
++   ],
++   "keys": [],
++   "per_date": [
++    "channel"
++   ],
++   "suggested_kind": "business"
++  },
++  "weather": {
++   "name": "weather",
++   "path": "../tables/weather.csv",
++   "rows": 2652,
++   "profile": [
++    {
++     "column": "date",
++     "name": {
++      "zh": "日期",
++      "en": "Date"
++     },
++     "shape": "date",
++     "distinct": 663,
++     "nulls": 0,
++     "filled": 2652,
++     "examples": [
++      "2025-01-01",
++      "2025-01-02",
++      "2025-01-03",
++      "2025-01-04",
++      "2025-01-05"
++     ]
++    },
++    {
++     "column": "region",
++     "name": {
++      "zh": "大区",
++      "en": "Region"
++     },
++     "shape": "category",
++     "distinct": 4,
++     "nulls": 0,
++     "filled": 2652,
++     "examples": [
++      "north",
++      "east",
++      "south",
++      "west"
++     ]
++    },
++    {
++     "column": "rainfall_mm",
++     "name": {
++      "zh": "降雨量（毫米）",
++      "en": "Rainfall mm"
++     },
++     "shape": "number",
++     "distinct": 167,
++     "nulls": 0,
++     "filled": 2652,
++     "examples": [
++      "2.1",
++      "4.8",
++      "1.4",
++      "0.1",
++      "9.1"
++     ],
++     "min": 0.0,
++     "max": 96.6
++    }
++   ],
++   "date_columns": [
++    "date"
++   ],
++   "composite_dates": [],
++   "number_columns": [
++    "rainfall_mm"
++   ],
++   "measure_columns": [
++    "rainfall_mm"
++   ],
++   "id_columns": [],
++   "duplicate_rows": 0,
++   "row_keys": [],
++   "word_columns": [
++    "region"
++   ],
++   "keys": [],
++   "per_date": [
++    "region"
++   ],
++   "suggested_kind": "series"
++  }
++ },
++ "links": [
++  {
++   "left_table": "orders",
++   "left_column": "sku",
++   "right_table": "products",
++   "right_column": "sku",
++   "right_is_key": true,
++   "coverage": 1.0,
++   "matched_rows": 226814,
++   "rows": 226814,
++   "suggested": "yes"
++  },
++  {
++   "left_table": "orders",
++   "left_column": "city",
++   "right_table": "cities",
++   "right_column": "city",
++   "right_is_key": true,
++   "coverage": 1.0,
++   "matched_rows": 226814,
++   "rows": 226814,
++   "suggested": "yes"
++  },
++  {
++   "left_table": "price_changes",
++   "left_column": "category",
++   "right_table": "products",
++   "right_column": "category",
++   "right_is_key": false,
++   "coverage": 1.0,
++   "matched_rows": 1,
++   "rows": 1,
++   "suggested": "yes"
++  },
++  {
++   "left_table": "promotions",
++   "left_column": "category",
++   "right_table": "products",
++   "right_column": "category",
++   "right_is_key": false,
++   "coverage": 1.0,
++   "matched_rows": 2,
++   "rows": 2,
++   "suggested": "yes"
++  },
++  {
++   "left_table": "promotions",
++   "left_column": "customer_type",
++   "right_table": "orders",
++   "right_column": "customer_type",
++   "right_is_key": false,
++   "coverage": 1.0,
++   "matched_rows": 1,
++   "rows": 1,
++   "suggested": "yes"
++  },
++  {
++   "left_table": "traffic",
++   "left_column": "channel",
++   "right_table": "orders",
++   "right_column": "channel",
++   "right_is_key": false,
++   "coverage": 1.0,
++   "matched_rows": 1989,
++   "rows": 1989,
++   "suggested": "yes"
++  },
++  {
++   "left_table": "weather",
++   "left_column": "region",
++   "right_table": "cities",
++   "right_column": "region",
++   "right_is_key": false,
++   "coverage": 1.0,
++   "matched_rows": 2652,
++   "rows": 2652,
++   "suggested": "yes"
++  }
++ ],
++ "joins": [
++  {
++   "source": "products",
++   "on": {
++    "sku": "sku"
++   },
++   "columns": [
++    "category",
++    "name",
++    "list_price"
++   ]
++  },
++  {
++   "source": "cities",
++   "on": {
++    "city": "city"
++   },
++   "columns": [
++    "region"
++   ]
++  }
++ ],
++ "grain": [],
++ "belongs_to": [
++  {
++   "child": "sku",
++   "parent": "category",
++   "pairs": 12
++  },
++  {
++   "child": "city",
++   "parent": "region",
++   "pairs": 8
++  },
++  {
++   "child": "name",
++   "parent": "category",
++   "pairs": 12
++  }
++ ],
++ "quiet_weekdays": [],
++ "joined_profile": [
++  {
++   "column": "order_id",
++   "name": {
++    "zh": "订单编号",
++    "en": "Order ID"
++   },
++   "shape": "unique",
++   "distinct": 226814,
++   "nulls": 0,
++   "filled": 226814,
++   "examples": [
++    "BB0000001",
++    "BB0000002",
++    "BB0000003",
++    "BB0000004",
++    "BB0000005"
++   ]
++  },
++  {
++   "column": "order_date",
++   "name": {
++    "zh": "订单日期",
++    "en": "Order Date"
++   },
++   "shape": "date",
++   "distinct": 663,
++   "nulls": 0,
++   "filled": 226814,
++   "examples": [
++    "2025-01-01",
++    "2025-01-02",
++    "2025-01-03",
++    "2025-01-04",
++    "2025-01-05"
++   ]
++  },
++  {
++   "column": "sku",
++   "name": {
++    "zh": "商品编号",
++    "en": "SKU"
++   },
++   "shape": "category",
++   "distinct": 12,
++   "nulls": 0,
++   "filled": 226814,
++   "examples": [
++    "BQ-ROSE",
++    "BQ-MIX",
++    "BQ-LILY",
++    "FB-SMALL",
++    "FB-DELUXE"
++   ]
++  },
++  {
++   "column": "channel",
++   "name": {
++    "zh": "渠道",
++    "en": "Channel"
++   },
++   "shape": "category",
++   "distinct": 3,
++   "nulls": 0,
++   "filled": 226814,
++   "examples": [
++    "app",
++    "marketplace",
++    "web"
++   ]
++  },
++  {
++   "column": "city",
++   "name": {
++    "zh": "城市",
++    "en": "City"
++   },
++   "shape": "category",
++   "distinct": 8,
++   "nulls": 0,
++   "filled": 226814,
++   "examples": [
++    "Beijing",
++    "Tianjin",
++    "Hangzhou",
++    "Shanghai",
++    "Guangzhou"
++   ]
++  },
++  {
++   "column": "delivery",
++   "name": {
++    "zh": "配送方式",
++    "en": "Delivery"
++   },
++   "shape": "category",
++   "distinct": 3,
++   "nulls": 0,
++   "filled": 226814,
++   "examples": [
++    "same_day",
++    "scheduled",
++    "pickup"
++   ]
++  },
++  {
++   "column": "customer_type",
++   "name": {
++    "zh": "客户类型",
++    "en": "Customer Type"
++   },
++   "shape": "category",
++   "distinct": 2,
++   "nulls": 0,
++   "filled": 226814,
++   "examples": [
++    "new",
++    "returning"
++   ]
++  },
++  {
++   "column": "revenue",
++   "name": {
++    "zh": "营收",
++    "en": "Revenue"
++   },
++   "shape": "number",
++   "distinct": 36392,
++   "nulls": 0,
++   "filled": 226814,
++   "examples": [
++    "332.54",
++    "185.35",
++    "397.7",
++    "198.66",
++    "289.69"
++   ],
++   "min": 46.95,
++   "max": 678.46
++  },
++  {
++   "column": "gross_profit",
++   "name": {
++    "zh": "毛利",
++    "en": "Gross Profit"
++   },
++   "shape": "number",
++   "distinct": 21022,
++   "nulls": 0,
++   "filled": 226814,
++   "examples": [
++    "182.9",
++    "101.94",
++    "218.74",
++    "109.26",
++    "159.33"
++   ],
++   "min": 13.15,
++   "max": 337.78
++  },
++  {
++   "column": "category",
++   "name": {
++    "zh": "品类",
++    "en": "Category"
++   },
++   "shape": "category",
++   "distinct": 4,
++   "nulls": 0,
++   "filled": 226814,
++   "examples": [
++    "bouquet",
++    "fruit_basket",
++    "plant",
++    "gift_box"
++   ]
++  },
++  {
++   "column": "name",
++   "name": {
++    "zh": "名称",
++    "en": "Name"
++   },
++   "shape": "category",
++   "distinct": 12,
++   "nulls": 0,
++   "filled": 226814,
++   "examples": [
++    "红玫瑰花束",
++    "混搭花束",
++    "百合花束",
++    "小果篮",
++    "精选果篮"
++   ]
++  },
++  {
++   "column": "list_price",
++   "name": {
++    "zh": "标价",
++    "en": "List price"
++   },
++   "shape": "number",
++   "distinct": 7,
++   "nulls": 0,
++   "filled": 226814,
++   "examples": [
++    "249.0",
++    "248.0",
++    "115.0",
++    "114.0",
++    "143.0"
++   ],
++   "min": 114.0,
++   "max": 306.0
++  },
++  {
++   "column": "region",
++   "name": {
++    "zh": "大区",
++    "en": "Region"
++   },
++   "shape": "category",
++   "distinct": 4,
++   "nulls": 0,
++   "filled": 226814,
++   "examples": [
++    "north",
++    "east",
++    "south",
++    "west"
++   ]
++  }
++ ],
++ "questions": [
++  {
++   "id": "main_table",
++   "ask": "主表（每行一笔交易、要分析的那张）是「orders」吗？它有日期、有数字（226,814 行）。",
++   "options": [
++    "orders",
++    "cities",
++    "holidays",
++    "market",
++    "price_changes",
++    "products",
++    "promotions",
++    "traffic",
++    "weather"
++   ],
++   "suggested": "orders"
++  },
++  {
++   "id": "kind:cities",
++   "ask": "「cities」这张表是什么？（8 行；日期列 无；唯一编号列 城市）",
++   "options": [
++    {
++     "value": "lookup",
++     "label": "查找表（一行一个编号，其余是属性）"
++    },
++    {
++     "value": "business",
++     "label": "另一份业务数据（要拿来算数的，比如访问量；若它同时被主表按编号指向，也兼作查找表）"
++    },
++    {
++     "value": "events",
++     "label": "事件记录（活动、调价之类，每行一件事、有起止日期）"
++    },
++    {
++     "value": "calendar",
++     "label": "节假日日历"
++    },
++    {
++     "value": "series",
++     "label": "外部的连续数据（天气之类）"
++    },
++    {
++     "value": "market",
++     "label": "行业大盘"
++    },
++    {
++     "value": "ignore",
++     "label": "不用"
++    }
++   ],
++   "suggested": "lookup",
++   "evidence": "8 行；日期列 无；唯一编号列 城市"
++  },
++  {
++   "id": "kind:holidays",
++   "ask": "「holidays」这张表是什么？（10 行；日期列 开始, 结束；唯一编号列 无；每行「开始」都不晚于「结束」，像是起止日期）",
++   "options": [
++    {
++     "value": "lookup",
++     "label": "查找表（一行一个编号，其余是属性）"
++    },
++    {
++     "value": "business",
++     "label": "另一份业务数据（要拿来算数的，比如访问量；若它同时被主表按编号指向，也兼作查找表）"
++    },
++    {
++     "value": "events",
++     "label": "事件记录（活动、调价之类，每行一件事、有起止日期）"
++    },
++    {
++     "value": "calendar",
++     "label": "节假日日历"
++    },
++    {
++     "value": "series",
++     "label": "外部的连续数据（天气之类）"
++    },
++    {
++     "value": "market",
++     "label": "行业大盘"
++    },
++    {
++     "value": "ignore",
++     "label": "不用"
++    }
++   ],
++   "suggested": "calendar",
++   "evidence": "10 行；日期列 开始, 结束；唯一编号列 无；每行「开始」都不晚于「结束」，像是起止日期"
++  },
++  {
++   "id": "kind:market",
++   "ask": "「market」这张表是什么？（663 行；日期列 日期；唯一编号列 无；每个日期只有一行）",
++   "options": [
++    {
++     "value": "lookup",
++     "label": "查找表（一行一个编号，其余是属性）"
++    },
++    {
++     "value": "business",
++     "label": "另一份业务数据（要拿来算数的，比如访问量；若它同时被主表按编号指向，也兼作查找表）"
++    },
++    {
++     "value": "events",
++     "label": "事件记录（活动、调价之类，每行一件事、有起止日期）"
++    },
++    {
++     "value": "calendar",
++     "label": "节假日日历"
++    },
++    {
++     "value": "series",
++     "label": "外部的连续数据（天气之类）"
++    },
++    {
++     "value": "market",
++     "label": "行业大盘"
++    },
++    {
++     "value": "ignore",
++     "label": "不用"
++    }
++   ],
++   "suggested": "series",
++   "evidence": "663 行；日期列 日期；唯一编号列 无；每个日期只有一行"
++  },
++  {
++   "id": "kind:price_changes",
++   "ask": "「price_changes」这张表是什么？（1 行；日期列 开始, 结束；唯一编号列 无；每行「开始」都不晚于「结束」，像是起止日期）",
++   "options": [
++    {
++     "value": "lookup",
++     "label": "查找表（一行一个编号，其余是属性）"
++    },
++    {
++     "value": "business",
++     "label": "另一份业务数据（要拿来算数的，比如访问量；若它同时被主表按编号指向，也兼作查找表）"
++    },
++    {
++     "value": "events",
++     "label": "事件记录（活动、调价之类，每行一件事、有起止日期）"
++    },
++    {
++     "value": "calendar",
++     "label": "节假日日历"
++    },
++    {
++     "value": "series",
++     "label": "外部的连续数据（天气之类）"
++    },
++    {
++     "value": "market",
++     "label": "行业大盘"
++    },
++    {
++     "value": "ignore",
++     "label": "不用"
++    }
++   ],
++   "suggested": "events",
++   "evidence": "1 行；日期列 开始, 结束；唯一编号列 无；每行「开始」都不晚于「结束」，像是起止日期"
++  },
++  {
++   "id": "kind:products",
++   "ask": "「products」这张表是什么？（12 行；日期列 无；唯一编号列 商品编号, 名称）",
++   "options": [
++    {
++     "value": "lookup",
++     "label": "查找表（一行一个编号，其余是属性）"
++    },
++    {
++     "value": "business",
++     "label": "另一份业务数据（要拿来算数的，比如访问量；若它同时被主表按编号指向，也兼作查找表）"
++    },
++    {
++     "value": "events",
++     "label": "事件记录（活动、调价之类，每行一件事、有起止日期）"
++    },
++    {
++     "value": "calendar",
++     "label": "节假日日历"
++    },
++    {
++     "value": "series",
++     "label": "外部的连续数据（天气之类）"
++    },
++    {
++     "value": "market",
++     "label": "行业大盘"
++    },
++    {
++     "value": "ignore",
++     "label": "不用"
++    }
++   ],
++   "suggested": "lookup",
++   "evidence": "12 行；日期列 无；唯一编号列 商品编号, 名称"
++  },
++  {
++   "id": "kind:promotions",
++   "ask": "「promotions」这张表是什么？（2 行；日期列 开始, 结束；唯一编号列 无；每行「开始」都不晚于「结束」，像是起止日期）",
++   "options": [
++    {
++     "value": "lookup",
++     "label": "查找表（一行一个编号，其余是属性）"
++    },
++    {
++     "value": "business",
++     "label": "另一份业务数据（要拿来算数的，比如访问量；若它同时被主表按编号指向，也兼作查找表）"
++    },
++    {
++     "value": "events",
++     "label": "事件记录（活动、调价之类，每行一件事、有起止日期）"
++    },
++    {
++     "value": "calendar",
++     "label": "节假日日历"
++    },
++    {
++     "value": "series",
++     "label": "外部的连续数据（天气之类）"
++    },
++    {
++     "value": "market",
++     "label": "行业大盘"
++    },
++    {
++     "value": "ignore",
++     "label": "不用"
++    }
++   ],
++   "suggested": "events",
++   "evidence": "2 行；日期列 开始, 结束；唯一编号列 无；每行「开始」都不晚于「结束」，像是起止日期"
++  },
++  {
++   "id": "kind:traffic",
++   "ask": "「traffic」这张表是什么？（1,989 行；日期列 日期；唯一编号列 无；每个日期和「channel」只有一行）",
++   "options": [
++    {
++     "value": "lookup",
++     "label": "查找表（一行一个编号，其余是属性）"
++    },
++    {
++     "value": "business",
++     "label": "另一份业务数据（要拿来算数的，比如访问量；若它同时被主表按编号指向，也兼作查找表）"
++    },
++    {
++     "value": "events",
++     "label": "事件记录（活动、调价之类，每行一件事、有起止日期）"
++    },
++    {
++     "value": "calendar",
++     "label": "节假日日历"
++    },
++    {
++     "value": "series",
++     "label": "外部的连续数据（天气之类）"
++    },
++    {
++     "value": "market",
++     "label": "行业大盘"
++    },
++    {
++     "value": "ignore",
++     "label": "不用"
++    }
++   ],
++   "suggested": "business",
++   "evidence": "1,989 行；日期列 日期；唯一编号列 无；每个日期和「channel」只有一行"
++  },
++  {
++   "id": "kind:weather",
++   "ask": "「weather」这张表是什么？（2,652 行；日期列 日期；唯一编号列 无；每个日期和「region」只有一行）",
++   "options": [
++    {
++     "value": "lookup",
++     "label": "查找表（一行一个编号，其余是属性）"
++    },
++    {
++     "value": "business",
++     "label": "另一份业务数据（要拿来算数的，比如访问量；若它同时被主表按编号指向，也兼作查找表）"
++    },
++    {
++     "value": "events",
++     "label": "事件记录（活动、调价之类，每行一件事、有起止日期）"
++    },
++    {
++     "value": "calendar",
++     "label": "节假日日历"
++    },
++    {
++     "value": "series",
++     "label": "外部的连续数据（天气之类）"
++    },
++    {
++     "value": "market",
++     "label": "行业大盘"
++    },
++    {
++     "value": "ignore",
++     "label": "不用"
++    }
++   ],
++   "suggested": "series",
++   "evidence": "2,652 行；日期列 日期；唯一编号列 无；每个日期和「region」只有一行"
++  },
++  {
++   "id": "link:orders.sku>products.sku",
++   "ask": "「orders」的「sku」和「products」的「sku」是同一个东西吗？226,814/226,814 行能对上（覆盖 100.0%）。",
++   "options": [
++    "yes",
++    "no"
++   ],
++   "suggested": "yes",
++   "coverage": 1.0
++  },
++  {
++   "id": "link:orders.city>cities.city",
++   "ask": "「orders」的「city」和「cities」的「city」是同一个东西吗？226,814/226,814 行能对上（覆盖 100.0%）。",
++   "options": [
++    "yes",
++    "no"
++   ],
++   "suggested": "yes",
++   "coverage": 1.0
++  },
++  {
++   "id": "link:price_changes.category>products.category",
++   "ask": "「price_changes」的「category」和「products」的「category」是同一个东西吗？1/1 行能对上（覆盖 100.0%）。",
++   "options": [
++    "yes",
++    "no"
++   ],
++   "suggested": "yes",
++   "coverage": 1.0
++  },
++  {
++   "id": "link:promotions.category>products.category",
++   "ask": "「promotions」的「category」和「products」的「category」是同一个东西吗？2/2 行能对上（覆盖 100.0%）。",
++   "options": [
++    "yes",
++    "no"
++   ],
++   "suggested": "yes",
++   "coverage": 1.0
++  },
++  {
++   "id": "link:promotions.customer_type>orders.customer_type",
++   "ask": "「promotions」的「customer_type」和「orders」的「customer_type」是同一个东西吗？1/1 行能对上（覆盖 100.0%）。",
++   "options": [
++    "yes",
++    "no"
++   ],
++   "suggested": "yes",
++   "coverage": 1.0
++  },
++  {
++   "id": "link:traffic.channel>orders.channel",
++   "ask": "「traffic」的「channel」和「orders」的「channel」是同一个东西吗？1,989/1,989 行能对上（覆盖 100.0%）。",
++   "options": [
++    "yes",
++    "no"
++   ],
++   "suggested": "yes",
++   "coverage": 1.0
++  },
++  {
++   "id": "link:weather.region>cities.region",
++   "ask": "「weather」的「region」和「cities」的「region」是同一个东西吗？2,652/2,652 行能对上（覆盖 100.0%）。",
++   "options": [
++    "yes",
++    "no"
++   ],
++   "suggested": "yes",
++   "coverage": 1.0
++  },
++  {
++   "id": "event_text:holidays",
++   "ask": "「holidays」里哪一列说的是这件事是什么？",
++   "options": [
++    "name",
++    "label_zh",
++    "label_en"
++   ],
++   "suggested": "name"
++  },
++  {
++   "id": "event_text:price_changes",
++   "ask": "「price_changes」里哪一列说的是这件事是什么？",
++   "options": [
++    "reason"
++   ],
++   "suggested": "reason"
++  },
++  {
++   "id": "event_kind:price_changes",
++   "ask": "「price_changes」里记的是你们自己做的事，还是外面发生的事？",
++   "options": [
++    "internal",
++    "external"
++   ],
++   "suggested": "internal"
++  },
++  {
++   "id": "event_text:promotions",
++   "ask": "「promotions」里哪一列说的是这件事是什么？",
++   "options": [
++    "campaign"
++   ],
++   "suggested": "campaign"
++  },
++  {
++   "id": "event_kind:promotions",
++   "ask": "「promotions」里记的是你们自己做的事，还是外面发生的事？",
++   "options": [
++    "internal",
++    "external"
++   ],
++   "suggested": "internal"
++  },
++  {
++   "id": "date_column",
++   "ask": "按哪一列的日期统计？",
++   "options": [
++    {
++     "value": "order_date",
++     "label": "订单日期"
++    }
++   ],
++   "suggested": "order_date"
++  },
++  {
++   "id": "measure_columns",
++   "ask": "这些数里，哪些是你要分析的（金额、数量、成本这类，能加起来的）？没勾的当作不分析。",
++   "options": [
++    {
++     "value": "revenue",
++     "label": "营收（例：332.54, 185.35, 397.7）"
++    },
++    {
++     "value": "gross_profit",
++     "label": "毛利（例：182.9, 101.94, 218.74）"
++    }
++   ],
++   "multi": true,
++   "not_analysed": [],
++   "empty_share": {}
++  },
++  {
++   "id": "order_id",
++   "ask": "哪一列是一笔订单（或一笔交易、一个订阅）的编号？",
++   "options": [
++    {
++     "value": "order_id",
++     "label": "订单编号"
++    },
++    "none"
++   ]
++  },
++  {
++   "id": "template",
++   "ask": "这份数据按什么记？只影响叫法，不影响算法。",
++   "options": [
++    {
++     "value": "orders",
++     "label": "订单（电商、零售、餐饮）"
++    },
++    {
++     "value": "subscription",
++     "label": "订阅或会员"
++    }
++   ]
++  },
++  {
++   "id": "north_star",
++   "ask": "这些数里，你最关心哪一个？",
++   "options": [
++    "revenue",
++    "gross_profit"
++   ]
++  },
++  {
++   "id": "dimensions",
++   "multi": true,
++   "ask": "哪些列可以用来切分看（渠道、地区、品类这类）？",
++   "options": [
++    "sku",
++    "channel",
++    "city",
++    "delivery",
++    "customer_type",
++    "category",
++    "name",
++    "list_price",
++    "region"
++   ]
++  },
++  {
++   "id": "single_point_share",
++   "ask": "一刀切下去，第一名占全部变动多少才算「单点」、值得往下钻？",
++   "options": [
++    0.5,
++    0.6,
++    0.7,
++    "own value"
++   ]
++  },
++  {
++   "id": "reversal_column",
++   "ask": "有没有一列说明这一行是被取消、退款或作废的？（选了的话，下一步只问这一列的取值。）",
++   "options": [
++    "sku",
++    "channel",
++    "city",
++    "delivery",
++    "customer_type",
++    "category",
++    "name",
++    "region",
++    "none"
++   ],
++   "suggested": "none"
++  }
++ ]
++}
+\ No newline at end of file
+
+diff --git a/demo/intake/oldws/intake.json b/demo/intake/oldws/intake.json
+new file mode 100644
+index 0000000..92a4335
+--- /dev/null
++++ b/demo/intake/oldws/intake.json
+@@ -0,0 +1,106 @@
++{
++ "draft": "draft.json",
++ "answers": {
++  "main_table": "orders",
++  "kind:products": "lookup",
++  "kind:cities": "lookup",
++  "kind:traffic": "business",
++  "kind:promotions": "events",
++  "kind:price_changes": "events",
++  "kind:holidays": "calendar",
++  "kind:weather": "series",
++  "kind:market": "market",
++  "link:orders.sku>products.sku": "yes",
++  "link:orders.city>cities.city": "yes",
++  "link:traffic.channel>orders.channel": "yes",
++  "link:promotions.category>products.category": "yes",
++  "link:promotions.customer_type>orders.customer_type": "yes",
++  "link:price_changes.category>products.category": "yes",
++  "link:weather.region>cities.region": "yes",
++  "event_text:promotions": "campaign",
++  "event_kind:promotions": "internal",
++  "event_text:price_changes": "reason",
++  "event_kind:price_changes": "internal",
++  "event_text:holidays": "name",
++  "role:traffic.visits": "visits",
++  "role:weather.rainfall_mm": "skip",
++  "role:market.market_sales": "skip",
++  "market_compares:market": "revenue",
++  "market_compares:weather": "none",
++  "date_column": "order_date",
++  "measure_columns": [
++   "revenue",
++   "gross_profit"
++  ],
++  "measure_roles": {
++   "revenue": "amount",
++   "gross_profit": "profit"
++  },
++  "order_id": "order_id",
++  "template": "orders",
++  "north_star": "gross_profit",
++  "dimensions": [
++   "channel",
++   "category",
++   "region",
++   "city",
++   "delivery",
++   "customer_type"
++  ],
++  "belongs:sku>category": "no",
++  "belongs:city>region": "yes",
++  "belongs:name>category": "no",
++  "single_point_share": 0.5
++ },
++ "confirmed": {
++  "date": "2026-10-31",
++  "main": "orders",
++  "kinds": {
++   "cities": "lookup",
++   "holidays": "calendar",
++   "market": "market",
++   "orders": "main",
++   "price_changes": "events",
++   "products": "lookup",
++   "promotions": "events",
++   "traffic": "business",
++   "weather": "series"
++  },
++  "unanswered_tables": [],
++  "links_confirmed": [
++   "orders.sku>products.sku",
++   "orders.city>cities.city",
++   "price_changes.category>products.category",
++   "promotions.category>products.category",
++   "promotions.customer_type>orders.customer_type",
++   "traffic.channel>orders.channel",
++   "weather.region>cities.region"
++  ],
++  "joins": [
++   {
++    "source": "products",
++    "on": {
++     "sku": "sku"
++    },
++    "columns": [
++     "category",
++     "name",
++     "list_price"
++    ]
++   },
++   {
++    "source": "cities",
++    "on": {
++     "city": "city"
++    },
++    "columns": [
++     "region"
++    ]
++   }
++  ],
++  "events_imported": 3,
++  "events_skipped": [],
++  "questions": 29,
++  "answered": 28
++ }
++}
+\ No newline at end of file
+
+diff --git a/demo/intake/oldws/model.yaml b/demo/intake/oldws/model.yaml
+new file mode 100644
+index 0000000..e99fe2f
+--- /dev/null
++++ b/demo/intake/oldws/model.yaml
+@@ -0,0 +1,255 @@
++north_star: gross_profit
++measures:
++  m_revenue:
++    label: &id002
++      zh: 营收
++      en: Revenue
++    source: orders
++    agg: sum
++    column: revenue
++    date: order_date
++    dimensions:
++    - channel
++    - category
++    - region
++    - city
++    - delivery
++    - customer_type
++  m_gross_profit:
++    label: &id003
++      zh: 毛利
++      en: Gross Profit
++    source: orders
++    agg: sum
++    column: gross_profit
++    date: order_date
++    dimensions:
++    - channel
++    - category
++    - region
++    - city
++    - delivery
++    - customer_type
++  m_visits:
++    label: &id005
++      zh: 访问量
++      en: Visits
++    source: traffic
++    agg: count_distinct
++    date: date
++    dimensions: []
++    column: visits
++    additive_over: []
++  m_count:
++    source: orders
++    agg: count_distinct
++    column: order_id
++    date: order_date
++    dimensions: &id001
++    - channel
++    - category
++    - region
++    - city
++    - delivery
++    - customer_type
++    additive_over: *id001
++    where_filled: revenue
++metrics:
++  revenue:
++    label: *id002
++    measure: m_revenue
++    unit: currency
++    role: amount
++    source: &id004
++      kind: user
++      date: '2026-10-31'
++    status: confirmed
++  gross_profit:
++    label: *id003
++    measure: m_gross_profit
++    unit: currency
++    role: profit
++    source: *id004
++    status: confirmed
++  visits:
++    label: *id005
++    measure: m_visits
++    unit: count
++    role: visits
++    source: *id004
++    status: confirmed
++  id_count:
++    label:
++      en: Orders
++      zh: 订单数
++    measure: m_count
++    unit: count
++    source: *id004
++    status: confirmed
++  per_id:
++    label:
++      en: Average order value
++      zh: 客单价
++    kind: ratio
++    numerator: revenue
++    denominator: id_count
++    unit: currency
++    source:
++      kind: formula
++      ref: templates/formulas/orders.yaml
++    status: confirmed
++  margin:
++    label:
++      en: Margin rate
++      zh: 毛利率
++    kind: ratio
++    numerator: gross_profit
++    denominator: revenue
++    unit: ratio
++    source:
++      kind: formula
++      ref: templates/formulas/orders.yaml
++    status: confirmed
++  conversion:
++    label:
++      en: Conversion rate
++      zh: 转化率
++    kind: ratio
++    numerator: id_count
++    denominator: visits
++    unit: ratio
++    source:
++      kind: formula
++      ref: templates/formulas/orders.yaml
++    status: confirmed
++identities:
++- id: revenue_by_per_id
++  left: revenue
++  factors:
++  - id_count
++  - per_id
++  operator: multiply
++  source:
++    kind: formula
++  status: confirmed
++- id: gross_profit_by_margin
++  left: gross_profit
++  factors:
++  - revenue
++  - margin
++  operator: multiply
++  source:
++    kind: formula
++  status: confirmed
++- id: id_count_by_conversion
++  left: id_count
++  factors:
++  - visits
++  - conversion
++  operator: multiply
++  source:
++    kind: formula
++  status: confirmed
++dimensions:
++  channel:
++    label:
++      zh: 渠道
++      en: Channel
++    column: channel
++  category:
++    label:
++      zh: 品类
++      en: Category
++    column: category
++  region:
++    label:
++      zh: 大区
++      en: Region
++    column: region
++  city:
++    label:
++      zh: 城市
++      en: City
++    column: city
++  delivery:
++    label:
++      zh: 配送方式
++      en: Delivery
++    column: delivery
++  customer_type:
++    label:
++      zh: 客户类型
++      en: Customer Type
++    column: customer_type
++priorities:
++  revenue:
++    order:
++    - channel
++    - category
++    - region
++    - city
++    - delivery
++    - customer_type
++    mode: drill
++    source:
++      kind: user
++      date: '2026-10-31'
++      note: order of the user's selection; not yet a priority, so every layer is chosen by score until the user confirms one
++    status: proposed
++  gross_profit:
++    order:
++    - channel
++    - category
++    - region
++    - city
++    - delivery
++    - customer_type
++    mode: drill
++    source:
++      kind: user
++      date: '2026-10-31'
++      note: order of the user's selection; not yet a priority, so every layer is chosen by score until the user confirms one
++    status: proposed
++  id_count:
++    order:
++    - channel
++    - category
++    - region
++    - city
++    - delivery
++    - customer_type
++    mode: drill
++    source:
++      kind: user
++      date: '2026-10-31'
++      note: order of the user's selection; not yet a priority, so every layer is chosen by score until the user confirms one
++    status: proposed
++  per_id:
++    order:
++    - channel
++    - category
++    - region
++    - city
++    - delivery
++    - customer_type
++    mode: drill
++    source:
++      kind: user
++      date: '2026-10-31'
++      note: order of the user's selection; not yet a priority, so every layer is chosen by score until the user confirms one
++    status: proposed
++  margin:
++    order:
++    - channel
++    - category
++    - region
++    - city
++    - delivery
++    - customer_type
++    mode: drill
++    source:
++      kind: user
++      date: '2026-10-31'
++      note: order of the user's selection; not yet a priority, so every layer is chosen by score until the user confirms one
++    status: proposed
++comparisons: []
+
+diff --git a/demo/intake/oldws/project.yaml b/demo/intake/oldws/project.yaml
+new file mode 100644
+index 0000000..1d15e91
+--- /dev/null
++++ b/demo/intake/oldws/project.yaml
+@@ -0,0 +1,69 @@
++name: tables
++language: zh
++sources:
++  orders_rows:
++    type: csv
++    path: ../tables/orders.csv.gz
++  products:
++    type: csv
++    path: ../tables/products.csv
++    key: sku
++  cities:
++    type: csv
++    path: ../tables/cities.csv
++    key: city
++  orders:
++    type: join
++    base: orders_rows
++    joins:
++    - source: products
++      'on':
++        sku: sku
++      columns:
++      - category
++      - name
++      - list_price
++    - source: cities
++      'on':
++        city: city
++      columns:
++      - region
++    date_columns:
++    - order_date
++    key: order_id
++  traffic:
++    type: csv
++    path: ../tables/traffic.csv.gz
++    date_columns:
++    - date
++    key:
++    - date
++    - channel
++external:
++  holidays:
++    type: csv
++    path: ../tables/holidays.csv
++    role: calendar
++    rename:
++      name: name
++      start: start
++      end: end
++  market:
++    type: csv
++    path: ../tables/market.csv
++    date_columns:
++    - date
++    value: market_sales
++    date: date
++    role: market
++    compares_with: revenue
++  weather:
++    type: csv
++    path: ../tables/weather.csv
++    date_columns:
++    - date
++    value: rainfall_mm
++    date: date
++    role: series
++    dimension_columns:
++      region: region
+
+diff --git a/demo/intake/oldws/rules.yaml b/demo/intake/oldws/rules.yaml
+new file mode 100644
+index 0000000..f098643
+--- /dev/null
++++ b/demo/intake/oldws/rules.yaml
+@@ -0,0 +1,519 @@
++params:
++  unusual_z:
++    value: 3.5
++    source:
++      kind: document
++      ref: 'B. Iglewicz & D. Hoaglin (1993), How to Detect and Handle Outliers, ASQC: modified z-scores beyond 3.5 are labelled
++        potential outliers'
++    status: confirmed
++  unusual_z_low:
++    value: -3.5
++    source:
++      kind: document
++      ref: B. Iglewicz & D. Hoaglin (1993), How to Detect and Handle Outliers, ASQC, applied to the low side
++    status: confirmed
++  single_point_min_share:
++    value: 0.5
++    source:
++      kind: user
++      date: '2026-10-31'
++    status: confirmed
++  single_point_min_excess:
++    value: 0.25
++    source:
++      kind: demo_setting
++      note: The top group must carry at least 25% more of the movement than an even split (0 = even, 1 = all of it). example
++        default, waiting for the user to confirm
++    status: proposed
++  single_point_min_excess_no_history:
++    value: 0.6
++    source:
++      kind: demo_setting
++      note: Without a history to judge noise, demand a much clearer single point. example default, waiting for the user to
++        confirm
++    status: proposed
++  segment_z_min:
++    value: 3.0
++    source:
++      kind: demo_setting
++      note: A group's own change must be this far from its own history (robust z, same method as unusual_z, one notch lower
++        because it is a second test). example default, waiting for the user to confirm
++    status: proposed
++  segment_z_min_when_unusual:
++    value: 2.0
++    source:
++      kind: demo_setting
++      note: When the whole number is already unusual (or we are inside a group already drilled into), the question is where
++        it came from; a group's own z only has to rule out ordinary noise. example default, waiting for the user to confirm
++    status: proposed
++  segment_min_n:
++    value: 30
++    source:
++      kind: demo_setting
++      note: Groups with fewer rows than this are not named as a single point. example default, waiting for the user to confirm
++    status: proposed
++  drill_when_usual:
++    value: false
++    source:
++      kind: demo_setting
++      note: When the whole number is within its usual range, report and do not drill, unless one group stands out (drill_quiet_total_when_group_stands_out).
++        True drills always. example default, waiting for the user to confirm
++    status: proposed
++  search_max_depth:
++    value: 3
++    source:
++      kind: demo_setting
++      note: At most three cuts deep. example default, waiting for the user to confirm
++    status: proposed
++  search_top_k:
++    value: 3
++    source:
++      kind: demo_setting
++      note: Candidates shown per layer. example default, waiting for the user to confirm
++    status: proposed
++  same_cause_min_share:
++    value: 0.6
++    source:
++      kind: demo_setting
++      note: Two slots are one cause when their shared cell carries at least 60% of each. example default, waiting for the
++        user to confirm
++    status: proposed
++  shrink_ratio_segments:
++    value: true
++    source:
++      kind: demo_setting
++      note: Rank ratio groups by empirically-Bayes-shrunk rates (James & Stein 1961; Efron & Morris 1975). example default,
++        waiting for the user to confirm
++    status: proposed
++  own_share_min:
++    value: 0.5
++    source:
++      kind: demo_setting
++      note: If at least half of the change is our own, break it down internally. example default, waiting for the user to
++        confirm
++    status: proposed
++  external_slice_min_share:
++    value: 0.5
++    source:
++      kind: demo_setting
++      note: An outside event must touch the slice that carries at least half of the change. example default, waiting for the
++        user to confirm
++    status: proposed
++  external_size_min_share:
++    value: 0.6
++    source:
++      kind: demo_setting
++      note: At least 60% of that slice's change must fall on the event's days. example default, waiting for the user to confirm
++    status: proposed
++  quality_missing_days_max:
++    value: 0
++    source:
++      kind: demo_setting
++      note: Any expected day with no rows makes the data suspect. example default, waiting for the user to confirm
++    status: proposed
++  quality_duplicate_key_max_share:
++    value: 0.0
++    source:
++      kind: demo_setting
++      note: A declared key is unique by definition.
++    status: proposed
++  quality_jump_high:
++    value: 1.8
++    source:
++      kind: demo_setting
++      note: A day with 1.8x the rows of the same weekday's recent median looks loaded twice. example default, waiting for
++        the user to confirm
++    status: proposed
++  quality_jump_low:
++    value: 0.25
++    source:
++      kind: demo_setting
++      note: A day with a quarter of the usual rows looks partly loaded. example default, waiting for the user to confirm
++    status: proposed
++  quality_value_jump:
++    value: 5.0
++    source:
++      kind: demo_setting
++      note: A day whose total is 5x (or 1/5) the usual looks like a unit or definition change. example default, waiting for
++        the user to confirm
++    status: proposed
++  quality_jump_lookback_weeks:
++    value: 8
++    source:
++      kind: demo_setting
++      note: Weeks of the same weekday used as the reference. example default, waiting for the user to confirm
++    status: proposed
++  quality_row_ratio_max:
++    value: 3.0
++    source:
++      kind: demo_setting
++      note: Rows in one period more than 3x the other is worth a warning. example default, waiting for the user to confirm
++    status: proposed
++  quality_single_row_max_share:
++    value: 0.2
++    source:
++      kind: demo_setting
++      note: One row carrying 20% of the change is named. example default, waiting for the user to confirm
++    status: proposed
++  quality_single_row_fail_share:
++    value: 0.5
++    source:
++      kind: demo_setting
++      note: One row carrying half of the change makes the data suspect. example default, waiting for the user to confirm
++    status: proposed
++  quality_top_rows:
++    value: 5
++    source:
++      kind: demo_setting
++      note: How many extreme rows to list. example default, waiting for the user to confirm
++    status: proposed
++  quality_extreme_row_times:
++    value: 20
++    source:
++      kind: demo_setting
++      note: A row is extreme when its effect is at least 20x the median row's; ordinary rows never count, however small the
++        change. example default, waiting for the user to confirm
++    status: proposed
++  quality_check_levels:
++    value:
++      key_unique: block
++      calendar_complete: block
++      row_ratio: block
++      daily_value_steady: block
++      daily_volume_steady: warn
++      dimension_values_stable: warn
++      no_single_row_dominates: warn
++    source:
++      kind: user
++      date: '2026-10-31'
++      note: 'project maintainer decided: Checks that would make the numbers wrong stop the report (repeated order ids, whole
++        days missing outside closing days, a period with no rows to compare); the others are named at the top of the report
++        and the conclusions are given. daily_value_steady (a day''s total several times the usual, as after a unit change)
++        is placed with ''block'' by the skill, not by the maintainer''s list: it changes every amount after it.'
++    status: confirmed
++  group_stands_out_z:
++    value: 3.5
++    source:
++      kind: user
++      date: '2026-10-31'
++      note: 'project maintainer decided: When the whole number is within its usual range, drill only into a group whose own
++        change is at least this far from its own history (robust z; same cut-off as unusual_z).'
++    status: confirmed
++  drill_quiet_total_when_group_stands_out:
++    value: true
++    source:
++      kind: user
++      date: '2026-10-31'
++      note: 'project maintainer decided: Whole number within its usual range but one group stands far out from its own past
++        swings: drill into it.'
++    status: confirmed
++  onset_lookback_weeks:
++    value: 8
++    source:
++      kind: demo_setting
++      note: Weeks of daily data searched for the day the main group's gap shifted. example default, waiting for the user to
++        confirm
++    status: proposed
++  onset_min_shift_sd:
++    value: 2.0
++    source:
++      kind: demo_setting
++      note: A start date is named only when the shift is at least 2 residual sd. example default, waiting for the user to
++        confirm
++    status: proposed
++  history_skip_misaligned_holidays:
++    value: true
++    source:
++      kind: demo_setting
++      note: A past period whose two windows hold different holidays is left out of the history the z-score is judged against,
++        and named. example default, waiting for the user to confirm
++    status: proposed
++  quality_row_ratio_block:
++    value: 20.0
++    source:
++      kind: demo_setting
++      note: One period with 20x the rows of the other (or none) cannot be compared. example default, waiting for the user
++        to confirm
++    status: proposed
++  quality_new_value_min_share:
++    value: 0.1
++    source:
++      kind: demo_setting
++      note: A value that appears from nothing while another of similar size disappears, each at least 10% of the total, looks
++        like a rename. example default, waiting for the user to confirm
++    status: proposed
++  quality_blank_note_min_share:
++    value: 0.0
++    source:
++      kind: demo_setting
++      note: Any blank cell in a summed amount is stated with its share; raise this to hide a share you have accepted. example
++        default, waiting for the user to confirm
++    status: proposed
++  quality_zero_note_min_share:
++    value: 0.005
++    source:
++      kind: demo_setting
++      note: Rows whose summed amount is exactly 0 (zero nights, a rate of 0) are named from half a percent of the rows, because
++        they still count as orders and pull per-order figures down. example default, waiting for the user to confirm
++    status: proposed
++  quality_stock_min_entities:
++    value: 20
++    source:
++      kind: demo_setting
++      note: A column is called possibly a level (a balance) only if at least 20 customers or products appear on two or more
++        dates. example default, waiting for the user to confirm
++    status: proposed
++  quality_stock_min_share:
++    value: 0.9
++    source:
++      kind: demo_setting
++      note: '...and at least 90% of them carry the same value on every date. example default, waiting for the user to confirm'
++    status: proposed
++  intake_link_ask_min:
++    value: 0.5
++    source:
++      kind: demo_setting
++      note: Two columns are offered as a link only when at least half the rows of one find a match in the other; below that
++        it is a coincidence of codes, not a link. example default, waiting for the user to confirm
++    status: proposed
++  intake_link_suggest_min:
++    value: 0.95
++    source:
++      kind: demo_setting
++      note: 'At or above this share of matching rows the suggested answer is ''yes''; below it ''no''. Only the suggestion:
++        the user answers every link. example default, waiting for the user to confirm'
++    status: proposed
++  intake_link_order_min:
++    value: 0.95
++    source:
++      kind: demo_setting
++      note: 'A child row cannot happen before the row it points to (an order after its session, a refund after its order).
++        When both tables have dates, a link whose child comes first on more than 5% of matched rows is suggested as ''no'':
++        two whole-number columns can overlap by chance, a real parent-child pair does not. example default, waiting for the
++        user to confirm'
++    status: proposed
++  intake_link_range_min:
++    value: 0.95
++    source:
++      kind: demo_setting
++      note: 'The ids a child table uses should spread over (nearly) the whole range of the parent''s ids. Orders pointing
++        at sessions use all of 1..N; orders pointing at the 1.2 million page views of the same shop would use a third of them,
++        and are a coincidence of small whole numbers (measured 1.00 for every real link, and 0.03 to 0.83 for the false ones
++        in the Fuzzy Factory shop: orders.user_id against the session ids reached 0.83). Only for whole-number keys. example
++        default, waiting for the user to confirm'
++    status: proposed
++  intake_small_key_min_rows:
++    value: 3
++    source:
++      kind: demo_setting
++      note: A dated table shorter than 30 rows (four products, each with a launch date) can still be the parent of a column,
++        by a whole-number key. With fewer than 3 rows every column is unique by chance, so none is taken as a key. The id-range
++        test (intake_link_range_min) and the child-not-before-parent test still decide whether the link is suggested; a table
++        with a start and an end date on every row (a campaign) is never a parent. example default, waiting for the user to
++        confirm
++    status: proposed
++  intake_id_distinct_share:
++    value: 0.3
++    source:
++      kind: demo_setting
++      note: 'A whole-number column whose distinct values are at least 30% of the rows reads as an identifier (an order, a
++        session, a user), not as an amount: a measure repeats its values far more than that. A heuristic that only decides
++        which tables may be offered as the main one; the user still answers every column. example default, waiting for the
++        user to confirm'
++    status: proposed
++  intake_measure_min_distinct:
++    value: 3
++    source:
++      kind: demo_setting
++      note: 'A numeric column with fewer than 3 distinct values is a flag or a code (0/1), not an amount to add up. Same limit:
++        it only steers the offered main table. example default, waiting for the user to confirm'
++    status: proposed
++  intake_event_table_max_rows:
++    value: 200
++    source:
++      kind: demo_setting
++      note: Two dates in order on every row make a start and an end (a campaign, a holiday) only when the table is small or
++        has no amounts; a large table with amounts is a fact table that carries two dates (ordered, shipped). example default,
++        waiting for the user to confirm
++    status: proposed
++  intake_quote_min_chars:
++    value: 8
++    source:
++      kind: demo_setting
++      note: A quote shorter than this (spaces aside) proves nothing about where a claim came from, so a proposal citing it
++        is refused. example default, waiting for the user to confirm
++    status: proposed
++  intake_grain_match_min:
++    value: 0.99
++    source:
++      kind: demo_setting
++      note: A table with more rows than the table it points at is its detail when, for at least 99% of the parent's rows,
++        the child's numbers add up (per key) to the parent's number. Two unrelated amounts agree on a row only by construction,
++        so the limit only has to leave room for a few late or corrected rows. The parent is then suggested as the main table;
++        the user answers. example default, waiting for the user to confirm
++    status: proposed
++  copies_second_number_min_diff:
++    value: 0.05
++    source:
++      kind: demo_setting
++      note: 'For a metric that depends on whether an exact copy of a row is a second real record (a count of rows, revenue
++        per row, nights per row), both readings are computed: copies each, copies once. A second number is shown when they
++        differ by more than 5%, so the reader sees how much the answer hangs on that question. Chosen from the hotel revenue-management
++        practice of reporting bookings with and without duplicate records. example default, waiting for the user to confirm'
++    status: proposed
++  intake_grain_tolerance:
++    value: 1.0e-06
++    source:
++      kind: demo_setting
++      note: Relative size of the difference below which two sums count as equal. Prices add up to the cent, so a difference
++        above one millionth is a real difference and only float noise is forgiven. example default, waiting for the user to
++        confirm
++    status: proposed
++  ratio_shows_zero_below:
++    value: 5.0e-05
++    source:
++      kind: demo_setting
++      note: A rate is printed as a percentage with two decimals, so a rate under 0.005% prints as 0.00%. When both periods
++        print that way although the top and the bottom of the ratio are above zero, the bottom is almost certainly a sum of
++        identifiers (session numbers added up) and not a count, so the run stops instead of printing 'fell from 0.00% to 0.00%'.
++        example default, waiting for the user to confirm
++    status: proposed
++tables:
++- id: qualify.unusual
++  question:
++    en: Is this period unusual against its own history?
++    zh: 这一期和自己的历史比，算不算异常？
++  inputs:
++    robust_z: qualify.robust_z
++  hit_policy: FIRST
++  rows:
++  - when:
++      robust_z:
++        gte: param:unusual_z
++    then:
++      verdict: unusual_high
++  - when:
++      robust_z:
++        lte: param:unusual_z_low
++    then:
++      verdict: unusual_low
++  - when: {}
++    then:
++      verdict: within_usual_range
++- id: qualify.market
++  question:
++    en: Did the market move us, or did we move ourselves?
++    zh: 是大盘带着走，还是自己的问题？
++  inputs:
++    own_share: qualify.own_share
++  hit_policy: FIRST
++  rows:
++  - when:
++      own_share:
++        gte: param:own_share_min
++    then:
++      verdict: own
++      next: break_down_internally
++  - when:
++      own_share:
++        not_null: true
++    then:
++      verdict: market
++      next: report_market_first
++  - when: {}
++    then:
++      verdict: no_market_data
++- id: stop.cut
++  question:
++    en: After a cut, drill into the top segment or stop here?
++    zh: 切完这一刀，往第一名下钻，还是停在这一层？
++  inputs:
++    overall_quiet: cut.overall_quiet
++    top1_beats_quiet: cut.top1_beats_quiet
++    context_unusual: cut.context_unusual
++    top1_abs_share: cut.top1_abs_share
++    top1_excess: cut.top1_excess
++    top1_abs_z: cut.top1_abs_z
++    top1_n: cut.top1_n
++    has_history: cut.has_history
++    order: cut.order
++  hit_policy: FIRST
++  rows:
++  - when:
++      all:
++      - overall_quiet:
++          eq: true
++      - top1_beats_quiet:
++          eq: false
++    then:
++      action: stop
++      reason: whole_number_within_usual_range
++  - when:
++      top1_n:
++        lt: param:segment_min_n
++    then:
++      action: stop
++      reason: top_group_too_small
++  - when:
++      all:
++      - order:
++          eq: second
++      - top1_abs_share:
++          gte: param:single_point_min_share
++      - top1_excess:
++          gte: param:single_point_min_excess
++    then:
++      action: drill
++      reason: single_point
++  - when:
++      all:
++      - overall_quiet:
++          eq: true
++      - top1_beats_quiet:
++          eq: true
++      - top1_excess:
++          gte: param:single_point_min_excess
++      - top1_abs_share:
++          gte: param:single_point_min_share
++    then:
++      action: drill
++      reason: single_point_inside_a_quiet_total
++  - when:
++      all:
++      - context_unusual:
++          eq: true
++      - top1_abs_share:
++          gte: param:single_point_min_share
++      - top1_excess:
++          gte: param:single_point_min_excess
++      - top1_abs_z:
++          gte: param:segment_z_min_when_unusual
++    then:
++      action: drill
++      reason: single_point
++  - when:
++      all:
++      - top1_abs_share:
++          gte: param:single_point_min_share
++      - top1_excess:
++          gte: param:single_point_min_excess
++      - top1_abs_z:
++          gte: param:segment_z_min
++    then:
++      action: drill
++      reason: single_point
++  - when:
++      all:
++      - has_history:
++          eq: false
++      - order:
++          eq: first
++      - top1_excess:
++          gte: param:single_point_min_excess_no_history
++    then:
++      action: drill
++      reason: single_point_without_history
++  - when: {}
++    then:
++      action: stop
++      reason: spread_or_noise
+
+diff --git a/demo/intake/oldws/world.yaml b/demo/intake/oldws/world.yaml
+new file mode 100644
+index 0000000..b5a68bb
+--- /dev/null
++++ b/demo/intake/oldws/world.yaml
+@@ -0,0 +1,361 @@
++entities:
++- id: channel:app
++  type: channel
++  dimension: channel
++  key: app
++  label: app
++  source:
++    kind: data
++  status: confirmed
++- id: channel:marketplace
++  type: channel
++  dimension: channel
++  key: marketplace
++  label: marketplace
++  source:
++    kind: data
++  status: confirmed
++- id: channel:web
++  type: channel
++  dimension: channel
++  key: web
++  label: web
++  source:
++    kind: data
++  status: confirmed
++- id: category:bouquet
++  type: category
++  dimension: category
++  key: bouquet
++  label: bouquet
++  source:
++    kind: data
++  status: confirmed
++- id: category:fruit_basket
++  type: category
++  dimension: category
++  key: fruit_basket
++  label: fruit_basket
++  source:
++    kind: data
++  status: confirmed
++- id: category:gift_box
++  type: category
++  dimension: category
++  key: gift_box
++  label: gift_box
++  source:
++    kind: data
++  status: confirmed
++- id: category:plant
++  type: category
++  dimension: category
++  key: plant
++  label: plant
++  source:
++    kind: data
++  status: confirmed
++- id: region:east
++  type: region
++  dimension: region
++  key: east
++  label: east
++  source:
++    kind: data
++  status: confirmed
++- id: region:north
++  type: region
++  dimension: region
++  key: north
++  label: north
++  source:
++    kind: data
++  status: confirmed
++- id: region:south
++  type: region
++  dimension: region
++  key: south
++  label: south
++  source:
++    kind: data
++  status: confirmed
++- id: region:west
++  type: region
++  dimension: region
++  key: west
++  label: west
++  source:
++    kind: data
++  status: confirmed
++- id: city:Beijing
++  type: city
++  dimension: city
++  key: Beijing
++  label: Beijing
++  source:
++    kind: data
++  status: confirmed
++- id: city:Chengdu
++  type: city
++  dimension: city
++  key: Chengdu
++  label: Chengdu
++  source:
++    kind: data
++  status: confirmed
++- id: city:Chongqing
++  type: city
++  dimension: city
++  key: Chongqing
++  label: Chongqing
++  source:
++    kind: data
++  status: confirmed
++- id: city:Guangzhou
++  type: city
++  dimension: city
++  key: Guangzhou
++  label: Guangzhou
++  source:
++    kind: data
++  status: confirmed
++- id: city:Hangzhou
++  type: city
++  dimension: city
++  key: Hangzhou
++  label: Hangzhou
++  source:
++    kind: data
++  status: confirmed
++- id: city:Shanghai
++  type: city
++  dimension: city
++  key: Shanghai
++  label: Shanghai
++  source:
++    kind: data
++  status: confirmed
++- id: city:Shenzhen
++  type: city
++  dimension: city
++  key: Shenzhen
++  label: Shenzhen
++  source:
++    kind: data
++  status: confirmed
++- id: city:Tianjin
++  type: city
++  dimension: city
++  key: Tianjin
++  label: Tianjin
++  source:
++    kind: data
++  status: confirmed
++- id: delivery:pickup
++  type: delivery
++  dimension: delivery
++  key: pickup
++  label: pickup
++  source:
++    kind: data
++  status: confirmed
++- id: delivery:same_day
++  type: delivery
++  dimension: delivery
++  key: same_day
++  label: same_day
++  source:
++    kind: data
++  status: confirmed
++- id: delivery:scheduled
++  type: delivery
++  dimension: delivery
++  key: scheduled
++  label: scheduled
++  source:
++    kind: data
++  status: confirmed
++- id: customer_type:new
++  type: customer_type
++  dimension: customer_type
++  key: new
++  label: new
++  source:
++    kind: data
++  status: confirmed
++- id: customer_type:returning
++  type: customer_type
++  dimension: customer_type
++  key: returning
++  label: returning
++  source:
++    kind: data
++  status: confirmed
++relations:
++- id: rel:city:Beijing>region:north
++  subject: city:Beijing
++  predicate: belongs_to
++  object: region:north
++  source:
++    kind: data
++    note: confirmed by the user
++  status: confirmed
++- id: rel:city:Tianjin>region:north
++  subject: city:Tianjin
++  predicate: belongs_to
++  object: region:north
++  source:
++    kind: data
++    note: confirmed by the user
++  status: confirmed
++- id: rel:city:Hangzhou>region:east
++  subject: city:Hangzhou
++  predicate: belongs_to
++  object: region:east
++  source:
++    kind: data
++    note: confirmed by the user
++  status: confirmed
++- id: rel:city:Shanghai>region:east
++  subject: city:Shanghai
++  predicate: belongs_to
++  object: region:east
++  source:
++    kind: data
++    note: confirmed by the user
++  status: confirmed
++- id: rel:city:Guangzhou>region:south
++  subject: city:Guangzhou
++  predicate: belongs_to
++  object: region:south
++  source:
++    kind: data
++    note: confirmed by the user
++  status: confirmed
++- id: rel:city:Shenzhen>region:south
++  subject: city:Shenzhen
++  predicate: belongs_to
++  object: region:south
++  source:
++    kind: data
++    note: confirmed by the user
++  status: confirmed
++- id: rel:city:Chongqing>region:west
++  subject: city:Chongqing
++  predicate: belongs_to
++  object: region:west
++  source:
++    kind: data
++    note: confirmed by the user
++  status: confirmed
++- id: rel:city:Chengdu>region:west
++  subject: city:Chengdu
++  predicate: belongs_to
++  object: region:west
++  source:
++    kind: data
++    note: confirmed by the user
++  status: confirmed
++mechanisms:
++- entities:
++  - delivery:same_day
++  metrics:
++  - revenue
++  period: both
++  claim:
++    zh: 当日达要骑手上路，雨大就送不出去。
++    en: Same-day delivery needs riders on the road; heavy rain stops it.
++  id: mech_same_day_needs_riders
++  source:
++    kind: document
++    ref: ../docs/weekly_report.zh.md
++    quote: 当日达要靠骑手上路，雨一大就送不出去，这在雨季是老问题。
++    date: '2026-10-31'
++    note: proposed by the user's AI tool after reading the document
++  status: proposed
++events:
++- id: ev_price_changes_1
++  kind: internal
++  start: '2026-06-01'
++  end: '2026-06-30'
++  entities:
++  - category:gift_box
++  what:
++    zh: 供应商涨价，礼盒售价上调 15%
++  details:
++    category: gift_box
++    change: 0.15
++  source:
++    kind: system_record
++    ref: ../tables/price_changes.csv row 2
++    note: imported from an event table at intake; the table was confirmed, each row is to confirm
++  status: proposed
++- id: ev_promotions_1
++  kind: internal
++  start: '2026-02-07'
++  end: '2026-02-14'
++  entities:
++  - category:bouquet
++  what:
++    zh: 情人节花束主推
++  details:
++    category: bouquet
++  source:
++    kind: system_record
++    ref: ../tables/promotions.csv row 2
++    note: imported from an event table at intake; the table was confirmed, each row is to confirm
++  status: proposed
++- id: ev_promotions_2
++  kind: internal
++  start: '2026-10-01'
++  end: '2026-10-31'
++  entities:
++  - category:fruit_basket
++  - customer_type:new
++  what:
++    zh: 新客买果篮送贺卡
++  details:
++    category: fruit_basket
++    customer_type: new
++  source:
++    kind: system_record
++    ref: ../tables/promotions.csv row 3
++    note: imported from an event table at intake; the table was confirmed, each row is to confirm
++  status: proposed
++- kind: internal
++  start: 2026-10-12
++  entities:
++  - channel:marketplace
++  what:
++    zh: 电商平台执行新的费用条款，店铺掉出首页推荐位。
++    en: The marketplace applied new fee terms and the shop lost its home-page placement.
++  id: ev_marketplace_fee_terms
++  source:
++    kind: document
++    ref: ../docs/weekly_report.zh.md
++    quote: 电商平台从 10 月 12 日起执行新的费用条款，我们没有接受新的抽成档位，店铺随后掉出了首页推荐位，搜索流量明显变少。
++    date: '2026-10-31'
++    note: proposed by the user's AI tool after reading the document
++  status: proposed
++- kind: external
++  start: 2026-10-21
++  end: 2026-10-23
++  entities:
++  - region:east
++  - delivery:same_day
++  what:
++    zh: 华东连续三天大暴雨。
++    en: Three days of heavy rain in the east.
++  evidence:
++    source: weather
++    filters:
++      region: east
++  id: ev_east_rainstorm
++  source:
++    kind: document
++    ref: ../docs/weekly_report.zh.md
++    quote: 华东 21 日到 23 日连着三天大暴雨，上海、杭州两地的当日达几乎停摆
++    date: '2026-10-31'
++    note: proposed by the user's AI tool after reading the document
++  status: proposed
++actions: []

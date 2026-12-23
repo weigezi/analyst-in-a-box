@@ -1,0 +1,22 @@
+diff --git a/planted.py b/planted.py
+new file mode 100644
+index 0000000..d746d02
+--- /dev/null
++++ b/planted.py
+@@ -0,0 +1,16 @@
++import sys, json, copy
++from pathlib import Path
++sys.path.insert(0, 'tests')
++import test_new_route_nobase_blocked_report as T
++from aib.run import run, write_run_outputs
++from aib.workspace import Workspace
++root = T._write_ws(Path(sys.argv[1])/'ws', new_route=True)
++s = run(root, {'metric':'amount','current':list(T.CUR)}, write=False)
++print('natural blocked', s.get('blocked'), 'base', s.get('base'))
++s = T._plant_nonfinite_deltas(s)
++out = Path(sys.argv[1])/'out'
++try:
++    write_run_outputs(Workspace(root), s, out)
++    print('write ok; blocked', s['blocked'])
++except Exception as e:
++    print('EXC', type(e).__name__, e)

@@ -1,0 +1,299 @@
+ref	source	kind	original	sha	ahead_of_main_415681ef	commits_not_on_github	last_commit_beijing	tip_on_github	push_needed	snapshot_2b	also_seen_at
+box1223/aib-design/main	aib-design	branch	main	64effe902ceed6e5621f42ffaedcf4d53fc89884	12	12	2026-11-25 09:52	no	yes		
+box1223/aib-dev__报告与图__repo/cursor/phase2-card10-narrative	aib-dev__报告与图__repo	branch	cursor/phase2-card10-narrative	1d08b2e829ef390a4579f76762f82d69cd59f243	14	12	2026-12-23 20:48	no	yes		
+box1223/aib-dev__报告与图__repo/cursor/phase2-card11-netpage-docsgen	aib-dev__报告与图__repo	branch	cursor/phase2-card11-netpage-docsgen	6f02068dbd624dd800cb4e7d9456f5b6a7a4227d	18	16	2026-12-23 21:02	no	yes		
+box1223/aib-dev__报告与图__repo/cursor/phase2-card7-report	aib-dev__报告与图__repo	branch	cursor/phase2-card7-report	a22411c1946769dda065ed6ff67ae6e40662d4c3	35	33	2026-12-23 21:47	no	yes		
+box1223/aib-dev__报告与图__repo/cursor/phase2-card8-waterfall	aib-dev__报告与图__repo	branch	cursor/phase2-card8-waterfall	fc29739125e24359f69d0511bdbbec7f8417f2a1	5	5	2026-12-23 19:29	no	yes		
+box1223/aib-dev__报告与图__repo/cursor/phase2-card8b-topn	aib-dev__报告与图__repo	branch	cursor/phase2-card8b-topn	7173b98a0617483d525768f4e757887fc1549da7	175	161	2026-12-23 21:59	no	yes		
+box1223/aib-dev__报告与图__repo/cursor/phase2-card9-draw	aib-dev__报告与图__repo	branch	cursor/phase2-card9-draw	6cc603902a814f46ff10c84d3c959f4fe7701c48	21	19	2026-12-23 18:54	no	yes		
+box1223/aib-dev__报告与图__repo/cursor/phase2-card9-reportpage	aib-dev__报告与图__repo	branch	cursor/phase2-card9-reportpage	5dd017f5bdf5e5860c12d6504405fcaca5b06d32	13	11	2026-12-23 20:57	no	yes		
+box1223/aib-dev__报告与图__repo/cursor/phase2-int-judgefix	aib-dev__报告与图__repo	branch	cursor/phase2-int-judgefix	f9b1a3f5b9e48dacf414c2d184b92fecc96f193e	97	83	2026-12-23 19:23	no	yes		
+box1223/aib-dev__报告与图__repo/cursor/phase2-int-reporttests	aib-dev__报告与图__repo	branch	cursor/phase2-int-reporttests	c493c061fb2bdb4ad3a14830251d730e34aa5bcd	110	96	2026-12-23 21:13	no	yes		
+box1223/aib-dev__报告与图__repo/cursor/phase2-int-testfix	aib-dev__报告与图__repo	branch	cursor/phase2-int-testfix	10153117123eeff2bf815f1dd5716d5a51bf7711	84	71	2026-12-23 19:05	no	yes		
+box1223/aib-dev__报告与图__repo/cursor/phase2-report-honest	aib-dev__报告与图__repo	branch	cursor/phase2-report-honest	cb61e7237c2eef0eb9a0c2baacf636339af9df21	178	164	2026-12-23 22:13	no	yes		
+box1223/aib-dev__报告与图__repo/cursor/phase2-site-draw	aib-dev__报告与图__repo	branch	cursor/phase2-site-draw	e11512e1379261a71ccc3b8207734c8a6c2b62ad	191	177	2026-12-23 22:12	no	yes		
+box1223/aib-dev__报告与图__repo/detached-2fd33bb7	aib-dev__报告与图__repo	detached	/workspace/aib-dev/报告与图/wt-card8b-base	2fd33bb785693712a6ab5f7d6dc810a62c510a01	166	152	2026-12-23 20:27	no	yes		
+box1223/aib-dev__报告与图__repo/detached-37796bff	aib-dev__报告与图__repo	detached	/workspace/aib-dev/报告与图/wt-honest-red	37796bffae0783bc53c09433a40474095a2fd46b	168	154	2026-12-23 20:31	no	yes		/workspace/aib-dev/报告与图/wt-int-design
+box1223/aib-dev__报告与图__repo/detached-40313989	aib-dev__报告与图__repo	detached	/workspace/aib-dev/报告与图/wt-card8-base4031398	403139892a11471aa209d0f07b29f107c66ebc54	2	2	2026-12-23 17:38	no	yes		
+box1223/aib-dev__报告与图__repo/detached-605b3f5c	aib-dev__报告与图__repo	detached	/workspace/aib-dev/报告与图/wt-card10-base	605b3f5c81a477ac4593f556d0aee5039485da4d	10	8	2026-12-23 19:52	no	yes		
+box1223/aib-dev__报告与图__repo/detached-64ad9368	aib-dev__报告与图__repo	detached	/workspace/aib-dev/报告与图/wt-card8b-ff6b548	64ad9368e1a0bd47bfa544aa67b0bb796a028cfe	172	158	2026-12-23 21:36	no	yes		
+box1223/aib-dev__报告与图__repo/detached-6839cee7	aib-dev__报告与图__repo	detached	/workspace/aib-dev/报告与图/wt-c11-base	6839cee748f75f1e05012003b18581e2bb4e6b5e	14	12	2026-12-23 19:30	no	yes		
+box1223/aib-dev__报告与图__repo/detached-7e2a0252	aib-dev__报告与图__repo	detached	/workspace/aib-dev/报告与图/wt-old7e2	7e2a02521f3ed43d45fd4c778296554a2c03f0dd	109	95	2026-12-23 20:34	no	yes		
+box1223/aib-dev__报告与图__repo/detached-ce063e2a	aib-dev__报告与图__repo	detached	/workspace/aib-dev/报告与图/wt-site-base	ce063e2a13b35c0edb180869b9097406aa81a1a4	153	139	2026-12-23 20:20	no	yes		
+box1223/aib-dev__报告与图__repo/reflog-12b45bdd	aib-dev__报告与图__repo	reflog	(reflog only, no branch)	12b45bdd74880754edd6ab864c5161df3882ee33	15	13	2026-12-23 19:37	no	yes		
+box1223/aib-dev__报告与图__repo/reflog-19c71dd1	aib-dev__报告与图__repo	reflog	(reflog only, no branch)	19c71dd17d11decd2ff78ab5629ba8b9a03c939d	14	12	2026-12-23 19:36	no	yes		
+box1223/aib-dev__报告与图__repo/reflog-38d94935	aib-dev__报告与图__repo	reflog	(reflog only, no branch)	38d94935e10a0d5012ff5b32090bf634e70ae680	13	11	2026-12-23 19:36	no	yes		
+box1223/aib-dev__报告与图__repo/reflog-3f57d57a	aib-dev__报告与图__repo	reflog	(reflog only, no branch)	3f57d57a5b3ffee42e5035e57eb00781eaeaf951	17	15	2026-12-23 21:01	no	yes		
+box1223/aib-dev__报告与图__repo/reflog-427fd26d	aib-dev__报告与图__repo	reflog	(reflog only, no branch)	427fd26d7385f7d553cec94edb9f2627fdd7c30d	94	80	2026-12-23 19:22	no	yes		
+box1223/aib-dev__报告与图__repo/reflog-4f6c2726	aib-dev__报告与图__repo	reflog	(reflog only, no branch)	4f6c27267eab970aa745e6e851f22917dc1add1f	106	92	2026-12-23 20:01	no	yes		
+box1223/aib-dev__报告与图__repo/reflog-6882afc4	aib-dev__报告与图__repo	reflog	(reflog only, no branch)	6882afc4ca7195fb2502625e86869d8a5da6a356	174	160	2026-12-23 21:59	no	yes		
+box1223/aib-dev__报告与图__repo/reflog-6f4e0d2d	aib-dev__报告与图__repo	reflog	(reflog only, no branch)	6f4e0d2dfb0d89e903f59198517c715c49aca3bb	110	96	2026-12-23 21:13	no	yes		
+box1223/aib-dev__报告与图__repo/reflog-bfcf6da0	aib-dev__报告与图__repo	reflog	(reflog only, no branch)	bfcf6da0ee71724a1f7cbd7e8819a3200f22bc73	16	14	2026-12-23 19:37	no	yes		
+box1223/aib-dev__报告与图__repo/reflog-d9289169	aib-dev__报告与图__repo	reflog	(reflog only, no branch)	d92891695453dde60bac8cae706e1ad3ff387135	12	10	2026-12-23 19:35	no	yes		
+box1223/aib-dev__报告与图__repo/tmp/card7-unit-e2e	aib-dev__报告与图__repo	branch	tmp/card7-unit-e2e	43f105b885673d657e8f4f6cd3899f9d2ebcd7e6	59	55	2026-12-23 21:47	no	yes		
+box1223/aib-dev__报告与图__repo/tmp/card9x11	aib-dev__报告与图__repo	branch	tmp/card9x11	03168ff42c3123f68cf55a6cbaf2839ae7fb189d	27	23	2026-12-23 20:01	no	yes		
+box1223/aib-dev__报告与图__repo/tmp/int-base	aib-dev__报告与图__repo	branch	tmp/int-base	ce063e2a13b35c0edb180869b9097406aa81a1a4	153	139	2026-12-23 20:20	no	yes		
+box1223/aib-dev__报告与图__repo/tmp/intake-head	aib-dev__报告与图__repo	branch	tmp/intake-head	cb869f14d30a905c0bf0bfbc379f7a0bf62e51da	114	100	2026-12-23 20:06	no	yes		
+box1223/aib-dev__拆解引擎__main/cursor/aib-calc-entry-9f6c	aib-dev__拆解引擎__main	branch	cursor/aib-calc-entry-9f6c	a1d2b8b77e8fcec6aef700f0edf754e78cd81f7b	7	5	2026-12-23 20:48	no	yes		
+box1223/aib-dev__拆解引擎__main/cursor/calc-reconcile	aib-dev__拆解引擎__main	branch	cursor/calc-reconcile	764bd538bb5013afad5a70714b0d98bfca457b04	9	7	2026-12-23 21:19	no	yes		
+box1223/aib-dev__拆解引擎__main/cursor/card19-windows-days-only	aib-dev__拆解引擎__main	branch	cursor/card19-windows-days-only	a46a5cc673a903cc0afa767f3e5c951450cced7d	5	3	2026-12-23 18:48	no	yes		
+box1223/aib-dev__拆解引擎__main/cursor/card2-engine-no-judging-ec1a	aib-dev__拆解引擎__main	branch	cursor/card2-engine-no-judging-ec1a	1594a11e140a8a1425bfd755a1618b787a85a471	17	15	2026-12-23 20:48	no	yes		
+box1223/aib-dev__拆解引擎__main/cursor/card20-unparsed-dates-evidence	aib-dev__拆解引擎__main	branch	cursor/card20-unparsed-dates-evidence	c3036303351b5b6e34af37be1e7be3f20682f126	168	154	2026-12-23 20:56	no	yes		
+box1223/aib-dev__拆解引擎__main/cursor/card3-engine-followup	aib-dev__拆解引擎__main	branch	cursor/card3-engine-followup	22205f179fc2137effe395bc5772534237f1ac56	26	24	2026-12-23 21:52	no	yes		
+box1223/aib-dev__拆解引擎__main/cursor/card3-engine-followup-pre-rebase-568b629c	aib-dev__拆解引擎__main	branch	cursor/card3-engine-followup-pre-rebase-568b629c	568b629c4a82cdf1250db04be3a649bda7447d2a	7	5	2026-12-23 19:21	no	yes		
+box1223/aib-dev__拆解引擎__main/cursor/card3-round5-prerebase	aib-dev__拆解引擎__main	branch	cursor/card3-round5-prerebase	356ff1cc31c6a8b202f9f40887ea53aa76e7fc11	17	15	2026-12-23 20:04	no	yes		
+box1223/aib-dev__拆解引擎__main/cursor/cli-structured-stdout	aib-dev__拆解引擎__main	branch	cursor/cli-structured-stdout	a9594b66922a800feed903ff066a560f178fa1e8	177	163	2026-12-23 22:14	no	yes		
+box1223/aib-dev__拆解引擎__main/cursor/no-hardcoded-top3	aib-dev__拆解引擎__main	branch	cursor/no-hardcoded-top3	41887db4a7999bd7784d54cd1759d4d4d45348d3	170	156	2026-12-23 21:24	no	yes		
+box1223/aib-dev__拆解引擎__main/detached-1efd1e52	aib-dev__拆解引擎__main	detached	/workspace/judge-scratch/c28/wt-calc	1efd1e52f9d5eff08c0e53336c2800556cb6d29e	172	158	2026-12-23 21:37	no	yes		
+box1223/aib-dev__拆解引擎__main/detached-37796bff	aib-dev__拆解引擎__main	detached	/workspace/aib-dev/拆解引擎/card24-base	37796bffae0783bc53c09433a40474095a2fd46b	168	154	2026-12-23 20:31	no	yes		/workspace/aib-dev/拆解引擎/card28-base;/workspace/judge-scratch/c28/wt-base
+box1223/aib-dev__拆解引擎__main/detached-3f43a9af	aib-dev__拆解引擎__main	detached	/workspace/judge-scratch/c28/wt-new	3f43a9af798405bcb2f2a832f90d8e82a6ef0716	175	161	2026-12-23 21:55	no	yes		/workspace/judge-scratch/c28/wt-red
+box1223/aib-dev__拆解引擎__main/detached-8079be84	aib-dev__拆解引擎__main	detached	/workspace/judge-scratch/c28/wt-head	8079be841b248f6894f42f97ddf32d6175a37f73	173	159	2026-12-23 21:43	no	yes		
+box1223/aib-dev__拆解引擎__main/detached-a1d2b8b7	aib-dev__拆解引擎__main	detached	/workspace/aib-dev/拆解引擎/card26-base	a1d2b8b77e8fcec6aef700f0edf754e78cd81f7b	7	5	2026-12-23 20:48	no	yes		
+box1223/aib-dev__拆解引擎__main/reflog-0e624848	aib-dev__拆解引擎__main	reflog	(reflog only, no branch)	0e624848fb53d0497cf97cfcefcf50613d9bfb99	169	155	2026-12-23 21:25	no	yes		
+box1223/aib-dev__拆解引擎__main/reflog-54f69ac0	aib-dev__拆解引擎__main	reflog	(reflog only, no branch)	54f69ac03429607a877378ad91888abd02215ed7	8	6	2026-12-23 19:41	no	yes		
+box1223/aib-dev__拆解引擎__main/stash-21a159e8	aib-dev__拆解引擎__main	stash	stash@{0}	21a159e8a047243e3b4cfa636ac1ad42b66fb366	170	156	2026-12-23 22:04	no	yes		
+box1223/aib-dev__采集与口径__repo/cursor/init-confirm-evidence	aib-dev__采集与口径__repo	branch	cursor/init-confirm-evidence	f114cb398a445ba7808f58e26cd01027bf0add83	120	106	2026-12-23 21:20	no	yes		
+box1223/aib-dev__采集与口径__repo/cursor/landing-port	aib-dev__采集与口径__repo	branch	cursor/landing-port	b2f9d5dec6cfa64a085fffe49687143573cff0a8	109	95	2026-12-23 20:40	no	yes		
+box1223/aib-dev__采集与口径__repo/cursor/landing-port-snap2b	aib-dev__采集与口径__repo	branch	cursor/landing-port-snap2b	e8c7c1050a36d9dfdbaaa5b07cb97f8ecb2a112f	175	161	2026-12-23 20:43	no	yes	YES	
+box1223/aib-dev__采集与口径__repo/cursor/landing-port-snap2b-fix	aib-dev__采集与口径__repo	branch	cursor/landing-port-snap2b-fix	7e285015b4642618dc1214a6e711970b8f3f7ad3	179	165	2026-12-23 21:55	no	yes		
+box1223/aib-dev__采集与口径__repo/cursor/landing-port-snap2b-overfit	aib-dev__采集与口径__repo	branch	cursor/landing-port-snap2b-overfit	7e285015b4642618dc1214a6e711970b8f3f7ad3	179	165	2026-12-23 21:55	no	yes		
+box1223/aib-dev__采集与口径__repo/cursor/pivot-card18-findings-4363	aib-dev__采集与口径__repo	branch	cursor/pivot-card18-findings-4363	d7ebe16b87ac90f0219a281b85420ff5c65b5853	2	1	2026-12-23 18:09	no	yes		
+box1223/aib-dev__采集与口径__repo/cursor/pivot-card4-gates-41bc	aib-dev__采集与口径__repo	branch	cursor/pivot-card4-gates-41bc	d0c8eabf17fe7c3c8aa683eae558f6811e59225d	8	8	2026-12-23 21:10	no	yes		
+box1223/aib-dev__采集与口径__repo/cursor/pivot-card5-no-classify-c462	aib-dev__采集与口径__repo	branch	cursor/pivot-card5-no-classify-c462	d502a9521cbda7e9d8fbe8ca1941fc8580acc149	10	9	2026-12-23 20:06	no	yes		
+box1223/aib-dev__采集与口径__repo/cursor/pivot-card5-on-landing	aib-dev__采集与口径__repo	branch	cursor/pivot-card5-on-landing	c338a17bfd1e54bb77a333562e049eaaa5b726d4	188	174	2026-12-23 22:04	no	yes		
+box1223/aib-dev__采集与口径__repo/cursor/pivot-card6-no-explore-2e4b	aib-dev__采集与口径__repo	branch	cursor/pivot-card6-no-explore-2e4b	7734e7e9d00a3e71bc473a16a616110585e022dc	13	12	2026-12-23 21:38	no	yes		
+box1223/aib-dev__采集与口径__repo/cursor/run-intake-new-flow	aib-dev__采集与口径__repo	branch	cursor/run-intake-new-flow	bb4bc64fa1846f298ef788d88b10734fd9972693	119	105	2026-12-23 22:03	no	yes		
+box1223/aib-dev__采集与口径__repo/cursor/run-intake-replay-37796bf	aib-dev__采集与口径__repo	branch	cursor/run-intake-replay-37796bf	1cf0ed8ea83b1748468a9cffabae3373c7e4b736	175	161	2026-12-23 22:03	no	yes		
+box1223/aib-dev__采集与口径__repo/detached-1376ee87	aib-dev__采集与口径__repo	detached	/workspace/judge-scratch/collect-1223/c6b/wt-1376ee8	1376ee87b5ad0fa6afab97bd42f060a38c477677	6	5	2026-12-23 20:00	no	yes		
+box1223/aib-dev__采集与口径__repo/detached-1cf0ed8e	aib-dev__采集与口径__repo	detached	/workspace/judge-scratch/ri2/B-head	1cf0ed8ea83b1748468a9cffabae3373c7e4b736	175	161	2026-12-23 22:03	no	yes		
+box1223/aib-dev__采集与口径__repo/detached-37796bff	aib-dev__采集与口径__repo	detached	/workspace/aib-dev/采集与口径/wt-tmp-37796bf	37796bffae0783bc53c09433a40474095a2fd46b	168	154	2026-12-23 20:31	no	yes		/workspace/judge-scratch/ri2/B-base
+box1223/aib-dev__采集与口径__repo/detached-486c73d7	aib-dev__采集与口径__repo	detached	/workspace/judge-scratch/collect-1223/c6b/wt-am	486c73d7d47f9b029f5a5357535adfc9e28bd684	9	9	2026-12-23 21:00	no	yes		
+box1223/aib-dev__采集与口径__repo/detached-716bf158	aib-dev__采集与口径__repo	detached	/workspace/judge-scratch/ri2/A-716	716bf1580bb87a27f163454e8df266f4ddac1f45	118	104	2026-12-23 21:13	no	yes		
+box1223/aib-dev__采集与口径__repo/detached-9057a606	aib-dev__采集与口径__repo	detached	/workspace/judge-scratch/collect-1223/c6b/mut-appr	9057a606afc896ecfdb2d2d5392bf0118f6aa32a	9	8	2026-12-23 20:34	no	yes		/workspace/judge-scratch/collect-1223/c6b/mut-guess;/workspace/judge-scratch/collect-1223/c6b/wt-head
+box1223/aib-dev__采集与口径__repo/detached-b10b7a65	aib-dev__采集与口径__repo	detached	/workspace/judge-scratch/collect-1223/c6b/wt-b10b7a6	b10b7a65bf5589938960cc6a692fa0528836a25e	3	2	2026-12-23 19:59	no	yes		
+box1223/aib-dev__采集与口径__repo/detached-b1cfa81b	aib-dev__采集与口径__repo	detached	/workspace/judge-scratch/collect-1223/c6b/wt-b1cfa81	b1cfa81bf092725d9cf32a501d67866289fb09a3	7	6	2026-12-23 20:01	no	yes		
+box1223/aib-dev__采集与口径__repo/detached-bb4bc64f	aib-dev__采集与口径__repo	detached	/workspace/judge-scratch/ri2/A-bb	bb4bc64fa1846f298ef788d88b10734fd9972693	119	105	2026-12-23 22:03	no	yes		
+box1223/aib-dev__采集与口径__repo/detached-c4a2299e	aib-dev__采集与口径__repo	detached	/workspace/judge-scratch/ri2/B-c4	c4a2299eb91b4a53f59401eec148888da8d68bf9	174	160	2026-12-23 21:22	no	yes		
+box1223/aib-dev__采集与口径__repo/detached-cb869f14	aib-dev__采集与口径__repo	detached	/workspace/judge-scratch/ri2/A-cb	cb869f14d30a905c0bf0bfbc379f7a0bf62e51da	114	100	2026-12-23 20:06	no	yes		
+box1223/aib-dev__采集与口径__repo/detached-ce89d5a8	aib-dev__采集与口径__repo	detached	/workspace/judge-scratch/collect-1223/c6b/wt-ce89d5a	ce89d5a8bacb7981517af0f53af698156e24275c	2	1	2026-12-23 17:58	no	yes		/workspace/judge-scratch/collect-1223/c6b/wt-old-ce89d5a
+box1223/aib-dev__采集与口径__repo/detached-cebe52e3	aib-dev__采集与口径__repo	detached	/workspace/judge-scratch/collect-1223/c6b/wt-cebe52e	cebe52e38c37f89501d9f2077b16e308145896a6	8	7	2026-12-23 20:01	no	yes		
+box1223/aib-dev__采集与口径__repo/detached-d0c8eabf	aib-dev__采集与口径__repo	detached	/workspace/aib-dev/采集与口径/wt-card4-shim	d0c8eabf17fe7c3c8aa683eae558f6811e59225d	8	8	2026-12-23 21:10	no	yes		
+box1223/aib-dev__采集与口径__repo/detached-e9ed2c35	aib-dev__采集与口径__repo	detached	/workspace/judge-scratch/collect-1223/c6b/wt-e9ed2c3	e9ed2c352006c8849cb05076d8281a04dfd3942f	4	3	2026-12-23 19:59	no	yes		
+box1223/aib-dev__采集与口径__repo/detached-fb7fad9e	aib-dev__采集与口径__repo	detached	/workspace/judge-scratch/collect-1223/c6b/wt-fb7fad9	fb7fad9e57c95b7a9fb9510921fbc5cacafea10d	5	4	2026-12-23 20:00	no	yes		
+box1223/aib-dev__采集与口径__repo/reflog-04415bf1	aib-dev__采集与口径__repo	reflog	(reflog only, no branch)	04415bf12833b471b226a94ffabd3bbb6e49a2db	4	3	2026-12-23 18:44	no	yes		
+box1223/aib-dev__采集与口径__repo/reflog-2d74865f	aib-dev__采集与口径__repo	reflog	(reflog only, no branch)	2d74865f9d173b99448cb01e0b907a7ef965ac74	108	94	2026-12-23 20:40	no	yes		
+box1223/aib-dev__采集与口径__repo/reflog-864f5192	aib-dev__采集与口径__repo	reflog	(reflog only, no branch)	864f5192f49e18fa2837eaa6b1657417b673c11f	109	95	2026-12-23 20:40	no	yes		
+box1223/aib-dev__采集与口径__repo/reflog-cf29dc51	aib-dev__采集与口径__repo	reflog	(reflog only, no branch)	cf29dc51833e35d0187d49ec141617d420307cb8	108	94	2026-12-23 20:39	no	yes		
+box1223/aib-dev__采集与口径__repo/reflog-cf663603	aib-dev__采集与口径__repo	reflog	(reflog only, no branch)	cf663603262aa754b42cbbb4f612a4c203682341	1	1	2026-12-23 17:23	no	yes		
+box1223/aib-dev__采集与口径__repo/snapshot2-37796bf	aib-dev__采集与口径__repo	branch	snapshot2-37796bf	37796bffae0783bc53c09433a40474095a2fd46b	168	154	2026-12-23 20:31	no	yes		
+box1223/aib-dev__集成__repo/bundle/integration-60f073a	aib-dev__集成__repo	branch	bundle/integration-60f073a	60f073a26dcde2612f9774597836e2da204a86bc	103	89	2026-12-23 19:27	no	yes		
+box1223/aib-dev__集成__repo/cursor/blocks-no-hidden-other	aib-dev__集成__repo	branch	cursor/blocks-no-hidden-other	b089065f76120e67a4511d62d336ac07c55b3fdf	172	158	2026-12-23 22:08	no	yes		
+box1223/aib-dev__集成__repo/detached-4d2db95e	aib-dev__集成__repo	detached	/workspace/aib-dev/拆解引擎/card25-r3base	4d2db95ed5644897815c3f2c607c0e49ffacef5a	170	156	2026-12-23 21:52	no	yes		/workspace/judge-scratch/card25-r2/wt-head
+box1223/aib-dev__集成__repo/detached-e36b2e55	aib-dev__集成__repo	detached	/workspace/judge-scratch/card25-r2/wt-base	e36b2e55fb9daf1b9c96a4b24c393f1ce314dc86	169	155	2026-12-23 21:26	no	yes		
+box1223/aib-dev__集成__repo/integration/phase2-v1	aib-dev__集成__repo	branch	integration/phase2-v1	37796bffae0783bc53c09433a40474095a2fd46b	168	154	2026-12-23 20:31	no	yes		
+box1223/aib-dev__集成__repo/reflog-ee56d77b	aib-dev__集成__repo	reflog	(reflog only, no branch)	ee56d77b7dbfab7b5db7a42c05bdddf2e103d1ce	169	155	2026-12-23 20:35	no	yes		
+box1223/aib-dev__集成__repo/snapshot2-37796bf	aib-dev__集成__repo	branch	snapshot2-37796bf	37796bffae0783bc53c09433a40474095a2fd46b	168	154	2026-12-23 20:31	no	yes		
+box1223/aib-dev__集成__repo/src-card11	aib-dev__集成__repo	branch	src-card11	9cf00ce26a9f95e8cc21f10e61ec6e42c8ec3271	6	4	2026-12-23 18:09	no	yes		
+box1223/aib-dev__集成__repo/src-card11-latest	aib-dev__集成__repo	branch	src-card11-latest	48c941aef8c6091752fc28a2040d0118ac6c31ab	11	9	2026-12-23 18:46	no	yes		
+box1223/aib-dev__集成__repo/src-card18	aib-dev__集成__repo	branch	src-card18	36726b2143ce93607cdce89dd7f8ed03d308a43b	2	1	2026-12-23 19:00	no	yes		
+box1223/aib-dev__集成__repo/src-card19	aib-dev__集成__repo	branch	src-card19	d377f3ac7b850a4de6a0177299d2933881f20dcd	4	2	2026-12-23 18:32	no	yes		
+box1223/aib-dev__集成__repo/src-card19-v2	aib-dev__集成__repo	branch	src-card19-v2	a46a5cc673a903cc0afa767f3e5c951450cced7d	5	3	2026-12-23 18:48	no	yes		
+box1223/aib-dev__集成__repo/src-card2	aib-dev__集成__repo	branch	src-card2	a94c229d03f37d847079c703f9ef3b0f136e2b44	5	3	2026-12-23 18:31	no	yes		
+box1223/aib-dev__集成__repo/src-card2-defaults	aib-dev__集成__repo	branch	src-card2-defaults	25d7a273ff7ede0acaff6c1c7fb5002d4d5098b8	10	8	2026-12-23 19:07	no	yes		
+box1223/aib-dev__集成__repo/src-card2-final	aib-dev__集成__repo	branch	src-card2-final	fa99793520bc168893823eda5b9cad54298dc208	9	7	2026-12-23 18:49	no	yes		
+box1223/aib-dev__集成__repo/src-card2-v2	aib-dev__集成__repo	branch	src-card2-v2	a9285782333edae676555ec8fb192db4bea3a0e4	7	5	2026-12-23 18:45	no	yes		
+box1223/aib-dev__集成__repo/src-card2-v3	aib-dev__集成__repo	branch	src-card2-v3	fd2c4aa5fafcf0710767e152a6e6d0c90b272fc0	8	6	2026-12-23 18:47	no	yes		
+box1223/aib-dev__集成__repo/src-card3	aib-dev__集成__repo	branch	src-card3	f303cb8d4f2f0218950eb330cb2d998d0c574a3d	4	2	2026-12-23 18:43	no	yes		
+box1223/aib-dev__集成__repo/src-card3-rework	aib-dev__集成__repo	branch	src-card3-rework	568b629c4a82cdf1250db04be3a649bda7447d2a	7	5	2026-12-23 19:21	no	yes		
+box1223/aib-dev__集成__repo/src-card4	aib-dev__集成__repo	branch	src-card4	fa06fd51af302ee643868ac80845d092eedf3df3	2	2	2026-12-23 18:36	no	yes		
+box1223/aib-dev__集成__repo/src-card6	aib-dev__集成__repo	branch	src-card6	c3648c145e1677e5ef6e7e746d4dc9fa361e9814	2	1	2026-12-23 18:36	no	yes		
+box1223/aib-dev__集成__repo/src-card7	aib-dev__集成__repo	branch	src-card7	0fcff1a26add95f33d6587e9435c8fa77b34e51d	7	5	2026-12-23 18:39	no	yes		
+box1223/aib-dev__集成__repo/src-card8	aib-dev__集成__repo	branch	src-card8	7b4a34411c139684a229f6fec23f90d0d8880333	2	2	2026-12-23 18:36	no	yes		
+box1223/aib-dev__集成__repo/src-card9	aib-dev__集成__repo	branch	src-card9	5678af2196b161d760c7b991a4655041ccd05546	3	1	2026-12-23 17:33	no	yes		
+box1223/aib-dev__集成__repo/src-card9-draw	aib-dev__集成__repo	branch	src-card9-draw	0997bf3b54e843166f5fa66d875d759b82adfad4	13	11	2026-12-23 18:40	no	yes		
+box1223/aib-dev__集成__repo/src-card9-draw-v2	aib-dev__集成__repo	branch	src-card9-draw-v2	d23bedf22e9f4d6734d938aff156353752f2a376	20	18	2026-12-23 18:51	no	yes		
+box1223/aib-dev__集成__repo/src-card9-draw-v3	aib-dev__集成__repo	branch	src-card9-draw-v3	6cc603902a814f46ff10c84d3c959f4fe7701c48	21	19	2026-12-23 18:54	no	yes		
+box1223/aib-dev__集成__repo/src-card9-latest	aib-dev__集成__repo	branch	src-card9-latest	77d435cbcd0bcad2245a692f2b747bdbc55e8db3	7	5	2026-12-23 18:42	no	yes		
+box1223/aib-dev__集成__repo/src-intfix	aib-dev__集成__repo	branch	src-intfix	10153117123eeff2bf815f1dd5716d5a51bf7711	84	71	2026-12-23 19:05	no	yes		
+box1223/aib-dev__集成__repo/src-judgefix	aib-dev__集成__repo	branch	src-judgefix	f9b1a3f5b9e48dacf414c2d184b92fecc96f193e	97	83	2026-12-23 19:23	no	yes		
+box1223/aib-merge-check__card2/cursor/card2-engine-no-judging-ec1a	aib-merge-check__card2	branch	cursor/card2-engine-no-judging-ec1a	1594a11e140a8a1425bfd755a1618b787a85a471	17	15	2026-12-23 20:48	no	yes		
+box1223/aib-merge-check__card2/merge-check	aib-merge-check__card2	branch	merge-check	31725cf08455c48630035dcfa3febe7fafa782a0	17	17	2026-12-23 21:23	no	yes		
+box1223/aib-onboard-1222__clean-test-v2__isolated-checkout/local/landing-integ-1222	aib-onboard-1222__clean-test-v2__isolated-checkout	branch	local/landing-integ-1222	a326bbbda70b5ef6d42c9d1745cab1e905c534f4	33	4	2026-12-22 16:26	no	yes		
+box1223/aib-pr-review-1214/detached-256e72f2	aib-pr-review-1214	detached	/workspace/judge-scratch/pr-1214/m27	256e72f2e3aa728ad1fc428f187ebd1790d89da1	4	1	2026-12-14 16:27	no	yes		
+box1223/aib-pr-review-1214/detached-579874d4	aib-pr-review-1214	detached	/workspace/judge-scratch/onboarding-card2-rework/merged	579874d409dd2d24ff72229f4174c883dba3b154	5	1	2026-12-22 12:55	no	yes		/workspace/judge-scratch/onboarding-card2-rework/p41
+box1223/aib-pr-review-1214/detached-779a4b0f	aib-pr-review-1214	detached	/workspace/judge-scratch/pr-1214/m20	779a4b0f2b60f9ef835aa8ad5a7139e4d07d33ee	19	1	2026-12-14 16:27	no	yes		
+box1223/aib-pr-review-1214/detached-81ae573b	aib-pr-review-1214	detached	/workspace/judge-scratch/pr-1214/m18	81ae573b634bca8273dc7b71f47672d6d2600a1a	9	1	2026-12-14 16:27	no	yes		
+box1223/aib-pr-review-1214/detached-a7e4af86	aib-pr-review-1214	detached	/workspace/judge-scratch/pr-1214/m24	a7e4af86b22a49486b0c936967aadb48304cc36b	5	1	2026-12-14 16:27	no	yes		
+box1223/aib-pr-review-1214/detached-b978cf6a	aib-pr-review-1214	detached	/workspace/judge-scratch/pr-1214/m19	b978cf6ac2bc044a4504d5a916dbea9f23750342	4	1	2026-12-14 16:27	no	yes		
+box1223/aib-pr-review-1214/detached-db25435c	aib-pr-review-1214	detached	/workspace/judge-scratch/pr-1214/m22	db25435c91f4679ed93804c0f126a86c7a6f3f5e	9	1	2026-12-14 16:27	no	yes		
+box1223/aib-pr-review-1214/detached-edbf61b4	aib-pr-review-1214	detached	/workspace/judge-scratch/pr-1214/mall	edbf61b4060b088742147863d94c77e1313e2593	46	5	2026-12-14 16:38	no	yes		
+box1223/aib-pr-review-1214/reflog-29f1d598	aib-pr-review-1214	reflog	(reflog only, no branch)	29f1d5986d8c2e01dba97843d0a2f809e200b98c	5	1	2026-12-22 12:55	no	yes		
+box1223/aib-repo-check/reflog-234ad99d	aib-repo-check	reflog	(reflog only, no branch)	234ad99da4d789beb17a776662360f302f0f43e1	1	1	2026-12-07 11:25	no	yes		
+box1223/aib-repo-check/reflog-5c508331	aib-repo-check	reflog	(reflog only, no branch)	5c5083318c49692e3d7eb7c36cae5f93dff98ef5	4	2	2026-12-07 11:25	no	yes		
+box1223/aib-repo-check/reflog-791d89f8	aib-repo-check	reflog	(reflog only, no branch)	791d89f809171b0044786c4f479c345557fcfc42	1	1	2026-12-07 11:25	no	yes		
+box1223/che56-merge__repo/reflog-6b80d50b	che56-merge__repo	reflog	(reflog only, no branch)	6b80d50b61aa9a199d3f5f237c7df320e9cff914	15	1	2026-12-22 10:54	no	yes		
+box1223/che56-merge__repo/reflog-7c2d6ed2	che56-merge__repo	reflog	(reflog only, no branch)	7c2d6ed26bc2fd879d998a5cd3060e7d6d72a10c	4	1	2026-12-22 10:54	no	yes		
+box1223/che56-merge__repo/t35	che56-merge__repo	branch	t35	7768ef17e5256fd4791e32faf27d8e8d0ead2fb9	15	1	2026-12-22 11:19	no	yes		
+box1223/che56-merge__repo/t3537	che56-merge__repo	branch	t3537	b5cebd703ae25bc3942c2b1dd11ec01cb795eab4	19	2	2026-12-22 11:19	no	yes		
+box1223/che56-merge__repo/t39	che56-merge__repo	branch	t39	a8cdb1ae1e04dc24e18f772ec0d50ce03c6cfc4e	20	1	2026-12-22 10:54	no	yes		
+box1223/che56-merge__repo/trial	che56-merge__repo	branch	trial	29af5092579be7b96a32eeb5122f7c3d356fdd71	22	3	2026-12-22 10:54	no	yes		
+box1223/che56-merge__repo/x	che56-merge__repo	branch	x	c6f72007c0f875008be32f54aa2402f6417f3e5d	23	2	2026-12-22 10:54	no	yes		
+box1223/judge-scratch__decomp-1223__wt-c1r3-repo/c1base	judge-scratch__decomp-1223__wt-c1r3-repo	branch	c1base	53f48cf6017d3d3acb0322ce8904583a60f12f1d	5	3	2026-12-23 19:28	no	yes		
+box1223/judge-scratch__decomp-1223__wt-c1r3-repo/c1r3	judge-scratch__decomp-1223__wt-c1r3-repo	branch	c1r3	a1d2b8b77e8fcec6aef700f0edf754e78cd81f7b	7	5	2026-12-23 20:48	no	yes		
+box1223/judge-scratch__decomp-1223__wt-c1r3-repo/detached-53f48cf6	judge-scratch__decomp-1223__wt-c1r3-repo	detached	/workspace/judge-scratch/decomp-1223/wt-c1red	53f48cf6017d3d3acb0322ce8904583a60f12f1d	5	3	2026-12-23 19:28	no	yes		
+box1223/aib-constitution-v1__repo/main	aib-constitution-v1__repo	branch	main	1b64abb128e8b332cf62a68a286c766561ac3ecc	0	0	2026-12-15 17:23	yes	no		
+box1223/aib-dev__报告与图__repo/detached-415681ef	aib-dev__报告与图__repo	detached	/workspace/judge-scratch/wt-base	415681efed77caffe2343dd8455542614962209a	0	0	2026-12-22 20:32	yes	no		
+box1223/aib-dev__报告与图__repo/main	aib-dev__报告与图__repo	branch	main	415681efed77caffe2343dd8455542614962209a	0	0	2026-12-22 20:32	yes	no		
+box1223/aib-dev__拆解引擎__main/main	aib-dev__拆解引擎__main	branch	main	415681efed77caffe2343dd8455542614962209a	0	0	2026-12-22 20:32	yes	no		
+box1223/aib-dev__采集与口径__repo/detached-415681ef	aib-dev__采集与口径__repo	detached	/workspace/judge-scratch/collect-1223/c6b/wt-old-415681ef	415681efed77caffe2343dd8455542614962209a	0	0	2026-12-22 20:32	yes	no		
+box1223/aib-dev__采集与口径__repo/main	aib-dev__采集与口径__repo	branch	main	415681efed77caffe2343dd8455542614962209a	0	0	2026-12-22 20:32	yes	no		
+box1223/aib-dev__集成__repo/main	aib-dev__集成__repo	branch	main	415681efed77caffe2343dd8455542614962209a	0	0	2026-12-22 20:32	yes	no		
+box1223/aib-dev__集成__repo/src-card1	aib-dev__集成__repo	branch	src-card1	8fbdda5998f534be0d0e1f67e23e76a61f6fe1e2	2	0	2026-12-23 17:16	yes	no		
+box1223/aib-dev__集成__repo/src-card10	aib-dev__集成__repo	branch	src-card10	43b9adb03572b24691d908e9820061e723c00f76	2	0	2026-12-23 17:16	yes	no		
+box1223/aib-main-baseline/main	aib-main-baseline	branch	main	b761113c81a52d1df48fb93f51792b1828e652aa	0	0	2026-12-03 20:03	yes	no		
+box1223/aib-merge-check__main415/detached-415681ef	aib-merge-check__main415	detached	/workspace/aib-merge-check/main415	415681efed77caffe2343dd8455542614962209a	0	0	2026-12-22 20:32	yes	no		
+box1223/aib-merge-check__main415/merge-check	aib-merge-check__main415	branch	merge-check	415681efed77caffe2343dd8455542614962209a	0	0	2026-12-22 20:32	yes	no		
+box1223/aib-onboard-1222__clean-test-v2__isolated-checkout/g39	aib-onboard-1222__clean-test-v2__isolated-checkout	branch	g39	3908b8ff2eca955a98beb64a65df5e13c300f64f	0	0	2026-12-22 11:19	yes	no		
+box1223/aib-onboard-1222__clean-test-v2__isolated-checkout/pr/47	aib-onboard-1222__clean-test-v2__isolated-checkout	pr	refs/pr/47	ac76a69e0c46a0832e06fc9c2595a230fb18071c	24	0	2026-12-22 15:59	yes	no		
+box1223/aib-onboard-1222__clean-test-v2__isolated-checkout/pr/48	aib-onboard-1222__clean-test-v2__isolated-checkout	pr	refs/pr/48	7bffeb78f7d528d2c421fff48adb1826693a51a1	6	0	2026-12-22 15:59	yes	no		
+box1223/aib-onboard-1222__clean-test-v2__isolated-checkout/pr/49	aib-onboard-1222__clean-test-v2__isolated-checkout	pr	refs/pr/49	77401937190286288cc1692f3fa89b1fa3c45d54	23	0	2026-12-22 16:00	yes	no		
+box1223/aib-onboard-1222__clean-test-v2__isolated-checkout/pr/50	aib-onboard-1222__clean-test-v2__isolated-checkout	pr	refs/pr/50	cc8351f6bfbae0018f6699480b9e6d13948137b1	23	0	2026-12-22 16:01	yes	no		
+box1223/aib-onboard-1222__clean-test-v2__isolated-checkout/pr/51	aib-onboard-1222__clean-test-v2__isolated-checkout	pr	refs/pr/51	7c539f1fc2d73845df67b4f6087df1a035a772fa	7	0	2026-12-22 16:02	yes	no		
+box1223/aib-pr-review-1214/detached-02c015e7	aib-pr-review-1214	detached	/workspace/judge-scratch/pr-1222/pr42-02c015e/wt_head	02c015e7a51b224715a9c8f5e1fb9f5b8fc4c80d	3	0	2026-12-22 13:42	yes	no		
+box1223/aib-pr-review-1214/detached-031c6c65	aib-pr-review-1214	detached	/workspace/judge-scratch/pr-1215/pr37-031c6c6/wt-031c6c6	031c6c6580597ba32a15963b7fbfe39fd60661f8	2	0	2026-12-21 16:22	yes	no		/workspace/judge-scratch/pr-1215/pr37-d802c4a/wt-031c6c6
+box1223/aib-pr-review-1214/detached-159bed2a	aib-pr-review-1214	detached	/workspace/judge-scratch/pr-1215/pr39-159bed2/wt-159bed2a	159bed2a5408f34ca1f4e8432b4373fd46218049	17	0	2026-12-21 18:29	yes	no		/workspace/judge-scratch/pr-1215/pr39-6b1e726/wt-159bed2a
+box1223/aib-pr-review-1214/detached-1b64abb1	aib-pr-review-1214	detached	/workspace/judge-scratch/pr-1215/pr37-031c6c6/wt-main-1b64abb	1b64abb128e8b332cf62a68a286c766561ac3ecc	0	0	2026-12-15 17:23	yes	no		/workspace/judge-scratch/pr-1215/pr38-29786ce/wt-main-1b64abb
+box1223/aib-pr-review-1214/detached-1d01ea32	aib-pr-review-1214	detached	/workspace/judge-scratch/pr-1214/w29	1d01ea323c7a2342001dbac124179f845dea31e8	5	0	2026-12-14 18:54	yes	no		/workspace/judge-scratch/pr-1214/w29mut
+box1223/aib-pr-review-1214/detached-1dbea6b4	aib-pr-review-1214	detached	/workspace/judge-scratch/onboarding-card2-rework/p40	1dbea6b42a5b64deeac575efac5bf2da2eb9893f	1	0	2026-12-22 11:55	yes	no		/workspace/judge-scratch/onboarding-card3/pr42/base;/workspace/judge-scratch/onboarding-card3/repo;/workspace/judge-scratch/pr-1222/pr40-1dbea6b/head;/workspace/judge-scratch/pr-1222/pr42-02c015e/wt_base;/workspace/judge-scratch/pr-1222/pr44/wt-1dbea6b4
+box1223/aib-pr-review-1214/detached-2205f1a8	aib-pr-review-1214	detached	/workspace/judge-scratch/pr-1222/pr44/wt-2205f1a8	2205f1a8a326803186a0ba25b94ed9f458a1e26c	14	0	2026-12-22 14:27	yes	no		
+box1223/aib-pr-review-1214/detached-26a42a6d	aib-pr-review-1214	detached	/workspace/judge-scratch/pr-1215/pr31-f74/wt-26a42	26a42a6df89c34e16c974581e84793e8f3f621c6	12	0	2026-12-16 05:08	yes	no		/workspace/judge-scratch/pr-1215/pr31-f74/wt-red;/workspace/judge-scratch/pr-1215/pr31-selectone/wt-26a42
+box1223/aib-pr-review-1214/detached-29786cec	aib-pr-review-1214	detached	/workspace/judge-scratch/pr-1215/pr38-29786ce/wt-29786ce	29786cecfbbd139e40f886f00d4493a5724400dc	1	0	2026-12-21 16:12	yes	no		/workspace/judge-scratch/pr-1215/pr38-ec2e1ee/wt-29786ce
+box1223/aib-pr-review-1214/detached-339d87f9	aib-pr-review-1214	detached	/workspace/judge-scratch/onboarding-card2-rework/t41	339d87f9396a2ba8ee54fa1f0af25cfd998fed99	6	0	2026-12-22 13:07	yes	no		
+box1223/aib-pr-review-1214/detached-3908b8ff	aib-pr-review-1214	detached	/workspace/judge-scratch/onboarding-card2-rework/main	3908b8ff2eca955a98beb64a65df5e13c300f64f	0	0	2026-12-22 11:19	yes	no		/workspace/judge-scratch/onboarding-card2-rework/main41;/workspace/judge-scratch/pr-1222/pr39-66edc2c/main;/workspace/judge-scratch/pr-1222/pr39-66edc2c/t_main;/workspace/judge-scratch/pr-1222/pr40-1dbea6b/base;/workspace/judge-scratch/pr-1222/pr40-1dbea6b/redbase;/workspace/judge-scratch/pr-1222/pr44/wt-3908b8ff
+box1223/aib-pr-review-1214/detached-4496d976	aib-pr-review-1214	detached	/workspace/judge-scratch/pr-1215/pr31-jia/wt-4496d976	4496d97697a92df24d658697240fed86fabbe85a	3	0	2026-12-15 19:29	yes	no		/workspace/judge-scratch/pr-1215/pr31-jia3/wt-4496d976;/workspace/judge-scratch/pr-1215/pr31/head;/workspace/judge-scratch/pr-1215/pr31/mut
+box1223/aib-pr-review-1214/detached-45ad337e	aib-pr-review-1214	detached	/workspace/judge-scratch/pr-1215/pr36-45ad337/wt-45ad337	45ad337e469890eaba2d4d006931cf3a74fd9ca6	1	0	2026-12-21 15:38	yes	no		
+box1223/aib-pr-review-1214/detached-4a3b300d	aib-pr-review-1214	detached	/workspace/judge-scratch/onboarding-card2-rework/pre41	4a3b300d08e30def94e8d0bda5a76e761a067804	5	0	2026-12-22 13:02	yes	no		
+box1223/aib-pr-review-1214/detached-4dd062ac	aib-pr-review-1214	detached	/workspace/judge-scratch/pr-1215/pr31-4dd062a/wt-4dd062a	4dd062ac6aa5f2e96865c3b9cc786db191ee53fb	14	0	2026-12-21 16:14	yes	no		/workspace/judge-scratch/pr-1215/pr39-159bed2/wt-4dd062a;/workspace/judge-scratch/pr-1215/pr39-63cb20e/wt-4dd062a;/workspace/judge-scratch/pr-1215/pr39-6b1e726/wt-4dd062a;/workspace/judge-scratch/pr-1215/pr39-a554b66/wt-4dd062a;/workspace/judge-scratch/pr-1215/pr39-d502f6b/wt-4dd062a
+box1223/aib-pr-review-1214/detached-50a68193	aib-pr-review-1214	detached	/workspace/judge-scratch/pr-1214/pr30/base	50a68193ae87a9255aeff93225e7f01517413a2b	0	0	2026-12-14 17:25	yes	no		/workspace/judge-scratch/pr-1214/w29base
+box1223/aib-pr-review-1214/detached-529686eb	aib-pr-review-1214	detached	/workspace/judge-scratch/pr-1215/pr31-jia3/wt-529686eb	529686eb2bedda42011a42a9cfa1fddfe2b5eee7	6	0	2026-12-15 22:46	yes	no		/workspace/judge-scratch/pr-1215/pr31-yi/wt-529686eb
+box1223/aib-pr-review-1214/detached-57796d9e	aib-pr-review-1214	detached	/workspace/judge-scratch/pr-1215/pr31-jia/wt-57796d9	57796d9edd51997bc39c5f636c2abd6c99f1a37f	4	0	2026-12-15 20:38	yes	no		
+box1223/aib-pr-review-1214/detached-63cb20e6	aib-pr-review-1214	detached	/workspace/judge-scratch/pr-1215/pr39-63cb20e/wt-63cb20e6	63cb20e61653fc8a0cda6a91f6a0d33e103985f8	19	0	2026-12-21 19:50	yes	no		/workspace/judge-scratch/pr-1222/pr39-66edc2c/old;/workspace/judge-scratch/pr-1222/pr39-66edc2c/t_old
+box1223/aib-pr-review-1214/detached-661bd264	aib-pr-review-1214	detached	/workspace/judge-scratch/pr-1215/pr31-f74/wt-661	661bd264d8cb60428646f282eb512d6925f7e039	10	0	2026-12-16 03:06	yes	no		/workspace/judge-scratch/pr-1215/pr31-selectone/wt-661;/workspace/judge-scratch/pr-1215/pr31-sparse/wt-661
+box1223/aib-pr-review-1214/detached-66edc2c3	aib-pr-review-1214	detached	/workspace/judge-scratch/pr-1222/pr39-66edc2c/adv/mut_page	66edc2c3936d5c8eba353d5d7ecf3f010fa0fa90	20	0	2026-12-22 12:08	yes	no		/workspace/judge-scratch/pr-1222/pr39-66edc2c/adv/mut_report;/workspace/judge-scratch/pr-1222/pr39-66edc2c/adv/mut_run_block;/workspace/judge-scratch/pr-1222/pr39-66edc2c/adv/mut_run_legacy;/workspace/judge-scratch/pr-1222/pr39-66edc2c/adv/rev_all;/workspace/judge-scratch/pr-1222/pr39-66edc2c/mut_page;/workspace/judge-scratch/pr-1222/pr39-66edc2c/mut_report;/workspace/judge-scratch/pr-1222/pr39-66edc2c/mut_run_block;/workspace/judge-scratch/pr-1222/pr39-66edc2c/mut_run_legacy;/workspace/judge-scratch/pr-1222/pr39-66edc2c/new;/workspace/judge-scratch/pr-1222/pr39-66edc2c/rev_all
+box1223/aib-pr-review-1214/detached-68f9f177	aib-pr-review-1214	detached	/workspace/judge-scratch/pr-1215/pr31-sparse/wt-68	68f9f17759a471f66fee29b41c5eb0d0ec2276a1	9	0	2026-12-16 02:36	yes	no		
+box1223/aib-pr-review-1214/detached-6b1e7263	aib-pr-review-1214	detached	/workspace/judge-scratch/pr-1215/pr39-63cb20e/wt-6b1e7263	6b1e726390332f70112ac4239000d33b0d617d64	18	0	2026-12-21 19:13	yes	no		/workspace/judge-scratch/pr-1215/pr39-6b1e726/wt-6b1e7263
+box1223/aib-pr-review-1214/detached-6f87753b	aib-pr-review-1214	detached	/workspace/judge-scratch/pr-1222/pr44/wt-6f87753	6f87753bee2d22f328f08b7263903690030bc04f	15	0	2026-12-22 14:32	yes	no		
+box1223/aib-pr-review-1214/detached-74936ed4	aib-pr-review-1214	detached	/workspace/judge-scratch/pr-1215/pr35-74936ed/wt-74936ed	74936ed49619cad582289ed9b15a8181c7462d92	12	0	2026-12-18 12:44	yes	no		
+box1223/aib-pr-review-1214/detached-7978540a	aib-pr-review-1214	detached	/workspace/judge-scratch/pr-1215/pr35-df9dc16/wt-7978540a	7978540ada5f57d0af1f96d2ed21279b0cee75ed	13	0	2026-12-21 16:20	yes	no		
+box1223/aib-pr-review-1214/detached-7eca7757	aib-pr-review-1214	detached	/workspace/judge-scratch/pr-1215/pr31-selectone/wt-7eca	7eca7757d329051809b099187df63aabdd62e6e9	11	0	2026-12-16 04:32	yes	no		
+box1223/aib-pr-review-1214/detached-9288eb47	aib-pr-review-1214	detached	/workspace/judge-scratch/pr-1214/dc-pr28	9288eb4787dff8252f376c687a4f241e7809636c	2	0	2026-12-14 17:03	yes	no		
+box1223/aib-pr-review-1214/detached-94bae32c	aib-pr-review-1214	detached	/workspace/judge-scratch/pr-1222/pr44/wt-94bae32c	94bae32cdc382d69442ef82620771849719cd1ef	20	0	2026-12-22 14:55	yes	no		
+box1223/aib-pr-review-1214/detached-96d64956	aib-pr-review-1214	detached	/workspace/judge-scratch/onboarding-card2-rework/head41	96d649564bee2eb695dcfcade5c0f0602bc06a52	7	0	2026-12-22 13:07	yes	no		
+box1223/aib-pr-review-1214/detached-a554b667	aib-pr-review-1214	detached	/workspace/judge-scratch/pr-1215/pr39-159bed2/wt-a554b667	a554b667ec93a9d678e01455a226e34e198a80e2	16	0	2026-12-21 17:50	yes	no		/workspace/judge-scratch/pr-1215/pr39-a554b66/wt-a554b66
+box1223/aib-pr-review-1214/detached-a822428d	aib-pr-review-1214	detached	/workspace/judge-scratch/pr-1215/pr31/parent	a822428d156277b2afc10321674d759b12f8e649	2	0	2026-12-15 19:07	yes	no		
+box1223/aib-pr-review-1214/detached-b0a16cc1	aib-pr-review-1214	detached	/workspace/judge-scratch/pr-1215/pr31-rebuild/wt-b0a16cc1	b0a16cc1d01c92bceeee6e228af88b2808709be1	7	0	2026-12-15 23:44	yes	no		/workspace/judge-scratch/pr-1215/pr31-yi/wt-b0a16cc1
+box1223/aib-pr-review-1214/detached-b70440a7	aib-pr-review-1214	detached	/workspace/judge-scratch/onboarding-card3/pr42/head	b70440a73c41c11488a548e8da0188a8d0342fd8	2	0	2026-12-22 13:14	yes	no		/workspace/judge-scratch/onboarding-card3/pr42/mut
+box1223/aib-pr-review-1214/detached-d502f6ba	aib-pr-review-1214	detached	/workspace/judge-scratch/pr-1215/pr39-a554b66/wt-d502f6b	d502f6baa8265213429c960bc9743c488587ffdd	15	0	2026-12-21 17:13	yes	no		/workspace/judge-scratch/pr-1215/pr39-d502f6b/wt-d502f6b
+box1223/aib-pr-review-1214/detached-d802c4ad	aib-pr-review-1214	detached	/workspace/judge-scratch/pr-1215/pr37-d802c4a/wt-d802c4a	d802c4ad2d93c88c75fa26ebebcb604afa629efa	3	0	2026-12-21 17:06	yes	no		
+box1223/aib-pr-review-1214/detached-da36fccf	aib-pr-review-1214	detached	/workspace/judge-scratch/pr-1215/pr31/placed	da36fccfcf9a0a2c6db21cb66b03afbe411caa44	1	0	2026-12-15 18:39	yes	no		
+box1223/aib-pr-review-1214/detached-dddaa64d	aib-pr-review-1214	detached	/workspace/judge-scratch/pr-1214/pr30/head	dddaa64d53adc97f2d6c4837766121ac329bf7ea	3	0	2026-12-14 18:47	yes	no		/workspace/judge-scratch/pr-1214/pr30/mut
+box1223/aib-pr-review-1214/detached-df9dc167	aib-pr-review-1214	detached	/workspace/judge-scratch/pr-1215/pr35-df9dc16/wt-df9dc16	df9dc1674e0041f1a4f4c1fdc6e52bef298036a0	14	0	2026-12-21 17:11	yes	no		
+box1223/aib-pr-review-1214/detached-e4f8efd0	aib-pr-review-1214	detached	/workspace/judge-scratch/pr-1214/dc-main	e4f8efd021b7aefa29487a4f34ee1f29ae2e4a60	0	0	2026-12-14 16:46	yes	no		
+box1223/aib-pr-review-1214/detached-e84108b5	aib-pr-review-1214	detached	/workspace/judge-scratch/pr-1215/pr31-rebuild/wt-e84108b5	e84108b51f9734bc5928b789f10648260589dfd4	8	0	2026-12-16 01:06	yes	no		/workspace/judge-scratch/pr-1215/pr31-sparse/wt-e841
+box1223/aib-pr-review-1214/detached-ec2e1ee5	aib-pr-review-1214	detached	/workspace/judge-scratch/pr-1215/pr38-ec2e1ee/wt-ec2e1ee	ec2e1ee56eecfea3659e644e0fb982069b8a4cd3	2	0	2026-12-21 17:01	yes	no		
+box1223/aib-pr-review-1214/detached-f74b5030	aib-pr-review-1214	detached	/workspace/judge-scratch/pr-1215/pr31-4dd062a/wt-red-f74	f74b5030a0b7903c9986bbe0e1b0d892ef163bf8	13	0	2026-12-16 08:17	yes	no		/workspace/judge-scratch/pr-1215/pr31-f74/wt-f74
+box1223/aib-pr-review-1214/detached-fd02bc00	aib-pr-review-1214	detached	/workspace/judge-scratch/pr-1215/pr31-jia/wt-fd02bc00	fd02bc00dcec05e078d1ea24df264c28f1879872	5	0	2026-12-15 21:19	yes	no		/workspace/judge-scratch/pr-1215/pr31-jia3/wt-fd02bc00
+box1223/aib-pr-review-1214/main	aib-pr-review-1214	branch	main	2580dc427301440888e7bf1db41664e5eb7ca3b3	0	0	2026-12-08 19:43	yes	no		
+box1223/aib-pr-review__repo/detached-0fe674eb	aib-pr-review__repo	detached	/workspace/aib-pr-review/pr4c	0fe674eb01f666b98967c0a636ff5fb96cd9c0e1	0	0	2026-12-01 17:51	yes	no		/workspace/aib-pr4-try/mut
+box1223/aib-pr-review__repo/detached-136a1b8b	aib-pr-review__repo	detached	/workspace/aib-pr-review/pr4	136a1b8ba7a4f9af1026226a649c2ca0a00f7d6c	0	0	2026-12-01 16:06	yes	no		
+box1223/aib-pr-review__repo/detached-8b054d6b	aib-pr-review__repo	detached	/workspace/aib-pr-review/pr1	8b054d6b012a3f5c9c488dabc83605250c2f6152	0	0	2026-11-30 11:39	yes	no		/workspace/aib-pr-review/probe/pr1copy
+box1223/aib-pr-review__repo/detached-92a706b8	aib-pr-review__repo	detached	/workspace/aib-pr-review/repo	92a706b8235812e4e6ff1a51c9d2eccc65e1adf3	0	0	2026-12-01 11:27	yes	no		
+box1223/aib-pr-review__repo/detached-df4fc7a6	aib-pr-review__repo	detached	/workspace/aib-pr-review/pr2	df4fc7a6f8d8de429ef0bd5b75a3459708118f77	0	0	2026-11-30 14:00	yes	no		
+box1223/aib-pr-review__repo/detached-e0f08c60	aib-pr-review__repo	detached	/workspace/aib-pr-review/pr4b	e0f08c607c0a7aac69d5ceaacbf11b842fffa28a	0	0	2026-12-01 16:42	yes	no		
+box1223/aib-pr-review__repo/main	aib-pr-review__repo	branch	main	b9d60f89d4d05809e51379b21460739783a9f1c8	0	0	2026-11-04 19:33	yes	no		
+box1223/aib-pr-work/main	aib-pr-work	branch	main	2f41397bb99a727f85e2c5de86c3547a21d8fbb5	0	0	2026-12-01 21:00	yes	no		
+box1223/aib-readme-pr6/detached-0485bc80	aib-readme-pr6	detached	/workspace/aib-readme-pr6-fix	0485bc802d1f3ff0080bf483a5bfb56d994a827c	0	0	2026-12-04 10:16	yes	no		
+box1223/aib-readme-pr6/detached-b64c0461	aib-readme-pr6	detached	/workspace/aib-readme-pr6-arch	b64c0461fec2f16c20d2f7287330dea1f9bc98a2	0	0	2026-12-04 01:17	yes	no		
+box1223/aib-readme-pr6/main	aib-readme-pr6	branch	main	b761113c81a52d1df48fb93f51792b1828e652aa	0	0	2026-12-03 20:03	yes	no		
+box1223/aib-readme-work/main	aib-readme-work	branch	main	2f41397bb99a727f85e2c5de86c3547a21d8fbb5	0	0	2026-12-01 21:00	yes	no		
+box1223/aib-readme__repo/detached-2f41397b	aib-readme__repo	detached	/workspace/aib-main-2f41397	2f41397bb99a727f85e2c5de86c3547a21d8fbb5	0	0	2026-12-01 21:00	yes	no		
+box1223/aib-readme__repo/main	aib-readme__repo	branch	main	1ca81087dd133a316a9a49d4232e9da05902a779	0	0	2026-12-01 11:42	yes	no		
+box1223/aib-repo-check/detached-01a9fb2b	aib-repo-check	detached	/workspace/judge-scratch/aib-s17-wt	01a9fb2b39d81484f32db45d8a04f635343a01b3	0	0	2026-12-07 13:58	yes	no		
+box1223/aib-repo-check/detached-4348b83f	aib-repo-check	detached	/workspace/judge-scratch/aib-pr15-wt	4348b83ff5d2004db4609976550e48411f470585	2	0	2026-12-06 19:00	yes	no		
+box1223/aib-repo-check/detached-a05c2fc3	aib-repo-check	detached	/workspace/judge-scratch/aib-che37-wt	a05c2fc37ae312457e75bd59261a0fef4bc33834	0	0	2026-12-06 11:11	yes	no		/workspace/judge-scratch/aib-s19-sim-wt
+box1223/aib-repo-check/detached-d56fabb5	aib-repo-check	detached	/workspace/main-after678-wt	d56fabb5bdbe0c37e7e5936ba416f341aaf6565c	0	0	2026-12-04 12:36	yes	no		
+box1223/aib-repo-check/detached-f5091fea	aib-repo-check	detached	/workspace/pr12-main-wt	f5091fea0b0d9974d8cda663540f2a19fdb1fd74	0	0	2026-12-05 21:43	yes	no		
+box1223/aib-repo-check/main	aib-repo-check	branch	main	2f41397bb99a727f85e2c5de86c3547a21d8fbb5	0	0	2026-12-01 21:00	yes	no		
+box1223/aib-repo-check/pr6c	aib-repo-check	branch	pr6c	0485bc802d1f3ff0080bf483a5bfb56d994a827c	0	0	2026-12-04 10:16	yes	no		
+box1223/aib-repo-check/pr6d	aib-repo-check	branch	pr6d	dedc0d6b882c1f395e64d90a1f8987f0a7c5680e	0	0	2026-12-04 10:46	yes	no		
+box1223/aib-repo-check/pr7	aib-repo-check	branch	pr7	4e0a4056ac93e8ac7a5b4ee2401fffa900df3abf	0	0	2026-12-04 09:51	yes	no		
+box1223/aib-repo-check/pr7b	aib-repo-check	branch	pr7b	13b89bb73c1619ad5043fd59c53e945f29648aaa	0	0	2026-12-04 10:14	yes	no		
+box1223/aib-repo-check/pr7c	aib-repo-check	branch	pr7c	7066c7836640b16582e9335e2abf612b5f6d6e43	0	0	2026-12-04 10:33	yes	no		
+box1223/aib-repo-check/pr7d	aib-repo-check	branch	pr7d	d53752110dd23ea4b7e96095ea517ef337a01637	0	0	2026-12-04 10:46	yes	no		
+box1223/aib-repo-check/pr8a	aib-repo-check	branch	pr8a	c4d281499719c2e16edc7aaedd8326fc7ad2f29c	0	0	2026-12-04 11:07	yes	no		
+box1223/aib-repo-check/pr8b	aib-repo-check	branch	pr8b	abd520a353b1fda3175bf9d5b74bb239582ba173	0	0	2026-12-04 11:36	yes	no		
+box1223/aib-repo-check/pr8c	aib-repo-check	branch	pr8c	39ed8a1c165689d3f4057932ce48bf6a0f8f4c22	0	0	2026-12-04 12:05	yes	no		
+box1223/aib-repo-check/pr9-review	aib-repo-check	branch	pr9-review	517718a368d59ca187bfe39accfc771c4407347c	0	0	2026-12-04 16:42	yes	no		
+box1223/aib-review__repo/main	aib-review__repo	branch	main	b9d60f89d4d05809e51379b21460739783a9f1c8	0	0	2026-11-04 19:33	yes	no		
+box1223/aib-review__scratch/main	aib-review__scratch	branch	main	b9d60f89d4d05809e51379b21460739783a9f1c8	0	0	2026-11-04 19:33	yes	no		
+box1223/aib-ro/main	aib-ro	branch	main	b9d60f89d4d05809e51379b21460739783a9f1c8	0	0	2026-11-04 19:33	yes	no		
+box1223/aib-routine__main/main	aib-routine__main	branch	main	b761113c81a52d1df48fb93f51792b1828e652aa	0	0	2026-12-03 20:03	yes	no		
+box1223/aib-run-1209__repo/main	aib-run-1209__repo	branch	main	2580dc427301440888e7bf1db41664e5eb7ca3b3	0	0	2026-12-08 19:43	yes	no		
+box1223/aib-run-1209__repo/pr18	aib-run-1209__repo	branch	pr18	6b480bb37bf649d3e9310968c55262f3317f74c1	8	0	2026-12-08 22:13	yes	no		
+box1223/aib-s09__repo/main	aib-s09__repo	branch	main	d56fabb5bdbe0c37e7e5936ba416f341aaf6565c	0	0	2026-12-04 12:36	yes	no		
+box1223/che55-v3-readonly/main	che55-v3-readonly	branch	main	8ae0f543f067d0c91044756a8d2651ccf937391b	0	0	2026-12-21 17:46	yes	no		
+box1223/che55-v3-rev/main	che55-v3-rev	branch	main	8ae0f543f067d0c91044756a8d2651ccf937391b	0	0	2026-12-21 17:46	yes	no		
+box1223/che56-merge__repo/g39	che56-merge__repo	branch	g39	3908b8ff2eca955a98beb64a65df5e13c300f64f	0	0	2026-12-22 11:19	yes	no		
+box1223/che56-merge__repo/main	che56-merge__repo	branch	main	8ae0f543f067d0c91044756a8d2651ccf937391b	0	0	2026-12-21 17:46	yes	no		
+box1223/che56-merge__repo/pr/47	che56-merge__repo	pr	refs/pr/47	ac76a69e0c46a0832e06fc9c2595a230fb18071c	24	0	2026-12-22 15:59	yes	no		
+box1223/che56-merge__repo/pr/48	che56-merge__repo	pr	refs/pr/48	7bffeb78f7d528d2c421fff48adb1826693a51a1	6	0	2026-12-22 15:59	yes	no		
+box1223/che56-merge__repo/pr/49	che56-merge__repo	pr	refs/pr/49	77401937190286288cc1692f3fa89b1fa3c45d54	23	0	2026-12-22 16:00	yes	no		
+box1223/che56-merge__repo/pr/50	che56-merge__repo	pr	refs/pr/50	cc8351f6bfbae0018f6699480b9e6d13948137b1	23	0	2026-12-22 16:01	yes	no		
+box1223/che56-merge__repo/pr/51	che56-merge__repo	pr	refs/pr/51	7c539f1fc2d73845df67b4f6087df1a035a772fa	7	0	2026-12-22 16:02	yes	no		
+box1223/judge-scratch__aib-p1p2__pr22__analyst-in-a-box/detached-0d7834c7	judge-scratch__aib-p1p2__pr22__analyst-in-a-box	detached	/workspace/judge-scratch/aib-p1p2/pr22/wt-0d7834c	0d7834c7bfe4d7c525387ead103975fa389a8f01	8	0	2026-12-09 20:48	yes	no		
+box1223/judge-scratch__aib-p1p2__pr22__analyst-in-a-box/detached-242465b6	judge-scratch__aib-p1p2__pr22__analyst-in-a-box	detached	/workspace/judge-scratch/aib-p1p2/pr22/wt-242465b	242465b68f8d76bc2c77408c6774b5f33b38ed59	3	0	2026-12-09 19:46	yes	no		
+box1223/judge-scratch__aib-p1p2__pr22__analyst-in-a-box/detached-2580dc42	judge-scratch__aib-p1p2__pr22__analyst-in-a-box	detached	/workspace/judge-scratch/aib-p1p2/pr22/wt-base	2580dc427301440888e7bf1db41664e5eb7ca3b3	0	0	2026-12-08 19:43	yes	no		
+box1223/judge-scratch__aib-p1p2__pr22__analyst-in-a-box/detached-47abbeb7	judge-scratch__aib-p1p2__pr22__analyst-in-a-box	detached	/workspace/judge-scratch/aib-p1p2/pr22/wt-47abbeb	47abbeb7c51185c62efe64f0151da84a2c18616e	7	0	2026-12-09 20:48	yes	no		
+box1223/judge-scratch__aib-p1p2__pr22__analyst-in-a-box/detached-7ce38013	judge-scratch__aib-p1p2__pr22__analyst-in-a-box	detached	/workspace/judge-scratch/aib-p1p2/pr22/wt-7ce3801	7ce38013fbf2caa0175ebe20676d57a23117f216	2	0	2026-12-09 19:31	yes	no		
+box1223/judge-scratch__aib-p1p2__pr22__analyst-in-a-box/detached-9caeaf54	judge-scratch__aib-p1p2__pr22__analyst-in-a-box	detached	/workspace/judge-scratch/aib-p1p2/pr22/wt-9caeaf5	9caeaf545dfaa91f97f29055652c47536bd93997	6	0	2026-12-09 20:00	yes	no		/workspace/judge-scratch/aib-p1p2/pr22/wt-mut
+box1223/judge-scratch__aib-p1p2__pr22__analyst-in-a-box/detached-a6880b1e	judge-scratch__aib-p1p2__pr22__analyst-in-a-box	detached	/workspace/judge-scratch/aib-p1p2/pr22/wt-a6880b1	a6880b1ec52235e129b041d9619d58e86f7c7de2	4	0	2026-12-09 19:55	yes	no		
+box1223/judge-scratch__aib-p1p2__pr22__analyst-in-a-box/detached-b6c9212e	judge-scratch__aib-p1p2__pr22__analyst-in-a-box	detached	/workspace/judge-scratch/aib-p1p2/pr22/wt-b6c9212	b6c9212e076ab7c92b36be88ff83938d7740b4fb	5	0	2026-12-09 20:00	yes	no		
+box1223/judge-scratch__aib-p1p2__pr22__analyst-in-a-box/detached-fa046842	judge-scratch__aib-p1p2__pr22__analyst-in-a-box	detached	/workspace/judge-scratch/aib-p1p2/pr22/wt-fa04684	fa046842870fb2e09bf83611abdbf85bece9d4d6	1	0	2026-12-09 19:23	yes	no		
+box1223/judge-scratch__aib-p1p2__pr22__analyst-in-a-box/main	judge-scratch__aib-p1p2__pr22__analyst-in-a-box	branch	main	2580dc427301440888e7bf1db41664e5eb7ca3b3	0	0	2026-12-08 19:43	yes	no		
+box1223/judge-scratch__aib-p1p2__pr22__analyst-in-a-box/pr22	judge-scratch__aib-p1p2__pr22__analyst-in-a-box	branch	pr22	9caeaf545dfaa91f97f29055652c47536bd93997	6	0	2026-12-09 20:00	yes	no		
+box1223/judge-scratch__aib-p1p2__pr22__analyst-in-a-box/pr22-r6	judge-scratch__aib-p1p2__pr22__analyst-in-a-box	branch	pr22-r6	0d7834c7bfe4d7c525387ead103975fa389a8f01	8	0	2026-12-09 20:48	yes	no		
+box1223/judge-scratch__aib-p1p2__pr23__analyst-in-a-box/detached-e1b85a0e	judge-scratch__aib-p1p2__pr23__analyst-in-a-box	detached	/workspace/judge-scratch/aib-p1p2/pr23/analyst-in-a-box	e1b85a0e02893fd7f543992743fa070b3d682f34	21	0	2026-12-10 00:37	yes	no		
+box1223/judge-scratch__aib-p1p2__pr23__analyst-in-a-box/main	judge-scratch__aib-p1p2__pr23__analyst-in-a-box	branch	main	2580dc427301440888e7bf1db41664e5eb7ca3b3	0	0	2026-12-08 19:43	yes	no		
+box1223/pr20-review__repo/detached-066b8375	pr20-review__repo	detached	/workspace/pr20-review/w_066b837	066b83750ac61051886983c2be17fb253bf721a9	9	0	2026-12-09 20:33	yes	no		
+box1223/pr20-review__repo/detached-071f0651	pr20-review__repo	detached	/workspace/pr20-review/t1	071f06510462f7e553ca9ee798378f6fe73149fa	1	0	2026-12-09 19:18	yes	no		
+box1223/pr20-review__repo/detached-076670f0	pr20-review__repo	detached	/workspace/pr20-review/w_076670f	076670f008c47fa78a68bc91cb97f540946b4abc	10	0	2026-12-09 20:33	yes	no		
+box1223/pr20-review__repo/detached-0ba425c6	pr20-review__repo	detached	/workspace/pr20-review/w_0ba425c	0ba425c6c8d67047b1bc4b891e8fca897afa518b	16	0	2026-12-09 20:34	yes	no		
+box1223/pr20-review__repo/detached-0f48fcca	pr20-review__repo	detached	/workspace/pr20-review/w_0f48fcc	0f48fcca24bdaf04737b442e88fc184e01e9ffa4	18	0	2026-12-09 20:35	yes	no		
+box1223/pr20-review__repo/detached-1f83f892	pr20-review__repo	detached	/workspace/pr20-review/w_1f83f89	1f83f892ff20fcee4e47636577bc133d44a3ea4a	15	0	2026-12-09 20:34	yes	no		
+box1223/pr20-review__repo/detached-2580dc42	pr20-review__repo	detached	/workspace/pr20-review/b0	2580dc427301440888e7bf1db41664e5eb7ca3b3	0	0	2026-12-08 19:43	yes	no		
+box1223/pr20-review__repo/detached-3103423e	pr20-review__repo	detached	/workspace/pr20-review/t3	3103423ed28cdb79b34b866bc5b11c374cc8c711	5	0	2026-12-09 19:39	yes	no		
+box1223/pr20-review__repo/detached-38f957dc	pr20-review__repo	detached	/workspace/pr20-review/w_38f957d	38f957dce159783dd8ea2bc812f06a7a23bd4c7c	11	0	2026-12-09 20:34	yes	no		
+box1223/pr20-review__repo/detached-3cb2e090	pr20-review__repo	detached	/workspace/pr20-review/w_3cb2e09	3cb2e090c116e1a1e6ac35bf095faa4ff48451c1	8	0	2026-12-09 20:33	yes	no		
+box1223/pr20-review__repo/detached-63486d3c	pr20-review__repo	detached	/workspace/pr20-review/t2	63486d3c9884c3cabd390ef21057b8eb464e2d90	3	0	2026-12-09 19:31	yes	no		
+box1223/pr20-review__repo/detached-643a03e0	pr20-review__repo	detached	/workspace/pr20-review/w_643a03e	643a03e060c5ffbceeec3f14e2ff9df0450c2519	14	0	2026-12-09 20:34	yes	no		
+box1223/pr20-review__repo/detached-67887915	pr20-review__repo	detached	/workspace/pr20-review/w_6788791	678879158959b06b80f3d0e9b2b8e1f5bebd2737	12	0	2026-12-09 20:34	yes	no		
+box1223/pr20-review__repo/detached-98dba8e3	pr20-review__repo	detached	/workspace/pr20-review/w_98dba8e	98dba8e3d0144e5077405a98140689e496d1e955	17	0	2026-12-09 20:34	yes	no		
+box1223/pr20-review__repo/detached-a8328004	pr20-review__repo	detached	/workspace/pr20-review/w_a832800	a83280047e97034793df2da635ef49c4cfb9b1f2	13	0	2026-12-09 20:34	yes	no		
+box1223/pr20-review__repo/detached-b0b0eac6	pr20-review__repo	detached	/workspace/pr20-review/w_b0b0eac	b0b0eac6aab505f8513eda0f39609e2aa7086177	7	0	2026-12-09 20:33	yes	no		
+box1223/pr20-review__repo/main	pr20-review__repo	branch	main	2580dc427301440888e7bf1db41664e5eb7ca3b3	0	0	2026-12-08 19:43	yes	no		
+box1223/pr20-review__repo/pr20	pr20-review__repo	branch	pr20	f2fc796b4757fddb8798423c3707b71712113d17	6	0	2026-12-09 19:39	yes	no		
+box1223/pr20-review__repo/pr20b	pr20-review__repo	branch	pr20b	0f48fcca24bdaf04737b442e88fc184e01e9ffa4	18	0	2026-12-09 20:35	yes	no		
+box1223/tmp__aib-const/main	tmp__aib-const	branch	main	3908b8ff2eca955a98beb64a65df5e13c300f64f	0	0	2026-12-22 11:19	yes	no		
+box1223/tmp__chef-am-1223/l2	tmp__chef-am-1223	branch	l2	ac4c735dfb998ca78c503c083cb243f240dc9ada	29	0	2026-12-22 20:34	yes	no		
+box1223/tmp__chef-am-1223/l3	tmp__chef-am-1223	branch	l3	130f3dab6caef23610421974f803ba5a79052092	12	0	2026-12-22 22:14	yes	no		
+box1223/tmp__chef-am-1223/l5	tmp__chef-am-1223	branch	l5	60ce2fa7c1e46265017cde67f87f60a099b353da	23	0	2026-12-22 23:19	yes	no		
+box1223/tmp__chef-am-1223/l5b	tmp__chef-am-1223	branch	l5b	60ce2fa7c1e46265017cde67f87f60a099b353da	23	0	2026-12-22 23:19	yes	no		
+box1223/tmp__chef-am-1223/main	tmp__chef-am-1223	branch	main	415681efed77caffe2343dd8455542614962209a	0	0	2026-12-22 20:32	yes	no		
+box1223/tmp__chef-l2-src/cursor/knowledge-archive-questions-973b	tmp__chef-l2-src	branch	cursor/knowledge-archive-questions-973b	ac4c735dfb998ca78c503c083cb243f240dc9ada	29	0	2026-12-22 20:34	yes	no		
+box1223/tmp__chef-l3-now/cursor/landing-assemble-l3-f1bd	tmp__chef-l3-now	branch	cursor/landing-assemble-l3-f1bd	c585c4dad7b1328265f60710e3644bc099600993	10	0	2026-12-22 21:13	yes	no		
+box1223/tmp__chef-l3-verify/cursor/landing-assemble-l3-f1bd	tmp__chef-l3-verify	branch	cursor/landing-assemble-l3-f1bd	c585c4dad7b1328265f60710e3644bc099600993	10	0	2026-12-22 21:13	yes	no		
+box1223/tmp__chef-l5-verify/cursor/l5-report-sources-tail-9d22	tmp__chef-l5-verify	branch	cursor/l5-report-sources-tail-9d22	f2a367ee7623e3f66605472c06fc472b408df06b	15	0	2026-12-22 21:01	yes	no		
+box1223/tmp__chk-l3/detached-130f3dab	tmp__chk-l3	detached	/tmp/chk-l3	130f3dab6caef23610421974f803ba5a79052092	12	0	2026-12-22 22:14	yes	no		
+box1223/tmp__chk-l3/main	tmp__chk-l3	branch	main	415681efed77caffe2343dd8455542614962209a	0	0	2026-12-22 20:32	yes	no		
+box1223/tmp__chk-l5/detached-60ce2fa7	tmp__chk-l5	detached	/tmp/chk-l5	60ce2fa7c1e46265017cde67f87f60a099b353da	23	0	2026-12-22 23:19	yes	no		
+box1223/tmp__chk-l5/main	tmp__chk-l5	branch	main	415681efed77caffe2343dd8455542614962209a	0	0	2026-12-22 20:32	yes	no		

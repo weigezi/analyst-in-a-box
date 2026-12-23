@@ -1,0 +1,262 @@
+diff --git a/tests/test_structure_cause_pr31_e2e.py b/tests/test_structure_cause_pr31_e2e.py
+index ba7c7ac..f109961 100644
+--- a/tests/test_structure_cause_pr31_e2e.py
++++ b/tests/test_structure_cause_pr31_e2e.py
+@@ -447,3 +447,257 @@ def test_negative_same_amount_name_from_detail_sum_is_source_aware(tmp_path):
+         ws, out["first_run"], "lines__amount", band, tmp_path / "out_detail")
+     _assert_note_once(texts_detail, present=True)
+     assert _main_dim(state_detail) != band
++
++
++# ---------- review: mixed cuts, structure-only, note placement ----------
++
++def _mixed_channel_orders(seed=5, start="2025-05-01", end="2026-06-28", per_day=22):
++    """Multi-row orders where a late web jump is a real channel finding.
++
++    Amount-per-row also moves, so the metric-derived band is a structure cut beside
++    the rows-per-order band, channel and region.
++    """
++    rng = np.random.default_rng(seed)
++    days = pd.date_range(start, end, freq="D")
++    n_orders = int(rng.poisson(per_day, len(days)).sum())
++    od = np.repeat(days, rng.poisson(per_day, len(days)))[:n_orders]
++    if len(od) < n_orders:
++        od = np.resize(days.to_numpy(), n_orders)
++    size = rng.choice([1, 2, 3, 4, 5, 6], n_orders, p=[0.25, 0.3, 0.2, 0.12, 0.08, 0.05])
++    channel = rng.choice(["web", "app", "store"], n_orders, p=[0.18, 0.50, 0.32])
++    region = rng.choice(["north", "south"], n_orders, p=[0.55, 0.45])
++    unit = rng.lognormal(np.log(np.where(channel == "web", 70.0, np.where(channel == "app", 110.0, 90.0))), 0.25, n_orders)
++    late = pd.to_datetime(od) >= pd.Timestamp(end) - pd.Timedelta(days=13)
++    unit = np.where(late & (channel == "web"), unit * 4.5, unit)
++    unit = np.where(late & (channel != "web"), unit * 1.04, unit)
++    size = np.where(late, np.clip(size + 1, 1, 6), size)
++    keys = np.array([f"o{i}" for i in range(n_orders)])
++    rep = np.repeat(np.arange(n_orders), size)
++    amount = (unit[rep] * rng.uniform(0.9, 1.1, len(rep))).round(2)
++    frame = pd.DataFrame({
++        "order_id": keys[rep],
++        "dt": pd.to_datetime(od[rep]).strftime("%Y-%m-%d"),
++        "channel": channel[rep],
++        "region": region[rep],
++        "amount": amount,
++    })
++    return frame.sample(frac=1.0, random_state=3).reset_index(drop=True)
++
++
++def _drill_prefix_orders(seed=19, start="2025-05-01", end="2026-06-28", per_day=22):
++    """Same shape as the mixed table, tuned so a drill keeps channel as the leaf finding."""
++    return _mixed_channel_orders(seed=seed, start=start, end=end, per_day=per_day)
++
++
++def _section(md: str, *titles: str) -> str:
++    chunks = md.split("\n## ")
++    for chunk in chunks:
++        head = chunk.split("\n", 1)[0].lstrip("# ").strip()
++        if head in titles or any(chunk.startswith(t) for t in titles):
++            return chunk
++    raise AssertionError(f"missing section {titles} in:\n{md[:1500]}")
++
++
++def _dim_label(ws: Workspace, dim: str, lang: str) -> str:
++    from aib.workspace import label
++    return label(ws.dimensions[dim].get("label", dim), lang)
++
++
++def _note_lines(text: str, note: str) -> list[str]:
++    return [line for line in text.splitlines() if note in line]
++
++
++def _assert_note_only_on_named_dim(texts: dict, labels: dict):
++    """The structure note may sit only on a line that names that structure dimension."""
++    pairs = (
++        ("md_zh", NOTE_ZH, labels["zh"], ("排除：",)),
++        ("md_en", NOTE_EN, labels["en"], ("Ruled out:",)),
++        ("html_zh", NOTE_ZH, labels["zh"], ("排除：",)),
++        ("html_en", NOTE_EN, labels["en"], ("Ruled out:",)),
++    )
++    for key, note, dim_label, banned in pairs:
++        text = texts[key]
++        hits = _note_lines(text, note)
++        assert hits, text[:2000]
++        if key.startswith("md_"):
++            assert text.count(note) == 1, text[:2500]
++        else:
++            assert text.count(note) == 1, text[:2500]
++        for line in hits:
++            assert dim_label in line or labels["dim"] in line, line
++            for prefix in banned:
++                assert prefix not in line, line
++            assert "整体在通常范围内" not in line
++            assert "within its usual range" not in line
++
++
++def _run_dims(ws_path: Path, first_run: dict, metric: str, dimensions: list[str], out_dir: Path, **extra):
++    W = Workspace(ws_path)
++    cfg = {**first_run, "metric": metric, "dimensions": dimensions, **extra}
++    state = run(W, cfg, out_dir=out_dir)
++    assert not state.get("blocked"), state.get("errors")
++    assert state.get("cuts"), state.get("cuts")
++    return W, state, _render_both(W, state)
++
++
++def test_mixed_cuts_keep_non_structure_main_and_strip_structure_prefix(tmp_path):
++    paths = _write_tables(tmp_path / "tables", {"orders": _mixed_channel_orders()})
++    ws = tmp_path / "ws"
++    draft = intake.init(paths, ws, lang="en")
++    props = _proposals(draft)
++    amount_band = props["per_key_ratio"]["dimension"]
++    rows_band = props["per_key_rows"]["dimension"]
++    out, _ = _confirm(ws, draft, dict(
++        date_column="dt", order_id="order_id", template="orders",
++        measure_columns=["amount"], measure_roles={"amount": "amount"},
++        dimensions=["channel", "region"], single_point_share=0.5,
++    ))
++    dims = [amount_band, rows_band, "channel", "region"]
++    W, state, texts = _run_dims(
++        ws, out["first_run"], "amount", dims, tmp_path / "out_each", mode="each")
++    from aib.explanation_cells import judge_cut
++    from aib.structure_cause import dimension_comes_from_metric
++
++    assert dimension_comes_from_metric(W, "amount", amount_band)
++    assert not dimension_comes_from_metric(W, "amount", rows_band)
++    channel_cut = next(c for c in state["cuts"] if c["dimension"] == "channel" and not c.get("filters"))
++    judged = judge_cut(channel_cut["result"], W, dimension="channel")
++    assert judged["kind"] == "findings" and judged["main"]["cell"]["key"] == "web"
++
++    narr = state.get("narrative") or {}
++    assert narr.get("general_change") is False, narr
++    main = narr.get("main") or {}
++    assert main.get("dimension") == "channel", main
++    assert main.get("key") == "web", main
++    path_dims = [d for d, _ in (main.get("path") or [])]
++    assert amount_band not in path_dims, main
++
++    for lang, general, drill_lead in (
++        ("zh", "这是普遍变化", "单点集中"),
++        ("en", "This is a general change", "single point"),
++    ):
++        md = texts[f"md_{lang}"]
++        conclusion = _section(md, "结论", "Conclusion")
++        assert general not in conclusion, conclusion
++        assert "渠道=web" in conclusion or "Channel=web" in conclusion, conclusion
++        # A single-point drill lead and a general-change lead must not both appear.
++        breakdown = _section(md, "拆解", "Breakdown")
++        if general in breakdown:
++            assert drill_lead not in breakdown
++        html = texts[f"html_{lang}"]
++        assert general not in html.split("Three lines")[0] if lang == "en" else True
++        assert conclusion.count(general) == 0
++
++    # Drill path: a non-structure leaf under the structure band must not keep that prefix.
++    paths2 = _write_tables(tmp_path / "tables_drill", {"orders": _drill_prefix_orders()})
++    ws2 = tmp_path / "ws_drill"
++    draft2 = intake.init(paths2, ws2, lang="en")
++    props2 = _proposals(draft2)
++    amount_band2 = props2["per_key_ratio"]["dimension"]
++    rows_band2 = props2["per_key_rows"]["dimension"]
++    out2, _ = _confirm(ws2, draft2, dict(
++        date_column="dt", order_id="order_id", template="orders",
++        measure_columns=["amount"], measure_roles={"amount": "amount"},
++        dimensions=["channel", "region"], single_point_share=0.5,
++    ))
++    W2, state2, texts2 = _run_dims(
++        ws2, out2["first_run"], "amount",
++        [amount_band2, rows_band2, "channel", "region"], tmp_path / "out_drill")
++    narr2 = state2.get("narrative") or {}
++    main2 = narr2.get("main") or {}
++    assert narr2.get("general_change") is False, narr2
++    assert main2.get("dimension") == "channel", main2
++    path2 = [d for d, _ in (main2.get("path") or [])]
++    assert amount_band2 not in path2, main2
++    zh_label = _dim_label(W2, amount_band2, "zh")
++    en_label = _dim_label(W2, amount_band2, "en")
++    zh_conc = _section(texts2["md_zh"], "结论", "Conclusion")
++    en_conc = _section(texts2["md_en"], "结论", "Conclusion")
++    assert f"{zh_label}=" not in zh_conc, zh_conc
++    assert f"{en_label}=" not in en_conc, en_conc
++    assert "渠道=web" in zh_conc or "Channel=web" in en_conc
++    assert "这是普遍变化" not in zh_conc
++    assert "This is a general change" not in en_conc
++
++
++def test_structure_only_cut_complete_conclusion_and_skips_why_who(tmp_path):
++    paths = _write_tables(tmp_path / "tables", {"orders": _multi_row_orders()})
++    ws = tmp_path / "ws"
++    draft = intake.init(paths, ws, lang="en")
++    props = _proposals(draft)
++    amount_band = props["per_key_ratio"]["dimension"]
++    out, _ = _confirm(ws, draft, dict(
++        date_column="dt", order_id="order_id", template="orders",
++        measure_columns=["amount"], measure_roles={"amount": "amount"},
++        dimensions=["channel", "region"], single_point_share=0.5,
++    ))
++    W, state, texts = _run_cut(ws, out["first_run"], "amount", amount_band, tmp_path / "out")
++    narr = state.get("narrative") or {}
++    assert narr.get("general_change") is False, narr
++    assert _main_dim(state) != amount_band
++
++    zh_label = _dim_label(W, amount_band, "zh")
++    en_label = _dim_label(W, amount_band, "en")
++    zh_conc = _section(texts["md_zh"], "结论", "Conclusion")
++    en_conc = _section(texts["md_en"], "结论", "Conclusion")
++    assert zh_label in zh_conc, zh_conc
++    assert en_label in en_conc, en_conc
++    assert "自己的结构" in zh_conc, zh_conc
++    assert "不是外部原因" in zh_conc or "不是原因" in zh_conc, zh_conc
++    assert "own structure" in en_conc.lower(), en_conc
++    assert "not an outside cause" in en_conc.lower() or "not a cause" in en_conc.lower(), en_conc
++    assert "这是普遍变化" not in zh_conc
++    assert "This is a general change" not in en_conc
++    # Conclusion must be a finished sentence, not a leftover accounting fragment.
++    assert zh_conc.strip().endswith("。") or NOTE_ZH in zh_conc
++    assert "." in en_conc
++
++    zh_why = _section(texts["md_zh"], "为什么", "Why")
++    en_why = _section(texts["md_en"], "为什么", "Why")
++    zh_who = _section(texts["md_zh"], "谁该做什么", "Who should act")
++    en_who = _section(texts["md_en"], "谁该做什么", "Who should act")
++    for block in (zh_why, zh_who):
++        assert zh_label not in block, block
++        assert amount_band not in block, block
++    for block in (en_why, en_who):
++        assert en_label not in block, block
++        assert amount_band not in block, block
++    # HTML full report embeds the markdown; the three-lines summary must not list the dim as a cause.
++    assert zh_label not in texts["html_zh"].split("谁该做什么")[-1] or "自己的结构" in texts["html_zh"]
++    _assert_note_once(texts, present=True)
++    _assert_note_only_on_named_dim(texts, {"zh": zh_label, "en": en_label, "dim": amount_band})
++
++
++def test_detail_positive_note_only_on_named_structure_line(tmp_path):
++    orders, lines = _orders_and_lines(main_amount="amount", detail_amount=False)
++    paths = _write_tables(tmp_path / "tables", {"orders": orders, "lines": lines})
++    ws = tmp_path / "ws"
++    draft = intake.init(paths, ws, lang="en", main="orders")
++    props = _proposals(draft)
++    amount_band = props["detail_ratio"]["dimension"]
++    out, _ = _confirm(ws, draft, dict(
++        main_table="orders", date_column="dt", order_id="order_id", template="orders",
++        measure_columns=["amount"], measure_roles={"amount": "amount"},
++        dimensions=["channel", "region"], single_point_share=0.5,
++    ))
++    W, state, texts = _run_cut(ws, out["first_run"], out["first_run"]["metric"], amount_band, tmp_path / "out")
++    zh_label = _dim_label(W, amount_band, "zh")
++    en_label = _dim_label(W, amount_band, "en")
++    _assert_note_once(texts, present=True)
++    _assert_note_only_on_named_dim(texts, {"zh": zh_label, "en": en_label, "dim": amount_band})
++    for md, note, ruled in (
++        (texts["md_zh"], NOTE_ZH, "排除："),
++        (texts["md_en"], NOTE_EN, "Ruled out:"),
++    ):
++        for line in md.splitlines():
++            if line.startswith(ruled):
++                assert note not in line, line
++    for html, note, ruled in (
++        (texts["html_zh"], NOTE_ZH, "排除："),
++        (texts["html_en"], NOTE_EN, "Ruled out:"),
++    ):
++        for line in html.splitlines():
++            if ruled in line:
++                assert note not in line, line
++    assert _main_dim(state) != amount_band
++

@@ -1,0 +1,13 @@
+diff --git a/skills/analyst-in-a-box/scripts/aib/reportpage.py b/skills/analyst-in-a-box/scripts/aib/reportpage.py
+index b3b584c..89a7ed8 100644
+--- a/skills/analyst-in-a-box/scripts/aib/reportpage.py
++++ b/skills/analyst-in-a-box/scripts/aib/reportpage.py
+@@ -1317,8 +1317,6 @@ def _trace(ws, s, lang, nums: Nums, stages: list, writes: int) -> str:
+     slot_rows = []
+     for i, x in enumerate(s.get("slots") or []):
+         # A dimension derived from the analysed metric is structure, not a named cell.
+-        if report._structure_dim(ws, s, x.get("dimension")):
+-            continue
+         cites = []
+         for c in x.get("citations") or []:
+             e = report.find_entry(ws, c["id"])

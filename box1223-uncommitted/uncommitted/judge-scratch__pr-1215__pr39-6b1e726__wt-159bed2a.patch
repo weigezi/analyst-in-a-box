@@ -1,0 +1,115 @@
+diff --git a/tests/test_structure_cause_pr31_e2e.py b/tests/test_structure_cause_pr31_e2e.py
+index 4eb817f..c4cb751 100644
+--- a/tests/test_structure_cause_pr31_e2e.py
++++ b/tests/test_structure_cause_pr31_e2e.py
+@@ -363,8 +363,18 @@ def test_negative_order_count_detail_from_detail_count_skips_key(tmp_path):
+     assert count["columns"][0] == "order_id" and len(count["columns"]) == 1
+     _, _, texts_amt = _run_cut(ws, out["first_run"], "id_count", amount_band, tmp_path / "out_amt")
+     _assert_note_once(texts_amt, present=False)
+-    _, _, texts_rows = _run_cut(ws, out["first_run"], "id_count", rows_band, tmp_path / "out_rows")
++    _, state_rows, texts_rows = _run_cut(ws, out["first_run"], "id_count", rows_band, tmp_path / "out_rows")
+     _assert_note_once(texts_rows, present=False)
++    # Non-structure first cut: keep the baseline finding. The stop/sample guard is only
++    # for promoting a sibling after a structure first cut.
++    assert (state_rows.get("narrative") or {}).get("main") is not None, state_rows.get("narrative")
++    zh_rows = _section(texts_rows["md_zh"], "结论", "Conclusion")
++    en_rows = _section(texts_rows["md_en"], "结论", "Conclusion")
++    assert "过线的解释格是 **每个订单编号在lines里的行数（分档）=1) < 2**：拉动 −17。" in zh_rows, zh_rows
++    assert (
++        "The explanation cell that clears the gates is **Rows in lines per Order ID (bands)=1) < 2**: "
++        "it moved the number by −17."
++    ) in en_rows, en_rows
+ 
+ 
+ # ---------- Negative 4: same column name on main and detail ----------
+@@ -738,6 +748,90 @@ def test_mixed_cuts_small_sample_stopped_sibling_not_promoted(tmp_path):
+             block = _section(md, *title)
+             assert "渠道=web" not in block and "Channel=web" not in block, block
+ 
++    _assert_small_sample_whole_report_consistent(texts)
++
++
++def _html_unescape(text: str) -> str:
++    return (text.replace("&gt;", ">").replace("&lt;", "<")
++            .replace("&amp;", "&").replace("&quot;", '"'))
++
++
++def _html_section(html: str, *titles: str) -> str:
++    plain = _html_unescape(html)
++    for title in titles:
++        for tag in ("h3", "h4", "h2"):
++            marker = f"<{tag}>{title}</{tag}>"
++            start = plain.find(marker)
++            if start < 0:
++                continue
++            rest = plain[start + len(marker):]
++            nxt = len(rest)
++            for other in ("h2", "h3", "h4"):
++                pos = rest.find(f"<{other}>")
++                if 0 <= pos < nxt:
++                    nxt = pos
++            return rest[:nxt]
++    raise AssertionError(f"missing HTML section {titles}")
++
++
++def _cut_blocks(breakdown: str) -> list[str]:
++    chunks = []
++    current = []
++    for line in breakdown.splitlines():
++        if line.startswith("### ") and current:
++            chunks.append("\n".join(current))
++            current = [line]
++        else:
++            current.append(line)
++    if current:
++        chunks.append("\n".join(current))
++    return chunks
++
++
++def _assert_small_sample_whole_report_consistent(texts: dict):
++    """When the structure-first fallback names no main cause, every section agrees."""
++    rows_zh = "每个订单编号的行数（分档）=3) >= 3"
++    rows_en = "Rows per Order ID (bands)=3) >= 3"
++    for lang, general, single, rows_label in (
++        ("zh", "这是普遍变化", "单点集中", rows_zh),
++        ("en", "This is a general change", "Single point", rows_en),
++    ):
++        md = texts[f"md_{lang}"]
++        html = _html_unescape(texts[f"html_{lang}"])
++        conclusion = _section(md, "结论", "Conclusion")
++        breakdown = _section(md, "拆解", "Breakdown")
++        assert general in conclusion, conclusion
++        assert "不硬造主因" in conclusion or "no main cause is invented" in conclusion, conclusion
++        for block in _cut_blocks(breakdown):
++            has_single = single in block
++            has_general = ("普遍变化" in block) if lang == "zh" else ("general change" in block.lower())
++            assert not (has_single and has_general), block
++        html_conc = _html_section(texts[f"html_{lang}"], "结论", "Conclusion")
++        html_break = _html_section(texts[f"html_{lang}"], "拆解", "Breakdown")
++        assert general in html_conc, html_conc
++        # HTML full report is converted from Markdown; the same cut must not mix both leads.
++        html_plain_break = html_break
++        if single in html_plain_break and (
++            ("普遍变化" in html_plain_break) if lang == "zh" else ("general change" in html_plain_break.lower())
++        ):
++            # Allow the words to appear in different cuts, but not as a paired contradiction
++            # on one cut. Split HTML breakdown on headings that start a cut.
++            parts = html_plain_break.split("<h4>")
++            for part in parts:
++                has_single = single in part
++                has_general = ("普遍变化" in part) if lang == "zh" else ("general change" in part.lower())
++                assert not (has_single and has_general), part[:800]
++        for title in (("为什么", "Who should act", "谁该做什么", "待你确认") if lang == "zh"
++                      else ("Why", "Who should act", "Waiting for you")):
++            if lang == "zh" and title == "Who should act":
++                continue
++            md_block = _section(md, title)
++            html_block = _html_section(texts[f"html_{lang}"], title)
++            for block in (md_block, html_block):
++                assert "web" not in block, block
++                assert rows_label not in block, block
++                assert "渠道=web" not in block and "Channel=web" not in block, block
++
+ 
+ def test_structure_only_cut_complete_conclusion_and_skips_why_who(tmp_path):
+     paths = _write_tables(tmp_path / "tables", {"orders": _multi_row_orders()})

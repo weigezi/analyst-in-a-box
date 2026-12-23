@@ -1,0 +1,22 @@
+diff --git a/skills/analyst-in-a-box/scripts/aib/run.py b/skills/analyst-in-a-box/scripts/aib/run.py
+index 97dabc8..2391213 100644
+--- a/skills/analyst-in-a-box/scripts/aib/run.py
++++ b/skills/analyst-in-a-box/scripts/aib/run.py
+@@ -1130,8 +1130,6 @@ def _record_block_combinations(ws, s) -> None:
+     )
+     chosen = on_cut if confirmed_on_cut else sources
+     for dim_a, parent, result in chosen:
+-        if _derived_from_metric(ws, s, dim_a):
+-            continue
+         source_cut = next((c for c in s["cuts"]
+                            if c.get("dimension") == dim_a and dict(c.get("filters") or {}) == parent
+                            and c.get("role") != "combination"), None)
+@@ -1145,8 +1143,6 @@ def _record_block_combinations(ws, s) -> None:
+                 continue
+             candidates = []
+             for other in others:
+-                if _derived_from_metric(ws, s, other):
+-                    continue
+                 token = (tuple(sorted(parent.items())), dim_a, key, origin, other)
+                 if token in opened:
+                     continue

@@ -1,0 +1,18 @@
+diff --git a/skills/analyst-in-a-box/scripts/aib/run.py b/skills/analyst-in-a-box/scripts/aib/run.py
+index 97dabc8..e6d2445 100644
+--- a/skills/analyst-in-a-box/scripts/aib/run.py
++++ b/skills/analyst-in-a-box/scripts/aib/run.py
+@@ -944,13 +944,9 @@ def _record_legacy_combinations(ws, s) -> None:
+         return
+     marginal = first["result"]
+     dim_a = first["dimension"]
+-    if _derived_from_metric(ws, s, dim_a):
+-        return
+     others = combination_dimensions(ws, s["metric"], dim_a, limited)
+     for key, origin in _combination_blocks(ws, marginal, dim_a):
+         for other in others:
+-            if _derived_from_metric(ws, s, other):
+-                continue
+             _record_legacy_combination(ws, s, dim_a, key, other, origin, scope, marginal)
+ 
+ 

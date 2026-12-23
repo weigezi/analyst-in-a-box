@@ -1,0 +1,852 @@
+diff --git a/tests/test_new_route_legacy.py b/tests/test_new_route_legacy.py
+new file mode 100644
+index 0000000..3ee5f07
+--- /dev/null
++++ b/tests/test_new_route_legacy.py
+@@ -0,0 +1,235 @@
++"""Old workspaces keep init/confirm/report text; new-route confirm points at free learning and answering.
++
++Neutral tables only: orders with day, region, amount.
++"""
++
++from __future__ import annotations
++
++import json
++from pathlib import Path
++
++from aib import cli
++
++OLD_INIT_NEXT_EN = (
++    "ask every question as multiple choice (show the suggested answer and its evidence), then run confirm; "
++    "run explore --workspace <dir> --file exploration.yaml [--depth full|minimal], then confirm-card for E2"
++)
++OLD_INIT_NEXT_ZH = (
++    "ask every question as multiple choice (show the suggested answer and its evidence), then run confirm; "
++    "运行 explore --workspace <目录> --file exploration.yaml [--depth full|minimal]；再 confirm-card 完成 E2"
++)
++OLD_CONFIRM_NEXT_EN = (
++    "run explore --workspace <dir> --file exploration.yaml [--depth full|minimal], then confirm-card for E2"
++)
++OLD_FIRST_CONFIRM_NEXT = (
++    "ask these questions as multiple choice, add the answers to the same answers file, then run confirm again"
++)
++
++# Captured on main 3908b8f for this fictional table. The definitions-version line hashes
++# yaml that stores today's date, so that one line is compared after stripping.
++OLD_REPORT_EN = """# Amount 2026-10-01~2026-10-07
++
++## Conclusion
++
++**Data note**: the largest 5 invoices total 120.00 now and 115.00 in the base; the period moved little, so their amount ÷ change (1200.0%) is only a reference — not how much they contributed. This changes how to read these numbers.
++
++**Amount** (2026-10-01~2026-10-07 vs 2026-09-01~2026-09-07) was up 10 on the base (+4.2%, 240.00 → 250.00).
++
++This is a general change. Of the net change, east +50%, west +50%; residual 0% remains.
++
++This is a general change: no explanation cell clears contribution, excess multiple, and share change together. Distribution and residual are shown; no main cause is invented.
++Distribution: east +5.00, west +5.00.
++Residual (0 groups not listed separately): +0.00 (0.0% of movement).
++
++Ruled out: the cut by Region (not drilled: the largest group carries 50.0% of all movement, but did not pass every test for a single point).
++
++## Is it unusual?
++
++Not enough history (0 periods) to say whether this period is unusual.
++
++## Breakdown
++
++### 1. Region
++
++| Segment | Base | Current | Change | Share of net change |
++|---|---|---|---|---|
++| east | 85.00 | 90.00 | +5.00 | 50.0% |
++| west | 155.00 | 160.00 | +5.00 | 50.0% |
++
++The top group is too small to name (7 rows, threshold 30).
++
++**What led**: general change: no explanation cell cleared contribution, excess multiple, and share change; the single-point threshold is not used to name a main cause.
++
++![Region](charts/cut1.en.svg)
++
++![From base to current](charts/waterfall.en.svg)
++
++![Day by day](charts/daily.en.svg)
++
++**Per-dimension details (not the main conclusion)**
++
++![Region](charts/waterfall_detail_0.en.svg)
++
++## Why
++
++The top group is too small to name (7 rows, threshold 30).
++
++## What this report did not check
++
++- Used: the sum of `amount` in `orders` (dated by `day`).
++- The number is those columns taken as they are, so it is gross unless the column itself or a removal rule below already leaves refunds and returns out. The numbers come only from the tables listed above.
++- Cut by: Region (`region`).
++- No rule removes cancelled or reversed rows, so any such rows are counted in every number.
++- No blank values in the cut columns (`region`).
++- No outside event (a campaign, a holiday, a price change) was checked against this change.
++- No market or peer figures were compared.
++- 11 pre-delivery checks ran; none failed. Data notes raised: 1.
++
++## Who should act
++
++No actions recorded yet.
++
++## Appendix: what this run used
++
++- Rules that fired: `qualify.unusual` row 2 → verdict=within usual range; `qualify.market` row 2 → verdict=no market data; `stop.cut` row 1 → action=stop, reason=top_group_too_small
++- Pre-delivery checks: The workspace settings load without contradictions pass; Data quality pass; Both periods compared on equal footing pass; The base period has data pass; Every cut by dimension can be computed pass; Every term of the formula can be computed pass; Part-over-whole ratios stay within [0, 1] pass; The groups add up to the total pass; Every breakdown adds up to the total change pass; The shares of each breakdown add up to 100% pass; The main chart steps add up to the net change pass
++- Evidence checks (do not stop the report): Every place the change sits either has a cause or is flagged as not having one pass; Every cited cause can explain this change pass; Outside events are not stated as fact pass; Every decision to go on or stop followed rules written down beforehand pass
++Hypothesis card: no onboarding exploration; the analysis skipped the direction check in Confirm the map.
++matches suggestion 3 / chosen by hand 0
++"""
++
++
++def _invoke(capsys, *argv):
++    try:
++        rc = cli.main(list(argv))
++    except SystemExit as exc:
++        rc = exc.code if isinstance(exc.code, int) else 1
++    cap = capsys.readouterr()
++    payload = json.loads(cap.out) if cap.out.strip() else None
++    return rc, payload, cap.err
++
++
++def _write_orders(path: Path) -> Path:
++    amounts = [10, 20, 10, 20, 15, 25, 15, 25]
++    lines = ["day,region,amount"]
++    i = 0
++    for month, days in (("2026-09", range(1, 15)), ("2026-10", range(1, 15))):
++        for day in days:
++            for region in ("east", "west"):
++                lines.append(f"{month}-{day:02d},{region},{amounts[i % len(amounts)]}")
++                i += 1
++    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
++    return path
++
++
++ANSWERS_FIRST = {
++    "main_table": "orders",
++    "date_column": "day",
++    "measure_columns": ["amount"],
++    "north_star": "amount",
++    "dimensions": ["region"],
++    "single_point_share": 0.5,
++    "reversal_column": "none",
++}
++ANSWERS_FULL = {**ANSWERS_FIRST, "measure_roles": {"amount": "amount"}}
++
++
++def _strip_definition_hashes(text: str) -> str:
++    lines = [ln for ln in text.splitlines() if not ln.startswith("- Definitions version:")]
++    return "\n".join(lines).rstrip() + "\n"
++
++
++def _new_route_next_ok(text: str) -> bool:
++    low = text.lower()
++    zh = ("自由学习" in text and "直接答题" in text)
++    en = (("free" in low and "learn" in low) and ("answer" in low or "question" in low))
++    return zh or en
++
++
++def test_old_init_without_flag_does_not_write_marker_and_keeps_next(tmp_path, capsys):
++    data = _write_orders(tmp_path / "orders.csv")
++    ws = tmp_path / "ws"
++    rc, payload, err = _invoke(capsys, "init", str(data), "--workspace", str(ws), "--lang", "en")
++    assert rc == 0, err
++    assert payload["next"] == OLD_INIT_NEXT_EN
++    assert not (ws / "new_route.json").exists()
++    rc, payload, err = _invoke(capsys, "init", str(data), "--workspace", str(tmp_path / "wszh"), "--lang", "zh")
++    assert rc == 0, err
++    assert payload["next"] == OLD_INIT_NEXT_ZH
++
++
++def test_old_first_confirm_and_success_confirm_keep_next(tmp_path, capsys):
++    data = _write_orders(tmp_path / "orders.csv")
++    ws = tmp_path / "ws"
++    rc, _, err = _invoke(capsys, "init", str(data), "--workspace", str(ws), "--lang", "en")
++    assert rc == 0, err
++    answers = tmp_path / "answers.json"
++    answers.write_text(json.dumps(ANSWERS_FIRST), encoding="utf-8")
++    rc, first, err = _invoke(capsys, "confirm", "--workspace", str(ws), "--answers", str(answers))
++    assert rc == 3, err
++    assert first["next"] == OLD_FIRST_CONFIRM_NEXT
++    answers.write_text(json.dumps(ANSWERS_FULL), encoding="utf-8")
++    rc, done, err = _invoke(capsys, "confirm", "--workspace", str(ws), "--answers", str(answers))
++    assert rc == 0, err
++    assert done["next"] == OLD_CONFIRM_NEXT_EN
++    assert not (ws / "new_route.json").exists()
++
++
++def test_old_workspace_same_question_report_matches_baseline(tmp_path, capsys):
++    data = _write_orders(tmp_path / "orders.csv")
++    ws = tmp_path / "ws"
++    rc, _, err = _invoke(capsys, "init", str(data), "--workspace", str(ws), "--lang", "en")
++    assert rc == 0, err
++    answers = tmp_path / "answers.json"
++    answers.write_text(json.dumps(ANSWERS_FULL), encoding="utf-8")
++    # first confirm asks measure_roles; second writes the workspace
++    rc, first, err = _invoke(capsys, "confirm", "--workspace", str(ws), "--answers",
++                             str(_write_answers(tmp_path / "a1.json", ANSWERS_FIRST)))
++    assert rc == 3, err
++    rc, done, err = _invoke(capsys, "confirm", "--workspace", str(ws), "--answers", str(answers))
++    assert rc == 0, err
++    out = tmp_path / "run"
++    rc, ran, err = _invoke(
++        capsys, "run", "--workspace", str(ws), "--metric", "amount",
++        "--current", "2026-10-01", "2026-10-07", "--base", "2026-09-01", "2026-09-07",
++        "--out", str(out),
++    )
++    assert rc == 0, err
++    report = (out / "report.en.md").read_text(encoding="utf-8")
++    assert _strip_definition_hashes(report) == OLD_REPORT_EN
++    assert ran["blocked"] is False
++
++
++def _write_answers(path: Path, obj: dict) -> Path:
++    path.write_text(json.dumps(obj), encoding="utf-8")
++    return path
++
++
++def test_new_route_init_next_points_to_free_learning_and_answering(tmp_path, capsys):
++    data = _write_orders(tmp_path / "orders.csv")
++    ws = tmp_path / "ws"
++    rc, payload, err = _invoke(
++        capsys, "init", str(data), "--workspace", str(ws), "--lang", "zh", "--new-route"
++    )
++    assert rc == 0, err
++    assert (ws / "new_route.json").exists()
++    assert _new_route_next_ok(payload["next"])
++    assert "explore --workspace" not in payload["next"]
++
++
++def test_new_route_confirm_next_points_to_free_learning_and_answering(tmp_path, capsys):
++    data = _write_orders(tmp_path / "orders.csv")
++    ws = tmp_path / "ws"
++    rc, _, err = _invoke(
++        capsys, "init", str(data), "--workspace", str(ws), "--lang", "zh", "--new-route"
++    )
++    assert rc == 0, err
++    answers = tmp_path / "answers.json"
++    answers.write_text(json.dumps(ANSWERS_FIRST), encoding="utf-8")
++    rc, first, err = _invoke(capsys, "confirm", "--workspace", str(ws), "--answers", str(answers))
++    assert rc == 3, err
++    answers.write_text(json.dumps(ANSWERS_FULL), encoding="utf-8")
++    rc, done, err = _invoke(capsys, "confirm", "--workspace", str(ws), "--answers", str(answers))
++    assert rc == 0, err
++    assert _new_route_next_ok(done["next"])
++    assert "explore --workspace" not in done["next"]
+
+diff --git a/tests/test_new_route_scopes.py b/tests/test_new_route_scopes.py
+new file mode 100644
+index 0000000..9b1665a
+--- /dev/null
++++ b/tests/test_new_route_scopes.py
+@@ -0,0 +1,315 @@
++"""New-route guessed scopes keep a source trail; old workspaces stay as they are.
++
++Neutral tables only: orders with day, region, amount.
++"""
++
++from __future__ import annotations
++
++import datetime as dt
++import json
++from pathlib import Path
++
++import pandas as pd
++import pytest
++import yaml
++
++from aib import evolve
++from aib.run import run
++from aib.workspace import InferredNotADefinition, Workspace
++
++TODAY = dt.date(2026, 12, 22)
++QUOTE = "keep the west region only"
++OTHER_QUOTE = "west only, still the same slice"
++
++
++def _dump(path: Path, obj) -> None:
++    path.write_text(yaml.safe_dump(obj, allow_unicode=True, sort_keys=False), encoding="utf-8")
++
++
++def _orders_frame() -> pd.DataFrame:
++    rows = []
++    amounts = [10, 20, 15, 25]
++    i = 0
++    for month in ("2026-09", "2026-10"):
++        for day in range(1, 8):
++            for region in ("east", "west"):
++                rows.append({"day": f"{month}-{day:02d}", "region": region, "amount": amounts[i % 4]})
++                i += 1
++    return pd.DataFrame(rows)
++
++
++def _write_ws(root: Path, *, new_route: bool) -> Path:
++    root.mkdir(parents=True, exist_ok=True)
++    _orders_frame().to_csv(root / "orders.csv", index=False)
++    _dump(root / "project.yaml", {
++        "name": "neutral-orders",
++        "language": "en",
++        "sources": {"orders": {"type": "csv", "path": "orders.csv", "date_columns": ["day"]}},
++    })
++    _dump(root / "model.yaml", {
++        "north_star": "amount",
++        "measures": {
++            "amount_m": {
++                "source": "orders", "agg": "sum", "column": "amount", "date": "day",
++                "dimensions": ["region"],
++            },
++        },
++        "metrics": {"amount": {"label": "Amount", "measure": "amount_m", "unit": "currency"}},
++        "dimensions": {"region": {"label": "Region", "column": "region"}},
++        "priorities": {},
++        "comparisons": [],
++        "scopes": {},
++    })
++    _dump(root / "rules.yaml", {"params": {}, "tables": []})
++    _dump(root / "world.yaml", {"entities": [], "relations": [], "mechanisms": [], "events": [], "actions": []})
++    if new_route:
++        (root / "new_route.json").write_text(
++            json.dumps({"route": "new", "created": TODAY.isoformat()}), encoding="utf-8"
++        )
++    return root
++
++
++def _scope(root: Path, sid: str) -> dict:
++    model = yaml.safe_load((root / "model.yaml").read_text(encoding="utf-8"))
++    return model["scopes"][sid]
++
++
++def _add_scope(root: Path, entry: dict, quote: str = QUOTE) -> dict:
++    return evolve.apply(root, {"type": "add_scope", "quote": quote, "entry": entry}, today=TODAY)
++
++
++def test_new_route_add_scope_without_status_is_guessed(tmp_path):
++    root = _write_ws(tmp_path / "ws", new_route=True)
++    _add_scope(root, {"id": "west_only", "include": {"region": ["west"]}})
++    sc = _scope(root, "west_only")
++    assert sc["status"] == "proposed"
++    assert sc["source"]["kind"] == "inferred"
++
++
++def test_new_route_add_scope_with_quote_and_confirmed_stores_user_quote(tmp_path):
++    root = _write_ws(tmp_path / "ws", new_route=True)
++    _add_scope(root, {
++        "id": "west_only",
++        "include": {"region": ["west"]},
++        "status": "confirmed",
++        "source": {"kind": "user", "quote": ""},
++    })
++    sc = _scope(root, "west_only")
++    assert sc["status"] == "confirmed"
++    assert sc["source"]["kind"] == "user"
++    assert sc["source"]["quote"] == QUOTE
++    reread = yaml.safe_load((root / "model.yaml").read_text(encoding="utf-8"))["scopes"]["west_only"]
++    assert reread["source"]["quote"] == QUOTE
++
++
++def test_new_route_confirmed_scope_run_is_not_treated_as_guessed(tmp_path):
++    root = _write_ws(tmp_path / "ws", new_route=True)
++    _add_scope(root, {
++        "id": "west_only",
++        "include": {"region": ["west"]},
++        "status": "confirmed",
++    })
++    ws = Workspace(root)
++    sc = ws.scope("west_only")
++    assert sc["status"] == "confirmed"
++    assert sc["source"]["kind"] == "user"
++    rec = run(root, {
++        "metric": "amount",
++        "current": ["2026-10-01", "2026-10-07"],
++        "base": ["2026-09-01", "2026-09-07"],
++        "scope": "west_only",
++    }, write=False)
++    assert rec["blocked"] is False
++    assert rec.get("filters") == {"region": ["west"]}
++
++
++def test_new_route_confirm_upgrade_of_scope_stores_top_level_quote(tmp_path):
++    root = _write_ws(tmp_path / "ws", new_route=True)
++    model = yaml.safe_load((root / "model.yaml").read_text(encoding="utf-8"))
++    model["scopes"]["west_only"] = {
++        "include": {"region": ["west"]},
++        "exclude": {},
++        "source": {"kind": "inferred", "date": TODAY.isoformat()},
++        "status": "proposed",
++    }
++    _dump(root / "model.yaml", model)
++    evolve.apply(root, {
++        "type": "confirm",
++        "bucket": "scopes",
++        "id": "west_only",
++        "quote": QUOTE,
++    }, today=TODAY)
++    sc = _scope(root, "west_only")
++    assert sc["status"] == "confirmed"
++    assert sc["source"]["kind"] == "user"
++    assert sc["source"]["quote"] == QUOTE
++
++
++def test_new_route_same_id_rerecord_with_quote_and_confirmed(tmp_path):
++    root = _write_ws(tmp_path / "ws", new_route=True)
++    _add_scope(root, {
++        "id": "west_only",
++        "include": {"region": ["west"]},
++        "status": "confirmed",
++    }, quote=QUOTE)
++    _add_scope(root, {
++        "id": "west_only",
++        "include": {"region": "west"},
++        "status": "confirmed",
++        "label": "West slice",
++    }, quote=OTHER_QUOTE)
++    sc = _scope(root, "west_only")
++    assert sc["status"] == "confirmed"
++    assert sc["source"]["kind"] == "user"
++    assert sc["source"]["quote"] == OTHER_QUOTE
++
++
++def test_new_route_new_id_without_status_stays_guessed_even_with_top_quote(tmp_path):
++    root = _write_ws(tmp_path / "ws", new_route=True)
++    _add_scope(root, {
++        "id": "west_only",
++        "include": {"region": ["west"]},
++        "source": {"kind": "user", "quote": "caller claimed this"},
++    })
++    sc = _scope(root, "west_only")
++    assert sc["status"] == "proposed"
++    assert sc["source"]["kind"] == "inferred"
++
++
++def test_new_route_same_id_unchanged_content_keeps_confirmed_and_original_quote(tmp_path):
++    root = _write_ws(tmp_path / "ws", new_route=True)
++    _add_scope(root, {
++        "id": "west_only",
++        "include": {"region": ["west", "east"]},
++        "exclude": {"region": []},
++        "status": "confirmed",
++        "label": "West and east",
++        "note": "first note",
++    }, quote=QUOTE)
++    # same content: value order swapped, single value as one-element list vs scalar elsewhere,
++    # omitted exclude vs empty, only name/note changed, no explicit confirmed/proposed/inferred
++    _add_scope(root, {
++        "id": "west_only",
++        "include": {"region": ["east", "west"]},
++        "label": "renamed slice",
++        "note": "second note",
++    }, quote=OTHER_QUOTE)
++    sc = _scope(root, "west_only")
++    assert sc["status"] == "confirmed"
++    assert sc["source"]["kind"] == "user"
++    assert sc["source"]["quote"] == QUOTE
++
++
++def test_new_route_same_id_changed_content_becomes_guessed_and_keeps_history(tmp_path):
++    root = _write_ws(tmp_path / "ws", new_route=True)
++    _add_scope(root, {
++        "id": "west_only",
++        "include": {"region": ["west"]},
++        "status": "confirmed",
++    }, quote=QUOTE)
++    _add_scope(root, {
++        "id": "west_only",
++        "include": {"region": ["east"]},
++    }, quote=OTHER_QUOTE)
++    sc = _scope(root, "west_only")
++    assert sc["status"] == "proposed"
++    assert sc["source"]["kind"] == "inferred"
++    assert sc.get("source", {}).get("quote") != QUOTE
++    assert QUOTE not in json.dumps(sc.get("source") or {}, ensure_ascii=False)
++    history = sc.get("history") or []
++    assert history, "old confirmed record must stay in history"
++    blob = json.dumps(history, ensure_ascii=False)
++    assert QUOTE in blob
++    assert "west" in blob
++
++
++def test_new_route_same_id_explicit_proposed_demotes_and_keeps_history(tmp_path):
++    root = _write_ws(tmp_path / "ws", new_route=True)
++    _add_scope(root, {
++        "id": "west_only",
++        "include": {"region": ["west"]},
++        "status": "confirmed",
++    }, quote=QUOTE)
++    _add_scope(root, {
++        "id": "west_only",
++        "include": {"region": ["west"]},
++        "status": "proposed",
++    }, quote=OTHER_QUOTE)
++    sc = _scope(root, "west_only")
++    assert sc["status"] == "proposed"
++    assert sc["source"]["kind"] == "inferred"
++    history = sc.get("history") or []
++    assert history
++    assert QUOTE in json.dumps(history, ensure_ascii=False)
++
++
++def test_new_route_same_id_explicit_inferred_source_demotes_and_keeps_history(tmp_path):
++    root = _write_ws(tmp_path / "ws", new_route=True)
++    _add_scope(root, {
++        "id": "west_only",
++        "include": {"region": ["west"]},
++        "status": "confirmed",
++    }, quote=QUOTE)
++    _add_scope(root, {
++        "id": "west_only",
++        "include": {"region": ["west"]},
++        "source": {"kind": "inferred"},
++    }, quote=OTHER_QUOTE)
++    sc = _scope(root, "west_only")
++    assert sc["status"] == "proposed"
++    assert sc["source"]["kind"] == "inferred"
++    history = sc.get("history") or []
++    assert history
++    assert QUOTE in json.dumps(history, ensure_ascii=False)
++
++
++def test_new_route_allows_using_an_inferred_scope(tmp_path):
++    root = _write_ws(tmp_path / "ws", new_route=True)
++    _add_scope(root, {"id": "west_only", "include": {"region": ["west"]}})
++    ws = Workspace(root)
++    sc = ws.scope("west_only")
++    assert sc["source"]["kind"] == "inferred"
++    rec = run(root, {
++        "metric": "amount",
++        "current": ["2026-10-01", "2026-10-07"],
++        "base": ["2026-09-01", "2026-09-07"],
++        "scope": "west_only",
++    }, write=False)
++    assert rec["blocked"] is False
++
++
++def test_old_workspace_still_refuses_inferred_unconfirmed_scope(tmp_path):
++    root = _write_ws(tmp_path / "ws", new_route=False)
++    model = yaml.safe_load((root / "model.yaml").read_text(encoding="utf-8"))
++    model["scopes"]["draft"] = {
++        "include": {"region": ["west"]},
++        "exclude": {},
++        "source": {"kind": "inferred", "date": TODAY.isoformat()},
++        "status": "proposed",
++    }
++    _dump(root / "model.yaml", model)
++    with pytest.raises(InferredNotADefinition) as ei:
++        Workspace(root).scope("draft")
++    assert ei.value.error_id == "inferred_not_a_definition"
++
++
++def test_old_workspace_add_scope_without_status_stays_confirmed(tmp_path):
++    root = _write_ws(tmp_path / "ws", new_route=False)
++    _add_scope(root, {"id": "west_only", "include": {"region": ["west"]}})
++    sc = _scope(root, "west_only")
++    assert sc["status"] == "confirmed"
++    assert sc["source"]["kind"] == "user"
++    assert sc["source"]["quote"] == QUOTE
++
++
++def test_old_correct_still_refuses_blank_quote_on_new_route(tmp_path):
++    root = _write_ws(tmp_path / "ws", new_route=True)
++    with pytest.raises(evolve.QuoteRequired) as ei:
++        evolve.apply(root, {
++            "type": "add_scope",
++            "quote": "   ",
++            "entry": {"id": "west_only", "include": {"region": ["west"]}},
++        }, today=TODAY)
++    assert ei.value.error_id == "quote_required"
++    model = yaml.safe_load((root / "model.yaml").read_text(encoding="utf-8"))
++    assert not (model.get("scopes") or {})
+
+diff --git a/tests/test_understanding_entry.py b/tests/test_understanding_entry.py
+new file mode 100644
+index 0000000..bafd184
+--- /dev/null
++++ b/tests/test_understanding_entry.py
+@@ -0,0 +1,282 @@
++"""Understanding-record entry: materials list, quote, basis, and checked vs not checked.
++
++Neutral tables only: orders with day, region, amount.
++"""
++
++from __future__ import annotations
++
++import json
++from pathlib import Path
++
++import pytest
++
++from aib import cli
++
++QUOTE = "the west rows are the slice we mean"
++
++
++def _invoke(capsys, *argv):
++    try:
++        rc = cli.main(list(argv))
++    except SystemExit as exc:
++        rc = exc.code if isinstance(exc.code, int) else 1
++    cap = capsys.readouterr()
++    payload = None
++    if cap.out.strip():
++        try:
++            payload = json.loads(cap.out)
++        except json.JSONDecodeError:
++            payload = cap.out
++    return rc, payload, cap.err
++
++
++def _write_orders(path: Path) -> Path:
++    # Repeating amounts and enough rows so existing intake treats amount as a measure, not an identifier.
++    amounts = [10, 20, 10, 20, 15, 25, 15, 25]
++    lines = ["day,region,amount"]
++    i = 0
++    for month, days in (("2026-09", range(1, 15)), ("2026-10", range(1, 15))):
++        for day in days:
++            for region in ("east", "west"):
++                lines.append(f"{month}-{day:02d},{region},{amounts[i % len(amounts)]}")
++                i += 1
++    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
++    return path
++
++
++def _new_route_ws(tmp_path: Path, *, materials=None) -> Path:
++    ws = tmp_path / "ws"
++    ws.mkdir()
++    orders = _write_orders(ws / "orders.csv")
++    (ws / "new_route.json").write_text(json.dumps({"route": "new", "created": "2026-12-22"}), encoding="utf-8")
++    if materials is None:
++        materials = [{"id": "m1", "path": "orders.csv", "received": "2026-12-22"}]
++    (ws / "materials.json").write_text(json.dumps(materials), encoding="utf-8")
++    (ws / "notes.txt").write_text("west region is the slice\n", encoding="utf-8")
++    return ws
++
++
++def _record(capsys, ws: Path, payload: dict):
++    return _invoke(capsys, "record-understanding", "--workspace", str(ws), "--json", json.dumps(payload))
++
++
++def _lines(ws: Path) -> list[dict]:
++    path = ws / "understanding.jsonl"
++    if not path.exists():
++        return []
++    out = []
++    for line in path.read_text(encoding="utf-8").splitlines():
++        if line.strip():
++            out.append(json.loads(line))
++    return out
++
++
++def _list(capsys, ws: Path):
++    return _invoke(capsys, "record-understanding", "--workspace", str(ws), "--list")
++
++
++def test_init_new_route_registers_received_materials(tmp_path, capsys):
++    data = _write_orders(tmp_path / "orders.csv")
++    ws = tmp_path / "ws"
++    rc, payload, err = _invoke(capsys, "init", str(data), "--workspace", str(ws), "--lang", "en", "--new-route")
++    assert rc == 0, err
++    marker = json.loads((ws / "new_route.json").read_text(encoding="utf-8"))
++    assert marker["route"] == "new"
++    assert marker.get("created")
++    materials = json.loads((ws / "materials.json").read_text(encoding="utf-8"))
++    assert materials, "received tables must be registered"
++    row = materials[0]
++    assert set(row) >= {"id", "path", "received"}
++    stored = (ws / row["path"]).resolve()
++    assert stored.exists()
++
++
++def test_user_confirmed_with_quote_is_stored_with_quote(tmp_path, capsys):
++    ws = _new_route_ws(tmp_path)
++    rc, payload, err = _record(capsys, ws, {
++        "id": "u1",
++        "content": "west is the slice",
++        "status": "user_confirmed",
++        "basis": {"type": "material", "material": "m1"},
++        "quote": QUOTE,
++        "applies_to": "orders.region",
++    })
++    assert rc == 0, err
++    rows = _lines(ws)
++    assert len(rows) == 1
++    row = rows[0]
++    assert row["id"] == "u1"
++    assert row["content"] == "west is the slice"
++    assert row["status"] == "user_confirmed"
++    assert row["quote"] == QUOTE
++    assert row["applies_to"] == "orders.region"
++    assert row["basis"]["type"] == "material"
++    assert row.get("recorded")
++
++
++def test_user_confirmed_without_quote_is_stored_as_inferred(tmp_path, capsys):
++    ws = _new_route_ws(tmp_path)
++    rc, payload, err = _record(capsys, ws, {
++        "id": "u2",
++        "content": "west is the slice",
++        "status": "user_confirmed",
++        "basis": {"type": "material", "material": "m1"},
++        "quote": "   ",
++        "applies_to": "orders.region",
++    })
++    assert rc == 0, err
++    row = _lines(ws)[0]
++    assert row["status"] == "inferred"
++    assert not str(row.get("quote") or "").strip()
++
++
++def _reject_text(payload, err) -> str:
++    blob = err or ""
++    if isinstance(payload, dict):
++        blob += json.dumps(payload, ensure_ascii=False)
++    elif payload:
++        blob += str(payload)
++    return blob.lower()
++
++
++def test_missing_basis_is_rejected_and_does_not_write(tmp_path, capsys):
++    ws = _new_route_ws(tmp_path)
++    rc, payload, err = _record(capsys, ws, {
++        "id": "u3",
++        "content": "west is the slice",
++        "status": "inferred",
++        "applies_to": "orders.region",
++    })
++    assert rc != 0
++    text = _reject_text(payload, err)
++    assert "invalid choice" not in text
++    assert "basis" in text
++    assert _lines(ws) == []
++
++
++def test_missing_basis_file_is_rejected_and_does_not_write(tmp_path, capsys):
++    ws = _new_route_ws(tmp_path)
++    rc, payload, err = _record(capsys, ws, {
++        "id": "u4",
++        "content": "west is the slice",
++        "status": "inferred",
++        "basis": {"type": "material", "material": "no-such-material"},
++        "applies_to": "orders.region",
++    })
++    assert rc != 0
++    text = _reject_text(payload, err)
++    assert "invalid choice" not in text
++    assert "basis" in text or "material" in text or "not found" in text or "missing" in text
++    assert _lines(ws) == []
++
++
++def test_passed_data_checked_without_entry_output_is_stored_inferred(tmp_path, capsys):
++    ws = _new_route_ws(tmp_path)
++    rc, payload, err = _record(capsys, ws, {
++        "id": "u5",
++        "content": "amount adds up",
++        "status": "data_checked",
++        "basis": {"type": "data", "recalc": ""},
++        "applies_to": "orders.amount",
++    })
++    assert rc == 0, err
++    assert _lines(ws)[0]["status"] == "inferred"
++
++    rc, payload, err = _record(capsys, ws, {
++        "id": "u5",
++        "content": "amount adds up",
++        "status": "data_checked",
++        "basis": {"type": "data", "recalc": ""},
++        "applies_to": "orders.amount",
++    })
++    assert rc == 0, err
++    latest = [r for r in _lines(ws) if r["id"] == "u5"][-1]
++    assert latest["status"] == "inferred"
++
++
++def test_checked_when_material_in_list_and_recalc_file_exists(tmp_path, capsys):
++    ws = _new_route_ws(tmp_path)
++    recalc = ws / "recalc.json"
++    recalc.write_text("{}", encoding="utf-8")
++    rc, payload, err = _record(capsys, ws, {
++        "id": "u6",
++        "content": "west matches the note",
++        "status": "inferred",
++        "basis": {"type": "material", "material": "m1", "recalc": "recalc.json"},
++        "applies_to": "orders.region",
++    })
++    assert rc == 0, err
++    rc, listed, err = _list(capsys, ws)
++    assert rc == 0, err
++    rec = next(r for r in listed["records"] if r["id"] == "u6")
++    assert rec["checked"] is True
++
++
++def test_not_checked_when_materials_list_is_empty(tmp_path, capsys):
++    ws = _new_route_ws(tmp_path, materials=[])
++    recalc = ws / "recalc.json"
++    recalc.write_text("{}", encoding="utf-8")
++    rc, payload, err = _record(capsys, ws, {
++        "id": "u7",
++        "content": "west matches the note",
++        "status": "inferred",
++        "basis": {"type": "none"},
++        "applies_to": "orders.region",
++    })
++    assert rc == 0, err
++    rc, listed, err = _list(capsys, ws)
++    assert rc == 0, err
++    rec = next(r for r in listed["records"] if r["id"] == "u7")
++    assert rec["checked"] is False
++
++
++def test_not_checked_when_recalc_file_is_missing(tmp_path, capsys):
++    ws = _new_route_ws(tmp_path)
++    rc, payload, err = _record(capsys, ws, {
++        "id": "u8",
++        "content": "west matches the note",
++        "status": "inferred",
++        "basis": {"type": "material", "material": "m1", "recalc": "missing-recalc.json"},
++        "applies_to": "orders.region",
++    })
++    assert rc == 0, err
++    rc, listed, err = _list(capsys, ws)
++    assert rc == 0, err
++    rec = next(r for r in listed["records"] if r["id"] == "u8")
++    assert rec["checked"] is False
++
++
++def test_hand_edited_data_checked_does_not_count(tmp_path, capsys):
++    ws = _new_route_ws(tmp_path)
++    rc, payload, err = _record(capsys, ws, {
++        "id": "u9",
++        "content": "amount adds up",
++        "status": "inferred",
++        "basis": {"type": "none"},
++        "applies_to": "orders.amount",
++    })
++    assert rc == 0, err
++    path = ws / "understanding.jsonl"
++    row = json.loads(path.read_text(encoding="utf-8").splitlines()[0])
++    row["status"] = "data_checked"
++    path.write_text(json.dumps(row, ensure_ascii=False) + "\n", encoding="utf-8")
++    rc, listed, err = _list(capsys, ws)
++    assert rc == 0, err
++    rec = next(r for r in listed["records"] if r["id"] == "u9")
++    assert rec["status"] == "inferred"
++    assert rec["checked"] is False
++
++
++def test_understanding_row_has_content_status_basis_applies_to(tmp_path, capsys):
++    ws = _new_route_ws(tmp_path)
++    rc, payload, err = _record(capsys, ws, {
++        "id": "u10",
++        "content": "region is a cut",
++        "status": "inferred",
++        "basis": {"type": "none"},
++        "applies_to": "orders",
++    })
++    assert rc == 0, err
++    row = _lines(ws)[0]
++    for key in ("content", "status", "basis", "applies_to"):
++        assert key in row

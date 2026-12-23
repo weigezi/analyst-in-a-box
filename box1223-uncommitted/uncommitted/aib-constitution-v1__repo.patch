@@ -1,0 +1,98 @@
+diff --git a/AGENTS.md b/AGENTS.md
+index 325a5de..c623c92 100644
+--- a/AGENTS.md
++++ b/AGENTS.md
+@@ -1,3 +1,5 @@
++> **Mandatory first step:** Before editing the first line of code or docs, read [CONSTITUTION.md](CONSTITUTION.md).
++
+ # Purpose and design: read this before changing anything
+ 
+ [中文](AGENTS.zh.md)
+diff --git a/AGENTS.zh.md b/AGENTS.zh.md
+index 2f55f8a..fbd61b6 100644
+--- a/AGENTS.zh.md
++++ b/AGENTS.zh.md
+@@ -1,3 +1,5 @@
++> **必读：** 改第一行代码之前，先读 [CONSTITUTION.md](CONSTITUTION.md)。
++
+ # 初心与设计：改任何东西之前先读这页
+ 
+ [English](AGENTS.md)
+diff --git a/CONSTITUTION.md b/CONSTITUTION.md
+new file mode 100644
+index 0000000..9672f9b
+--- /dev/null
++++ b/CONSTITUTION.md
+@@ -0,0 +1,33 @@
++# AIB Product Constitution v1 (finalized 2026-12-18)
++
++[中文](CONSTITUTION.zh.md)
++
++## I. Goal (North Star)
++
++AIB turns "what an analyst is" into a design: follow the steps an analyst takes in everyday work, use only a few tables, and carry out one proper analysis; then, at very low cost (pick a few questions, keep correcting, no model fine-tuning), train the AI into an analyst that can carry one analysis through to the end.
++
++What we want is **the process done right**, not a conclusion that happens to come out right on one question. Specific cases serve only as evidence; they are not the source of the design, and they are not placed in the most prominent position.
++
++## II. Five red lines (touch one, and the change is sent straight back)
++
++1. **No fitting thresholds.** Do not adjust a default threshold, add a special-case branch, or rewrite a check to get around it, for one particular question or one particular answer.
++2. **Explain the principle first.** Every new rule must be explainable apart from any specific question, in general analytical reasoning or an accounting identity. If it cannot be explained that way, no code may be written. A rule must not contain a field name, a value, or a number chosen for one particular question.
++3. **Counterexamples required.** Every new rule comes with two kinds of neutral tests: cases that should trigger it, and controls that should not. Showing only that "this question came out right" does not count as passing.
++4. **Close out like an analyst.** Getting the numbers right does not mean the answer handed in is right. The report is consistent from start to finish; the same point is made only once; the main cause, secondary causes and offsetting items already found must not be dropped when gathered into the final conclusion, nor fall back to the level above. The writing reads like a professional analyst's, without the AI feel.
++5. **No going backwards.** Fixing one problem must not make already-correct general scenarios, already-passing checks or other questions worse. A change must not incidentally break something else (for example, the main chart).
++
++## III. Effort and stopping
++
++- Before starting each piece of work, state how much effort it is expected to take and what counts as done.
++- If the same small change shows no change in verification results for two rounds in a row, stop and look for the direction again; do not keep spending quota.
++- If the direction has not been found, or the process is stuck and cannot move forward, stop promptly and say so clearly; do not pretend to work.
++
++## IV. Three checkpoints
++
++1. **Before starting (task card).** Every task card has three lines: why this rule is general; how the counterexamples will be tested; how much effort this round takes. If these cannot be written, the work is not assigned.
++2. **Before merging (review).** Independent review checks the five red lines one by one and sends the change back if it touches any one of them. Only after the review says "pass" on the code itself may a merge be requested; merging into main is approved by the project owner (Jerry).
++3. **At retrospectives (regular retrospectives and reviews).** Keep the record against this constitution: which items were met, and which were departed from.
++
++## V. Amending the constitution
++
++Only the project owner (Jerry) may change this constitution. No development, review or coordination agent may loosen a clause in passing while making a change. Each change records the date and the original wording.
+diff --git a/CONSTITUTION.zh.md b/CONSTITUTION.zh.md
+new file mode 100644
+index 0000000..c9cb95c
+--- /dev/null
++++ b/CONSTITUTION.zh.md
+@@ -0,0 +1,33 @@
++# AIB 产品宪法 v1（2026-12-18 定稿）
++
++[English](CONSTITUTION.md)
++
++## 一、目标（北极星）
++
++AIB 要把「分析师是什么」做成一套设计：照分析师平时的步骤，只用很少几张表，做一次像样的分析；再用很低的成本（选几道题、不断校正，不微调模型）把 AI 锻炼成能把一次分析做完的分析师。
++
++要的是**过程做对**，不是某道题的结论刚好写对。具体案例只用来作证，不是设计的来源，也不放在最显眼的位置。
++
++## 二、五条红线（碰一条，改动直接退回）
++
++1. **不凑阈值。** 不为某一道题、某一次答卷去调默认阈值、加特判分支，或把检查的写法换掉来绕过检查。
++2. **先讲通理。** 任何新规则，必须能脱离具体题目，用通用的分析道理或算账恒等式讲明白。讲不明白，不许写代码。规则里不得出现某道题的字段名、取值或专门为它定的数。
++3. **必带反例。** 任何新规则同时配两类中性测试：该触发的，和不该触发的对照。只证明「这题对了」不算通过。
++4. **收口像分析师。** 算对了不等于交卷对。报告前后一致；同一件事只说一次；已经找到的主因、次要原因和抵消项，收进最终结论时不能丢掉，也不能退回上一层。文字像专业分析师写的，不要 AI 味。
++5. **不许后退。** 修一个问题，不能让已经做对的通用场景、已通过的检查或其他题变差。一个改动不能顺带改坏别的地方（例如主图）。
++
++## 三、投入与止损
++
++- 每一件事开工前写明预计投入多少精力，以及做到什么程度就算完成。
++- 同一处小修改，连续两轮验证结果没有变化，就停下来重新找方向，不继续消耗额度。
++- 方向没找到，或者流程卡住做不下去，及时停下来说清楚，不假装努力。
++
++## 四、三个卡口
++
++1. **开工前（任务卡）。** 每张任务卡写三行：为什么这条规则是通用的；反例怎么测；这次投入多少精力。写不出，不派活。
++2. **合并前（审查）。** 独立审查按五条红线逐条打勾，碰一条就打回。审查对代码本身说「过」之后，才可提请合并；合进 main 由项目负责人（Jerry）批准。
++3. **复盘时（定期复盘与审查）。** 统一对照这部宪法记账：哪条做到了，哪条偏离了。
++
++## 五、修宪
++
++只有项目负责人（Jerry）能改这部宪法。任何开发、审查或协调的 agent 都不能在改动里顺手放宽条款。每次修改记下日期和原话。

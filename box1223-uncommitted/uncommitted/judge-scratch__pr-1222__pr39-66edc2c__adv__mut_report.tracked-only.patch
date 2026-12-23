@@ -1,0 +1,21 @@
+diff --git a/skills/analyst-in-a-box/scripts/aib/report.py b/skills/analyst-in-a-box/scripts/aib/report.py
+index 6ca5cce..44a5410 100644
+--- a/skills/analyst-in-a-box/scripts/aib/report.py
++++ b/skills/analyst-in-a-box/scripts/aib/report.py
+@@ -983,15 +983,7 @@ def shown_combinations(ws, s) -> list[dict]:
+     """
+     from .structure_cause import dimension_comes_from_metric
+ 
+-    metric = s.get("metric")
+-    combos = []
+-    for combo in (s.get("narrative") or {}).get("combinations") or []:
+-        if not isinstance(combo, dict):
+-            continue
+-        dims = (combo.get("landing") or {}).get("dimensions") or []
+-        if any(dimension_comes_from_metric(ws, metric, dim) for dim in dims):
+-            continue
+-        combos.append(combo)
++    combos = [c for c in ((s.get("narrative") or {}).get("combinations") or []) if isinstance(c, dict)]
+     return _cap_combinations(_dedupe_overlapping(ws, s, combos))
+ 
+ 

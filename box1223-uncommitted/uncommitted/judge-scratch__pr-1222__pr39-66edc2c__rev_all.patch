@@ -1,0 +1,79 @@
+diff --git a/skills/analyst-in-a-box/scripts/aib/report.py b/skills/analyst-in-a-box/scripts/aib/report.py
+index 6ca5cce..328b490 100644
+--- a/skills/analyst-in-a-box/scripts/aib/report.py
++++ b/skills/analyst-in-a-box/scripts/aib/report.py
+@@ -976,22 +976,8 @@ def _cap_combinations(combos: list[dict]) -> list[dict]:
+ 
+ 
+ def shown_combinations(ws, s) -> list[dict]:
+-    """Landings the conclusion shows: overlaps collapsed, then at most three.
+-
+-    A dimension derived from the analysed metric is not a landing, whether the
+-    cut named it alone or a combination crossed it.
+-    """
+-    from .structure_cause import dimension_comes_from_metric
+-
+-    metric = s.get("metric")
+-    combos = []
+-    for combo in (s.get("narrative") or {}).get("combinations") or []:
+-        if not isinstance(combo, dict):
+-            continue
+-        dims = (combo.get("landing") or {}).get("dimensions") or []
+-        if any(dimension_comes_from_metric(ws, metric, dim) for dim in dims):
+-            continue
+-        combos.append(combo)
++    """Landings the conclusion shows: overlaps collapsed, then at most three."""
++    combos = [c for c in ((s.get("narrative") or {}).get("combinations") or []) if isinstance(c, dict)]
+     return _cap_combinations(_dedupe_overlapping(ws, s, combos))
+ 
+ 
+diff --git a/skills/analyst-in-a-box/scripts/aib/reportpage.py b/skills/analyst-in-a-box/scripts/aib/reportpage.py
+index b3b584c..16dca8c 100644
+--- a/skills/analyst-in-a-box/scripts/aib/reportpage.py
++++ b/skills/analyst-in-a-box/scripts/aib/reportpage.py
+@@ -1316,9 +1316,6 @@ def _trace(ws, s, lang, nums: Nums, stages: list, writes: int) -> str:
+ 
+     slot_rows = []
+     for i, x in enumerate(s.get("slots") or []):
+-        # A dimension derived from the analysed metric is structure, not a named cell.
+-        if report._structure_dim(ws, s, x.get("dimension")):
+-            continue
+         cites = []
+         for c in x.get("citations") or []:
+             e = report.find_entry(ws, c["id"])
+diff --git a/skills/analyst-in-a-box/scripts/aib/run.py b/skills/analyst-in-a-box/scripts/aib/run.py
+index 97dabc8..1be9d5b 100644
+--- a/skills/analyst-in-a-box/scripts/aib/run.py
++++ b/skills/analyst-in-a-box/scripts/aib/run.py
+@@ -944,13 +944,9 @@ def _record_legacy_combinations(ws, s) -> None:
+         return
+     marginal = first["result"]
+     dim_a = first["dimension"]
+-    if _derived_from_metric(ws, s, dim_a):
+-        return
+     others = combination_dimensions(ws, s["metric"], dim_a, limited)
+     for key, origin in _combination_blocks(ws, marginal, dim_a):
+         for other in others:
+-            if _derived_from_metric(ws, s, other):
+-                continue
+             _record_legacy_combination(ws, s, dim_a, key, other, origin, scope, marginal)
+ 
+ 
+@@ -1130,8 +1126,6 @@ def _record_block_combinations(ws, s) -> None:
+     )
+     chosen = on_cut if confirmed_on_cut else sources
+     for dim_a, parent, result in chosen:
+-        if _derived_from_metric(ws, s, dim_a):
+-            continue
+         source_cut = next((c for c in s["cuts"]
+                            if c.get("dimension") == dim_a and dict(c.get("filters") or {}) == parent
+                            and c.get("role") != "combination"), None)
+@@ -1145,8 +1139,6 @@ def _record_block_combinations(ws, s) -> None:
+                 continue
+             candidates = []
+             for other in others:
+-                if _derived_from_metric(ws, s, other):
+-                    continue
+                 token = (tuple(sorted(parent.items())), dim_a, key, origin, other)
+                 if token in opened:
+                     continue

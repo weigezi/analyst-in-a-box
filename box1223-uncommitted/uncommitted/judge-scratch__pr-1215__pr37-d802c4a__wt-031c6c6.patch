@@ -1,0 +1,124 @@
+diff --git a/tests/test_ratio_second_order_and_cut_error.py b/tests/test_ratio_second_order_and_cut_error.py
+index d2b24b1..03a8067 100644
+--- a/tests/test_ratio_second_order_and_cut_error.py
++++ b/tests/test_ratio_second_order_and_cut_error.py
+@@ -135,10 +135,26 @@ def _visible_html(html: str) -> str:
+     return re.sub(r"<[^>]+>", " ", html)
+ 
+ 
++ZERO_DISPLAYS = {"+0", "−0", "-0", "+0.00", "−0.00", "-0.00", "0", "0.00"}
++
++
+ def _signed(unit: str, value: float) -> str:
+     if unit == "ratio":
+         return report.pp(value)
+-    return report.fmt(value, unit, True)
++    return report._delta_text(value, unit)
++
++
++def _assert_nonzero_not_zero_display(raw, shown: str, unit: str) -> None:
++    if raw is None or raw == 0:
++        return
++    assert shown not in ZERO_DISPLAYS, f"non-zero {raw!r} displayed as {shown!r}"
++    assert shown == report._delta_text(raw, unit), f"{raw!r} rendered {shown!r}, expected {report._delta_text(raw, unit)!r}"
++
++
++def _segment_delta_cells(row: list[str], *, sides: bool) -> list[str]:
++    # time: segment, structure, rate, interaction, change, share
++    # sides: segment, structure, rate, interaction, a−b, share
++    return row[1:5]
+ 
+ 
+ def _assert_unit_format(text: str, unit: str) -> None:
+@@ -211,15 +227,36 @@ def test_count_unit_ratio_second_order_uses_fmt_not_pp(ratio_ws):
+     assert s_time["cuts"][0]["result"]["operator"] == "second_order_time"
+     assert s_sides["cuts"][0]["result"]["operator"] == "second_order_sides_rate"
+     for s, sides in ((s_time, None), (s_sides, SIDES)):
+-        md = report.render(ratio_ws, s, "en")
+-        rows = _cut_table(_md_tables(md))
+-        _ratio_second_order_table_ok(rows, sides=sides, unit=unit)
+-        html = reportpage.render(ratio_ws, s, "en")
+-        _ratio_second_order_table_ok(_cut_table(_html_tables(html)), sides=sides, unit=unit)
+-        _assert_unit_format(md.split("## ")[1], unit)
+-        top = s["cuts"][0]["result"]["segments"][0]
+-        assert report._value_text(s["cuts"][0], unit)(top["change"]) == report.fmt(top["change"], unit, True)
+-        assert "pp" not in report._value_text(s["cuts"][0], unit)(top["change"])
++        result = s["cuts"][0]["result"]
++        by_key = {str(x["key"]): x for x in result["segments"]}
++        top = result["segments"][0]
++        for lang in ("en", "zh"):
++            md = report.render(ratio_ws, s, lang)
++            html = reportpage.render(ratio_ws, s, lang)
++            vis = _visible_html(html)
++            for rows in (_cut_table(_md_tables(md)), _cut_table(_html_tables(html))):
++                _ratio_second_order_table_ok(rows, sides=sides, unit=unit)
++                for row in rows[1:]:
++                    seg = by_key[row[0]]
++                    for raw, cell in zip(
++                        (seg["structure"], seg["rate"], seg["interaction"], seg["total"]),
++                        _segment_delta_cells(row, sides=bool(sides)),
++                    ):
++                        _assert_nonzero_not_zero_display(raw, cell, unit)
++            conclusion = md.split("## ")[1]
++            _assert_unit_format(conclusion, unit)
++            shown_main = report._delta_text(top["total"], unit)
++            _assert_nonzero_not_zero_display(top["total"], shown_main, unit)
++            assert shown_main in md, f"{lang} markdown missing main-cause {shown_main}"
++            assert shown_main in vis, f"{lang} html missing main-cause {shown_main}"
++            assert report._value_text(s["cuts"][0], unit)(top["change"]) == shown_main
++            assert "pp" not in report._value_text(s["cuts"][0], unit)(top["change"])
++            if sides:
++                for raw in (result["growth_a"], result["growth_b"], result["gap"]):
++                    shown = report._delta_text(raw, unit)
++                    _assert_nonzero_not_zero_display(raw, shown, unit)
++                    assert shown in conclusion, f"{lang} gap headline missing {shown} for {raw}"
++                    assert shown in vis, f"{lang} html missing gap value {shown}"
+ 
+ 
+ # ---------- 3. percentage ratio (orders/visits, unit=ratio) ----------
+@@ -331,13 +368,41 @@ def test_percentage_ratio_still_uses_pp(ratio_ws):
+     assert "pp" in headline
+     s2 = _run(ratio_ws, "conv", previous=True, dimensions=["channel"])
+     md2 = report.render(ratio_ws, s2, "en")
+-    table = " ".join(c for row in _cut_table(_md_tables(md2)) for c in row)
+-    # After the display fix the ratio table is filled; pp remains the unit=ratio change format.
+-    if all(cell != "" for row in _cut_table(_md_tables(md2)) for cell in row):
+-        assert "pp" in table
++    rows = _cut_table(_md_tables(md2))
++    _assert_aligned_filled(rows)
++    table = " ".join(c for row in rows for c in row)
++    assert "pp" in table
+     assert report._value_text(s2["cuts"][0], "ratio")(s2["cuts"][0]["result"]["segments"][0]["change"]).endswith("pp")
+ 
+ 
++def test_delta_text_tiny_nonzero_never_rounds_to_zero():
++    for unit in ("count", "currency"):
++        for v in (0.004, -0.004, 0.0005, -0.0005, 0.009, -0.009):
++            shown = report._delta_text(v, unit)
++            assert shown not in ZERO_DISPLAYS, f"{unit} {v} displayed as {shown}"
++            assert shown == report._delta_text(v, unit)
++            # a non-zero tiny value must keep a non-zero digit
++            assert any(ch in "123456789" for ch in shown), shown
++
++
++def test_ordinary_count_metric_still_formats_as_integers(ratio_ws):
++    for metric in ("orders", "visits"):
++        s = _run(ratio_ws, metric, dimensions=["channel"])
++        assert s["cuts"][0]["result"]["operator"] == "additive"
++        for lang in ("en", "zh"):
++            md = report.render(ratio_ws, s, lang)
++            rows = _cut_table(_md_tables(md))
++            _assert_aligned_filled(rows)
++            for row in rows[1:]:
++                for cell in row[1:4]:
++                    assert "." not in cell, f"{metric} {lang} count cell not integer: {cell}"
++                    assert cell.replace(",", "").replace("+", "").replace("−", "").replace("-", "").isdigit()
++            html_rows = _cut_table(_html_tables(reportpage.render(ratio_ws, s, lang)))
++            for row in html_rows[1:]:
++                for cell in row[1:4]:
++                    assert "." not in cell, f"{metric} {lang} html count cell not integer: {cell}"
++
++
+ # ---------- 7. normal ratio cut does not show denominator-zero text ----------
+ 
+ def test_normal_ratio_cut_does_not_show_denominator_zero_error(ratio_ws):
