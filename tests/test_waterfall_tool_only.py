@@ -194,3 +194,79 @@ def test_contribution_steps_keeps_what_keep_says_and_closes():
         assert wf["parts_closed"] is True
         assert wf["shares_sum_to_one"] is True
         assert "general_change_distribution" not in wf
+
+
+
+# ---------- keep has no default: not passing keep keeps every item, nothing is merged ----------
+
+import inspect  # noqa: E402
+
+_SEVEN = (("a", 20), ("b", -9), ("c", 8), ("d", 6), ("e", 5), ("f", -3), ("g", 2))
+
+
+def _seven_result():
+    return {
+        "operator": "additive", "total_base": 100.0,
+        "total_cur": 100.0 + sum(d for _, d in _SEVEN),
+        "total_delta": float(sum(d for _, d in _SEVEN)),
+        "segments": [{"key": k, "delta": float(d)} for k, d in _SEVEN],
+    }
+
+
+def test_contribution_steps_keep_has_no_default():
+    p = inspect.signature(waterfall.contribution_steps).parameters["keep"]
+    assert p.default is None
+
+
+def test_waterfalls_for_dimensions_keep_has_no_default():
+    p = inspect.signature(waterfall.waterfalls_for_dimensions).parameters["keep"]
+    assert p.default is None
+
+
+def test_source_has_no_numeric_keep_default():
+    src = WATERFALL_SRC.read_text(encoding="utf-8")
+    assert not re.search(r"keep\s*(:\s*int\s*)?=\s*\d", src)
+
+
+def test_contribution_steps_without_keep_keeps_every_item_and_merges_nothing():
+    wf = waterfall.contribution_steps(_seven_result(), dimension="g")
+    non_res = _non_residual(wf["steps"])
+    assert sorted(st["label_key"] for st in non_res) == sorted(k for k, _ in _SEVEN)
+    residual = [st for st in wf["steps"] if st.get("residual")]
+    assert len(residual) == 1
+    assert residual[0]["others"] == 0 and residual[0]["keys"] == []
+    assert residual[0]["value"] == pytest.approx(0.0)
+    assert wf["parts_closed"] is True
+    assert wf["shares_sum_to_one"] is True
+
+
+def test_contribution_steps_with_keep_merges_by_that_value():
+    wf = waterfall.contribution_steps(_seven_result(), dimension="g", keep=3)
+    assert len(_non_residual(wf["steps"])) == 3
+    residual = wf["steps"][-1]
+    assert residual["residual"] is True and residual["others"] == 4
+    assert math.fsum(st["value"] for st in wf["steps"]) == pytest.approx(sum(d for _, d in _SEVEN))
+
+
+def _seven_store_ws(tmp_path):
+    cells = {f"st{i}": (100.0, 100.0 + d) for i, (_, d) in enumerate(_SEVEN)}
+    return _stores_ws(tmp_path / "seven", cells)
+
+
+def test_waterfalls_for_dimensions_without_keep_keeps_every_item(tmp_path):
+    ws = _seven_store_ws(tmp_path)
+    out = waterfall.waterfalls_for_dimensions(ws, "amount", BASE, CUR, {}, ["store"])
+    assert len(out) == 1
+    non_res = _non_residual(out[0]["steps"])
+    assert len(non_res) == len(_SEVEN)
+    assert out[0]["steps"][-1]["others"] == 0
+    assert out[0]["parts_closed"] is True
+
+
+def test_waterfalls_for_dimensions_with_keep_merges_by_that_value(tmp_path):
+    ws = _seven_store_ws(tmp_path)
+    out = waterfall.waterfalls_for_dimensions(ws, "amount", BASE, CUR, {}, ["store"], keep=2)
+    assert len(out) == 1
+    assert len(_non_residual(out[0]["steps"])) == 2
+    assert out[0]["steps"][-1]["others"] == len(_SEVEN) - 2
+    assert out[0]["parts_closed"] is True
