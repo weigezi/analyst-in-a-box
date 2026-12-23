@@ -56,6 +56,8 @@ def _received(raw) -> tuple[bool | None, dict]:
     else:
         decision = None
         got = {"field": None, "value": repr(raw), "type": type(raw).__name__}
+    # YAML reads an unquoted yes/no as a boolean, so a word may arrive as a bool: say what type every part had
+    got["field_types"] = {k: type(v).__name__ for k, v in raw.items()} if isinstance(raw, dict) else None
     return decision, {"confirmed": decision, "received": got, "note": _ONLY_BOOLEAN}
 
 
@@ -158,6 +160,11 @@ def confirm_card(workspace: str | Path, answers: dict) -> dict:
             unhandled.append(key)  # the rest of the batch is still stored
             continue
         edited = edited or was_edit
+
+    if card_answer is not None and card_answer not in ("approve_direction", {"action": "approve_direction"}) and not (
+            isinstance(card_answer, dict) and card_answer.get("action") == "approve_direction"):
+        # any other card-level answer is kept as received, unconfirmed; it archives no direction
+        model["card_answered"] = {"answered": deepcopy(card_answer), "date": today}
 
     approve_direction = card_answer in ("approve_direction", {"action": "approve_direction"})
     quote = top_quote
