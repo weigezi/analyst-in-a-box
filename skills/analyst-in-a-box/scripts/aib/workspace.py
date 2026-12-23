@@ -269,12 +269,6 @@ def resolve_run_slice(ws: "Workspace", config: dict) -> tuple[dict, dict]:
     return include, exclude
 
 
-def shift_window(w: tuple, how: str) -> tuple:
-    """The base for a window. Rules and their names live in windows.base; this keeps the 0.1 call signature."""
-    from .windows import base
-    return base(w, how)[0]
-
-
 class Workspace:
     def __init__(self, root):
         self.root = Path(root)
