@@ -311,7 +311,14 @@ def render_daily_svg(series, *, title, unit=None, lang="zh", label_days=None):
 
     Nothing is chosen for the caller and nothing is dropped without a trace:
     - ``series`` must be exactly 'current' or 'base'. Other names are listed in ``unknown_series``.
-    - A (day, series) pair given twice is listed in ``duplicate_days``; the later row is the one drawn.
+    - A (day, series) pair given more than once is listed in ``duplicate_days``. The last row with a finite
+      number is the one drawn; each earlier finite row is listed in ``overwritten`` with its value and the
+      ``kept_value``. An empty row (value None) never replaces a real value; it is listed in ``empty_rows``.
+    - A NaN or inf value is never drawn or written into the svg; it is listed in ``non_finite`` with the value
+      as text ('nan', 'inf', '-inf').
+    - Rows on an unknown series are listed in full in ``unknown_rows`` (``unknown_series`` has the names).
+    - Every input row is in exactly one place, so
+      len(series) == drawn_count + len(overwritten) + len(empty_rows) + len(non_finite) + len(unknown_rows).
     - Days where current or base has no value are listed in ``unmatched_days``.
     - ``gaps`` is the table [{day, current, base, gap}] for every day that has both values.
     - A gap is written on the chart only for the days named in ``label_days`` (None: no day is marked).
@@ -331,8 +338,13 @@ def render_daily_svg(series, *, title, unit=None, lang="zh", label_days=None):
     current_map: dict[str, float | None] = {}
     base_map: dict[str, float | None] = {}
     unknown_series: list[str] = []
+    unknown_rows: list[dict] = []
     duplicate_days: list[dict] = []
-    duplicate_seen = set()
+    key_count: dict[tuple[str, str], int] = {}
+    empty_rows: list[dict] = []
+    non_finite: list[dict] = []
+    finite_rows: list[tuple[str, str, float]] = []
+    last_finite: dict[tuple[str, str], int] = {}
     for row in series:
         day = str(row["day"])
         if day not in seen:
@@ -343,12 +355,26 @@ def render_daily_svg(series, *, title, unit=None, lang="zh", label_days=None):
         if name not in ("current", "base") or not isinstance(name, str):
             if str(name) not in unknown_series:
                 unknown_series.append(str(name))
+            unknown_rows.append({"day": day, "series": str(name), "value": row["value"]})
             continue
-        target = current_map if name == "current" else base_map
-        if day in target and (day, name) not in duplicate_seen:
-            duplicate_seen.add((day, name))
+        key = (day, name)
+        key_count[key] = key_count.get(key, 0) + 1
+        if key_count[key] == 2:
             duplicate_days.append({"day": day, "series": name})
-        target[day] = value
+        if value is None:
+            empty_rows.append({"day": day, "series": name})
+        elif not math.isfinite(value):
+            non_finite.append({"day": day, "series": name, "value": str(value)})
+        else:
+            last_finite[key] = len(finite_rows)
+            finite_rows.append((day, name, value))
+            (current_map if name == "current" else base_map)[day] = value
+    overwritten = [
+        {"day": day, "series": name, "value": value,
+         "kept_value": (current_map if name == "current" else base_map)[day]}
+        for i, (day, name, value) in enumerate(finite_rows)
+        if last_finite[(day, name)] != i
+    ]
 
     current_vals = [current_map.get(day) for day in days]
     base_vals = [base_map.get(day) for day in days]
@@ -369,7 +395,11 @@ def render_daily_svg(series, *, title, unit=None, lang="zh", label_days=None):
         "point_count": len(series),
         "drawn_count": sum(v is not None for v in current_vals + base_vals),
         "unknown_series": unknown_series,
+        "unknown_rows": unknown_rows,
         "duplicate_days": duplicate_days,
+        "overwritten": overwritten,
+        "empty_rows": empty_rows,
+        "non_finite": non_finite,
         "unmatched_days": unmatched_days,
         "gaps": gap_rows,
         "labeled_days": labeled,
