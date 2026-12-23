@@ -9,6 +9,7 @@ Charts use the Okabe-Ito colour-blind-safe palette (M. Okabe & K. Ito, 2008,
 from __future__ import annotations
 
 import math
+import sys
 
 from .workspace import label
 
@@ -128,6 +129,10 @@ def _only_missing(missing: list[str]) -> dict:
 
 
 _KNOWN_UNITS = ("ratio", "count", "currency")
+
+# A finite number bigger than this (a quarter of the biggest float, about 4.5e307) cannot be put on a chart: the
+# range between two such numbers would overflow to inf. The rule looks at one row's own number only.
+_SCALE_LIMIT = sys.float_info.max / 4
 
 
 def _check_unit(unit) -> None:
@@ -331,9 +336,14 @@ def render_daily_svg(series, *, title, unit=None, lang="zh", label_days=None):
       ``kept_value``. An empty row (value None) never replaces a real value; it is listed in ``empty_rows``.
     - A NaN or inf value is never drawn or written into the svg; it is listed in ``non_finite`` with the value
       as text ('nan', 'inf', '-inf').
+    - A finite value too large to scale (its size is more than a quarter of the biggest float, about 4.5e307)
+      is not drawn either, because the range of the chart would overflow to inf and the svg would hold nan.
+      It is listed row by row in ``scale_overflow`` with its value as text, in the same way as ``non_finite``;
+      the rule looks at the row's own number only, so no number is picked among the others.
     - Rows on an unknown series are listed in full in ``unknown_rows`` (``unknown_series`` has the names).
     - Every input row is in exactly one place, so
-      len(series) == drawn_count + len(overwritten) + len(empty_rows) + len(non_finite) + len(unknown_rows).
+      len(series) == drawn_count + len(overwritten) + len(empty_rows) + len(non_finite) + len(scale_overflow)
+      + len(unknown_rows).
     - Days where current or base has no value are listed in ``unmatched_days``.
     - ``gaps`` is the table [{day, current, base, gap}] for every day that has both values.
     - A gap is written on the chart only for the days named in ``label_days`` (None: no day is marked).
@@ -360,6 +370,7 @@ def render_daily_svg(series, *, title, unit=None, lang="zh", label_days=None):
     key_count: dict[tuple[str, str], int] = {}
     empty_rows: list[dict] = []
     non_finite: list[dict] = []
+    scale_overflow: list[dict] = []
     finite_rows: list[tuple[str, str, float]] = []
     last_finite: dict[tuple[str, str], int] = {}
     for row in series:
@@ -382,6 +393,8 @@ def render_daily_svg(series, *, title, unit=None, lang="zh", label_days=None):
             empty_rows.append({"day": day, "series": name})
         elif not math.isfinite(value):
             non_finite.append({"day": day, "series": name, "value": str(value)})
+        elif abs(value) > _SCALE_LIMIT:
+            scale_overflow.append({"day": day, "series": name, "value": str(value)})
         else:
             last_finite[key] = len(finite_rows)
             finite_rows.append((day, name, value))
@@ -417,6 +430,7 @@ def render_daily_svg(series, *, title, unit=None, lang="zh", label_days=None):
         "overwritten": overwritten,
         "empty_rows": empty_rows,
         "non_finite": non_finite,
+        "scale_overflow": scale_overflow,
         "unmatched_days": unmatched_days,
         "gaps": gap_rows,
         "labeled_days": labeled,
