@@ -194,7 +194,7 @@ def test_a_check_that_does_not_match_is_shown_as_it_is(full):
     md, html = read(out / "report.zh.md"), read(out / "report.zh.html")
     assert "渠道占比加总" in md and "渠道占比加总" in html
     assert "gap=-0.0123457" in md and "closed=False" in md
-    assert "-0.0123457" in html and "不一致" in html
+    assert "-0.0123457" in html and "没对上" in html
     for text in (md, html):
         assert not any(word in text for word in BANNER_WORDS)
 
@@ -419,7 +419,7 @@ def test_old_check_field_names_appear_only_in_the_hand_over_to_the_layout_functi
         and {k.value for k in n.value.keys if isinstance(k, ast.Constant)} & {"got", "want", "gap", "closed"}
         and {v.value for v in n.value.values if isinstance(v, ast.Constant)} & old
     ]
-    assert holders == ["_DRAW_LAYOUT_CHECK_NAMES"]
+    assert holders == []  # the rename layer is gone
 
 
 # ---------- check evidence in the card 2 shape: check / got / want / gap / closed ----------
