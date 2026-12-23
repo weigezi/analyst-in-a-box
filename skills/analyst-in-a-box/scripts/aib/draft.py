@@ -16,7 +16,7 @@ import pandas as pd
 import yaml
 
 from . import defaults
-from .sources import LOADERS, MISSING_TEXT, to_dates
+from .sources import LOADERS, to_dates
 
 ROLES = {
     "amount": {"en": "Money in (sales amount)", "zh": "收入金额（卖了多少钱）"},
@@ -284,11 +284,10 @@ def _kind(s: pd.Series, n: int) -> str:
         return "date"
     sample = s.dropna().astype(str).head(200)
     if len(sample) and not pd.api.types.is_numeric_dtype(s):
-        # A date column may hold the word "null" for a missing date: those words do not decide the shape (they are
-        # counted in the evidence, see sources.unparsed_dates).
-        words = s.dropna().astype(str)
-        real = words[~words.str.strip().str.lower().isin(MISSING_TEXT)].head(200)
-        if len(real) and real.str.match(ISO_DATE).all():
+        # A column with at least one value that reads as a date is a date column, however its missing dates are written
+        # ("null", "-", an untranslated word for unknown): no word list and no share decides it. The values that do
+        # not read as dates are counted in the evidence (sources.unparsed_dates), and the AI or the user decides.
+        if s.dropna().astype(str).str.match(ISO_DATE).any():
             return "date"
     if pd.api.types.is_numeric_dtype(s) and not pd.api.types.is_bool_dtype(s):
         return "number"
