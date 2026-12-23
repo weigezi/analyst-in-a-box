@@ -12,6 +12,16 @@ from .sources import AGGS
 from .workspace import Workspace, label
 
 
+def _cannot(where: str, field: str, value, why: str, fix: str) -> str:
+    """One fixable message: which field, what it holds, why the calculator cannot use it, what to change.
+    The reader fixes the field and submits again; nothing is changed here and nothing is stopped."""
+    shown = "missing" if value is None else repr(value)
+    return f"{where}: field {field} = {shown} cannot be computed: {why}; {fix}"
+
+
+OPERATORS = ("multiply", "divide")
+
+
 def model_problems(ws: Workspace) -> list[str]:
     p = []
     dims = ws.dimensions
@@ -20,11 +30,14 @@ def model_problems(ws: Workspace) -> list[str]:
         if m.get("source") not in ws.sources.specs:
             p.append(f"{w}: unknown source '{m.get('source')}'")
         if m.get("agg") not in AGGS:
-            p.append(f"{w}: agg must be one of {', '.join(sorted(AGGS))}")
+            p.append(_cannot(w, "agg", m.get("agg"), "the calculator knows only " + ", ".join(sorted(AGGS)),
+                             "set agg to one of them"))
         if m.get("agg") != "count" and not m.get("column"):
-            p.append(f"{w}: needs a column")
+            p.append(_cannot(w, "column", m.get("column"), f"agg {m.get('agg')!r} needs a column to read",
+                             "set column to a column of the source (count needs none)"))
         if not m.get("date"):
-            p.append(f"{w}: needs a date column")
+            p.append(_cannot(w, "date", m.get("date"), "without a date column the measure cannot be cut by time",
+                             "set date to a date column of the source"))
         for d in m.get("dimensions", []):
             if d not in dims:
                 p.append(f"{w}: unknown dimension '{d}'")
@@ -41,8 +54,14 @@ def model_problems(ws: Workspace) -> list[str]:
         for x in [ident.get("left")] + list(ident.get("factors", [])):
             if x not in ws.metrics:
                 p.append(f"{w}: '{x}' is not a metric")
-        if ident.get("operator") not in ("multiply", "divide"):
-            p.append(f"{w}: operator must be multiply or divide")
+        if ident.get("operator") not in OPERATORS:
+            p.append(_cannot(w, "operator", ident.get("operator"),
+                             "only multiply (left = the product of the factors) and divide (left = first factor / "
+                             "second factor) are calculated", "set operator to multiply or divide"))
+        elif ident.get("operator") == "divide" and len(ident.get("factors", [])) != 2:
+            p.append(_cannot(w, "factors", list(ident.get("factors", [])),
+                             f"divide needs exactly two factors, found {len(ident.get('factors', []))}",
+                             "list the numerator and the denominator, in that order"))
     for metric, pr in (ws.model.get("priorities") or {}).items():
         w = f"priority {metric}"
         if metric not in ws.metrics:
@@ -69,8 +88,10 @@ def model_problems(ws: Workspace) -> list[str]:
             p.append(f"{w}: unknown dimension")
         if c.get("segment_by") and c.get("segment_by") not in dims:
             p.append(f"{w}: unknown segment_by dimension")
-        if len(c.get("sides", [])) != 2:
-            p.append(f"{w}: needs exactly two sides")
+        if len(c.get("sides") or []) != 2:
+            p.append(_cannot(w, "sides", c.get("sides"),
+                             f"a comparison is calculated between exactly two sides, found {len(c.get('sides') or [])}",
+                             "list exactly two sides"))
     for sid, sc in (ws.model.get("scopes") or {}).items():
         w = f"scope {sid}"
         if not isinstance(sc, dict):
@@ -114,7 +135,9 @@ def world_problems(ws: Workspace) -> list[str]:
     for e in ents.values():
         for a in e.get("aliases", []):
             if names.get(a) not in (None, e["id"]):
-                p.append(f"entity {e['id']}: alias '{a}' is another entity's name")
+                p.append(_cannot(f"entity {e['id']}", "aliases", a,
+                                 f"it is already the name of entity {names[a]}, so the name would point at two entities",
+                                 "remove it or give it a name of its own"))
     for kind in ("relations", "mechanisms", "events", "actions"):
         seen = set()
         for x in w.get(kind, []):
@@ -131,12 +154,21 @@ def world_problems(ws: Workspace) -> list[str]:
                 if m not in ws.metrics:
                     p.append(f"{where}: unknown metric '{m}'")
             if kind == "events":
+                a = None
                 try:
                     a = dt.date.fromisoformat(str(x["start"]))
-                    if x.get("end") is not None and dt.date.fromisoformat(str(x["end"])) < a:
-                        p.append(f"{where}: ends before it starts")
                 except (KeyError, ValueError):
-                    p.append(f"{where}: needs an ISO start date (end is optional: missing means still going)")
+                    p.append(_cannot(where, "start", x.get("start"), "an event window needs an ISO date (YYYY-MM-DD)",
+                                     "set start to a date (end is optional: missing means still going)"))
+                if x.get("end") is not None:
+                    try:
+                        b = dt.date.fromisoformat(str(x["end"]))
+                        if a is not None and b < a:
+                            p.append(_cannot(where, "end", x["end"], f"it is before start = {x['start']!r}, so the window "
+                                             "would run backwards", "correct start or end (nothing was swapped for you)"))
+                    except ValueError:
+                        p.append(_cannot(where, "end", x["end"], "an event window needs an ISO date (YYYY-MM-DD)",
+                                         "set end to a date, or leave it out for an event still going"))
                 ev = x.get("evidence") or {}
                 if ev.get("source") and ev["source"] not in ws.external.specs:
                     p.append(f"{where}: evidence source '{ev['source']}' is not an external source")
@@ -158,6 +190,10 @@ def identity_evidence(ws: Workspace, w: tuple, filters: dict | None = None) -> l
         try:
             if filters and not all(set(filters) <= ws.metric_dimensions(x) for x in [ident["left"], *ident["factors"]]):
                 continue
+            if ident.get("operator") not in OPERATORS:
+                raise ValueError(f"operator {ident.get('operator')!r} cannot be computed (only multiply or divide)")
+            if ident["operator"] == "divide" and len(ident["factors"]) != 2:
+                raise ValueError(f"divide needs exactly two factors, found {len(ident['factors'])}")
             left = float(ws.total(ident["left"], w, filters))
             vals = [ws.total(f, w, filters) for f in ident["factors"]]
             right = float(math.prod(vals) if ident["operator"] == "multiply" else vals[0] / vals[1])
