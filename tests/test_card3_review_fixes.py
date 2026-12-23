@@ -139,7 +139,7 @@ def test_evolve_confirm_metric_does_not_guess_status_from_words(tmp_path, monkey
         "answers": {"metric:revenue:confirm_formula": "Yes."},
     })
     reg = yaml.safe_load(Path(r["regression"]).read_text(encoding="utf-8"))
-    assert {"status_of": "revenue", "equals": None} in reg["expect"]
+    assert not any("status_of" in e for e in reg["expect"])  # no status given: no expectation is written
 
     r2 = evolve.apply(tmp_path, {
         "type": "confirm_metric", "metric": "revenue",

@@ -182,7 +182,8 @@ def apply(ws_root, correction: dict, today: dt.date | None = None) -> dict:
         else:
             _dump(world_p, world)
         target = correction["id"]
-        expect.append({"status_of": target, "equals": entry["status"]})
+        if entry["status"] is not None:  # no status given: nothing to replay, so no expectation is written
+            expect.append({"status_of": target, "equals": entry["status"]})
         if kind == "retire" and correction.get("slot"):
             expect.append({"slot": correction["slot"], "not_cites": target})
     elif kind == "confirm_metric":
@@ -195,7 +196,8 @@ def apply(ws_root, correction: dict, today: dt.date | None = None) -> dict:
         applied = apply_metric_definition(root, metric, answers, quote, today=today.isoformat())
         target = metric
         expected_status = correction.get("status") if "status" in correction else applied.get("status")
-        expect.append({"status_of": metric, "equals": expected_status})
+        if expected_status is not None:  # no status given: nothing to replay, so no expectation is written
+            expect.append({"status_of": metric, "equals": expected_status})
         if applied.get("denominator"):
             expect.append({"metric_denominator": {"metric": metric, "equals": applied["denominator"]}})
     else:
