@@ -16,7 +16,7 @@ import pandas as pd
 import yaml
 
 from . import defaults
-from .sources import LOADERS
+from .sources import LOADERS, MISSING_TEXT, to_dates
 
 ROLES = {
     "amount": {"en": "Money in (sales amount)", "zh": "收入金额（卖了多少钱）"},
@@ -283,8 +283,13 @@ def _kind(s: pd.Series, n: int) -> str:
     if pd.api.types.is_datetime64_any_dtype(s):
         return "date"
     sample = s.dropna().astype(str).head(200)
-    if len(sample) and not pd.api.types.is_numeric_dtype(s) and sample.str.match(ISO_DATE).all():
-        return "date"
+    if len(sample) and not pd.api.types.is_numeric_dtype(s):
+        # A date column may hold the word "null" for a missing date: those words do not decide the shape (they are
+        # counted in the evidence, see sources.unparsed_dates).
+        words = s.dropna().astype(str)
+        real = words[~words.str.strip().str.lower().isin(MISSING_TEXT)].head(200)
+        if len(real) and real.str.match(ISO_DATE).all():
+            return "date"
     if pd.api.types.is_numeric_dtype(s) and not pd.api.types.is_bool_dtype(s):
         return "number"
     nun = s.nunique(dropna=True)
@@ -440,7 +445,7 @@ def questions(prof: list[dict], fds: list[dict], lang: str = "zh", quiet: list[d
 def quiet_weekdays(df: pd.DataFrame, date_col: str, min_share: float = 0.9) -> list[dict]:
     """Weekdays with no rows in at least `min_share` of the weeks the data covers (evidence for a closing day).
     The 0.9 only decides whether to ask; the answer is the user's."""
-    d = pd.to_datetime(df[date_col]).dt.normalize()
+    d = to_dates(df[date_col]).dropna().dt.normalize()
     if d.empty:
         return []
     full = pd.date_range(d.min(), d.max(), freq="D")

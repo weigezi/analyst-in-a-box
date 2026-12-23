@@ -8,6 +8,7 @@ import statistics
 
 import pandas as pd
 
+from .sources import to_dates
 from .windows import days
 from .workspace import AuxiliarySourceSkipped
 
@@ -76,7 +77,7 @@ def _daily_rows(df, date):
 
 def is_monthly(df, date) -> bool:
     """Every date is the first of a month: the source was dated by year + month, so there are no days to check."""
-    d = pd.to_datetime(df[date]).dropna()
+    d = to_dates(df[date]).dropna()
     return d.nunique() >= 2 and bool((d.dt.day == 1).all())
 
 
@@ -154,7 +155,7 @@ def assess(ws, metric, base, cur, filters, holidays=frozenset(), metrics=None, p
     missing = {"base": [], "current": []}
     for src, (date, _) in srcs.items():
         df = ws.sources.frame(src)
-        seen = set(pd.to_datetime(df[date]).dt.date.unique())
+        seen = set(to_dates(df[date]).dropna().dt.date.unique())
         monthly = is_monthly(df, date)
         for tag, w in (("base", base), ("current", cur)):
             expect = expected_months(w) if monthly else expected_days(ws, w)
@@ -470,7 +471,7 @@ def _removed_rows(ws, source, windows):
         date = next((d for d in spec.get("date_columns", []) if d in raw.columns), None)
         if date is None:
             continue
-        day = pd.to_datetime(raw[date]).dt.normalize()
+        day = to_dates(raw[date]).dt.normalize()
         inside = (day >= pd.Timestamp(w[0])) & (day <= pd.Timestamp(w[1]))
         out["windows"][tag] = {"removed": int((hit & inside).sum()), "rows": int(inside.sum())}
     return out
