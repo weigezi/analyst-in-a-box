@@ -232,10 +232,9 @@ def test_contribution_steps_without_keep_keeps_every_item_and_merges_nothing():
     wf = waterfall.contribution_steps(_seven_result(), dimension="g")
     non_res = _non_residual(wf["steps"])
     assert sorted(st["label_key"] for st in non_res) == sorted(k for k, _ in _SEVEN)
-    residual = [st for st in wf["steps"] if st.get("residual")]
-    assert len(residual) == 1
-    assert residual[0]["others"] == 0 and residual[0]["keys"] == []
-    assert residual[0]["value"] == pytest.approx(0.0)
+    # supervisor ruling 22:06: nothing merged, so there is no other/residual step at all
+    assert [st for st in wf["steps"] if st.get("residual")] == []
+    assert len(wf["steps"]) == len(_SEVEN)
     assert wf["parts_closed"] is True
     assert wf["shares_sum_to_one"] is True
 
@@ -259,7 +258,7 @@ def test_waterfalls_for_dimensions_without_keep_keeps_every_item(tmp_path):
     assert len(out) == 1
     non_res = _non_residual(out[0]["steps"])
     assert len(non_res) == len(_SEVEN)
-    assert out[0]["steps"][-1]["others"] == 0
+    assert [st for st in out[0]["steps"] if st.get("residual")] == []   # nothing merged: no other/residual step
     assert out[0]["parts_closed"] is True
 
 

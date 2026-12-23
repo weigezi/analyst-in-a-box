@@ -69,9 +69,8 @@ def test_fixture_is_what_the_card_says():
 def test_no_keep_keeps_all_thirty_and_merges_nothing():
     wf = waterfall.contribution_steps(_result(), dimension="city")
     assert sorted(s["label_key"] for s in _plain(wf["steps"])) == sorted(k for k, _ in CITIES)
-    res = wf["steps"][-1]
-    assert res["residual"] is True and res["others"] == 0 and res["keys"] == []
-    assert res.get("merged") == []
+    assert [s for s in wf["steps"] if s.get("residual")] == []   # nothing merged: no other/residual step (22:06 ruling)
+    assert len(wf["steps"]) == 30
     assert wf.get("keep") is None
     assert wf.get("n_members") == 30
 
@@ -79,7 +78,7 @@ def test_no_keep_keeps_all_thirty_and_merges_nothing():
 def test_no_keep_through_dimensions_keeps_all_thirty(tmp_path):
     out = waterfall.waterfalls_for_dimensions(_ws(tmp_path), "amount", BASE, CUR, {}, ["city"])
     assert len(_plain(out[0]["steps"])) == 30
-    assert out[0]["steps"][-1].get("merged") == []
+    assert [s for s in out[0]["steps"] if s.get("residual")] == []   # no other/residual step (22:06 ruling)
 
 
 # ---------- keep must be a positive integer; the error names the parameter and the value ----------
@@ -165,9 +164,9 @@ def test_result_says_what_was_asked_and_how_many_values_there_were():
 @pytest.mark.parametrize("keep", [30, 31, 500])
 def test_keep_at_or_above_the_number_of_values_merges_nothing(keep):
     wf = waterfall.contribution_steps(_result(), dimension="city", keep=keep)
-    res = wf["steps"][-1]
     assert len(_plain(wf["steps"])) == 30
-    assert res["others"] == 0 and res.get("merged") == []
+    assert [s for s in wf["steps"] if s.get("residual")] == []   # no other/residual step (22:06 ruling)
+    assert len(wf["steps"]) == 30
 
 
 def test_merged_values_of_a_rate_cut_are_listed_too():

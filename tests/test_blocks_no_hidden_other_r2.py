@@ -185,7 +185,7 @@ def test_sixty_members_without_keep_are_all_kept():
     wf = waterfall.contribution_steps(_additive(values), dimension="d")
     assert len(_plain(wf["steps"])) == 60
     assert wf["n_members"] == 60 and wf["keep"] is None
-    assert wf["steps"][-1]["others"] == 0 and wf["steps"][-1].get("merged") == []
+    assert [s for s in wf["steps"] if s.get("residual")] == []   # no other/residual step (22:06 ruling)
 
 
 def test_sixty_stores_in_a_workspace_without_keep_are_all_kept(tmp_path):
@@ -193,19 +193,17 @@ def test_sixty_stores_in_a_workspace_without_keep_are_all_kept(tmp_path):
     ws = Workspace(write_ws(tmp_path, df, explored=False))
     out = waterfall.waterfalls_for_dimensions(ws, "amount", BASE, CUR, {}, ["city"])
     assert len(_plain(out[0]["steps"])) == 60
-    assert out[0]["steps"][-1].get("merged") == []
+    assert [s for s in out[0]["steps"] if s.get("residual")] == []   # no other/residual step (22:06 ruling)
 
 
 # ---------- keep at or above the member count: nothing is merged and nothing is double counted ----------
 
 @pytest.mark.parametrize("keep", [5, 6, 100])
-def test_keep_at_or_above_the_count_leaves_the_other_step_with_nothing_in_it(keep):
+def test_keep_at_or_above_the_count_has_no_other_step_and_nothing_double_counted(keep):
     values = [9.0, 8.0, 7.0, 6.0, 5.0]
     wf = waterfall.contribution_steps(_additive(values), dimension="d", keep=keep)
     plain = _plain(wf["steps"])
     assert sorted(s["label_key"] for s in plain) == [f"k{i:02d}" for i in range(5)]
-    res = [s for s in wf["steps"] if s.get("residual")]
-    assert len(res) == 1
-    assert res[0]["others"] == 0 and res[0]["keys"] == [] and res[0].get("merged") == []
-    assert res[0]["value"] == 0.0
+    assert [s for s in wf["steps"] if s.get("residual")] == []   # 22:06 ruling: no other/residual step at all
+    assert len(wf["steps"]) == 5
     assert math.fsum(s["value"] for s in wf["steps"]) == pytest.approx(sum(values))
