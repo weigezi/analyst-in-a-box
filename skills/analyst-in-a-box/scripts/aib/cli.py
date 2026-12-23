@@ -255,6 +255,10 @@ def cmd_calc(a):
             params["relative"] = None
     if a.kind == "multiply":
         params["method"] = getattr(a, "method", None)
+    if a.kind == "reconcile":
+        # No hidden defaults: calc names a missing --basis / --target; values stay strings so calc words the errors.
+        params.update(basis=a.basis, target=a.target, tolerance_abs=a.tolerance_abs,
+                      tolerance_rel=a.tolerance_rel, scan=a.scan)
     try:
         rows = calc._load_table(a.input)
         result = calc.run_kind(a.kind, rows, **params)
@@ -440,6 +444,7 @@ def _main(argv):
         ("pvm", "price-volume-mix"),
         ("second-order", "second-order across time or sides"),
         ("growth", "growth accounting"),
+        ("reconcile", "set a yoy / period-over-period figure against a stated target (numbers only)"),
     ):
         sp = calc_sub.add_parser(kind, help=help_text)
         sp.add_argument("--input", required=True, help="CSV file or JSON list of row objects")
@@ -456,6 +461,16 @@ def _main(argv):
             # No default: missing or unknown --method is a Chinese format error (exit 2) from calc.
             sp.add_argument("--method", default=None,
                             help="auto | lmdi | shapley (required; no silent default; auto is resolved by ops: lmdi if every factor is positive, else shapley)")
+        if kind == "reconcile":
+            # All Not argparse-required: calc reports a missing or unknown value as a fixed Chinese sentence (exit 2).
+            sp.add_argument("--basis", default=None,
+                            help="yoy_rate | yoy_diff | pop_rate | pop_diff (required; says what 'computed' is)")
+            sp.add_argument("--target", default=None,
+                            help="the value to reconcile against, same unit as computed (rate as a fraction, 0.05 = 5%%); required unless --scan")
+            sp.add_argument("--tolerance-abs", default=None, help="caller's tolerance on abs(gap); omit for none")
+            sp.add_argument("--tolerance-rel", default=None, help="caller's tolerance on abs(relative_gap); omit for none")
+            sp.add_argument("--scan", action="store_true",
+                            help="also reconcile each row on its own against its 目标值 cell")
         sp.set_defaults(fn=cmd_calc)
         sp.error = _calc_error.__get__(sp)
     calc_p.error = _calc_error.__get__(calc_p)

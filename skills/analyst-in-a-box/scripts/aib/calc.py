@@ -725,6 +725,183 @@ def growth(rows: list[dict]) -> dict:
     return out
 
 
+# --- reconcile: set a computed comparison against a target the caller states -----
+# Only numbers. No verdict word anywhere: with a tolerance given by the caller the result carries
+# `within_tolerance` (pure arithmetic: abs(gap) <= tolerance, or abs(relative_gap) <= tolerance);
+# without one it carries the gap and stops.
+
+# Every output name is in this one block (rename = change a value here). Tests and docs read it too.
+RECONCILE_FIELDS = {
+    "basis": "computed_basis",        # what `computed` is: yoy_rate | yoy_diff | pop_rate | pop_diff
+    "base": "base",                   # base-period value (sum of 基期 over the rows)
+    "current": "current",             # current-period value (sum of 当期 over the rows)
+    "computed": "computed",           # rate: (current - base) / base ; diff: current - base
+    "target": "target",               # the value the caller states
+    "gap": "gap",                     # computed - target  (positive: computed is above the target)
+    "relative_gap": "relative_gap",   # gap / target  (null with a reason when target is 0)
+    "tolerance": "tolerance",         # the caller's tolerance, null when none was given
+    "tolerance_kind": "tolerance_kind",  # absolute: compare abs(gap) | relative_gap: compare abs(relative_gap)
+    "within_tolerance": "within_tolerance",  # null when no tolerance was given or the compared number is undefined
+    "reasons": "undefined_reasons",   # {output name: fixed Chinese sentence} for each null that is "undefined"
+    "rows_used": "rows_used",         # number of data rows read
+    "rows": "rows",                   # scan only: one entry per input row, same names as above plus row / label
+    "row": "row",                     # 1-based data row number (header not counted)
+    "label": "label",                 # the optional 标识 cell of that row
+    "beyond": "beyond_tolerance_rows",  # scan with a tolerance: row numbers whose within_tolerance is false
+    "unchecked": "unchecked_rows",    # scan with a tolerance: row numbers whose within_tolerance is null (undefined)
+}
+
+RECONCILE_BASES = ("yoy_rate", "yoy_diff", "pop_rate", "pop_diff")
+RECONCILE_COLS = ("基期", "当期")
+RECONCILE_TARGET_COL = "目标值"   # optional; read only with scan, then every row needs it
+RECONCILE_LABEL_COL = "标识"      # optional; echoed as label
+TOL_ABSOLUTE = "absolute"
+TOL_RELATIVE = "relative_gap"
+
+_R_BASE_ZERO = "基期为 0，变化率没有值"
+_R_NO_TARGET = "没给目标值"
+_R_NO_COMPUTED = "算出值没有值"
+_R_TARGET_ZERO = "目标值为 0，相对差没有值"
+_R_GAP_NONE_TOL = "差没有值，无法和容差比较"
+_R_RGAP_NONE_TOL = "相对差没有值，无法按相对容差比较"
+
+
+def _param_number(v: Any, name: str) -> float:
+    if isinstance(v, bool) or v is None:
+        raise CalcFormatError(f"参数 {name} 不是数字：{v}")
+    if isinstance(v, (int, float)):
+        num = float(v)
+        s = str(v)
+    else:
+        s = str(v).strip()
+        try:
+            num = float(s)
+        except ValueError as exc:
+            raise CalcFormatError(f"参数 {name} 不是数字：{s}") from exc
+    if not math.isfinite(num):
+        raise CalcFormatError(f"参数 {name} 不是数字：{s}")
+    return num
+
+
+def _reconcile_one(base: float, cur: float, target: float | None, basis: str,
+                   tol: float | None, tol_kind: str | None) -> dict:
+    """Numbers for one base/current pair. Keys are logical names (RECONCILE_FIELDS keys); reasons keyed the same way."""
+    reasons: dict[str, str] = {}
+    if basis.endswith("_diff"):
+        computed = cur - base
+    elif base == 0:
+        computed = None
+        reasons["computed"] = _R_BASE_ZERO
+    else:
+        computed = (cur - base) / base
+
+    gap = None
+    if target is None:
+        reasons["gap"] = f"{_R_NO_TARGET}，差没有值"
+    elif computed is None:
+        reasons["gap"] = f"{_R_NO_COMPUTED}，差没有值"
+    else:
+        gap = computed - target
+
+    rel = None
+    if target is None:
+        reasons["relative_gap"] = f"{_R_NO_TARGET}，相对差没有值"
+    elif computed is None:
+        reasons["relative_gap"] = f"{_R_NO_COMPUTED}，相对差没有值"
+    elif target == 0:
+        reasons["relative_gap"] = _R_TARGET_ZERO
+    else:
+        rel = gap / target
+
+    within = None
+    if tol is not None:
+        if tol_kind == TOL_ABSOLUTE:
+            if gap is None:
+                reasons["within_tolerance"] = _R_GAP_NONE_TOL
+            else:
+                within = abs(gap) <= tol
+        else:
+            if rel is None:
+                reasons["within_tolerance"] = _R_RGAP_NONE_TOL
+            else:
+                within = abs(rel) <= tol
+    return {"base": base, "current": cur, "computed": computed, "target": target,
+            "gap": gap, "relative_gap": rel, "within_tolerance": within, "reasons": reasons}
+
+
+def _named(values: dict, keys: Iterable[str]) -> dict:
+    F = RECONCILE_FIELDS
+    out = {}
+    for k in keys:
+        if k == "reasons":
+            out[F["reasons"]] = {F[rk]: msg for rk, msg in values["reasons"].items()}
+        else:
+            out[F[k]] = values[k]
+    return out
+
+
+def reconcile(rows: list[dict], *, basis: str | None = None, target: Any = None,
+              tolerance_abs: Any = None, tolerance_rel: Any = None, scan: bool = False) -> dict:
+    """Set a period comparison against a target the caller states; return raw numbers, no verdict.
+
+    Rows need 基期 and 当期. The aggregate uses the sums over all rows. With `scan`, every row is
+    also reconciled on its own against its 目标值 cell (the column is optional; if present it must be filled).
+    """
+    F = RECONCILE_FIELDS
+    if basis is None:
+        raise CalcFormatError("缺少必填参数：basis")
+    if basis not in RECONCILE_BASES:
+        raise CalcFormatError(_unknown_value_msg("basis", basis, RECONCILE_BASES))
+    if tolerance_abs is not None and tolerance_rel is not None:
+        raise CalcFormatError("--tolerance-abs 和 --tolerance-rel 只能给一个")
+    if target is None and not scan:
+        raise CalcFormatError("缺少必填参数：target")
+    target_v = None if target is None else _param_number(target, "target")
+    tol, tol_kind = None, None
+    for name, val, kind in (("tolerance-abs", tolerance_abs, TOL_ABSOLUTE), ("tolerance-rel", tolerance_rel, TOL_RELATIVE)):
+        if val is not None:
+            tol = _param_number(val, name)
+            if tol < 0:
+                raise CalcFormatError(f"参数 {name} 不能为负：{val}")
+            tol_kind = kind
+
+    _require_columns(rows, RECONCILE_COLS)
+    has_target_col = any(RECONCILE_TARGET_COL in r for r in rows)
+    parsed = _validate_rows(rows, RECONCILE_COLS, RECONCILE_COLS)
+    row_targets: list[float | None] = [None] * len(parsed)
+    if scan and has_target_col:
+        row_targets = [_parse_number(r.get(RECONCILE_TARGET_COL), row_index=i, column=RECONCILE_TARGET_COL)
+                       for i, r in enumerate(parsed, start=1)]
+
+    agg = _reconcile_one(math.fsum(r["基期"] for r in parsed), math.fsum(r["当期"] for r in parsed),
+                         target_v, basis, tol, tol_kind)
+    out = {F["basis"]: basis}
+    out.update(_named(agg, ("base", "current", "computed", "target", "gap", "relative_gap")))
+    out[F["tolerance"]] = tol
+    out[F["tolerance_kind"]] = tol_kind
+    out.update(_named(agg, ("within_tolerance", "reasons")))
+    out[F["rows_used"]] = len(parsed)
+    if scan:
+        entries = []
+        for i, (r, t) in enumerate(zip(parsed, row_targets), start=1):
+            v = _reconcile_one(r["基期"], r["当期"], t, basis, tol, tol_kind)
+            label = r.get(RECONCILE_LABEL_COL)
+            v["row"] = i
+            v["label"] = None if _is_blank(label) else label
+            entries.append(_named(v, ("row", "label", "base", "current", "computed", "target", "gap",
+                                      "relative_gap", "within_tolerance", "reasons")) | {"_w": v["within_tolerance"]})
+        beyond = unchecked = None
+        if tol is not None:
+            beyond = [e[F["row"]] for e in entries if e["_w"] is False]
+            unchecked = [e[F["row"]] for e in entries if e["_w"] is None]
+        for e in entries:
+            del e["_w"]
+        out[F["rows"]] = entries
+        out[F["beyond"]] = beyond
+        out[F["unchecked"]] = unchecked
+    return out
+
+
 # --- CLI helpers -------------------------------------------------------------
 
 KIND_FUNCS = {
@@ -734,6 +911,7 @@ KIND_FUNCS = {
     "pvm": "pvm",
     "second-order": "second_order",
     "growth": "growth",
+    "reconcile": "reconcile",
 }
 
 
@@ -757,6 +935,12 @@ def run_kind(kind: str, rows: list[dict], **params) -> dict:
         return second_order(rows)
     if kind == "growth":
         return growth(rows)
+    if kind == "reconcile":
+        return reconcile(
+            rows, basis=params.get("basis"), target=params.get("target"),
+            tolerance_abs=params.get("tolerance_abs"), tolerance_rel=params.get("tolerance_rel"),
+            scan=bool(params.get("scan")),
+        )
     raise CalcFormatError(f"计算类型 值不认识：{kind}，可选：" + "、".join(KIND_FUNCS))
 
 

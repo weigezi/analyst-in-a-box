@@ -21,7 +21,7 @@ import pytest
 from aib import calc
 from aib.calc import CalcFormatError
 
-KINDS_TEXT = "add、ratio、multiply、pvm、second-order、growth"
+KINDS_TEXT = "add、ratio、multiply、pvm、second-order、growth、reconcile"
 
 
 def _call(fn):
