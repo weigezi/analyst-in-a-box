@@ -135,6 +135,11 @@ _KNOWN_UNITS = ("ratio", "count", "currency")
 _SCALE_LIMIT = sys.float_info.max / 4
 
 
+def _word(value: float) -> str:
+    """A NaN or an infinity as plain text (strict JSON has no such number): 'NaN', 'Infinity', '-Infinity'."""
+    return "NaN" if math.isnan(value) else "Infinity" if value > 0 else "-Infinity"
+
+
 def _check_unit(unit) -> None:
     """None, or any text with something in it. 'ratio', 'count' and 'currency' have their own number formats; any
     other text is the AI's own unit and is printed as written. Not text (a number, list, dict, bool) or only
@@ -335,12 +340,14 @@ def render_daily_svg(series, *, title, unit=None, lang="zh", label_days=None):
       number is the one drawn; each earlier finite row is listed in ``overwritten`` with its value and the
       ``kept_value``. An empty row (value None) never replaces a real value; it is listed in ``empty_rows``.
     - A NaN or inf value is never drawn or written into the svg; it is listed in ``non_finite`` with the value
-      as text ('nan', 'inf', '-inf').
+      as text ('NaN', 'Infinity', '-Infinity').
     - A finite value too large to scale (its size is more than a quarter of the biggest float, about 4.5e307)
       is not drawn either, because the range of the chart would overflow to inf and the svg would hold nan.
       It is listed row by row in ``scale_overflow`` with its value as text, in the same way as ``non_finite``;
       the rule looks at the row's own number only, so no number is picked among the others.
-    - Rows on an unknown series are listed in full in ``unknown_rows`` (``unknown_series`` has the names).
+    - Rows on an unknown series are listed in full in ``unknown_rows`` (``unknown_series`` has the names). A
+      NaN or inf value in them is written as the same text as in ``non_finite``, so the whole result is strict JSON
+      (json.dumps(result, allow_nan=False) works).
     - Every input row is in exactly one place, so
       len(series) == drawn_count + len(overwritten) + len(empty_rows) + len(non_finite) + len(scale_overflow)
       + len(unknown_rows).
@@ -383,7 +390,8 @@ def render_daily_svg(series, *, title, unit=None, lang="zh", label_days=None):
         if name not in ("current", "base") or not isinstance(name, str):
             if str(name) not in unknown_series:
                 unknown_series.append(str(name))
-            unknown_rows.append({"day": day, "series": str(name), "value": row["value"]})
+            shown = _word(value) if value is not None and not math.isfinite(value) else row["value"]
+            unknown_rows.append({"day": day, "series": str(name), "value": shown})
             continue
         key = (day, name)
         key_count[key] = key_count.get(key, 0) + 1
@@ -392,7 +400,7 @@ def render_daily_svg(series, *, title, unit=None, lang="zh", label_days=None):
         if value is None:
             empty_rows.append({"day": day, "series": name})
         elif not math.isfinite(value):
-            non_finite.append({"day": day, "series": name, "value": str(value)})
+            non_finite.append({"day": day, "series": name, "value": _word(value)})
         elif abs(value) > _SCALE_LIMIT:
             scale_overflow.append({"day": day, "series": name, "value": str(value)})
         else:
