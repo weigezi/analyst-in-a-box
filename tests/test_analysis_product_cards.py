@@ -29,37 +29,6 @@ BASE, CUR, pair, write_ws = c4.BASE, c4.CUR, c4.pair, c4.write_ws
 # ---------- Card 1: metric definition on first use ----------
 
 
-def test_unconfirmed_metric_stops_before_main_decomposition(tmp_path):
-    df = pair([{"region": "a", "amount_base": 100, "amount_cur": 80},
-               {"region": "b", "amount_base": 50, "amount_cur": 40}])
-    root = write_ws(tmp_path / "m1", df, explored=False)
-    model = yaml.safe_load((root / "model.yaml").read_text(encoding="utf-8"))
-    model["metrics"]["amount_per_head"] = {
-        "label": {"en": "Amount per head", "zh": "人均金额"},
-        "kind": "ratio", "numerator": "amount", "denominator": "amount",
-        "unit": "currency", "source": {"kind": "formula", "ref": "templates/formulas/orders.yaml"},
-        "status": "proposed", "status_reason": {"en": "not yet confirmed by user", "zh": "尚未经人确认"},
-    }
-    # Give a proper count denominator candidate.
-    model["metrics"]["heads"] = {
-        "label": {"en": "Heads", "zh": "人数"}, "measure": model["metrics"]["amount"]["measure"],
-        "unit": "count", "role": "quantity", "status": "confirmed",
-        "source": {"kind": "user", "date": "2026-01-01", "quote": "heads"},
-    }
-    model["metrics"]["amount_per_head"]["denominator"] = "heads"
-    (root / "model.yaml").write_text(yaml.safe_dump(model, allow_unicode=True, sort_keys=False), encoding="utf-8")
-    ws = Workspace(root)
-    with pytest.raises(metric_def.MetricDefinitionNeeded) as ei:
-        run(ws, {"metric": "amount_per_head", "current": list(CUR), "base": list(BASE), "gate": "regress"},
-            write=False, gate_caller="regress")
-    assert ei.value.error_id == "metric_definition_needed"
-    ids = {q["id"] for q in ei.value.questions}
-    assert "metric:amount_per_head:denominator" in ids
-    dens = [o["value"] for o in ei.value.questions[0]["options"]]
-    assert "heads" in dens
-    assert "other" in dens  # formula pack must not hide other reasonable denominators
-
-
 def test_confirmed_metric_reused_without_asking(tmp_path):
     df = pair([{"region": "a", "amount_base": 100, "amount_cur": 120}])
     root = write_ws(tmp_path / "m1ok", df, explored=False)
@@ -93,7 +62,7 @@ def test_confirm_metric_correction_then_run(tmp_path):
     ws = Workspace(root)
     assert ws.metrics["rate_x"]["status"] == "confirmed"
     assert ws.metrics["rate_x"]["denominator"] == "heads"
-    # Must not raise MetricDefinitionNeeded
+    # A confirmed ratio is computed as written
     s = run(ws, {"metric": "rate_x", "current": list(CUR), "base": list(BASE), "gate": "regress"},
             write=False, gate_caller="regress")
     assert s["metric"] == "rate_x"

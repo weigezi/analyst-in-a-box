@@ -1,4 +1,4 @@
-"""E2 hypothesis card: definition hash, data fingerprint, and run gate (onboarding / 入职)."""
+"""E2 hypothesis card: definition hash and data fingerprint, as evidence only (onboarding / 入职)."""
 
 from __future__ import annotations
 
@@ -13,14 +13,6 @@ import pandas as pd
 from .workspace import Workspace
 
 _CARD_STRIP_KEYS = frozenset({"source", "status", "approved_at", "pack_promoted"})
-
-
-class CardNotApproved(ValueError):
-    error_id = "card_not_approved"
-
-    def __init__(self, reasons: list[str], *, message: str | None = None):
-        self.reasons = list(reasons)
-        super().__init__(message or f"error: {self.error_id}: {', '.join(self.reasons)}")
 
 
 def _strip_for_definition(obj: Any) -> Any:
@@ -54,16 +46,6 @@ def card_definition_payload(model: dict) -> dict:
         "suggested": industry.get("suggested"),
         "template": industry.get("template"),
     }
-    route_col = None
-    for col, meta in (model.get("dimension_fields") or {}).items():
-        if col == "route" or (isinstance(meta, dict) and meta.get("route_hint")):
-            route_col = col
-            break
-    if route_col is None:
-        geo = (model.get("families") or {}).get("geography") or {}
-        cols = geo.get("columns") or []
-        if cols:
-            route_col = cols[0]
     payload = {
         "purpose": _strip_for_definition(model.get("purpose")),
         "process": _strip_for_definition(model.get("process")),
@@ -71,7 +53,6 @@ def card_definition_payload(model: dict) -> dict:
         "industry_prior": ind_prior,
         "families": _strip_for_definition(model.get("families")),
         "decompositions": _strip_for_definition(model.get("decompositions")),
-        "route": route_col,
         "most_uncertain": most_uncertain_items(model, limit=3),
         "premortem": _strip_for_definition(model.get("premortem")),
         "relations": _strip_for_definition(model.get("relations")),
@@ -119,18 +100,27 @@ def _main_source_name(ws: Workspace) -> str | None:
     return next(iter(specs), None) if specs else None
 
 
-def data_fingerprint(ws: Workspace) -> dict:
+def data_fingerprint(ws: Workspace, baseline: dict | None = None) -> dict:
+    """Evidence about the main table: column hash, data hash and row count. Given a baseline (a mapping that may
+    hold columns_hash and data_hash), also says whether each hash differs from it: True or False, or None when
+    there is nothing to compare. Nothing is stopped or ruled on here."""
     name = _main_source_name(ws)
     if not name:
-        return {"columns_hash": None, "data_hash": None, "row_count": 0}
-    spec = ws.project["sources"][name]
-    path = ws.root / spec.get("path", "")
-    df = ws.sources.frame(name)
-    cols = [{"name": str(c), "dtype": str(df[c].dtype)} for c in df.columns]
-    col_payload = json.dumps(cols, ensure_ascii=False, sort_keys=True)
-    columns_hash = hashlib.sha256(col_payload.encode("utf-8")).hexdigest()[:12]
-    data_hash = hashlib.sha256(path.read_bytes()).hexdigest()[:12] if path.is_file() else None
-    return {"columns_hash": columns_hash, "data_hash": data_hash, "row_count": int(len(df))}
+        fp = {"columns_hash": None, "data_hash": None, "row_count": 0}
+    else:
+        spec = ws.project["sources"][name]
+        path = ws.root / spec.get("path", "")
+        df = ws.sources.frame(name)
+        cols = [{"name": str(c), "dtype": str(df[c].dtype)} for c in df.columns]
+        col_payload = json.dumps(cols, ensure_ascii=False, sort_keys=True)
+        columns_hash = hashlib.sha256(col_payload.encode("utf-8")).hexdigest()[:12]
+        data_hash = hashlib.sha256(path.read_bytes()).hexdigest()[:12] if path.is_file() else None
+        fp = {"columns_hash": columns_hash, "data_hash": data_hash, "row_count": int(len(df))}
+    base = baseline or {}
+    for key in ("columns", "data"):
+        old, new = base.get(f"{key}_hash"), fp[f"{key}_hash"]
+        fp[f"{key}_changed"] = None if old is None or new is None else old != new
+    return fp
 
 
 def workspace_explored(ws: Workspace) -> bool:
@@ -138,69 +128,6 @@ def workspace_explored(ws: Workspace) -> bool:
         return True
     onboard = (ws.project.get("onboarding") or {})
     return bool(onboard.get("E1_exploration"))
-
-
-def check_card_gate(
-    ws: Workspace,
-    config: dict,
-    *,
-    gate_caller: str | None = None,
-) -> dict:
-    """Return card block for record.json; raise CardNotApproved when the gate blocks."""
-    if not workspace_explored(ws):
-        return {
-            "state": "absent",
-            "reason": "no exploration",
-            "approved_at": None,
-            "card_hash": None,
-            "data_changed_since_approval": False,
-            "exempt_reason": None,
-        }
-
-    if config.get("gate") == "regress":
-        if gate_caller != "regress":
-            raise CardNotApproved(
-                ["regress_gate_requires_regress_command"],
-                message="error: card_not_approved: gate=regress is only allowed from evolve.regress",
-            )
-        fp = data_fingerprint(ws)
-        approval = ws.model.get("card_approval") or {}
-        return {
-            "state": "exempt",
-            "approved_at": approval.get("approved_at"),
-            "card_hash": approval.get("card_hash"),
-            "data_changed_since_approval": bool(
-                approval and fp.get("data_hash") and approval.get("data_hash") != fp["data_hash"]
-            ),
-            "exempt_reason": "regress",
-        }
-
-    fp = data_fingerprint(ws)
-    cur_hash = card_hash(ws.model)
-    approval = ws.model.get("card_approval")
-    reasons: list[str] = []
-    if not approval or not approval.get("approved_at"):
-        reasons.append("not_approved")
-    else:
-        if approval.get("card_hash") != cur_hash:
-            reasons.append("definitions_changed")
-        if approval.get("columns_hash") != fp.get("columns_hash"):
-            reasons.append("columns_changed")
-
-    data_changed = False
-    if approval and fp.get("data_hash") and approval.get("data_hash") != fp["data_hash"]:
-        data_changed = True
-
-    if reasons:
-        raise CardNotApproved(reasons)
-
-    return {
-        "state": "approved",
-        "approved_at": approval.get("approved_at"),
-        "card_hash": cur_hash,
-        "data_changed_since_approval": data_changed,
-        "exempt_reason": None,
-    }
 
 
 def card_footer_line(card: dict, lang: str) -> str | None:
@@ -265,11 +192,3 @@ def append_suggestion_match_footer(lines: list[str], ws: Workspace | Path | str 
     line = suggestion_match_footer_line(ws, lang)
     if line:
         lines.append(line)
-
-
-def card_not_approved_message(reasons: list[str], lang: str) -> str:
-    zh = lang == "zh"
-    reason_text = ", ".join(reasons)
-    if zh:
-        return f"假设卡尚未通过 E2 方向确认（{reason_text}）。请先运行 confirm-card，再执行 run。"
-    return f"The hypothesis card is not approved for E2 direction ({reason_text}). Run confirm-card before run."

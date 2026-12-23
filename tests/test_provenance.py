@@ -174,10 +174,11 @@ def test_check_lists_user_without_quote_in_provenance(tmp_path):
     (ws / "rules.yaml").write_text(yaml.safe_dump(rules), encoding="utf-8")
     from aib import validate
     out = validate.check(Workspace(ws))
-    assert out.get("provenance")
-    assert any("single_point_min_share" in x for x in out["provenance"])
-    # provenance alone does not make problems fail
+    assert out["provenance"]["by_kind"]["user"]["without_quote"] >= 1
+    assert any("single_point_min_share" in x for x in out["provenance"]["without_quote"])
+    # provenance is evidence only: it never becomes a problem
     assert isinstance(out.get("problems"), list)
+    assert not any("single_point_min_share" in x for x in out["problems"])
 
 
 # ----- refuse inferred as definition -----
