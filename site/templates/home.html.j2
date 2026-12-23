@@ -201,8 +201,6 @@
     <tr><td>{% if zh %}出报告{% else %}Report{% endif %}</td><td>{% if zh %}写 Markdown 报告和离线 HTML 报告，交付前跑自检，结论沉淀进工作目录。{% else %}Write a Markdown report and an offline HTML report, run the pre-delivery checks, and store the conclusion in the workspace.{% endif %}</td></tr>
   </tbody></table></div>
 
-  <h3>{{ "结构层和案例层" if zh else "Structure layer and case layer" }}</h3>
-  <p>{% if zh %}每次运行都写一页离线 HTML 报告，分两层：案例层是这道题的结论、过程和每个数字的出处；结构层是工作目录里已沉淀的指标树、业务知识图、度量常识、纠正与回归，每道题复用。{% else %}Every run writes an offline HTML report in two layers: the case layer is this question’s conclusion, the process, and the source of each number; the structure layer is the metric tree, business knowledge graph, measure rules, corrections and regression checks already stored in the workspace, reused by every question.{% endif %}</p>
   <h3>{{ "三档检查，和 7 项数据体检分开" if zh else "Three tiers of checks, apart from the seven data-health checks" }}</h3>
   <div class="scroll"><table class="d-table"><thead><tr><th>{{ "档位" if zh else "Tier" }}</th><th>{{ "项数" if zh else "Items" }}</th><th>{{ "查什么" if zh else "What is checked" }}</th><th>{{ "没过怎么办" if zh else "If it fails" }}</th></tr></thead>
   <tbody>
@@ -211,11 +209,7 @@
     <tr><td>{% if zh %}证据{% else %}Evidence{% endif %}</td><td>4</td><td>{% if zh %}解释质量：每个需要解释的地方有解释或已标记，外部事件已标明{% else %}Quality of the explanation: every place that needs an explanation has one or is flagged, and outside events are labelled{% endif %}</td><td>{% if zh %}仅供参考，不拦报告{% else %}Advisory only; the report is not blocked{% endif %}</td></tr>
   </tbody></table></div>
   <h3>{{ "度量常识" if zh else "Rules for measures" }}</h3>
-  <p>{% if zh %}每个度量记着能不能加总：可加、去重数、不可加三类。比率、单价、去重人数不能直接相加；「部分÷整体」型的比率不能超过 1。结构层页面上把这一栏叫「度量常识」。{% else %}Each measure records whether it can be added up: additive, a distinct count, or non-additive. Rates, unit prices and distinct counts cannot be added directly. A part-over-whole rate cannot exceed 1. The structure-layer page labels this column “measure common sense.”{% endif %}</p>
-  <h3>{{ "业务知识图谱" if zh else "Business knowledge graph" }}</h3>
-  <p>{% if zh %}对外总称「业务知识图谱」，由指标树和业务世界描述两部分组成。skill 生成一页能点开的知识图，点节点看出处、状态和推翻条件。{% else %}The public name is “business knowledge graph,” made of a metric tree and a business world description. The skill builds a page of the graph; opening a node shows its source, status and the condition that would overturn it.{% endif %}</p>
-  <h3>{{ "人的纠偏进入知识" if zh else "A correction becomes knowledge" }}</h3>
-  <p>{% if zh %}使用者纠正一次，脚本把它记成一条带日期的记录，出处写原话，同时写出一道回归题（一条小检查：重跑后，教过的东西是否还在）。把记录删掉，回归检查就不通过。纠正有 8 种：新增机制、事件、动作、别名，改优先级、改参数，确认，作废。{% else %}When the user makes a correction, the scripts store a dated record whose source is the user’s own words, and write a regression check (on a re-run, what it was taught is still there). Delete the record and the check fails. There are eight kinds of correction: add a mechanism, an event, an action or an alias; change a priority or a parameter; confirm; or retire.{% endif %}</p>
+  <p>{% if zh %}每个度量记着能不能加总：可加、去重数、不可加三类。比率、单价、去重人数不能直接相加；「部分÷整体」型的比率不能超过 1。{% else %}Each measure records whether it can be added up: additive, a distinct count, or non-additive. Rates, unit prices and distinct counts cannot be added directly. A part-over-whole rate cannot exceed 1.{% endif %}</p>
 </div></section>
 
 <section class="sec" id="s5"><div class="wrap">
