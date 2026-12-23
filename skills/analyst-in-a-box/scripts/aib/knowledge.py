@@ -6,7 +6,7 @@ Records live in `knowledge/records.jsonl` (append-only). Readable pages under
 Under the AI-leads / scripts-only-calculate principle:
 - `record()` registers what the caller gave verbatim with its source and status.
   It does NOT auto-confirm, default missing status, rewrite labels, or invent quotes.
-- `check_questions()` checks that each candidate question carries evidence
+- `check_questions()` checks that each proposed question carries evidence
   (in-workspace file/line refs or structured evidence fields such as sample_size,
   matched_rows, material) and reports any question lacking evidence. It does NOT
   decide whether to ask, what to ask, or rank, filter, or rewrite questions.
@@ -70,8 +70,8 @@ def _resolve_inside(workspace, rel) -> Path | None:
     try:
         root = Path(workspace).resolve()
         raw = Path(str(rel))
-        candidate = raw if raw.is_absolute() else (Path(workspace) / raw)
-        path = candidate.resolve()
+        target_path = raw if raw.is_absolute() else (Path(workspace) / raw)
+        path = target_path.resolve()
         if not path.is_relative_to(root):
             return None
         if not path.is_file():
