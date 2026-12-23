@@ -7,6 +7,7 @@
   propose   --workspace W --doc D (--quote Q --json E | --file P)   record causes an AI tool read in a document
   formation --workspace W                 where every part of the workspace came from
   check     <name> [...]                  closure / add-up evidence tools, or workspace problems
+  draw      --workspace W [--lang zh|en|both] [--out D]   render reports via aib.reportpage.draw
   correct   --workspace W --json C        record a correction and create its regression case
   regress   --workspace W                 replay every regression case
   docs      --workspace W                 rebuild the readable Markdown pages
@@ -175,6 +176,18 @@ def cmd_network(a):
     _out(netpage.write(Workspace(a.workspace), a.out, a.lang))
 
 
+def cmd_draw(a):
+    try:
+        from .reportpage import draw
+    except (ImportError, AttributeError) as exc:
+        _out({"files": [], "problems": [{"field": "reportpage.draw", "message": str(exc)}]})
+        return 2
+    out_path = Path(a.out) if a.out else None
+    res = draw(Path(a.workspace), lang=a.lang, out=out_path)
+    _out(res)
+    return 2 if res.get("problems") else 0
+
+
 def cmd_record_finding(a):
     spec = _load_json_or_yaml(a.file)
     try:
@@ -331,6 +344,11 @@ def _main(argv):
     p.add_argument("--from", dest="from_dir", required=True, help="run folder containing record.json")
     p.add_argument("--file", required=True, help="YAML/JSON with findings: [{observation, numbers, ...}]")
     p.set_defaults(fn=cmd_record_finding)
+    p = commands.add_parser("draw", help="render reports from workspace report_blocks via aib.reportpage.draw")
+    p.add_argument("--workspace", required=True)
+    p.add_argument("--lang", default="both", choices=["zh", "en", "both"])
+    p.add_argument("--out", help="optional output directory")
+    p.set_defaults(fn=cmd_draw)
     p = commands.add_parser("correct")
     p.add_argument("--workspace", required=True)
     p.add_argument("--json", required=True, help="a JSON/YAML file or string describing the correction")
