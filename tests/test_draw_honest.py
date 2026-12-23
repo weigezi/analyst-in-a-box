@@ -1,0 +1,511 @@
+"""draw: a reconciliation that does not match is written honestly.
+
+Rules pinned here (all names and numbers are made up):
+- the target, computed value and gap are copied as given; draw computes nothing;
+- a cause sentence is drawn only when its evidence exists in the workspace (the path,
+  and the field when one is named); otherwise not one word of the cause is drawn and the
+  report says the cause is not established;
+- without a tolerance there is no matched / not matched wording, only the gap;
+- the basis of the computed value is shown next to it;
+- a missing number is written as missing, a null number is written with the reason that
+  came with it, never as 0;
+- side-by-side figures: every pair of sets gets a basis line, or says it is not stated;
+- nothing here stops the report: gaps go to `problems`.
+"""
+
+from __future__ import annotations
+
+import html as _html
+import json
+import re
+from pathlib import Path
+
+import pytest
+
+from aib import reportpage
+
+LANGS = ("zh", "en")
+
+W = {
+    "zh": {
+        "sep": "；",
+        "target": "目标值",
+        "computed": "算出值",
+        "gap": "差值",
+        "tol": "容差",
+        "tol_none": "容差 未给出",
+        "within": "在容差内",
+        "yes": "是",
+        "no": "否",
+        "missing": "缺",
+        "none": "无",
+        "no_reason": "未附原因",
+        "unknown_cause": "原因未查明",
+        "basis": "口径",
+        "base": "基期值",
+        "current": "当期值",
+        "rel": "相对差",
+        "nobasis": "口径 缺",
+        "pair_missing": "这两套数的口径差别未说明",
+    },
+    "en": {
+        "sep": "; ",
+        "target": "Target",
+        "computed": "Computed",
+        "gap": "Gap",
+        "tol": "Tolerance",
+        "tol_none": "Tolerance not given",
+        "within": "within tolerance",
+        "yes": "yes",
+        "no": "no",
+        "missing": "missing",
+        "none": "none",
+        "no_reason": "no reason given",
+        "unknown_cause": "Cause not established",
+        "basis": "basis",
+        "base": "Base",
+        "current": "Current",
+        "rel": "Relative gap",
+        "nobasis": "basis missing",
+        "pair_missing": "Basis difference not stated",
+    },
+}
+
+CAUSE = {
+    "zh": "第三方退款统一记在次月，所以当期多出一块",
+    "en": "Refunds from the partner were booked in the next month, so this period is larger",
+}
+EVIDENCE_FILE = "calc/out.json"
+EVIDENCE_DATA = {"summary": {"rows": [{"name": "a", "v": 1}, {"name": "b", "v": 2}]}}
+
+
+def make_ws(tmp_path: Path, lang_blocks: dict, *, with_evidence: bool = True) -> Path:
+    ws = tmp_path / "ws"
+    ws.mkdir()
+    for lang, data in lang_blocks.items():
+        (ws / f"report_blocks.{lang}.json").write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+    if with_evidence:
+        (ws / "calc").mkdir()
+        (ws / EVIDENCE_FILE).write_text(json.dumps(EVIDENCE_DATA), encoding="utf-8")
+    return ws
+
+
+def blocks(lang: str, *, recon=None, sets=None) -> dict:
+    data = {"标题": "Demo" if lang == "en" else "示例", "章节": [{"小标题": "S", "正文": "body"}]}
+    if recon is not None:
+        data["对账"] = recon
+    if sets is not None:
+        data["并排数"] = sets
+    return data
+
+
+def run(tmp_path: Path, make, *, with_evidence: bool = True):
+    """make(lang) -> report blocks for that language. Returns (md, html, problems) per language."""
+    ws = make_ws(tmp_path, {lang: make(lang) for lang in LANGS}, with_evidence=with_evidence)
+    out = tmp_path / "out"
+    result = reportpage.draw(ws, "both", out)
+    got = {}
+    for lang in LANGS:
+        md = (out / f"report.{lang}.md").read_text(encoding="utf-8")
+        page = (out / f"report.{lang}.html").read_text(encoding="utf-8")
+        got[lang] = (md, page, [p for p in result["problems"] if p["lang"] == lang])
+    return got, result, out
+
+
+def line_with(md: str, text: str) -> str:
+    lines = [x for x in md.split("\n") if text in x]
+    assert lines, f"no line with {text!r}"
+    return lines[0]
+
+
+def page_text(page: str) -> str:
+    return _html.unescape(re.sub(r"<[^>]+>", "", page))
+
+
+def item(label="总额对账", **kw) -> dict:
+    row = {"核对项": label, "目标值": 435, "算出值": 446.44, "差值": 11.44, "算出值口径": "yoy_rate"}
+    row.update(kw)
+    return {k: v for k, v in row.items() if v is not ...}
+
+
+def expected_line(lang: str, label: str, parts: list[str]) -> str:
+    head = f"- **{label}**：" if lang == "zh" else f"- **{label}**: "
+    return head + W[lang]["sep"].join(parts)
+
+
+def base_parts(lang: str, *, target="435", computed="446.44", basis="yoy_rate", gap="11.44") -> list[str]:
+    w = W[lang]
+    if lang == "zh":
+        return [f"{w['target']} {target}", f"{w['computed']} {computed}（{w['basis']}：{basis}）", f"{w['gap']} {gap}"]
+    return [f"{w['target']} {target}", f"{w['computed']} {computed} ({w['basis']}: {basis})", f"{w['gap']} {gap}"]
+
+
+def both_forms(lang: str, line: str, md: str, page: str) -> None:
+    assert line in md.split("\n"), line
+    plain = line[2:].replace("**", "")
+    assert plain in page_text(page), plain
+
+
+# ---------- reconciliation: numbers as given ----------
+
+@pytest.mark.parametrize("lang", LANGS)
+def test_unmatched_numbers_are_copied_and_cause_is_not_established(tmp_path, lang):
+    got, result, _out = run(tmp_path, lambda l: blocks(l, recon=[item()]))
+    md, page, problems = got[lang]
+    w = W[lang]
+    parts = base_parts(lang) + [w["tol_none"], w["unknown_cause"]]
+    both_forms(lang, expected_line(lang, "总额对账", parts), md, page)
+    assert problems == []
+
+
+@pytest.mark.parametrize("lang", LANGS)
+def test_draw_computes_nothing_the_gap_is_the_one_given(tmp_path, lang):
+    # target 10, computed 12, but the block says gap 5: the page shows 5 and does not fix it.
+    row = item("自相矛盾的一行", 目标值=10, 算出值=12, 差值=5)
+    got, *_ = run(tmp_path, lambda l: blocks(l, recon=[row]))
+    md, page, _p = got[lang]
+    parts = base_parts(lang, target="10", computed="12", gap="5") + [W[lang]["tol_none"], W[lang]["unknown_cause"]]
+    both_forms(lang, expected_line(lang, "自相矛盾的一行", parts), md, page)
+    assert "差值 2" not in md and "Gap 2" not in md
+
+
+# ---------- the cause: only with evidence that exists ----------
+
+def cause(lang, evidence):
+    return {"说明": CAUSE[lang], "证据": evidence}
+
+
+GOOD_EVIDENCE = [{"路径": EVIDENCE_FILE, "字段": "summary.rows[1].v"}]
+
+
+@pytest.mark.parametrize("lang", LANGS)
+def test_cause_with_existing_evidence_is_drawn_with_its_evidence(tmp_path, lang):
+    got, *_ = run(tmp_path, lambda l: blocks(l, recon=[item(原因=cause(l, GOOD_EVIDENCE))]))
+    md, page, problems = got[lang]
+    w = W[lang]
+    if lang == "zh":
+        tail = f"原因：{CAUSE[lang]}（证据：{EVIDENCE_FILE}，字段 summary.rows[1].v）"
+    else:
+        tail = f"Cause: {CAUSE[lang]} (evidence: {EVIDENCE_FILE}, field summary.rows[1].v)"
+    parts = base_parts(lang) + [w["tol_none"], tail]
+    both_forms(lang, expected_line(lang, "总额对账", parts), md, page)
+    assert w["unknown_cause"] not in md
+    assert problems == []
+
+
+@pytest.mark.parametrize("lang", LANGS)
+def test_file_only_evidence_is_enough_when_no_field_is_named(tmp_path, lang):
+    got, *_ = run(tmp_path, lambda l: blocks(l, recon=[item(原因=cause(l, [{"路径": EVIDENCE_FILE}]))]))
+    md, page, problems = got[lang]
+    assert CAUSE[lang] in md and CAUSE[lang] in page_text(page)
+    assert problems == []
+
+
+def bad_causes(lang):
+    return {
+        "no_evidence_key": {"说明": CAUSE[lang]},
+        "empty_evidence": {"说明": CAUSE[lang], "证据": []},
+        "file_missing": {"说明": CAUSE[lang], "证据": [{"路径": "calc/not_there.json"}]},
+        "field_missing": {"说明": CAUSE[lang], "证据": [{"路径": EVIDENCE_FILE, "字段": "summary.rows[5].v"}]},
+        "one_good_one_bad": {"说明": CAUSE[lang], "证据": GOOD_EVIDENCE + [{"路径": "calc/not_there.json"}]},
+        "outside_workspace": {"说明": CAUSE[lang], "证据": [{"路径": "../ws/" + EVIDENCE_FILE}]},
+        "cites_the_report_itself": {"说明": CAUSE[lang], "证据": [{"路径": "report_blocks.%s.json" % lang}]},
+        "blank_path": {"说明": CAUSE[lang], "证据": [{"路径": "  "}]},
+    }
+
+
+@pytest.mark.parametrize("lang", LANGS)
+@pytest.mark.parametrize(
+    "shape",
+    [
+        "no_evidence_key",
+        "empty_evidence",
+        "file_missing",
+        "field_missing",
+        "one_good_one_bad",
+        "outside_workspace",
+        "cites_the_report_itself",
+        "blank_path",
+    ],
+)
+def test_without_valid_evidence_no_word_of_the_cause_is_drawn(tmp_path, lang, shape):
+    got, result, out = run(tmp_path, lambda l: blocks(l, recon=[item(原因=bad_causes(l)[shape])]))
+    md, page, problems = got[lang]
+    parts = base_parts(lang) + [W[lang]["tol_none"], W[lang]["unknown_cause"]]
+    both_forms(lang, expected_line(lang, "总额对账", parts), md, page)
+    for text in (md, page, page_text(page)):
+        assert CAUSE[lang] not in text
+    # not even a piece of it: the first clause of the sentence
+    first = re.split(r"[，,]", CAUSE[lang])[0]
+    assert first not in md and first not in page_text(page)
+    assert problems and all(p["block"] == "对账[0]" for p in problems)
+    assert (out / f"report.{lang}.md").is_file()  # the report still comes out
+
+
+@pytest.mark.parametrize("lang", LANGS)
+def test_evidence_without_a_cause_text_says_not_established_and_cites_nothing(tmp_path, lang):
+    row = item(原因={"证据": GOOD_EVIDENCE})
+    got, *_ = run(tmp_path, lambda l: blocks(l, recon=[row]))
+    md, page, _p = got[lang]
+    parts = base_parts(lang) + [W[lang]["tol_none"], W[lang]["unknown_cause"]]
+    both_forms(lang, expected_line(lang, "总额对账", parts), md, page)
+    assert EVIDENCE_FILE not in md and EVIDENCE_FILE not in page_text(page)
+
+
+@pytest.mark.parametrize("lang", LANGS)
+def test_problem_names_the_evidence_that_does_not_exist(tmp_path, lang):
+    got, *_ = run(tmp_path, lambda l: blocks(l, recon=[item(原因=bad_causes(l)["file_missing"])]))
+    assert got[lang][2] == [
+        {"lang": lang, "file": f"report_blocks.{lang}.json", "block": "对账[0]", "field": "原因.证据[0].路径"}
+    ]
+    got, *_ = run(tmp_path / "b", lambda l: blocks(l, recon=[item(原因=bad_causes(l)["field_missing"])]))
+    assert got[lang][2] == [
+        {"lang": lang, "file": f"report_blocks.{lang}.json", "block": "对账[0]", "field": "原因.证据[0].字段"}
+    ]
+
+
+@pytest.mark.parametrize("lang", LANGS)
+def test_the_cause_text_is_not_leaked_as_an_extra_field(tmp_path, lang):
+    got, *_ = run(tmp_path, lambda l: blocks(l, recon=[item(原因=bad_causes(l)["no_evidence_key"], 备注="x")]))
+    md, page, _p = got[lang]
+    assert "备注=x" in md  # other fields are still shown as written
+    assert CAUSE[lang] not in md and CAUSE[lang] not in page_text(page)
+
+
+# ---------- missing and null numbers ----------
+
+@pytest.mark.parametrize("lang", LANGS)
+def test_only_one_of_the_three_numbers_is_given(tmp_path, lang):
+    row = {"核对项": "只给了目标", "目标值": 435}
+    got, result, _ = run(tmp_path, lambda l: blocks(l, recon=[row]))
+    md, page, problems = got[lang]
+    w = W[lang]
+    parts = [f"{w['target']} 435", f"{w['computed']} {w['missing']}", f"{w['gap']} {w['missing']}", w["tol_none"]]
+    both_forms(lang, expected_line(lang, "只给了目标", parts), md, page)
+    assert sorted(p["field"] for p in problems if p["block"] == "对账[0]") == sorted(["算出值", "差值", "算出值口径"])
+    # nothing was worked out from the one number that exists: 435 is the only number in the line
+    line = line_with(md, "只给了目标")
+    assert re.findall(r"\d+(?:\.\d+)?", line) == ["435"]
+
+
+@pytest.mark.parametrize("lang", LANGS)
+def test_computed_missing_is_not_computed_from_the_others(tmp_path, lang):
+    row = {"核对项": "缺算出值", "目标值": 100, "差值": 5, "算出值口径": "yoy_diff"}
+    got, *_ = run(tmp_path, lambda l: blocks(l, recon=[row]))
+    md, page, problems = got[lang]
+    assert f"{W[lang]['computed']} {W[lang]['missing']}" in md
+    assert "105" not in md and "105" not in page_text(page)
+    assert [p["field"] for p in problems] == ["算出值"]
+
+
+@pytest.mark.parametrize("lang", LANGS)
+def test_null_computed_copies_the_reason_and_is_never_zero(tmp_path, lang):
+    reasons = {"zh": "分母为 0，没有定义", "en": "the base is 0, so it is undefined"}
+    reason = reasons[lang]
+    got, *_ = run(tmp_path, lambda l: blocks(l, recon=[item("没算出来", 算出值=None, 差值=None, 算出值原因=reasons[l])]))
+    md, page, _p = got[lang]
+    w = W[lang]
+    line = line_with(md, "没算出来")
+    if lang == "zh":
+        assert f"{w['computed']} {w['none']}（{reason}）" in line
+    else:
+        assert f"{w['computed']} {w['none']} ({reason})" in line
+    assert f"{w['computed']} 0" not in line and f"{w['computed']} 0.0" not in line
+    assert reason in page_text(page)
+
+
+@pytest.mark.parametrize("lang", LANGS)
+def test_null_computed_without_a_reason_says_so_instead_of_zero(tmp_path, lang):
+    row = item("没算出来", 算出值=None, 差值=None)
+    got, *_ = run(tmp_path, lambda l: blocks(l, recon=[row]))
+    line = line_with(got[lang][0], "没算出来")
+    w = W[lang]
+    assert w["no_reason"] in line and f"{w['computed']} 0" not in line
+
+
+@pytest.mark.parametrize("lang", LANGS)
+def test_null_relative_gap_copies_the_reason_and_is_never_zero(tmp_path, lang):
+    reason = {"zh": "目标是 0，相对差没有定义", "en": "the target is 0, so a relative gap is undefined"}
+    got, *_ = run(tmp_path, lambda l: blocks(l, recon=[item("目标为零", 目标值=0, 相对差=None, 相对差原因=reason[l])]))
+    md, page, _p = got[lang]
+    line = line_with(md, "目标为零")
+    w = W[lang]
+    assert f"{w['rel']} {w['none']}" in line and reason[lang] in line
+    assert f"{w['rel']} 0" not in line
+    assert reason[lang] in page_text(page)
+
+
+@pytest.mark.parametrize("lang", LANGS)
+def test_base_current_and_relative_gap_are_shown_when_given(tmp_path, lang):
+    row = item("带基期", 基期值=100, 当期值=535, 相对差=0.0263)
+    got, *_ = run(tmp_path, lambda l: blocks(l, recon=[row]))
+    md, page, _p = got[lang]
+    w = W[lang]
+    line = line_with(md, "带基期")
+    for piece in (f"{w['base']} 100", f"{w['current']} 535", f"{w['rel']} 0.0263"):
+        assert piece in line and piece in page_text(page)
+
+
+# ---------- tolerance ----------
+
+TOLERANCE_WORDS = ["对上", "没对上", "在容差内", "within tolerance", "closed", "matched", "not matched", "match"]
+
+
+@pytest.mark.parametrize("lang", LANGS)
+@pytest.mark.parametrize("flag", [True, False, ...])
+def test_no_tolerance_means_no_verdict_only_the_gap(tmp_path, lang, flag):
+    row = item("无容差", 容差=None, 是否在容差内=flag)
+    got, *_ = run(tmp_path, lambda l: blocks(l, recon=[row]))
+    md, page, _p = got[lang]
+    line = line_with(md, "无容差")
+    assert W[lang]["tol_none"] in line
+    for text in (md.replace(W[lang]["tol_none"], ""), page_text(page).replace(W[lang]["tol_none"], "")):
+        for word in TOLERANCE_WORDS:
+            assert word not in text, word
+    assert f"{W[lang]['gap']} 11.44" in line and f"{W[lang]['gap']} 11.44" in page_text(page)
+
+
+@pytest.mark.parametrize("lang", LANGS)
+@pytest.mark.parametrize("flag,word", [(True, "yes"), (False, "no")])
+def test_with_a_tolerance_the_flag_is_copied(tmp_path, lang, flag, word):
+    row = item("有容差", 容差=0.5, 是否在容差内=flag)
+    got, *_ = run(tmp_path, lambda l: blocks(l, recon=[row]))
+    md, page, _p = got[lang]
+    w = W[lang]
+    line = line_with(md, "有容差")
+    verdict = w["yes"] if flag else w["no"]
+    if lang == "zh":
+        assert f"{w['tol']} 0.5" in line and f"{w['within']}：{verdict}" in line
+    else:
+        assert f"{w['tol']} 0.5" in line and f"{w['within']}: {verdict}" in line
+
+
+# ---------- basis of the computed value ----------
+
+@pytest.mark.parametrize("lang", LANGS)
+def test_basis_is_written_next_to_the_computed_value(tmp_path, lang):
+    rows = [item("增速", 算出值口径="yoy_rate"), item("差值型", 算出值口径="yoy_diff")]
+    got, *_ = run(tmp_path, lambda l: blocks(l, recon=rows))
+    md, page, _p = got[lang]
+    w = W[lang]
+    for label, basis in (("增速", "yoy_rate"), ("差值型", "yoy_diff")):
+        line = line_with(md, f"**{label}**")
+        if lang == "zh":
+            assert f"{w['computed']} 446.44（{w['basis']}：{basis}）" in line
+        else:
+            assert f"{w['computed']} 446.44 ({w['basis']}: {basis})" in line
+
+
+@pytest.mark.parametrize("lang", LANGS)
+def test_missing_basis_is_written_as_missing_and_listed(tmp_path, lang):
+    got, *_ = run(tmp_path, lambda l: blocks(l, recon=[item(算出值口径=...)]))
+    md, page, problems = got[lang]
+    line = line_with(md, "总额对账")
+    assert W[lang]["nobasis"] in line
+    assert [p["field"] for p in problems] == ["算出值口径"]
+
+
+# ---------- side-by-side figures ----------
+
+def three_sets(lang):
+    names = {"zh": ("口径甲", "口径乙", "口径丙"), "en": ("Set A", "Set B", "Set C")}[lang]
+    return [
+        {"编号": "a", "标签": names[0], "数值": 100},
+        {"编号": "b", "标签": names[1], "数值": 98.5},
+        {"编号": "c", "标签": names[2], "数值": 97},
+    ]
+
+
+def diff(lang, a, b, text=None):
+    return {"甲": a, "乙": b, "说明": text or f"{a}-{b} {'differ in the day range' if lang == 'en' else '差在日期范围'}"}
+
+
+def pair_line(lang, left, right, text):
+    return f"- {left} 与 {right}：{text}" if lang == "zh" else f"- {left} vs {right}: {text}"
+
+
+@pytest.mark.parametrize("lang", LANGS)
+def test_every_pair_has_its_basis_line(tmp_path, lang):
+    names = [s["标签"] for s in three_sets(lang)]
+    diffs = [diff(lang, "a", "b"), diff(lang, "b", "c"), diff(lang, "a", "c")]
+    got, *_ = run(tmp_path, lambda l: blocks(l, sets=[{"数集": three_sets(l), "口径差别": [diff(l, d["甲"], d["乙"]) for d in diffs]}]))
+    md, page, problems = got[lang]
+    for (i, j), d in zip(((0, 1), (1, 2), (0, 2)), diffs):
+        both_forms(lang, pair_line(lang, names[i], names[j], diff(lang, d["甲"], d["乙"])["说明"]), md, page)
+    assert W[lang]["pair_missing"] not in md
+    assert problems == []
+    for text in ("100", "98.5", "97"):
+        assert text in md and text in page_text(page)
+
+
+@pytest.mark.parametrize("lang", LANGS)
+def test_a_pair_without_a_basis_line_says_not_stated(tmp_path, lang):
+    names = [s["标签"] for s in three_sets(lang)]
+    diffs = [diff(lang, "a", "b"), diff(lang, "a", "c")]  # b-c is missing
+    got, *_ = run(tmp_path, lambda l: blocks(l, sets=[{"数集": three_sets(l), "口径差别": [diff(l, d["甲"], d["乙"]) for d in diffs]}]))
+    md, page, problems = got[lang]
+    both_forms(lang, pair_line(lang, names[1], names[2], W[lang]["pair_missing"]), md, page)
+    assert md.count(W[lang]["pair_missing"]) == 1
+    assert [p["field"] for p in problems] == ["口径差别.b-c"]
+    assert all(p["block"] == "并排数[0]" for p in problems)
+
+
+@pytest.mark.parametrize("lang", LANGS)
+def test_pair_may_be_written_in_either_order(tmp_path, lang):
+    names = [s["标签"] for s in three_sets(lang)]
+    got, *_ = run(tmp_path, lambda l: blocks(l, sets=[{"数集": three_sets(l)[:2], "口径差别": [diff(l, "b", "a", "x")]}]))
+    md, page, problems = got[lang]
+    both_forms(lang, pair_line(lang, names[0], names[1], "x"), md, page)
+    assert problems == []
+
+
+@pytest.mark.parametrize("lang", LANGS)
+def test_no_basis_lines_at_all_lists_every_pair_as_not_stated(tmp_path, lang):
+    got, *_ = run(tmp_path, lambda l: blocks(l, sets=[{"数集": three_sets(l)}]))
+    md, page, problems = got[lang]
+    assert md.count(W[lang]["pair_missing"]) == 3
+    assert sorted(p["field"] for p in problems) == ["口径差别.a-b", "口径差别.a-c", "口径差别.b-c"]
+
+
+@pytest.mark.parametrize("lang", LANGS)
+def test_blank_basis_text_counts_as_not_stated(tmp_path, lang):
+    got, *_ = run(tmp_path, lambda l: blocks(l, sets=[{"数集": three_sets(l)[:2], "口径差别": [{"甲": "a", "乙": "b", "说明": "  "}]}]))
+    assert got[lang][0].count(W[lang]["pair_missing"]) == 1
+
+
+@pytest.mark.parametrize("lang", LANGS)
+def test_a_basis_line_for_an_unknown_set_is_listed_and_not_drawn(tmp_path, lang):
+    got, *_ = run(
+        tmp_path,
+        lambda l: blocks(l, sets=[{"数集": three_sets(l)[:2], "口径差别": [diff(l, "a", "b", "ok-text"), diff(l, "a", "zzz", "ghost-text")]}]),
+    )
+    md, page, problems = got[lang]
+    assert "ghost-text" not in md and "ghost-text" not in page_text(page)
+    assert [p["field"] for p in problems] == ["口径差别[1].乙"]
+    assert md.count(W[lang]["pair_missing"]) == 0
+
+
+@pytest.mark.parametrize("lang", LANGS)
+def test_text_may_be_given_in_both_languages_and_the_right_one_is_used(tmp_path, lang):
+    def make(l):
+        sets = [
+            {"编号": "a", "标签": {"zh": "甲套", "en": "Set A"}, "数值": 1},
+            {"编号": "b", "标签": {"zh": "乙套", "en": "Set B"}, "数值": 2},
+        ]
+        return blocks(l, sets=[{"数集": sets, "口径差别": [{"甲": "a", "乙": "b", "说明": {"zh": "只差一个过滤条件", "en": "one filter differs"}}]}])
+
+    got, *_ = run(tmp_path, make)
+    md, _page, problems = got[lang]
+    assert (pair_line(lang, "甲套", "乙套", "只差一个过滤条件") if lang == "zh" else pair_line(lang, "Set A", "Set B", "one filter differs")) in md.split("\n")
+    assert problems == []
+
+
+# ---------- nothing else changes ----------
+
+@pytest.mark.parametrize("lang", LANGS)
+def test_without_the_new_blocks_the_report_has_no_new_section(tmp_path, lang):
+    got, *_ = run(tmp_path, lambda l: blocks(l))
+    md, page, problems = got[lang]
+    for word in ("对账", "并排数", "Reconciliation", "Side-by-side"):
+        assert word not in md and word not in page
+    assert problems == []
