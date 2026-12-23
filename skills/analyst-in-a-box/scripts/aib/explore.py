@@ -538,7 +538,12 @@ def explore(
     }
 
 
-def next_after_intake_confirm(lang: str) -> str:
+def next_after_intake_confirm(lang: str, workspace=None) -> str:
+    from .workspace import is_new_route
+    if workspace is not None and is_new_route(workspace):
+        if lang == "zh":
+            return "可以自由学习这些表，或直接答题。"
+        return "You can learn the tables freely, or answer a question directly."
     if lang == "zh":
         return "运行 explore --workspace <目录> --file exploration.yaml [--depth full|minimal]；再 confirm-card 完成 E2"
     return "run explore --workspace <dir> --file exploration.yaml [--depth full|minimal], then confirm-card for E2"

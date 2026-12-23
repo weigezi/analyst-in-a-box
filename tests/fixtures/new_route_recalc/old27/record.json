@@ -1,0 +1,1448 @@
+{
+ "config": {
+  "metric": "amount",
+  "current": [
+   "2026-10-01",
+   "2026-10-30"
+  ],
+  "base": [
+   "2026-09-01",
+   "2026-09-30"
+  ],
+  "dimensions": [
+   "channel",
+   "region",
+   "kind"
+  ],
+  "scope": "west_only",
+  "filters": {
+   "channel": "app"
+  },
+  "question": "amount",
+  "id": "old27"
+ },
+ "steps": [
+  {
+   "step": "frame",
+   "next": "quality",
+   "phase": "P0"
+  },
+  {
+   "step": "quality",
+   "next": "qualify",
+   "phase": "P1"
+  },
+  {
+   "step": "qualify",
+   "next": "horizontal",
+   "phase": "P2"
+  },
+  {
+   "step": "horizontal",
+   "next": "vertical",
+   "phase": "P2"
+  },
+  {
+   "step": "vertical",
+   "next": "explain",
+   "phase": "P2"
+  },
+  {
+   "step": "explain",
+   "next": "actions",
+   "phase": "P3"
+  },
+  {
+   "step": "actions",
+   "next": "checks",
+   "phase": "P4"
+  },
+  {
+   "step": "checks",
+   "next": "record",
+   "phase": "P5"
+  },
+  {
+   "step": "record",
+   "next": null,
+   "phase": "P5"
+  }
+ ],
+ "decisions": [
+  {
+   "table": "qualify.unusual",
+   "row": 2,
+   "then": {
+    "verdict": "within_usual_range"
+   },
+   "inputs": {
+    "robust_z": null
+   },
+   "fallback": true
+  },
+  {
+   "table": "qualify.market",
+   "row": 2,
+   "then": {
+    "verdict": "no_market_data"
+   },
+   "inputs": {
+    "own_share": null
+   },
+   "fallback": true
+  },
+  {
+   "table": "stop.cut",
+   "row": 6,
+   "then": {
+    "action": "drill",
+    "reason": "single_point_without_history"
+   },
+   "inputs": {
+    "overall_quiet": false,
+    "top1_beats_quiet": false,
+    "context_unusual": false,
+    "top1_abs_share": 0.8,
+    "top1_excess": 0.6,
+    "top1_abs_z": null,
+    "top1_n": 30.0,
+    "has_history": false,
+    "order": "first"
+   },
+   "fallback": false
+  }
+ ],
+ "horizontal": [],
+ "cuts": [
+  {
+   "dimension": "kind",
+   "path": [],
+   "filters": {
+    "region": "west",
+    "channel": "app"
+   },
+   "result": {
+    "operator": "additive",
+    "label": "kind",
+    "total_base": 600.0,
+    "total_cur": 2100.0,
+    "total_delta": 1500.0,
+    "total_growth": 2.5,
+    "segments": [
+     {
+      "key": "k1",
+      "base": 300.0,
+      "cur": 1500.0,
+      "delta": 1200.0,
+      "share": 0.8,
+      "abs_share": 0.8,
+      "growth": 4.0,
+      "residual": 900.0,
+      "base_share": 0.5,
+      "z_week": null,
+      "z_method": null,
+      "history_n": 0,
+      "z": null,
+      "n": 30.0,
+      "n_unit": "rows",
+      "z_run": null,
+      "run_change": 120.0
+     },
+     {
+      "key": "k2",
+      "base": 300.0,
+      "cur": 600.0,
+      "delta": 300.0,
+      "share": 0.2,
+      "abs_share": 0.2,
+      "growth": 1.0,
+      "residual": -900.0,
+      "base_share": 0.5,
+      "z_week": null,
+      "z_method": null,
+      "history_n": 0,
+      "z": null,
+      "n": 30.0,
+      "n_unit": "rows",
+      "z_run": null,
+      "run_change": -120.0
+     }
+    ],
+    "top1_key": "k1",
+    "top1_share": 0.8,
+    "top1_abs_share": 0.8,
+    "top2_cum_abs_share": 1.0,
+    "same_direction_share": 1.0,
+    "n_segments": 2,
+    "closure_gap": 0.0,
+    "closed": true
+   },
+   "decision": {
+    "table": "stop.cut",
+    "row": 6,
+    "then": {
+     "action": "drill",
+     "reason": "single_point_without_history"
+    },
+    "inputs": {
+     "overall_quiet": false,
+     "top1_beats_quiet": false,
+     "context_unusual": false,
+     "top1_abs_share": 0.8,
+     "top1_excess": 0.6,
+     "top1_abs_z": null,
+     "top1_n": 30.0,
+     "has_history": false,
+     "order": "first"
+    },
+    "fallback": false
+   },
+   "gate": {
+    "overall_quiet": false,
+    "top1_beats_quiet": false,
+    "context_unusual": false,
+    "layer": 0,
+    "n_groups": 2,
+    "top1_abs_share": 0.8,
+    "top1_excess": 0.6,
+    "top1_abs_z": null,
+    "top1_z": null,
+    "top1_n": 30.0,
+    "size_unit": "rows",
+    "has_history": false,
+    "order": "first"
+   },
+   "role": "layer"
+  }
+ ],
+ "slots": [
+  {
+   "id": "kind=k1",
+   "dimension": "kind",
+   "value": "k1",
+   "path": [],
+   "filters": {
+    "region": "west",
+    "channel": "app"
+   },
+   "cut": 0,
+   "extra": [],
+   "leaf": true,
+   "dominant_term": "change",
+   "context": [],
+   "citations": [],
+   "actions": [],
+   "status": "gap",
+   "pending_confirmation": []
+  }
+ ],
+ "gaps": [
+  {
+   "slot": "kind=k1",
+   "metric": "amount",
+   "dimension": "kind",
+   "value": "k1",
+   "context": [],
+   "dominant_term": "change",
+   "cited_but_cannot_explain": []
+  }
+ ],
+ "to_confirm": [],
+ "notes": [
+  {
+   "card": "absent",
+   "reason": "no exploration"
+  },
+  {
+   "skipped_dimension": "channel",
+   "reason": "question_scope_filter"
+  },
+  {
+   "skipped_dimension": "region",
+   "reason": "question_scope_filter"
+  },
+  {
+   "first_cut": {
+    "dimension": "kind",
+    "rule": "stated_order"
+   }
+  }
+ ],
+ "actions": [],
+ "checks": [
+  {
+   "check": "workspace_valid",
+   "pass": true,
+   "detail": "",
+   "tier": "wrong"
+  },
+  {
+   "check": "data_quality",
+   "pass": true,
+   "detail": "",
+   "tier": "data"
+  },
+  {
+   "check": "windows_same_length",
+   "pass": true,
+   "detail": "current has 30 days, base has 30; a change between windows of different length is not comparable (re-run with per_day: true to compare daily averages)",
+   "tier": "data"
+  },
+  {
+   "check": "base_has_data",
+   "pass": true,
+   "detail": "",
+   "tier": "data"
+  },
+  {
+   "check": "cut_errors",
+   "pass": true,
+   "detail": "",
+   "tier": "data"
+  },
+  {
+   "check": "identities_computable",
+   "pass": true,
+   "detail": "",
+   "tier": "wrong"
+  },
+  {
+   "check": "ratios_within_bounds",
+   "pass": true,
+   "detail": "",
+   "tier": "wrong"
+  },
+  {
+   "check": "segments_add_up_to_total",
+   "pass": true,
+   "detail": "",
+   "tier": "wrong"
+  },
+  {
+   "check": "every_decomposition_closes",
+   "pass": true,
+   "detail": "",
+   "tier": "wrong"
+  },
+  {
+   "check": "contribution_shares_sum_to_100pct",
+   "pass": true,
+   "detail": "",
+   "tier": "wrong"
+  },
+  {
+   "check": "main_chart_adds_up",
+   "pass": true,
+   "detail": "",
+   "tier": "wrong"
+  },
+  {
+   "check": "every_slot_explained_or_flagged",
+   "pass": true,
+   "detail": "",
+   "tier": "evidence"
+  },
+  {
+   "check": "explanations_fit_the_change",
+   "pass": true,
+   "detail": "",
+   "tier": "evidence"
+  },
+  {
+   "check": "outside_events_not_stated_as_fact",
+   "pass": true,
+   "detail": "",
+   "tier": "evidence"
+  },
+  {
+   "check": "every_cut_went_through_a_decision_table",
+   "pass": true,
+   "detail": "",
+   "tier": "evidence"
+  }
+ ],
+ "blocked": false,
+ "errors": [],
+ "definitions": {
+  "project.yaml": "963c6658af4b",
+  "model.yaml": "c3512980303d",
+  "rules.yaml": "44ee4913c528",
+  "world.yaml": "11eb84488ee6"
+ },
+ "card": {
+  "state": "absent",
+  "reason": "no exploration",
+  "approved_at": null,
+  "card_hash": null,
+  "data_changed_since_approval": false,
+  "exempt_reason": null
+ },
+ "skipped_sources": [],
+ "metric": "amount",
+ "current": [
+  "2026-10-01",
+  "2026-10-30"
+ ],
+ "base": [
+  "2026-09-01",
+  "2026-09-30"
+ ],
+ "filters": {
+  "region": "west",
+  "channel": "app"
+ },
+ "exclude_filters": {},
+ "scope": "west_only",
+ "question_scope": {
+  "region": "west",
+  "channel": "app"
+ },
+ "unconfirmed_formulas": [],
+ "order": "first",
+ "problems": [],
+ "window_days": [
+  30,
+  30
+ ],
+ "days_compared": [
+  30,
+  30
+ ],
+ "per_day": false,
+ "history_pairs": [],
+ "history_kind": "month_to_date",
+ "quality": {
+  "status": "ok",
+  "suspect": false,
+  "checks": [
+   {
+    "check": "calendar_complete",
+    "status": "ok",
+    "missing": {
+     "base": [],
+     "current": []
+    },
+    "closed_weekdays": [],
+    "closed_dates": [],
+    "level": "block"
+   },
+   {
+    "check": "key_unique",
+    "status": "ok",
+    "duplicates": [],
+    "sources_without_key": [
+     "orders"
+    ],
+    "level": "block"
+   },
+   {
+    "check": "daily_volume_steady",
+    "status": "ok",
+    "days": [],
+    "thresholds": [
+     0.25,
+     1.8
+    ],
+    "level": "warn"
+   },
+   {
+    "check": "daily_value_steady",
+    "status": "ok",
+    "days": [],
+    "thresholds": [
+     0.2,
+     5.0
+    ],
+    "level": "block"
+   },
+   {
+    "check": "row_ratio",
+    "status": "ok",
+    "sources": [
+     {
+      "source": "orders",
+      "base_rows": 240.0,
+      "current_rows": 240.0,
+      "ratio": 1.0,
+      "unit": "rows",
+      "monthly": false,
+      "whole_months": false
+     }
+    ],
+    "thresholds": [
+     3.0,
+     20.0
+    ],
+    "level": "block"
+   },
+   {
+    "check": "no_single_row_dominates",
+    "status": "ok",
+    "rows": [
+     {
+      "key": "244",
+      "date": "2026-10-01",
+      "effect": 50.0,
+      "share_of_change": 0.03333333333333333,
+      "share_of_scale": 0.03333333333333333,
+      "times_typical": 1.4285714285714286
+     },
+     {
+      "key": "252",
+      "date": "2026-10-02",
+      "effect": 50.0,
+      "share_of_change": 0.03333333333333333,
+      "share_of_scale": 0.03333333333333333,
+      "times_typical": 1.4285714285714286
+     },
+     {
+      "key": "268",
+      "date": "2026-10-04",
+      "effect": 50.0,
+      "share_of_change": 0.03333333333333333,
+      "share_of_scale": 0.03333333333333333,
+      "times_typical": 1.4285714285714286
+     },
+     {
+      "key": "260",
+      "date": "2026-10-03",
+      "effect": 50.0,
+      "share_of_change": 0.03333333333333333,
+      "share_of_scale": 0.03333333333333333,
+      "times_typical": 1.4285714285714286
+     },
+     {
+      "key": "284",
+      "date": "2026-10-06",
+      "effect": 50.0,
+      "share_of_change": 0.03333333333333333,
+      "share_of_scale": 0.03333333333333333,
+      "times_typical": 1.4285714285714286
+     }
+    ],
+    "change": 1500.0,
+    "scale": 1500.0,
+    "typical_change": null,
+    "typical_row_effect": 35.0,
+    "level": "warn"
+   },
+   {
+    "check": "dimension_values_stable",
+    "status": "ok",
+    "dimensions": [],
+    "column_source": "orders",
+    "level": "warn"
+   }
+  ],
+  "notes": [],
+  "failed": [],
+  "warned": [],
+  "failed_any": []
+ },
+ "qualify": {
+  "current_change": 2.5,
+  "history_n": 0,
+  "robust_z": null,
+  "percentile": null,
+  "history_median": null,
+  "history_mad": null,
+  "z_method": null,
+  "z_missing_reason": "short_history",
+  "history_basis": {
+   "kind": "month_to_date",
+   "pairs": 0,
+   "newest": null,
+   "left_out_for_holidays": []
+  },
+  "history": [],
+  "usual_range": null,
+  "unusual_below": null,
+  "unusual_above": null,
+  "scale": null,
+  "total_base": 600.0,
+  "total_cur": 2100.0
+ },
+ "verdict_unusual": {
+  "table": "qualify.unusual",
+  "row": 2,
+  "then": {
+   "verdict": "within_usual_range"
+  },
+  "inputs": {
+   "robust_z": null
+  },
+  "fallback": true
+ },
+ "verdict_market": {
+  "table": "qualify.market",
+  "row": 2,
+  "then": {
+   "verdict": "no_market_data"
+  },
+  "inputs": {
+   "own_share": null
+  },
+  "fallback": true
+ },
+ "vertical_mode": "drill",
+ "config_used": {
+  "mode": "drill",
+  "max_depth": 3,
+  "top_k": 3
+ },
+ "coverage": {
+  "explained": 0,
+  "slots": 1,
+  "share": 0.0,
+  "data_suspect": false
+ },
+ "narrative": {
+  "main": {
+   "slot": "kind=k1",
+   "dimension": "kind",
+   "key": "k1",
+   "path": [],
+   "value": 1200.0,
+   "term": "change",
+   "status": "gap"
+  },
+  "secondary": null,
+  "offsets": [],
+  "ruled_out": [],
+  "rest": {
+   "scope": {
+    "region": "west",
+    "channel": "app"
+   },
+   "rest_base": 300.0,
+   "rest_cur": 600.0,
+   "rest_change": 1.0,
+   "rest_verdict": null,
+   "rest_usual_change": null,
+   "rest_usual_scale": null,
+   "rest_history_n": 0,
+   "top_base": 300.0,
+   "top_cur": 1500.0,
+   "top_change": 4.0,
+   "kind": "growth"
+  },
+  "onset": {
+   "method": "single_mean_shift_least_squares",
+   "series": "slot_minus_paired_base_day",
+   "lookback_days": 56,
+   "start": null,
+   "candidate": "2026-10-01",
+   "mean_before": 10.0,
+   "mean_after": 40.0,
+   "shift_in_sd": null,
+   "found": false,
+   "daily": [
+    {
+     "day": "2026-09-05",
+     "gap": 10.0
+    },
+    {
+     "day": "2026-09-06",
+     "gap": 10.0
+    },
+    {
+     "day": "2026-09-07",
+     "gap": 10.0
+    },
+    {
+     "day": "2026-09-08",
+     "gap": 10.0
+    },
+    {
+     "day": "2026-09-09",
+     "gap": 10.0
+    },
+    {
+     "day": "2026-09-10",
+     "gap": 10.0
+    },
+    {
+     "day": "2026-09-11",
+     "gap": 10.0
+    },
+    {
+     "day": "2026-09-12",
+     "gap": 10.0
+    },
+    {
+     "day": "2026-09-13",
+     "gap": 10.0
+    },
+    {
+     "day": "2026-09-14",
+     "gap": 10.0
+    },
+    {
+     "day": "2026-09-15",
+     "gap": 10.0
+    },
+    {
+     "day": "2026-09-16",
+     "gap": 10.0
+    },
+    {
+     "day": "2026-09-17",
+     "gap": 10.0
+    },
+    {
+     "day": "2026-09-18",
+     "gap": 10.0
+    },
+    {
+     "day": "2026-09-19",
+     "gap": 10.0
+    },
+    {
+     "day": "2026-09-20",
+     "gap": 10.0
+    },
+    {
+     "day": "2026-09-21",
+     "gap": 10.0
+    },
+    {
+     "day": "2026-09-22",
+     "gap": 10.0
+    },
+    {
+     "day": "2026-09-23",
+     "gap": 10.0
+    },
+    {
+     "day": "2026-09-24",
+     "gap": 10.0
+    },
+    {
+     "day": "2026-09-25",
+     "gap": 10.0
+    },
+    {
+     "day": "2026-09-26",
+     "gap": 10.0
+    },
+    {
+     "day": "2026-09-27",
+     "gap": 10.0
+    },
+    {
+     "day": "2026-09-28",
+     "gap": 10.0
+    },
+    {
+     "day": "2026-09-29",
+     "gap": 10.0
+    },
+    {
+     "day": "2026-09-30",
+     "gap": 10.0
+    },
+    {
+     "day": "2026-10-01",
+     "gap": 40.0
+    },
+    {
+     "day": "2026-10-02",
+     "gap": 40.0
+    },
+    {
+     "day": "2026-10-03",
+     "gap": 40.0
+    },
+    {
+     "day": "2026-10-04",
+     "gap": 40.0
+    },
+    {
+     "day": "2026-10-05",
+     "gap": 40.0
+    },
+    {
+     "day": "2026-10-06",
+     "gap": 40.0
+    },
+    {
+     "day": "2026-10-07",
+     "gap": 40.0
+    },
+    {
+     "day": "2026-10-08",
+     "gap": 40.0
+    },
+    {
+     "day": "2026-10-09",
+     "gap": 40.0
+    },
+    {
+     "day": "2026-10-10",
+     "gap": 40.0
+    },
+    {
+     "day": "2026-10-11",
+     "gap": 40.0
+    },
+    {
+     "day": "2026-10-12",
+     "gap": 40.0
+    },
+    {
+     "day": "2026-10-13",
+     "gap": 40.0
+    },
+    {
+     "day": "2026-10-14",
+     "gap": 40.0
+    },
+    {
+     "day": "2026-10-15",
+     "gap": 40.0
+    },
+    {
+     "day": "2026-10-16",
+     "gap": 40.0
+    },
+    {
+     "day": "2026-10-17",
+     "gap": 40.0
+    },
+    {
+     "day": "2026-10-18",
+     "gap": 40.0
+    },
+    {
+     "day": "2026-10-19",
+     "gap": 40.0
+    },
+    {
+     "day": "2026-10-20",
+     "gap": 40.0
+    },
+    {
+     "day": "2026-10-21",
+     "gap": 40.0
+    },
+    {
+     "day": "2026-10-22",
+     "gap": 40.0
+    },
+    {
+     "day": "2026-10-23",
+     "gap": 40.0
+    },
+    {
+     "day": "2026-10-24",
+     "gap": 40.0
+    },
+    {
+     "day": "2026-10-25",
+     "gap": 40.0
+    },
+    {
+     "day": "2026-10-26",
+     "gap": 40.0
+    },
+    {
+     "day": "2026-10-27",
+     "gap": 40.0
+    },
+    {
+     "day": "2026-10-28",
+     "gap": 40.0
+    },
+    {
+     "day": "2026-10-29",
+     "gap": 40.0
+    },
+    {
+     "day": "2026-10-30",
+     "gap": 40.0
+    }
+   ],
+   "events": []
+  },
+  "recent_weeks": [
+   {
+    "window": [
+     "2026-09-10",
+     "2026-10-09"
+    ],
+    "whole_change": 4.833333333333333,
+    "measure": "value",
+    "change": 6.333333333333333
+   },
+   {
+    "window": [
+     "2026-09-17",
+     "2026-10-16"
+    ],
+    "whole_change": 3.375,
+    "measure": "value",
+    "change": 4.875
+   },
+   {
+    "window": [
+     "2026-09-24",
+     "2026-10-23"
+    ],
+    "whole_change": 2.8043478260869565,
+    "measure": "value",
+    "change": 4.304347826086956
+   },
+   {
+    "window": [
+     "2026-10-01",
+     "2026-10-30"
+    ],
+    "whole_change": 2.5,
+    "measure": "value",
+    "change": 4.0
+   }
+  ],
+  "estimate_notes": [],
+  "rebound": null,
+  "general_change": false,
+  "explanation": {
+   "kind": "findings",
+   "findings": [
+    {
+     "pass": true,
+     "reason": "passes_three_gates",
+     "reasons": [],
+     "cell": {
+      "key": "k1",
+      "contribution": 0.8,
+      "excess_multiple": 1.6,
+      "share_change": 0.2142857142857143,
+      "base_share": 0.5,
+      "cur_share": 0.7142857142857143,
+      "n_groups": 2,
+      "value": 1200.0
+     },
+     "gates": {
+      "contribution": true,
+      "excess_multiple": true,
+      "share_change": true
+     },
+     "dimension": "kind"
+    }
+   ],
+   "main": {
+    "pass": true,
+    "reason": "passes_three_gates",
+    "reasons": [],
+    "cell": {
+     "key": "k1",
+     "contribution": 0.8,
+     "excess_multiple": 1.6,
+     "share_change": 0.2142857142857143,
+     "base_share": 0.5,
+     "cur_share": 0.7142857142857143,
+     "n_groups": 2,
+     "value": 1200.0
+    },
+    "gates": {
+     "contribution": true,
+     "excess_multiple": true,
+     "share_change": true
+    },
+    "dimension": "kind"
+   },
+   "secondary": null,
+   "additional": [],
+   "distribution": [
+    {
+     "key": "k1",
+     "value": 1200.0,
+     "contribution": 0.8
+    },
+    {
+     "key": "k2",
+     "value": 300.0,
+     "contribution": 0.2
+    }
+   ],
+   "residual": {
+    "value": 0.0,
+    "contribution": 0.0,
+    "n_groups": 0,
+    "keys": []
+   },
+   "n_groups": 2,
+   "dimension": "kind"
+  },
+  "distribution": [
+   {
+    "key": "k1",
+    "value": 1200.0,
+    "contribution": 0.8
+   },
+   {
+    "key": "k2",
+    "value": 300.0,
+    "contribution": 0.2
+   }
+  ],
+  "residual": {
+   "value": 0.0,
+   "contribution": 0.0,
+   "n_groups": 0,
+   "keys": []
+  },
+  "decomposition_sentence": {
+   "en": "Of the net change, k1 +80%; residual 20% remains.",
+   "zh": "净变化中，k1 +80%；余差 20%为剩余。",
+   "from_chart": "charts.waterfall",
+   "net_change": 1500.0,
+   "shares_sum_to_one": true,
+   "general_change": false
+  },
+  "residual_concentrated_note": false,
+  "combinations": [],
+  "structural_groups": []
+ },
+ "charts": {
+  "waterfall": {
+   "kind": "cross_dimension",
+   "dimension": null,
+   "filters": {
+    "region": "west",
+    "channel": "app"
+   },
+   "base": 600.0,
+   "current": 2100.0,
+   "net_change": 1500.0,
+   "steps": [
+    {
+     "label_key": "k1",
+     "dimension": "kind",
+     "value": 1200.0,
+     "standalone": 1200.0,
+     "residual": false,
+     "share_of_net": 0.8,
+     "share_of_movement": 0.8
+    },
+    {
+     "label_key": null,
+     "dimension": null,
+     "value": 300.0,
+     "others": 0,
+     "residual": true,
+     "keys": [],
+     "share_of_net": 0.2,
+     "share_of_movement": 0.2
+    }
+   ],
+   "key_members": [
+    {
+     "dimension": "kind",
+     "key": "k1"
+    }
+   ],
+   "blocks": [
+    {
+     "id": "kind:k1",
+     "dimension": "kind",
+     "key": "k1",
+     "residual": false,
+     "dropped": false
+    },
+    {
+     "id": "rest",
+     "key": "rest",
+     "residual": true,
+     "dropped": false
+    }
+   ],
+   "method": "exclusive_additive",
+   "parts_closed": true,
+   "shares_sum_to_one": true,
+   "residual_folded_into_top": false,
+   "residual_dropped": false,
+   "selects_key_members": false,
+   "general_change_distribution": false,
+   "base_window": [
+    "2026-09-01",
+    "2026-09-30"
+   ],
+   "current_window": [
+    "2026-10-01",
+    "2026-10-30"
+   ],
+   "unit": "currency"
+  },
+  "waterfall_details": [
+   {
+    "kind": "per_dimension",
+    "dimension": "kind",
+    "filters": {
+     "region": "west",
+     "channel": "app"
+    },
+    "base": 600.0,
+    "current": 2100.0,
+    "net_change": 1500.0,
+    "steps": [
+     {
+      "label_key": "k1",
+      "dimension": "kind",
+      "value": 1200.0,
+      "residual": false,
+      "share_of_net": 0.8,
+      "share_of_movement": 0.8
+     },
+     {
+      "label_key": "k2",
+      "dimension": "kind",
+      "value": 300.0,
+      "residual": false,
+      "share_of_net": 0.2,
+      "share_of_movement": 0.2
+     },
+     {
+      "label_key": null,
+      "dimension": "kind",
+      "value": 0.0,
+      "others": 0,
+      "residual": true,
+      "keys": [],
+      "share_of_net": 0.0,
+      "share_of_movement": 0.0
+     }
+    ],
+    "value_field": "delta",
+    "parts_closed": true,
+    "shares_sum_to_one": true,
+    "residual_folded_into_top": false,
+    "residual_dropped": false,
+    "unit": "currency",
+    "base_window": [
+     "2026-09-01",
+     "2026-09-30"
+    ],
+    "current_window": [
+     "2026-10-01",
+     "2026-10-30"
+    ]
+   }
+  ],
+  "waterfalls": [
+   {
+    "kind": "per_dimension",
+    "dimension": "kind",
+    "filters": {
+     "region": "west",
+     "channel": "app"
+    },
+    "base": 600.0,
+    "current": 2100.0,
+    "net_change": 1500.0,
+    "steps": [
+     {
+      "label_key": "k1",
+      "dimension": "kind",
+      "value": 1200.0,
+      "residual": false,
+      "share_of_net": 0.8,
+      "share_of_movement": 0.8
+     },
+     {
+      "label_key": "k2",
+      "dimension": "kind",
+      "value": 300.0,
+      "residual": false,
+      "share_of_net": 0.2,
+      "share_of_movement": 0.2
+     },
+     {
+      "label_key": null,
+      "dimension": "kind",
+      "value": 0.0,
+      "others": 0,
+      "residual": true,
+      "keys": [],
+      "share_of_net": 0.0,
+      "share_of_movement": 0.0
+     }
+    ],
+    "value_field": "delta",
+    "parts_closed": true,
+    "shares_sum_to_one": true,
+    "residual_folded_into_top": false,
+    "residual_dropped": false,
+    "unit": "currency",
+    "base_window": [
+     "2026-09-01",
+     "2026-09-30"
+    ],
+    "current_window": [
+     "2026-10-01",
+     "2026-10-30"
+    ]
+   }
+  ],
+  "daily": {
+   "unit": "currency",
+   "current": [
+    {
+     "day": "2026-10-01",
+     "value": 70.0
+    },
+    {
+     "day": "2026-10-02",
+     "value": 70.0
+    },
+    {
+     "day": "2026-10-03",
+     "value": 70.0
+    },
+    {
+     "day": "2026-10-04",
+     "value": 70.0
+    },
+    {
+     "day": "2026-10-05",
+     "value": 70.0
+    },
+    {
+     "day": "2026-10-06",
+     "value": 70.0
+    },
+    {
+     "day": "2026-10-07",
+     "value": 70.0
+    },
+    {
+     "day": "2026-10-08",
+     "value": 70.0
+    },
+    {
+     "day": "2026-10-09",
+     "value": 70.0
+    },
+    {
+     "day": "2026-10-10",
+     "value": 70.0
+    },
+    {
+     "day": "2026-10-11",
+     "value": 70.0
+    },
+    {
+     "day": "2026-10-12",
+     "value": 70.0
+    },
+    {
+     "day": "2026-10-13",
+     "value": 70.0
+    },
+    {
+     "day": "2026-10-14",
+     "value": 70.0
+    },
+    {
+     "day": "2026-10-15",
+     "value": 70.0
+    },
+    {
+     "day": "2026-10-16",
+     "value": 70.0
+    },
+    {
+     "day": "2026-10-17",
+     "value": 70.0
+    },
+    {
+     "day": "2026-10-18",
+     "value": 70.0
+    },
+    {
+     "day": "2026-10-19",
+     "value": 70.0
+    },
+    {
+     "day": "2026-10-20",
+     "value": 70.0
+    },
+    {
+     "day": "2026-10-21",
+     "value": 70.0
+    },
+    {
+     "day": "2026-10-22",
+     "value": 70.0
+    },
+    {
+     "day": "2026-10-23",
+     "value": 70.0
+    },
+    {
+     "day": "2026-10-24",
+     "value": 70.0
+    },
+    {
+     "day": "2026-10-25",
+     "value": 70.0
+    },
+    {
+     "day": "2026-10-26",
+     "value": 70.0
+    },
+    {
+     "day": "2026-10-27",
+     "value": 70.0
+    },
+    {
+     "day": "2026-10-28",
+     "value": 70.0
+    },
+    {
+     "day": "2026-10-29",
+     "value": 70.0
+    },
+    {
+     "day": "2026-10-30",
+     "value": 70.0
+    }
+   ],
+   "base": [
+    {
+     "day": "2026-09-01",
+     "value": 20.0
+    },
+    {
+     "day": "2026-09-02",
+     "value": 20.0
+    },
+    {
+     "day": "2026-09-03",
+     "value": 20.0
+    },
+    {
+     "day": "2026-09-04",
+     "value": 20.0
+    },
+    {
+     "day": "2026-09-05",
+     "value": 20.0
+    },
+    {
+     "day": "2026-09-06",
+     "value": 20.0
+    },
+    {
+     "day": "2026-09-07",
+     "value": 20.0
+    },
+    {
+     "day": "2026-09-08",
+     "value": 20.0
+    },
+    {
+     "day": "2026-09-09",
+     "value": 20.0
+    },
+    {
+     "day": "2026-09-10",
+     "value": 20.0
+    },
+    {
+     "day": "2026-09-11",
+     "value": 20.0
+    },
+    {
+     "day": "2026-09-12",
+     "value": 20.0
+    },
+    {
+     "day": "2026-09-13",
+     "value": 20.0
+    },
+    {
+     "day": "2026-09-14",
+     "value": 20.0
+    },
+    {
+     "day": "2026-09-15",
+     "value": 20.0
+    },
+    {
+     "day": "2026-09-16",
+     "value": 20.0
+    },
+    {
+     "day": "2026-09-17",
+     "value": 20.0
+    },
+    {
+     "day": "2026-09-18",
+     "value": 20.0
+    },
+    {
+     "day": "2026-09-19",
+     "value": 20.0
+    },
+    {
+     "day": "2026-09-20",
+     "value": 20.0
+    },
+    {
+     "day": "2026-09-21",
+     "value": 20.0
+    },
+    {
+     "day": "2026-09-22",
+     "value": 20.0
+    },
+    {
+     "day": "2026-09-23",
+     "value": 20.0
+    },
+    {
+     "day": "2026-09-24",
+     "value": 20.0
+    },
+    {
+     "day": "2026-09-25",
+     "value": 20.0
+    },
+    {
+     "day": "2026-09-26",
+     "value": 20.0
+    },
+    {
+     "day": "2026-09-27",
+     "value": 20.0
+    },
+    {
+     "day": "2026-09-28",
+     "value": 20.0
+    },
+    {
+     "day": "2026-09-29",
+     "value": 20.0
+    },
+    {
+     "day": "2026-09-30",
+     "value": 20.0
+    }
+   ],
+   "excluded_days": []
+  },
+  "range": {
+   "current_change": 2.5,
+   "usual_range": null,
+   "unusual_below": null,
+   "unusual_above": null,
+   "history": []
+  }
+ },
+ "empty_windows": [],
+ "data_suspect": false,
+ "run_id": "old27",
+ "fingerprint": "9789dbc235ee",
+ "earlier_findings": []
+}

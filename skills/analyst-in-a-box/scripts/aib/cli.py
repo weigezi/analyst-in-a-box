@@ -14,6 +14,7 @@
   docs      --workspace W                 rebuild the readable Markdown pages
   coverage  --workspace W                 how many explanations could cite a record, run by run
   record-finding --workspace W --from RUN_DIR --file F   store observations from a run into world.yaml findings
+  record-understanding --workspace W (--json R | --list)  append one understanding record, or list judged records
   network   --workspace W [--lang zh|en]  write knowledge.html: structure-layer page (graph + sources, measures, rules, world, versions)
 """
 
@@ -26,7 +27,7 @@ from pathlib import Path
 
 import yaml
 
-from . import confirm_card, docs_gen, draft, evolve, explore, findings, followup, intake, netpage
+from . import confirm_card, docs_gen, draft, evolve, explore, findings, followup, intake, netpage, understanding
 from .card import CardNotApproved, card_not_approved_message
 from .followup import NoSlotError
 from .run import PreviousWindowError, run
@@ -49,11 +50,11 @@ def cmd_init(a):
     # One table is a folder of one table: it gets every question that several tables get (reversed rows, exact copies,
     # composite dates). `confirm` below still reads drafts that `draft.init` wrote (they have no "kind"), so a workspace
     # started before this change can still be confirmed.
-    d = intake.init(a.data, a.workspace, a.lang, main=a.main)
+    d = intake.init(a.data, a.workspace, a.lang, main=a.main, new_route=getattr(a, "new_route", False))
     _out({"main": d["main"], "tables": {n: {"rows": t["rows"], "suggested_kind": t["suggested_kind"]} for n, t in d["tables"].items()},
           "links": d["links"], "questions": d["questions"],
           "next": "ask every question as multiple choice (show the suggested answer and its evidence), then run confirm; "
-                  + explore.next_after_intake_confirm(a.lang)})
+                  + explore.next_after_intake_confirm(a.lang, a.workspace)})
 
 
 def cmd_explore(a):
@@ -96,7 +97,7 @@ def cmd_confirm(a):
     lang = Workspace(a.workspace).lang
     _out({**out, "page": page.get("page"), "knowledge": knowledge.get("page"),
           "problems": [*out.get("problems", []), *all_problems(Workspace(a.workspace))],
-          "next": out.get("next") or explore.next_after_intake_confirm(lang)})
+          "next": out.get("next") or explore.next_after_intake_confirm(lang, a.workspace)})
 
 
 def cmd_propose(a):
@@ -179,7 +180,7 @@ def cmd_run(a):
 def cmd_followup(a):
     cfg = followup.config(a.from_dir, a.slot, a.dimensions.split(",") if a.dimensions else None)
     try:
-        s = run(a.workspace, cfg, out_dir=a.out)
+        s = run(a.workspace, cfg, out_dir=a.out, followup_from=a.from_dir)
     except CardNotApproved as exc:
         return _card_blocked_response(a.workspace, exc)
     except Exception as exc:
@@ -217,6 +218,21 @@ def cmd_docs(a):
 
 def cmd_network(a):
     _out(netpage.write(Workspace(a.workspace), a.out, a.lang))
+
+
+def cmd_record_understanding(a):
+    if getattr(a, "list_records", False):
+        _out({"records": understanding.read_records(a.workspace)})
+        return 0
+    if not a.json:
+        raise SystemExit("give --json with one understanding record, or --list")
+    try:
+        row = understanding.record(a.workspace, _load_json_or_yaml(a.json))
+    except understanding.UnderstandingRejected as exc:
+        _out({"ok": False, "error": exc.error_id, "message": str(exc)})
+        return 1
+    _out({"ok": True, "record": row})
+    return 0
 
 
 def cmd_record_finding(a):
@@ -308,6 +324,7 @@ def _main(argv):
     p.add_argument("--workspace", required=True)
     p.add_argument("--lang", default="zh", choices=["zh", "en"])
     p.add_argument("--main", help="name the main table yourself (file name without extension)")
+    p.add_argument("--new-route", action="store_true", help="write new_route.json and register received materials")
     p.set_defaults(fn=cmd_init)
     p = commands.add_parser("propose", help="record mechanisms or events an AI tool read in a document")
     p.add_argument("--workspace", required=True)
@@ -374,6 +391,11 @@ def _main(argv):
     p.add_argument("--dimensions", help="comma-separated dimensions to cut next")
     p.add_argument("--out")
     p.set_defaults(fn=cmd_followup)
+    p = commands.add_parser("record-understanding", help="append one understanding record, or list judged records")
+    p.add_argument("--workspace", required=True)
+    p.add_argument("--json", help="a JSON/YAML file or string with one understanding record")
+    p.add_argument("--list", dest="list_records", action="store_true", help="list records with judged status and checked")
+    p.set_defaults(fn=cmd_record_understanding)
     p = commands.add_parser("correct")
     p.add_argument("--workspace", required=True)
     p.add_argument("--json", required=True, help="a JSON/YAML file or string describing the correction")

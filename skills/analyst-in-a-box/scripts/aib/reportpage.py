@@ -719,7 +719,10 @@ def _say(nums: Nums, template: str, marks=(), **kw) -> str:
 def _delta_source(s: dict):
     """The record field that holds the whole change (current minus base), when one does; else None."""
     q = s["qualify"]
-    want = q["total_cur"] - q["total_base"]
+    tb, tc = q.get("total_base"), q.get("total_cur")
+    if tb is None or tc is None:
+        return None
+    want = tc - tb
     cands = [("horizontal[0].y_delta", (s.get("horizontal") or [{}])[0].get("y_delta"))]
     if s.get("cuts") and s["cuts"][0]["result"].get("operator") == "additive":
         cands.append(("cuts[0].result.total_delta", s["cuts"][0]["result"].get("total_delta")))
@@ -741,10 +744,14 @@ def _headline_html(ws, s, lang, nums: Nums) -> str:
     mlab = label(ws.metrics[m].get("label", m), lang)
     period = f"{s['current'][0]}~{s['current'][1]} {t['vs']} {s['base'][0]}~{s['base'][1]}"
     q = s["qualify"]
-    base, cur = q["total_base"], q["total_cur"]
+    base, cur = q.get("total_base"), q.get("total_cur")
     out = _inline(report._headline(t, p, mlab, period, unit, ratio, base, cur))
-    d = cur - base
     marks = [(fmt(base, unit), base, "qualify.total_base"), (fmt(cur, unit), cur, "qualify.total_cur")]
+    if base is None or cur is None:
+        for shown, value, path in marks:
+            out = nums.mark(out, shown, value, path)
+        return out
+    d = cur - base
     src = _delta_source(s)
     if ratio:
         if isinstance(q.get("current_change"), (int, float)) and math.isclose(q["current_change"], d, rel_tol=1e-6, abs_tol=1e-9):
@@ -1013,11 +1020,13 @@ def _summary(ws, s, lang, nums: Nums, out_dir, writes: int) -> str:
     # change, levels, unusual
     cards = []
     src = _delta_source(s)
-    base, cur = q["total_base"], q["total_cur"]
+    base, cur = q.get("total_base"), q.get("total_cur")
     chg = q.get("current_change")
     if ratio:
         big = nums.n(chg, "qualify.current_change", text=fmt(chg, unit, True)) if chg is not None else "—"
         sub = ""
+    elif base is None or cur is None:
+        big, sub = "—", ""
     else:
         d = cur - base
         big = nums.n(src[1], src[0], text=fmt(d, "count" if abs(d) >= 0.5 else unit, True)) if src else "—"
