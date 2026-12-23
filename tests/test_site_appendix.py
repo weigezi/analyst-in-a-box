@@ -80,3 +80,37 @@ def test_appendix_renders_when_demo_checks_omit_status(demo):
     assert "Self-checks before the report goes out" in html
     assert "3 of 3 pass" in html
     assert "class=\"skip\"" not in html
+
+
+def _undefined_error():
+    sys.path.insert(0, str(SITE / "vendor"))
+    import jinja2
+
+    return jinja2.UndefinedError
+
+
+@pytest.mark.xfail(
+    strict=True,
+    raises=_undefined_error(),
+    reason="known gap, site layer: _appendix.html.j2 reads c.status / c.level from every quality check; the real "
+           "quality.assess output has neither (UndefinedError: 'dict object' has no attribute 'status')",
+)
+def test_appendix_renders_with_real_quality_assess_output(demo):
+    """The appendix's data-check rows read `status` and `level` from every entry of `quality.checks`. The real
+    quality.assess output has neither, so rendering it fails under StrictUndefined. The template belongs to the site
+    layer and is not changed here; this test keeps the gap visible (it must start failing, as an unexpected pass,
+    the day the template is fixed, and then the marker comes off)."""
+    from aib import quality
+
+    cur = (dt.date(2026, 10, 19), dt.date(2026, 10, 25))
+    base = (dt.date(2025, 10, 20), dt.date(2025, 10, 26))
+    real = quality.assess(demo, "revenue", base, cur, {}, jump_lookback_weeks=8, top_rows=5)
+    assert real["checks"], "quality.assess must return its checks"
+    assert all("status" not in c and "level" not in c for c in real["checks"])
+
+    v = {"q": {"robust_z": 0.0}, "z_line": 2.0, "formula": None, "onset": {}, "quality": real,
+         "checks": _check_rows(demo)}
+    html = _make_env().get_template("_appendix.html.j2").render(
+        v=v, zh=False, data={"meta": {"git_head": "test"}})
+    assert "r-appendix" in html
+
