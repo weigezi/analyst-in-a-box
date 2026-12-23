@@ -192,7 +192,7 @@ def test_proposed_ratio_and_default_threshold_still_usable(tmp_path):
 
 # ----- confirm on new buckets -----
 
-def test_confirm_candidate_sets_user_source_and_fact_tier(tmp_path):
+def test_confirm_candidate_keeps_source_and_records_history(tmp_path):
     ws = _write_single_table_ws(tmp_path, {"single_point_share": 0.5})
     world = yaml.safe_load((ws / "world.yaml").read_text(encoding="utf-8"))
     world["candidates"] = [{
@@ -207,9 +207,13 @@ def test_confirm_candidate_sets_user_source_and_fact_tier(tmp_path):
     world = yaml.safe_load((ws / "world.yaml").read_text(encoding="utf-8"))
     entry = next(x for x in world["candidates"] if x["id"] == "cand_channel2")
     assert entry["status"] == "confirmed"
-    # Card 2: confirm does not force-rewrite source; original inferred source stays.
+    # Card 2: confirm does not force-rewrite source; original inferred source stays, confirmation lives in history.
     assert entry["source"]["kind"] == "inferred"
     assert entry.get("history")
+    last = entry["history"][-1]
+    assert last["kind"] == "user"
+    assert last["quote"] == "yes, channel belongs in the network"
+    assert last["change"] == "confirm"
 
 
 def test_confirm_mechanism_leaves_source_unchanged(tmp_path):
@@ -248,8 +252,13 @@ def test_confirm_family_in_model_yaml(tmp_path):
     model = yaml.safe_load((ws / "model.yaml").read_text(encoding="utf-8"))
     fam = model["families"]["channel"]
     assert fam["status"] == "confirmed"
-    # Card 2: no forced source promotion on confirm.
+    # Card 2: no forced source promotion on confirm; confirmation lives in history.
     assert fam["source"]["kind"] == "inferred"
+    assert fam.get("history")
+    last = fam["history"][-1]
+    assert last["kind"] == "user"
+    assert last["quote"] == "channel family is right"
+    assert last["change"] == "confirm"
 
 
 # ----- report labels -----

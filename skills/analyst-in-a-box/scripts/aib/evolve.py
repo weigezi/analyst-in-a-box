@@ -231,9 +231,9 @@ def apply(ws_root, correction: dict, today: dt.date | None = None) -> dict:
 
 def check(ws: Workspace, state: dict | None, expectation: dict) -> tuple[bool, str]:
     e = expectation
-    # Card 2: slot / first_cut / actions_include bound to the retired run state machine are ignored.
+    # Card 2: slot / first_cut / actions_include bound to the retired run state machine are not executed (never pass).
     if "slot" in e or "first_cut" in e or "actions_include" in e:
-        return True, "skipped: retired run-state expectation"
+        return None, "not_run: retired run-state expectation"
     if "param" in e:
         got = ws.params.get(e["param"], {}).get("value")
         return got == e["equals"], f"{e['param']} = {got}"
@@ -302,5 +302,6 @@ def regress(ws_root) -> list[dict]:
         case = _load(path)
         for e in case.get("expect", []):
             ok, detail = check(ws, None, e)
-            out.append({"case": case["id"], "expect": e, "pass": ok, "detail": detail})
+            status = "not_run" if ok is None else ("pass" if ok else "fail")
+            out.append({"case": case["id"], "expect": e, "pass": bool(ok), "status": status, "detail": detail})
     return out

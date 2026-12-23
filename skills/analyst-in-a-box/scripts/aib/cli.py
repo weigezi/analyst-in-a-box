@@ -163,7 +163,8 @@ def cmd_correct(a):
 
 def cmd_regress(a):
     rows = evolve.regress(a.workspace)
-    _out({"passed": sum(r["pass"] for r in rows), "total": len(rows), "rows": rows})
+    not_run = sum(r.get("status") == "not_run" for r in rows)
+    _out({"passed": sum(bool(r["pass"]) for r in rows), "not_run": not_run, "total": len(rows), "rows": rows})
     return 0 if all(r["pass"] for r in rows) else 1
 
 

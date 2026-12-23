@@ -210,7 +210,7 @@ def test_tree_expands_to_leaves_and_closes(demo):
     assert {i["identity"] for i in s["horizontal"]} == {"profit_by_margin", "revenue_by_orders", "orders_by_traffic"}
     assert set(t["ratio_splits"]) >= {"aov", "margin_rate"}
     for split in t["ratio_splits"].values():
-        assert split["closed"] and "structure_total" in split and "rate_total" in split
+        assert split["closed"] and "larger_effect" not in split
 
 
 def test_tree_stops_where_a_factor_cannot_be_filtered(demo):

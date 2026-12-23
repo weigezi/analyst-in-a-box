@@ -59,7 +59,7 @@ def test_divisive_kitagawa_hand_case():
     assert approx(r["structure_total"], 0.02)
     assert approx(r["rate_total"], 0.01)
     assert approx(r["interaction_total"], -0.004)
-    assert r["closed"] and abs(r["structure_total"]) > abs(r["rate_total"])
+    assert r["closed"]
     rel = divisive.decompose(seg, relative=True)
     assert approx(rel["structure_total"], 0.02)  # relative form changes per-segment split, not the total
 
@@ -81,7 +81,7 @@ def test_second_order_sides_hand_case():
     assert approx(r["gap"], 0.15)
     assert approx(r["mix_total"], 0.01875)
     assert approx(r["performance_total"], 0.13125)
-    assert r["closed"] and abs(r["performance_total"]) > abs(r["mix_total"])
+    assert r["closed"]
 
 
 def test_second_order_time_hand_case():
