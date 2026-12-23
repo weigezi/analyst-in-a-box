@@ -384,3 +384,130 @@ def render_report_html(*, title, markdown, svg_assets=None, checks=None, lang="z
         "</html>\n"
     )
     return {"html": page, "embedded_svgs": len(embedded), "missing_columns": []}
+
+
+# ---------- draw: lay out the report blocks the AI wrote ----------
+#
+# `draw` is the function behind `aib draw`. It reads only the report blocks the
+# AI wrote (report_blocks.zh.json / report_blocks.en.json), draws the charts the
+# blocks ask for, and lays everything out as Markdown and offline HTML. It does not
+# pick, calculate, sort, translate, or block anything. Every name below that starts
+# with `_draw_` belongs to it.
+
+import json as _json
+from pathlib import Path as _Path
+
+_DRAW_LANGS = ("zh", "en")
+_DRAW_BLANK = "—"
+
+# Chinese block keys -> the English parameters of the drawing functions.
+_DRAW_BAR_COLS = {"标签": "label", "数值": "value", "占比": "share", "展示文本": "display_value"}
+_DRAW_WATERFALL_COLS = {"标签": "label", "数值": "value", "是否余差": "is_residual"}
+_DRAW_DAILY_COLS = {"日期": "day", "序列": "series", "数值": "value"}
+_DRAW_HISTORY_COLS = {"期标签": "period_label", "变化": "change"}
+_DRAW_SERIES_VALUES = {"当期": "current", "基期": "base"}
+_DRAW_CHECK_COLS = {
+    "核对项": "check_name",
+    "期望值": "expected",
+    "实算值": "actual",
+    "差值": "diff",
+    "是否对上": "matched",
+}
+_DRAW_CHECK_REQUIRED = ("核对项", "是否对上")
+
+
+def _draw_problem(lang, file, block, field) -> dict:
+    return {"lang": lang, "file": file, "block": block, "field": field}
+
+
+def _draw_back(cols: dict) -> dict:
+    return {english: chinese for chinese, english in cols.items()}
+
+
+def _draw_rows(rows, cols: dict, series_values=None):
+    """Rename Chinese row keys to the English column names. Values are copied as they are."""
+    if not isinstance(rows, list):
+        return rows
+    renamed = []
+    for row in rows:
+        if not isinstance(row, dict):
+            renamed.append(row)
+            continue
+        item = {}
+        for chinese, english in cols.items():
+            if chinese in row:
+                value = row[chinese]
+                if series_values is not None and english == "series" and value in series_values:
+                    value = series_values[value]
+                item[english] = value
+        renamed.append(item)
+    return renamed
+
+
+def _draw_absent(rows, cols: dict, required: tuple, key: str) -> list[str]:
+    """Names (Chinese) of the required columns that some row lacks, as "<key>.<column>"."""
+    back = _draw_back(cols)
+    if not isinstance(rows, list):
+        return [key + "." + back[col] for col in required]
+    absent = []
+    for col in required:
+        for row in rows:
+            if not isinstance(row, dict) or back[col] not in row:
+                absent.append(key + "." + back[col])
+                break
+    return absent
+
+
+def _draw_chart(spec: dict, lang: str):
+    """Return (svg or None, field names that are missing or unreadable)."""
+    from . import report as _report
+
+    kind = spec.get("类型")
+    unit = spec.get("单位")
+    problems: list[str] = []  # nothing can be drawn without these
+    soft: list[str] = []  # drawn anyway, but the field is still listed
+    if kind in ("条形", "瀑布", "日趋势") and "标题" not in spec:
+        soft.append("标题")
+    title = spec.get("标题", "")
+    try:
+        if kind == "条形":
+            problems += _draw_absent(spec.get("行"), _DRAW_BAR_COLS, ("label", "value"), "行")
+            call = lambda: _report.render_bar_svg(  # noqa: E731
+                _draw_rows(spec.get("行"), _DRAW_BAR_COLS), title=title, lang=lang, top_k=spec.get("前K项")
+            )
+        elif kind == "瀑布":
+            problems += [name for name in ("基期", "当期") if name not in spec]
+            problems += _draw_absent(spec.get("步"), _DRAW_WATERFALL_COLS, ("label", "value"), "步")
+            call = lambda: _report.render_waterfall_svg(  # noqa: E731
+                _draw_rows(spec.get("步"), _DRAW_WATERFALL_COLS),
+                base=spec["基期"],
+                current=spec["当期"],
+                title=title,
+                unit=unit,
+                lang=lang,
+            )
+        elif kind == "日趋势":
+            problems += _draw_absent(spec.get("行"), _DRAW_DAILY_COLS, ("day", "series", "value"), "行")
+            call = lambda: _report.render_daily_svg(  # noqa: E731
+                _draw_rows(spec.get("行"), _DRAW_DAILY_COLS, _DRAW_SERIES_VALUES), title=title, unit=unit, lang=lang
+            )
+        elif kind == "历史波动":
+            if "当期变化" not in spec:
+                problems.append("当期变化")
+            problems += _draw_absent(spec.get("历史"), _DRAW_HISTORY_COLS, ("period_label", "change"), "历史")
+            call = lambda: render_range_svg(  # noqa: E731
+                _draw_rows(spec.get("历史"), _DRAW_HISTORY_COLS),
+                current_change=spec["当期变化"],
+                band_low=spec.get("区间下沿"),
+                band_high=spec.get("区间上沿"),
+                unit=unit,
+                lang=lang,
+            )
+        else:
+            return None, ["类型"]
+        if problems:
+            return None, soft + problems
+        result = call()
+    except (TypeError, ValueError, OverflowError):
+        return None, soft + ["参数格式"]
+    return result["svg"], soft
