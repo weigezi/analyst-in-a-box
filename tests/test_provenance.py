@@ -195,17 +195,19 @@ def test_proposed_ratio_and_default_threshold_still_usable(tmp_path):
 def test_confirm_candidate_keeps_source_and_records_history(tmp_path):
     ws = _write_single_table_ws(tmp_path, {"single_point_share": 0.5})
     world = yaml.safe_load((ws / "world.yaml").read_text(encoding="utf-8"))
-    world["candidates"] = [{
-        "id": "cand_channel2", "kind": "dimension", "column": "channel",
+    # Card 3 retired the candidates bucket; verify the same confirm behavior on the live findings bucket.
+    world["findings"] = [{
+        "id": "find_channel2", "observation": {"en": "channel moved"},
         "source": {"kind": "inferred", "by": "agent"}, "status": "proposed",
     }]
     (ws / "world.yaml").write_text(yaml.safe_dump(world), encoding="utf-8")
     evolve.apply(ws, {
-        "type": "confirm", "bucket": "candidates", "id": "cand_channel2",
+        "type": "confirm", "bucket": "findings", "id": "find_channel2",
+        "status": "confirmed",
         "quote": "yes, channel belongs in the network",
     })
     world = yaml.safe_load((ws / "world.yaml").read_text(encoding="utf-8"))
-    entry = next(x for x in world["candidates"] if x["id"] == "cand_channel2")
+    entry = next(x for x in world["findings"] if x["id"] == "find_channel2")
     assert entry["status"] == "confirmed"
     # Card 2: confirm does not force-rewrite source; original inferred source stays, confirmation lives in history.
     assert entry["source"]["kind"] == "inferred"
@@ -227,6 +229,7 @@ def test_confirm_mechanism_leaves_source_unchanged(tmp_path):
     (ws / "world.yaml").write_text(yaml.safe_dump(world), encoding="utf-8")
     evolve.apply(ws, {
         "type": "confirm", "bucket": "mechanisms", "id": "mech_x",
+        "status": "confirmed",
         "quote": "confirmed fees rose",
     })
     world = yaml.safe_load((ws / "world.yaml").read_text(encoding="utf-8"))
@@ -247,6 +250,7 @@ def test_confirm_family_in_model_yaml(tmp_path):
     (ws / "model.yaml").write_text(yaml.safe_dump(model), encoding="utf-8")
     evolve.apply(ws, {
         "type": "confirm", "bucket": "families", "id": "channel",
+        "status": "confirmed",
         "quote": "channel family is right",
     })
     model = yaml.safe_load((ws / "model.yaml").read_text(encoding="utf-8"))
