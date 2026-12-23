@@ -207,6 +207,7 @@ see [references/workspace.md](references/workspace.md).
 
 | File | Read when |
 |---|---|
+| [references/landing.md](references/landing.md) | workspace has `landing.json`: continuous landing (research-first reading guide) |
 | [references/intake.md](references/intake.md) | the user gives several tables or documents; asking intake questions, recording `propose` |
 | [references/workspace.md](references/workspace.md) | writing or reading any workspace file |
 | [references/questions.md](references/questions.md) | turning an unusual question into a run |

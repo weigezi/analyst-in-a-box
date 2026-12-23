@@ -19,8 +19,9 @@ from . import defaults
 from .sources import AGGS, Sources, aggregate
 
 STATUSES = ("confirmed", "proposed", "retired")
+LANDING_SOURCE_KINDS = ("user_confirmed", "material", "data_inferred")
 SOURCE_KINDS = ("user", "document", "data", "system_record", "general_knowledge", "demo_setting", "formula",
-                "inferred", "default")
+                "inferred", "default", *LANDING_SOURCE_KINDS)
 
 # Policy switch (locked false): only items the user edited or individually ticked become confirmed.
 # Passing the whole hypothesis card, bulk-accepting suggestions, or leaving an item unanswered
@@ -563,6 +564,8 @@ class Workspace:
             date_s = d[m["date"]]
             if pd.api.types.is_datetime64_any_dtype(date_s) and getattr(date_s.dt, "tz", None) is not None:
                 d = d.assign(**{m["date"]: date_s.dt.tz_convert(None)})
+            if m["agg"] == "sum" and not pd.api.types.is_numeric_dtype(d[m["column"]]):
+                d = d.assign(**{m["column"]: pd.to_numeric(d[m["column"]].astype(str).str.replace(r"[$€£¥,\s]", "", regex=True), errors="coerce")})
             g = d.groupby([m["date"], *cols], dropna=True)
             s = g.size() if m["agg"] != "sum" else g[m["column"]].sum()
             s = s.astype(float)
