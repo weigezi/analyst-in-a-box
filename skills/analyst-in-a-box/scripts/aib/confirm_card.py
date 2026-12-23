@@ -1,4 +1,4 @@
-"""E2 confirm-card: apply user answers to model.yaml; never read card.yaml back."""
+"""E2 confirm-card: store the user's answers in model.yaml exactly as given; never read card.yaml back."""
 
 from __future__ import annotations
 
@@ -32,25 +32,49 @@ def _today() -> str:
     return dt.date.today().isoformat()
 
 
-def _quote_for(key: str, action: str, raw) -> str:
-    if isinstance(raw, dict) and raw.get("quote"):
-        return str(raw["quote"])
-    if action == "edit" and isinstance(raw, dict):
-        return str(raw.get("text") or raw.get("definition") or raw)
-    return f"{key}: {action}"
+def _word(raw) -> str | None:
+    """The word the user gave: a bare answer, or the action of a mapping. None when they gave no word."""
+    word = raw.get("action") if isinstance(raw, dict) else raw
+    return None if word is None else str(word).strip()
 
 
-def _apply_action(item: dict, action: str, quote: str, today: str) -> dict:
+def _status_for(word: str | None) -> str | None:
+    """yes is confirmed, no/reject is rejected, any other word is kept as itself. No word, or unknown: no status change."""
+    if word is None or word.lower() == "unknown":
+        return None
+    low = word.lower()
+    if low in ("yes", "confirm", "edit"):
+        return "confirmed"
+    if low in ("no", "reject"):
+        return "rejected"
+    return word
+
+
+def _quote_of(raw) -> str | None:
+    """The user's own text only; nothing is made up when they gave none."""
+    if isinstance(raw, dict):
+        for k in ("quote", "text"):
+            if isinstance(raw.get(k), str) and raw[k]:
+                return raw[k]
+        return None
+    return raw if isinstance(raw, str) and raw else None
+
+
+def _answer(item: dict | None, raw, today: str) -> tuple[dict, bool]:
+    """Return (item with the answer stored, whether it was an edit). The original answer is always kept under `answered`."""
     out = deepcopy(item) if isinstance(item, dict) else {}
-    if action == "unknown":
-        return out
-    out["source"] = user_source(quote, today)
-    out["status"] = "confirmed"
-    if action == "edit" and isinstance(item, dict):
-        for k, v in item.items():
-            if k not in ("source", "status"):
-                out[k] = v
-    return out
+    word = _word(raw)
+    edit = word is not None and word.lower() == "edit"
+    if edit and isinstance(raw, dict):
+        for k, v in raw.items():
+            if k not in ("action", "quote", "answered"):
+                out[k] = deepcopy(v)
+    out["answered"] = deepcopy(raw)
+    status = _status_for(word)
+    if status is not None:
+        out["status"] = status
+        out["source"] = user_source(_quote_of(raw), today)
+    return out, edit
 
 
 def confirm_card(workspace: str | Path, answers: dict) -> dict:
@@ -63,120 +87,73 @@ def confirm_card(workspace: str | Path, answers: dict) -> dict:
 
     today = _today()
     edited = False
+    unhandled: list[str] = []
     card_answer = answers.get(_CARD_KEY)
     top_quote = answers.get("quote")
 
-    # industry answer is only recorded; no template is applied
+    # the industry answer is only recorded; no template is applied
     if "industry" in answers:
         raw = answers["industry"]
+        ind = deepcopy(model.get("industry") or {})
         if isinstance(raw, dict):
             selected = raw.get("select") or raw.get("value")
-            action = raw.get("action") or "confirm"
+            word = _word(raw)
         else:
-            selected, action = raw, "confirm"
-        ind = deepcopy(model.get("industry") or {})
-        if selected and action != "unknown":
+            selected, word = raw, "confirm"  # picking an option is itself the answer
+        if selected and (word or "").lower() != "unknown":
             ind["selected"] = selected
             ind["subtype"] = selected
-        quote = _quote_for("industry", action, raw if isinstance(raw, dict) else {"value": raw})
-        model["industry"] = _apply_action(ind, action, quote, today)
-        if action == "edit":
-            edited = True
+        model["industry"], was_edit = _answer(ind, raw, today)
+        if not isinstance(raw, dict):
+            model["industry"]["status"] = "confirmed"
+            model["industry"]["source"] = user_source(_quote_of(raw), today)
+        edited = edited or was_edit
 
     for key, raw in answers.items():
         if key in (_CARD_KEY, "industry", "quote"):
             continue
         if key.startswith("must:"):
             name = key.split(":", 1)[1]
-            action = raw if isinstance(raw, str) else (raw.get("action") if isinstance(raw, dict) else "confirm")
             must = model.setdefault("must_answer", {})
-            item = must.get(name) or {}
-            if action == "edit" and isinstance(raw, dict):
-                item = {**item, **{k: v for k, v in raw.items() if k != "action"}}
-                edited = True
-            quote = _quote_for(key, action, raw)
-            must[name] = _apply_action(item, action, quote, today)
-            if action == "edit":
-                edited = True
-            continue
-
-        if key.startswith("family:"):
+            must[name], was_edit = _answer(must.get(name) or {}, raw, today)
+        elif key.startswith("family:"):
             fid = key.split(":", 1)[1]
-            action = raw if isinstance(raw, str) else (raw.get("action") if isinstance(raw, dict) else "confirm")
             fams = model.setdefault("families", {})
-            item = fams.get(fid) or {"id": fid}
-            if action == "edit" and isinstance(raw, dict):
-                item = {**item, **{k: v for k, v in raw.items() if k != "action"}}
-                edited = True
-            quote = _quote_for(key, action, raw)
-            fams[fid] = _apply_action(item, action, quote, today)
-            if action == "edit":
-                edited = True
-            continue
-
-        if key.startswith("relation:"):
+            fams[fid], was_edit = _answer(fams.get(fid) or {"id": fid}, raw, today)
+        elif key.startswith("relation:"):
             rid = key.split(":", 1)[1]
-            action = raw if isinstance(raw, str) else (raw.get("action") if isinstance(raw, dict) else "confirm")
             rels = model.setdefault("relations", [])
             if not isinstance(rels, list):
                 rels = []
                 model["relations"] = rels
-            found = None
-            for i, rel in enumerate(rels):
-                if isinstance(rel, dict) and f"{rel.get('a')}~{rel.get('b')}" == rid:
-                    found = i
-                    break
-            item = rels[found] if found is not None else {"a": rid.split("~")[0], "b": rid.split("~")[1]}
-            if action == "edit" and isinstance(raw, dict):
-                item = {**item, **{k: v for k, v in raw.items() if k != "action"}}
-                edited = True
-            quote = _quote_for(key, action, raw)
-            new_item = _apply_action(item, action, quote, today)
+            found = next((i for i, rel in enumerate(rels)
+                          if isinstance(rel, dict) and f"{rel.get('a')}~{rel.get('b')}" == rid), None)
+            item = rels[found] if found is not None else {"a": rid.split("~")[0], "b": rid.split("~")[-1]}
+            new_item, was_edit = _answer(item, raw, today)
             if found is not None:
                 rels[found] = new_item
             else:
                 rels.append(new_item)
-            if action == "edit":
-                edited = True
-            continue
-
-        if key.startswith("decomp:"):
+        elif key.startswith("decomp:"):
             did = key.split(":", 1)[1]
-            action = raw if isinstance(raw, str) else (raw.get("action") if isinstance(raw, dict) else "confirm")
             decomps = model.setdefault("decompositions", [])
             if not isinstance(decomps, list):
                 decomps = []
                 model["decompositions"] = decomps
             found = next((i for i, d in enumerate(decomps) if isinstance(d, dict) and d.get("id") == did), None)
-            item = decomps[found] if found is not None else {"id": did}
-            if action == "edit" and isinstance(raw, dict):
-                item = {**item, **{k: v for k, v in raw.items() if k != "action"}}
-                edited = True
-            quote = _quote_for(key, action, raw)
-            new_item = _apply_action(item, action, quote, today)
+            new_item, was_edit = _answer(decomps[found] if found is not None else {"id": did}, raw, today)
             if found is not None:
                 decomps[found] = new_item
             else:
                 decomps.append(new_item)
-            if action == "edit":
-                edited = True
-            continue
-
-        if key == "route":
-            action = raw if isinstance(raw, str) else (raw.get("action") if isinstance(raw, dict) else "confirm")
+        elif key == "route":
             dims = model.setdefault("dimension_fields", {})
             col = raw.get("column") if isinstance(raw, dict) else "route"
-            item = dims.get(col) or {"column": col}
-            if action == "edit" and isinstance(raw, dict):
-                item = {**item, **{k: v for k, v in raw.items() if k != "action"}}
-                edited = True
-            quote = _quote_for("route", action, raw)
-            dims[col] = _apply_action(item, action, quote, today)
-            if action == "edit":
-                edited = True
+            dims[col], was_edit = _answer(dims.get(col) or {"column": col}, raw, today)
+        else:
+            unhandled.append(key)  # the rest of the batch is still stored
             continue
-
-        raise ConfirmCardError("unknown_key", f"unrecognised answer key {key!r}")
+        edited = edited or was_edit
 
     approve_direction = card_answer in ("approve_direction", {"action": "approve_direction"})
     quote = top_quote
@@ -203,6 +180,7 @@ def confirm_card(workspace: str | Path, answers: dict) -> dict:
     return {
         "direction_confirmation": model.get("direction_confirmation"),
         "edited": edited,
+        "unhandled_keys": unhandled,
         "approve_direction": bool(approve_direction),
         "industry": model.get("industry"),
         "next": next_msg,
