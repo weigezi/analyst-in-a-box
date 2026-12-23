@@ -492,7 +492,7 @@ def case_path(c: dict, ws, tree: dict) -> dict:
     if c["kind"] == "pvm" and s.get("pvm"):
         p = s["pvm"]
         steps.append({"kind": "pvm", "metric": m, "dimension": p["dimension"], "quantity": p["quantity"], "total": p["delta"],
-                      "volume": p["volume_total"], "price": p["price_total"], "mix": p["mix_total"], "larger": p["larger_effect"],
+                      "volume": p["volume_total"], "price": p["price_total"], "mix": p["mix_total"],
                       "quantity_growth": p["quantity_growth"]})
     for cut in s["cuts"]:
         r = cut["result"]
@@ -518,7 +518,7 @@ def case_path(c: dict, ws, tree: dict) -> dict:
                       "share": top.get("share"), "operator": r["operator"],
                       "sides": ({"a": r["sides"][0], "b": r["sides"][1], "growth_a": r["growth_a"], "growth_b": r["growth_b"],
                                  "gap": r["gap"], "mix": r["mix_total"], "performance": r["performance_total"],
-                                 "larger": r["larger_effect"], "top_mix": top.get("mix"), "top_performance": top.get("performance"),
+                                 "top_mix": top.get("mix"), "top_performance": top.get("performance"),
                                  "dimension": cut["side_dimension"]} if cut.get("sides") else None)})
     whys = []
     for slot in s["slots"]:
