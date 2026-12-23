@@ -71,3 +71,23 @@ def test_the_evidence_is_written_to_the_draft_file(tmp_path):
     intake.init([f], tmp_path / "ws", lang="en")
     saved = json.loads((tmp_path / "ws" / "draft.json").read_text(encoding="utf-8"))
     assert saved["unparsed_dates"][0]["unparsed_count"] == 1
+
+
+def test_cli_init_prints_the_evidence(tmp_path, capsys):
+    import json
+    from aib import cli
+    f = _table(tmp_path / "t.csv", bad={250: "null", 260: "null"})
+    cli.main(["init", str(f), "--workspace", str(tmp_path / "ws"), "--lang", "en"])
+    out = json.loads(capsys.readouterr().out)
+    assert out["unparsed_dates"][0]["column"] == "placed_on" and out["unparsed_dates"][0]["unparsed_count"] == 2
+
+
+def test_confirm_goes_through_and_repeats_the_evidence(tmp_path):
+    f = _table(tmp_path / "t.csv", bad={250: "null", 260: "null"})
+    ws = tmp_path / "ws"
+    intake.init([f], ws, lang="en")
+    answers = {"date_column": "placed_on", "measure_columns": ["paid"], "measure_roles": {"paid": "amount"},
+               "order_id": "order_no", "template": "orders", "north_star": "paid", "dimensions": ["area"]}
+    out = intake.confirm(ws, answers)
+    assert out["unparsed_dates"][0]["unparsed_count"] == 2
+    assert (ws / "model.yaml").exists()
