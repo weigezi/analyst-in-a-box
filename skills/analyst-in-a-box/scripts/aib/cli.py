@@ -10,7 +10,6 @@
   draw      --workspace W [--lang zh|en|both] [--out D]   render reports via aib.reportpage.draw
   correct   --workspace W --json C        record a correction and create its regression case
   regress   --workspace W                 replay every regression case
-  docs      --workspace W                 rebuild the readable Markdown pages
   coverage  --workspace W                 how many explanations could cite a record, run by run
   record-finding --workspace W --from RUN_DIR --file F   store observations from a run into world.yaml findings
   network   --workspace W [--lang zh|en]  write knowledge.html: structure-layer page (graph + sources, measures, rules, world, versions)
@@ -25,7 +24,7 @@ from pathlib import Path
 
 import yaml
 
-from . import calc, checks, confirm_card, docs_gen, draft, evolve, explore, findings, intake, netpage
+from . import calc, checks, confirm_card, draft, evolve, explore, findings, intake, netpage
 from .validate import all_problems
 from .workspace import Workspace
 
@@ -166,10 +165,6 @@ def cmd_regress(a):
     rows = evolve.regress(a.workspace)
     _out({"passed": sum(r["pass"] for r in rows), "total": len(rows), "rows": rows})
     return 0 if all(r["pass"] for r in rows) else 1
-
-
-def cmd_docs(a):
-    _out({"docs": str(docs_gen.build(Workspace(a.workspace), a.out))})
 
 
 def cmd_network(a):
@@ -353,10 +348,6 @@ def _main(argv):
         p = commands.add_parser(name)
         p.add_argument("--workspace", required=True)
         p.set_defaults(fn=fn)
-    p = commands.add_parser("docs")
-    p.add_argument("--workspace", required=True)
-    p.add_argument("--out")
-    p.set_defaults(fn=cmd_docs)
     p = commands.add_parser("network", help="write knowledge.html: structure-layer page (graph and workspace sections)")
     p.add_argument("--workspace", required=True)
     p.add_argument("--lang", choices=["zh", "en"], help="page language (default: the workspace language)")
