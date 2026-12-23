@@ -286,13 +286,12 @@ def cut_tree(s, lab: Labels, entries):
         # The one sum done here: what the collapsed groups add up to, so the node can carry an amount.
         rest = {"n": rest_n, "amount": total - sum(g["amount"] for g in groups)} if rest_n else None
         out = {"dimension": lab.dim(c["dimension"]), "op": op, "action": dec["action"], "reason": dec["reason"],
-               "total": total, "n_groups": len(segs), "groups": groups, "rest": rest, "larger": None,
+               "total": total, "n_groups": len(segs), "groups": groups, "rest": rest,
                "separate": separate}
         if op == "divisive":
-            out.update(structure=res["structure_total"], rate=res["rate_total"], interaction=res["interaction_total"],
-                       larger=res["larger_effect"])
+            out.update(structure=res["structure_total"], rate=res["rate_total"], interaction=res["interaction_total"])
         if op == "second_order_sides":
-            out.update(mix=res["mix_total"], performance=res["performance_total"], larger=res["larger_effect"],
+            out.update(mix=res["mix_total"], performance=res["performance_total"],
                        growth_a=res["growth_a"], growth_b=res["growth_b"],
                        sides=[lab.value(c["side_dimension"], k) for k in res["sides"]])
         return out

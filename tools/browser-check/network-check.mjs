@@ -1,6 +1,6 @@
 // Opens knowledge.html pages from file:// in headless Chrome and checks what a visitor would hit.
 //   node network-check.mjs [PAGE.html ...]      (default: build both demo workspaces into /tmp/aib-net first)
-// Checks: nodes drawn; legend; tier filter; panel on click and Esc; Tab + Enter; no console errors; no horizontal
+// Checks: nodes drawn; no tier legend, no inference filter, no badge, no tier banner; panel on click and Esc; Tab + Enter; no console errors; no horizontal
 // scroll at 390 px; settled layout has no overlapping cards and no label wider than its card; reduced motion
 // settles at once. Screenshots go to /tmp/aib-net/. Exit code 1 when a check fails.
 import { chromium } from "playwright-core";
@@ -97,7 +97,8 @@ for (const file of pages) {
   await settle(page);
   const ms = await page.evaluate(() => Number(document.body.dataset.msToSettle));
   add(name, "settles within 3.5 s", ms > 0 && ms <= 3500, `measured ${ms} ms (wall clock ${Date.now() - t0} ms)`);
-  add(name, "legend lists five tiers", (await page.locator("#legend li").count()) === 5);
+  add(name, "no tier legend", (await page.locator("#legend, .legend").count()) === 0);
+  add(name, "no hide-AI-inference switch", (await page.locator("#hide-inference, label.filter").count()) === 0);
   for (const view of ["tree", "world"]) {
     await page.locator(`#tab-${view}`).click();
     await settle(page);
@@ -122,26 +123,13 @@ for (const file of pages) {
     }
     add(name, `${view}: no overlapping cards`, g.overlaps.length === 0, g.overlaps.slice(0, 4).join("; "));
     add(name, `${view}: label inside its card`, g.wide.length === 0, g.wide.slice(0, 4).join("; "));
-    const tiers = await page.evaluate(() => [...new Set([...document.querySelectorAll(".view:not([style*='none']) .node")].map((n) => n.dataset.tier))]);
+    add(name, `${view}: no tier badge or tier marker on a card`, (await page.locator(".view .node .badge, .view .node .badge-bg, .view [data-tier]").count()) === 0);
     await page.screenshot({ path: path.join(OUT, `${name}-${view}-1440.png`) });
-
-    const hideBox = page.locator("#hide-inference");
-    const inf = await page.locator(`.view:not([style*='none']) .node[data-tier='inference']`).count();
-    if (inf) {
-      await hideBox.check();
-      const shown = await page.locator(`.view:not([style*='none']) .node[data-tier='inference']:visible`).count();
-      add(name, `${view}: filter hides AI inference`, shown === 0, `${inf} → ${shown}`);
-      await settle(page);
-      await page.screenshot({ path: path.join(OUT, `${name}-${view}-no-inference-1440.png`) });
-      await hideBox.uncheck();
-      await settle(page);
-    }
 
     const first = page.locator(".view:not([style*='none']) .node").first();
     await first.click();
     const open1 = await page.locator("#panel").isVisible();
-    const banner = await page.locator("#p-banner").textContent();
-    add(name, `${view}: click opens the panel with a tier banner`, open1 && banner.length > 5, banner);
+    add(name, `${view}: click opens the panel, no tier banner`, open1 && (await page.locator("#p-banner").count()) === 0);
     if (view === "world") await page.screenshot({ path: path.join(OUT, `${name}-${view}-panel-1440.png`) });
     await page.keyboard.press("Escape");
     add(name, `${view}: Esc closes the panel`, !(await page.locator("#panel").isVisible()));
@@ -152,7 +140,6 @@ for (const file of pages) {
     await page.keyboard.press("Enter");
     add(name, `${view}: Enter opens the panel`, await page.locator("#panel").isVisible());
     await page.keyboard.press("Escape");
-    void tiers;
   }
   add(name, "no console errors", errors.length === 0, errors.join(" | "));
   await ctx.close();

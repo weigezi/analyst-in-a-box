@@ -394,13 +394,12 @@ def path_steps(g, p, lang):
                  f"{ml(st['dominant'])} moved it most.")
             out.append((w["steps"]["formula"], t))
         elif k == "pvm":
-            big = {"volume": ("卖得多", "selling more"), "price": ("卖得贵", "charging more"), "mix": ("结构", "the mix")}[st["larger"]][0 if zh else 1]
             t = (f"按{dl(st['dimension'])}看，{ml(st['quantity'])}{_e(pct(st['quantity_growth'], True))}。"
                  f"卖得多 <b>{_e(amount(st['volume'], unit, lang))}</b>，卖得贵 <b>{_e(amount(st['price'], unit, lang))}</b>，"
-                 f"贵的卖得多一些（结构）<b>{_e(amount(st['mix'], unit, lang))}</b>；{big}占大头。" if zh else
+                 f"贵的卖得多一些（结构）<b>{_e(amount(st['mix'], unit, lang))}</b>。" if zh else
                  f"By {dl(st['dimension']).lower()}, {ml(st['quantity']).lower()} {_e(pct(st['quantity_growth'], True))}. "
                  f"Selling more <b>{_e(amount(st['volume'], unit, lang))}</b>, charging more <b>{_e(amount(st['price'], unit, lang))}</b>, "
-                 f"a richer mix <b>{_e(amount(st['mix'], unit, lang))}</b>; {big} is the larger part.")
+                 f"a richer mix <b>{_e(amount(st['mix'], unit, lang))}</b>.")
             out.append((w["steps"]["pvm"], t))
         elif k == "cut":
             within = join((_e(val(d, v)) for d, v in st["within"]), lang)

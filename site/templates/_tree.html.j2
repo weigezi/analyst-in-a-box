@@ -21,8 +21,6 @@
 {% set CHECK_STATUS = {"supported": ("推测，已过三道检查", "A hypothesis that passed all three checks"),
                        "timing_only": ("推测，只有时间对得上，未证实", "A hypothesis: only the timing matches, not proven"),
                        "not_supported": ("推测，时间都对不上", "A hypothesis whose timing does not match")} %}
-{% set LARGER = {"structure": ("结构为主", "Mix led"), "rate": ("各组自身为主", "Own level led"),
-                 "mix": ("结构差为主", "Mix gap led"), "performance": ("表现差为主", "Performance gap led")} %}
 {% macro pick(pair) %}{{ pair[0] if zh else pair[1] }}{% endmacro %}
 
 {% macro amount(x, v) %}<span class="tr-amt {{ x | tone }}">{{ x | delta(v.unit, v.dp) }}</span>{% endmacro %}
@@ -72,7 +70,7 @@
 {% endmacro %}
 
 {% macro cut_level(L, v) %}
-<p class="tr-how">{% if zh %}按{{ L.dimension | t }}拆，{{ L.n_groups }} 组。{% else %}By {{ L.dimension | t | lower }}, {{ L.n_groups }} groups. {% endif %}{% if L.larger %}<b>{{ pick(LARGER[L.larger]) }}</b>{{ "。" if zh else ". " }}{% endif %}<span class="tr-why">{{ pick(REASON[L.reason]) if L.reason in REASON else "" }}</span></p>
+<p class="tr-how">{% if zh %}按{{ L.dimension | t }}拆，{{ L.n_groups }} 组。{% else %}By {{ L.dimension | t | lower }}, {{ L.n_groups }} groups. {% endif %}<span class="tr-why">{{ pick(REASON[L.reason]) if L.reason in REASON else "" }}</span></p>
 {{ cut_rows(L, v) }}
 {% for sp in L.separate %}
 <div class="tr-branch sep">
@@ -85,10 +83,10 @@
 {% macro pvm_branch(p, v) %}
 <div class="tr-branch"><p class="tr-how strong">{% if zh %}按{{ p.dimension_label | t }}拆量、价、结构{% else %}Volume, price and mix by {{ p.dimension_label | t | lower }}{% endif %}</p>
 <ul class="tr">
-  <li class="tr-node{{ ' on' if p.larger_effect == 'volume' }}"><div class="tr-box"><span class="tr-lab">{{ "卖得多少（量）" if zh else "How much sold (volume)" }}</span>{{ amount(p.volume_total, v) }}
+  <li class="tr-node"><div class="tr-box"><span class="tr-lab">{{ "卖得多少（量）" if zh else "How much sold (volume)" }}</span>{{ amount(p.volume_total, v) }}
     <span class="tr-note">{{ "订单数" if zh else "orders" }} {{ p.quantity_base | num }} → {{ p.quantity_cur | num }}</span></div></li>
-  <li class="tr-node{{ ' on' if p.larger_effect == 'price' }}"><div class="tr-box"><span class="tr-lab">{{ "卖多少钱（价格）" if zh else "At what price (price)" }}</span>{{ amount(p.price_total, v) }}</div></li>
-  <li class="tr-node{{ ' on' if p.larger_effect == 'mix' }}"><div class="tr-box"><span class="tr-lab">{{ "卖了什么（结构）" if zh else "What was sold (mix)" }}</span>{{ amount(p.mix_total, v) }}</div></li>
+  <li class="tr-node"><div class="tr-box"><span class="tr-lab">{{ "卖多少钱（价格）" if zh else "At what price (price)" }}</span>{{ amount(p.price_total, v) }}</div></li>
+  <li class="tr-node"><div class="tr-box"><span class="tr-lab">{{ "卖了什么（结构）" if zh else "What was sold (mix)" }}</span>{{ amount(p.mix_total, v) }}</div></li>
 </ul></div>
 {% endmacro %}
 
