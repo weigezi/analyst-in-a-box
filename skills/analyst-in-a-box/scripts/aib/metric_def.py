@@ -1,10 +1,6 @@
-"""Metric definition confirmation on first use (analysis product card 1).
-
-When a metric is calculated for the first time and its definition is not yet confirmed,
-analysis stops and asks clearly — especially which quantity is the denominator — before
-any main decomposition uses that formula. Already-confirmed definitions are reused.
-A formula pack may suggest a default, but must not hide other reasonable denominators
-available in the workspace.
+"""Metric definitions as a tool: list the metrics in the workspace with their plain facts, build the questions
+a person can answer about a formula, and save the definition that was given. Nothing here stops a calculation or
+rules on an answer. A formula pack may suggest a default, but every other metric in the workspace stays listed.
 """
 
 from __future__ import annotations
@@ -17,59 +13,26 @@ import yaml
 from .workspace import label
 
 
-class MetricDefinitionNeeded(ValueError):
-    """Run cannot proceed until the metric's formula is confirmed."""
-
-    error_id = "metric_definition_needed"
-
-    def __init__(self, metric: str, questions: list[dict], message: str | None = None):
-        self.metric = metric
-        self.questions = questions
-        super().__init__(message or (
-            f"error: {self.error_id}: metric {metric!r} is not confirmed yet; "
-            "ask how it is defined (especially the denominator) before computing it"
-        ))
-
-
 def metric_status(spec: dict | None) -> str | None:
     if not isinstance(spec, dict):
         return None
     return spec.get("status")
 
 
-def needs_definition_confirm(ws, metric: str) -> bool:
-    """True when this metric is explicitly still proposed (unconfirmed).
-
-    Legacy metrics with no status field stay usable. Confirmed metrics are reused.
-    Approving analysis direction alone does not confirm a formula.
-    """
-    spec = (ws.metrics or {}).get(metric)
-    if not isinstance(spec, dict):
-        return False
-    return metric_status(spec) == "proposed"
-
-
 def count_like_candidates(ws) -> list[dict]:
-    """Reasonable denominator candidates already in the workspace.
-
-    Not a closed list of names: every confirmed or plain count / quantity-like metric
-    is offered, plus any measure whose unit is count. Formula packs must not hide these.
-    """
+    """Every metric in the workspace with its plain facts (id, label, kind, unit, role), for the reader to choose
+    a denominator from. Nothing is filtered out by unit, role or kind: the choice is the reader's."""
     out = []
     for name, spec in (ws.metrics or {}).items():
         if not isinstance(spec, dict):
             continue
-        if spec.get("kind") == "ratio":
-            continue
-        unit = spec.get("unit")
-        role = spec.get("role")
-        if unit == "count" or role in ("quantity", "visits", "records", "id_column"):
-            out.append({
-                "id": name,
-                "label": label(spec.get("label", name), getattr(ws, "lang", "en")),
-                "unit": unit,
-                "role": role,
-            })
+        out.append({
+            "id": name,
+            "label": label(spec.get("label", name), getattr(ws, "lang", "en")),
+            "kind": spec.get("kind"),
+            "unit": spec.get("unit"),
+            "role": spec.get("role"),
+        })
     return out
 
 
@@ -83,7 +46,7 @@ def definition_questions(ws, metric: str) -> list[dict]:
     if spec.get("kind") == "ratio":
         dens = count_like_candidates(ws)
         current = spec.get("denominator")
-        # Keep the pack's suggestion visible, but always list every other count-like option.
+        # Keep the pack's suggestion visible, and list every other metric in the workspace after it.
         options = []
         seen = set()
         if current:
@@ -150,15 +113,10 @@ def definition_questions(ws, metric: str) -> list[dict]:
     return qs
 
 
-def require_confirmed_metric(ws, metric: str) -> None:
-    """Raise MetricDefinitionNeeded when the metric cannot yet drive a main decomposition."""
-    if needs_definition_confirm(ws, metric):
-        raise MetricDefinitionNeeded(metric, definition_questions(ws, metric))
-
-
 def apply_metric_definition(ws_root: str | Path, metric: str, answers: dict,
                             quote: str, today: str | None = None) -> dict:
-    """Confirm (and optionally rewrite) a metric formula from the user's answers."""
+    """Save a metric formula from the given answers. Only a metric or denominator that is not in the workspace
+    is refused, and the error names it."""
     import datetime as dt
 
     from .workspace import user_source
@@ -176,12 +134,8 @@ def apply_metric_definition(ws_root: str | Path, metric: str, answers: dict,
     den_key = f"metric:{metric}:denominator"
     if entry.get("kind") == "ratio" and den_key in answers:
         den = answers[den_key]
-        if den in (None, "", "other"):
-            raise ValueError("choose a concrete denominator metric id, not 'other' alone")
         if den not in metrics:
             raise KeyError(f"unknown denominator metric {den}")
-        if metrics[den].get("kind") == "ratio":
-            raise ValueError("denominator must be a non-ratio quantity metric")
         old_den = entry.get("denominator")
         entry["denominator"] = den
         # Keep matching identity factors in sync when present (amount = den × ratio).
@@ -196,14 +150,6 @@ def apply_metric_definition(ws_root: str | Path, metric: str, answers: dict,
                 ident["status"] = "confirmed"
                 ident["source"] = dict(src)
                 ident["status_reason"] = {"en": "confirmed with metric definition", "zh": "随指标口径一并确认"}
-
-    confirm_keys = (f"metric:{metric}:confirm_formula", f"metric:{metric}:confirm_definition")
-    confirmed = any(answers.get(k) == "yes" for k in confirm_keys) or answers.get("confirm") == "yes"
-    if not confirmed and entry.get("kind") == "ratio" and den_key in answers and answers.get(den_key) not in (None, "other"):
-        # Choosing a denominator and proceeding is confirmation of that formula.
-        confirmed = True
-    if not confirmed:
-        raise ValueError("metric definition was not confirmed")
 
     entry["status"] = "confirmed"
     entry["source"] = dict(src)
