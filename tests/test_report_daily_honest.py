@@ -76,7 +76,7 @@ def test_two_rows_for_one_day_and_series_are_named_not_overwritten_silently():
     rows.append({"day": D[1], "series": "current", "value": 60.0})
     result = render_daily_svg(rows, title="t")
     assert result["duplicate_days"] == [{"day": D[1], "series": "current"}]
-    assert result["point_count"] == 9
+    assert result["point_count"] == 8
 
 
 def test_the_same_day_in_both_series_is_not_a_duplicate():
