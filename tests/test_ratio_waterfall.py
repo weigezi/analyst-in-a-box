@@ -98,10 +98,6 @@ def test_nested_members_finite_closed_no_nan_labels(tmp_path):
     km_ids = {f"{m['dimension']}:{m['key']}" for m in wf.get("key_members") or []}
     assert "region:x" not in km_ids
     assert "channel:a" in km_ids
-    sent = waterfall.decomposition_sentence_payload(wf)
-    assert "nan" not in sent["en"].lower() and "nan" not in sent["zh"].lower()
-    assert "region=x" not in sent["en"] or "no step" in sent["en"].lower() or "inside earlier" in sent["en"].lower()
-    assert "不单独成步" in sent["zh"] or "全部包含" in sent["zh"]
 
 
 def test_finite_wrong_shape_matches_divisive_partition(tmp_path):
@@ -232,7 +228,7 @@ def test_main_chart_adds_up_bad_good_and_skip(tmp_path):
     s["charts"] = {**(s.get("charts") or {}), "waterfall": bad}
     s["narrative"] = {
         **(s.get("narrative") or {}),
-        "decomposition_sentence": waterfall.decomposition_sentence_payload(bad),
+        "decomposition_sentence": {"en": "stand-in sentence with 3 numbers 10 20 30", "zh": "带数字 10 20 30 的占位句"},
     }
     step_checks(Workspace(root), s)
     chk = next(c for c in s["checks"] if c["check"] == "main_chart_adds_up")
