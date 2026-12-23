@@ -90,10 +90,10 @@ def definition_questions(ws, metric: str) -> list[dict]:
                 f"Confirm \"{mlab}\" = {num} ÷ (the denominator you chose)?"
             ),
             "options": [
-                {"value": "yes", "label": "确认，按这个公式用" if zh else "Yes, use this formula"},
-                {"value": "no", "label": "不对，不是这个公式" if zh else "No, this is not the formula"},
+                {"value": True, "label": "确认，按这个公式用" if zh else "Yes, use this formula"},
+                {"value": False, "label": "不对，不是这个公式" if zh else "No, this is not the formula"},
             ],
-            "suggested": "yes",
+            "suggested": True,
         })
     else:
         qs.append({
@@ -105,23 +105,46 @@ def definition_questions(ws, metric: str) -> list[dict]:
                 f"\"{mlab}\" is not confirmed yet. Confirm the workspace definition?"
             ),
             "options": [
-                {"value": "yes", "label": "确认" if zh else "Confirm"},
-                {"value": "no", "label": "不确认" if zh else "Do not confirm"},
+                {"value": True, "label": "确认" if zh else "Confirm"},
+                {"value": False, "label": "不确认" if zh else "Do not confirm"},
             ],
-            "suggested": "yes",
+            "suggested": True,
         })
     return qs
 
 
+_ONLY_BOOLEAN = ("only a boolean true or false in the confirmed field counts; anything else leaves the definition "
+                 "as it was. The value is kept as received for the reader to interpret.")
+
+
+def confirmation_received(metric: str, answers: dict) -> tuple[bool | None, str | None, Any, dict]:
+    """Read the one structured field that confirms a definition: "confirmed" (or the same field under this metric's
+    question id). Returns (decision, field, value, evidence). The decision is True or False only for a real
+    boolean; for anything else, or no field at all, it is None. No wording is ever read."""
+    keys = ("confirmed", f"metric:{metric}:confirm_formula", f"metric:{metric}:confirm_definition", "confirm")
+    field = next((k for k in keys if k in answers), None)
+    if field is None:
+        return None, None, None, {"confirmed": None, "received": None, "note": _ONLY_BOOLEAN}
+    value = answers[field]
+    decision = value if isinstance(value, bool) else None
+    evidence = {"confirmed": decision,
+                "received": {"field": field, "value": repr(value), "type": type(value).__name__},
+                "note": _ONLY_BOOLEAN}
+    return decision, field, value, evidence
+
+
 def apply_metric_definition(ws_root: str | Path, metric: str, answers: dict,
                             quote: str, today: str | None = None) -> dict:
-    """Store exactly what was answered. A denominator answer is stored as given; a confirm answer sets the status
-    as given: "yes" is confirmed, "no" is rejected, any other word is stored as that word. No answer to the confirm
-    question means the status is left as it was (no default is filled in): choosing a denominator is not a
-    confirmation. Nothing is filtered and no stored identity is touched; the result lists, as evidence, the
-    identities that still use the old denominator. Only a metric or denominator that is not in the workspace is
-    refused, and the error names it."""
+    """Store what was answered. A denominator answer is stored as given. A definition counts as confirmed only
+    when the structured field "confirmed" is the boolean True, and as rejected only when it is the boolean False;
+    anything else (missing, words in any language, numbers, empty or odd values, a denominator alone) leaves the
+    status as it was, never raises, and is kept as received in "answered" and in the history, with the result's
+    "confirmation" saying plainly what was received. The person's reply text (quote) is stored as written and is
+    never read by a script. No stored identity is touched; the result lists, as evidence, the identities that still
+    use the old denominator. Only a metric or denominator that is not in the workspace is refused, and the error
+    names it."""
     import datetime as dt
+    from copy import deepcopy
 
     from .workspace import user_source
 
@@ -135,35 +158,36 @@ def apply_metric_definition(ws_root: str | Path, metric: str, answers: dict,
     today = today or dt.date.today().isoformat()
     src = user_source(quote, today)
 
-    confirm_keys = (f"metric:{metric}:confirm_formula", f"metric:{metric}:confirm_definition", "confirm")
-    given = next((answers[k] for k in confirm_keys if k in answers), None)
-    status = None if given is None else {"yes": "confirmed", "no": "rejected"}.get(given, given)
+    decision, field, given, evidence = confirmation_received(metric, answers)
+    status = None if decision is None else ("confirmed" if decision else "rejected")
 
     old_users: list[dict] = []
     den_key = f"metric:{metric}:denominator"
     if entry.get("kind") == "ratio" and den_key in answers:
         den = answers[den_key]
-        if den not in metrics:
+        if not isinstance(den, str) or den not in metrics:
             raise KeyError(f"unknown denominator metric {den}")
         old_den = entry.get("denominator")
         entry["denominator"] = den
         # Stored identities are never rewritten here. Evidence only: which of them still list the old denominator.
         if old_den is not None and old_den != den:
             for ident in model.get("identities") or []:
-                if isinstance(ident, dict) and old_den in (ident.get("factors") or []) and \
-                        ident.get("left") == entry.get("numerator") and metric in (ident.get("factors") or []):
+                if isinstance(ident, dict) and old_den in (ident.get("factors") or []) and                         ident.get("left") == entry.get("numerator") and metric in (ident.get("factors") or []):
                     old_users.append({"id": ident.get("id"), "uses": old_den, "denominator_now": den})
 
+    if field is not None:
+        entry["answered"] = deepcopy(given)  # as received, whatever it is
     if status is not None:
         entry["status"] = status
-        entry["answered"] = given
         if status == "confirmed":
             entry["status_reason"] = {"en": "confirmed by user before first use", "zh": "首次使用前经人确认"}
     entry["source"] = dict(src)
-    entry.setdefault("history", []).append({**src, "change": "confirm_metric", "answers": dict(answers)})
+    entry.setdefault("history", []).append({**src, "change": "confirm_metric", "answers": deepcopy(dict(answers)),
+                                            "confirmation": deepcopy(evidence)})
     model_p.write_text(yaml.dump(model, allow_unicode=True, sort_keys=False, width=120), encoding="utf-8")
     return {"metric": metric, "status": entry.get("status"), "denominator": entry.get("denominator"),
-            "numerator": entry.get("numerator"), "identities_with_old_denominator": old_users}
+            "numerator": entry.get("numerator"), "identities_with_old_denominator": old_users,
+            "confirmation": evidence}
 
 
 def unconfirmed_formula_notes(ws, metric: str) -> list[dict]:

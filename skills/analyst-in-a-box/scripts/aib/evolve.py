@@ -192,13 +192,17 @@ def apply(ws_root, correction: dict, today: dt.date | None = None) -> dict:
     elif kind == "confirm_metric":
         from .metric_def import apply_metric_definition
         metric = correction["metric"]
-        answers = correction.get("answers") or {}
+        answers = dict(correction.get("answers") or {})
+        # Choosing a denominator is not a confirmation: nothing is added to the answers for it.
         if correction.get("denominator") and f"metric:{metric}:denominator" not in answers:
-            answers = {**answers, f"metric:{metric}:denominator": correction["denominator"],
-                       f"metric:{metric}:confirm_formula": "yes"}
+            answers[f"metric:{metric}:denominator"] = correction["denominator"]
+        # The structured field may sit beside the quote; only a real boolean in it counts (see metric_def).
+        if "confirmed" in correction and "confirmed" not in answers:
+            answers["confirmed"] = correction["confirmed"]
         applied = apply_metric_definition(root, metric, answers, quote, today=today.isoformat())
         target = metric
-        expect.append({"status_of": metric, "equals": "confirmed"})
+        if applied["confirmation"]["confirmed"] is not None:
+            expect.append({"status_of": metric, "equals": applied["status"]})
         if applied.get("denominator"):
             expect.append({"metric_denominator": {"metric": metric, "equals": applied["denominator"]}})
     else:
