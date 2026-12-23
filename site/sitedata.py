@@ -328,9 +328,16 @@ def intake() -> dict:
 
 
 def collect(ws: Path) -> dict:
+    """v1 (Chef, 2026-12-23): the draw output, the check results, the intake demo and the public data.
+
+    OFFLINE, kept above but not called: store_cases, adversarial and learning (and what reads them: the five case pages,
+    the knowledge graph page, the learning page, the home page's cards for them). To bring one back, add it to the dict
+    below, and restore its pages in build.py and pages_more.py. They call the retired aib.run.run, so each needs a driver
+    for the new flow first (see PR notes).
+    """
     report = draw_report(ws)  # first: a draw problem stops the build before anything else runs
     with tempfile.TemporaryDirectory() as t:
         tmp = Path(t)
-        data = {"report": report, "checks": read_checks(ws), "meta": meta(), "derived_fields": DERIVED, "intake": intake(), "cases": store_cases(tmp),
-                "unsure": adversarial(), "public": public(tmp), "learning": learning(tmp), "world": world_stats()}
+        data = {"report": report, "checks": read_checks(ws), "meta": meta(), "derived_fields": DERIVED,
+                "intake": intake(), "public": public(tmp), "world": world_stats()}
     return data

@@ -28,27 +28,19 @@ import sitedata  # noqa: E402
 
 LANGS = ("zh", "en")
 MINUS = "\u2212"
+# OFFLINE in v1: the five demo-shop case pages are not built (sitedata.store_cases is not collected). Kept for the day
+# they come back; tools/browser-check/check.mjs still lists these names.
 CASE_IDS = ("revenue_last_week", "east_last_week", "aov_last_week", "june_price_volume", "app_vs_web")
 
 # Navigation, shared with the pages another builder renders (pages_more). Paths are inside a language root.
+# v1 (Chef, 2026-12-23): the home page, the intake page and the public-data page. The graph, learning, architecture and
+# the five demo-shop case pages are not in the navigation (graph and learning are offline, see pages_more.PAGES;
+# architecture is deleted; the case pages are offline, see CASE_IDS).
 NAV = [
     {"key": "intake", "path": "intake.html", "label": {"zh": "怎么形成", "en": "How it forms"}},
-    {"key": "graph", "path": "graph.html", "label": {"zh": "长成什么样", "en": "What it becomes"}},
-    {"key": "reports", "path": "reports/revenue_last_week.html", "label": {"zh": "证据", "en": "Evidence"}},
-    {"key": "learning", "path": "learning.html", "label": {"zh": "它怎么学", "en": "How it learns"}},
-    {"key": "architecture", "path": "architecture.html", "label": {"zh": "怎么搭的", "en": "How it is built"}},
+    {"key": "reports", "path": "reports/public.html", "label": {"zh": "证据", "en": "Evidence"}},
 ]
 NAV_REPORTS = [
-    {"path": "reports/revenue_last_week.html", "label": {"zh": "营收为什么跌了", "en": "Why revenue fell"},
-     "note": {"zh": "按渠道拆，原因有记录", "en": "By channel, cause on record"}},
-    {"path": "reports/east_last_week.html", "label": {"zh": "华东为什么跌得多", "en": "Why the east fell more"},
-     "note": {"zh": "外部事件过三道检查", "en": "An outside event, three checks"}},
-    {"path": "reports/aov_last_week.html", "label": {"zh": "客单价为什么降了", "en": "Why order value fell"},
-     "note": {"zh": "结构和各组自身", "en": "Mix against each group's own level"}},
-    {"path": "reports/june_price_volume.html", "label": {"zh": "6 月：卖得多还是卖得贵", "en": "June: more sold, or higher prices"},
-     "note": {"zh": "量、价、结构", "en": "Volume, price, mix"}},
-    {"path": "reports/app_vs_web.html", "label": {"zh": "App 为什么比网页长得慢", "en": "Why the app grew slower than the web"},
-     "note": {"zh": "两边比：结构差和表现差", "en": "Two sides: mix gap and performance gap"}},
     {"path": "reports/public.html", "label": {"zh": "公开数据：英国网店", "en": "Public data: a UK online shop"},
      "note": {"zh": "真实数据，第一次运行", "en": "Real data, first run"}},
 ]
@@ -496,32 +488,17 @@ def tone_of(state):
     return "none"
 
 
-def home_view(data, views):
+def home_view(data):
     pub = data["public"]["state"]
-    learn = data["learning"]
-    statuses = {cid: [x["status"] for x in data["cases"][cid]["state"]["slots"]] for cid in CASE_IDS}
     return {
-        "unsure": unsure_view(data["unsure"]),
-        "world": data["world"],
-        "statuses": statuses,
-        "explained": sum(1 for v in statuses.values() if v and all(x == "explained" for x in v)),
-        # a cause counts as confirmed only when every record behind it is confirmed and none is an outside event
-        # judged by the three checks; those stay hypotheses, and the home card says so rather than calling them found
-        "confirmed": sum(1 for cid in CASE_IDS if tone_of(data["cases"][cid]["state"]) == "confirmed"),
-        "pending": sum(1 for cid in CASE_IDS if tone_of(data["cases"][cid]["state"]) == "pending"),
-        "none": sum(1 for cid in CASE_IDS if tone_of(data["cases"][cid]["state"]) == "none"),
-        "gap_cases": [cid for cid, v in statuses.items() if "gap" in v],
         "public": {"verdict": pub["verdict_unusual"]["then"]["verdict"], "change": pub["qualify"]["current_change"],
                    "invoices": data["public"]["source"]["invoices"], "current": pub["current"]},
-        "learning": {"before": learn["before"]["coverage"], "after": learn["after"]["coverage"],
-                     "caught": learn["forget"]["caught"], "regress": len(learn["regress"])},
         "intake": intake_summary(data["intake"]),
-        "n_checks": len(data["cases"]["revenue_last_week"]["state"]["checks"]),
-        "check_tiers": _check_tiers(data["cases"]["revenue_last_week"]["state"]["checks"]),
-        "rev": views["revenue_last_week"],
     }
 
 
+# OFFLINE in v1 (nothing below calls these): helpers of the home page's cards for the case pages, the adversarial block
+# and the learning block.
 def _check_tiers(checks):
     self_c = [c for c in checks if c.get("tier") in ("wrong", "data")]
     ev_c = [c for c in checks if c.get("tier") == "evidence"]
@@ -576,16 +553,12 @@ def more_pages():
 def build(ws):
     data = sitedata.collect(ws)
     params = {p["id"]: p["value"] for p in data["world"]["params"]}
-    only = list(CASE_IDS)
     views, charts = {}, {}
-    for cid in only:
-        views[cid], c = case_view(cid, data["cases"][cid], params)
-        charts.update(c)
     pub = data["public"]
     views["public"], c = case_view("public", {"state": pub["state"], "labels": pub["labels"], "kind": "public",
                                               "question": None, "entries": {}}, params)
     charts.update(c)
-    home = home_view(data, views)
+    home = home_view(data)
     if DIST.exists():
         shutil.rmtree(DIST)
     DIST.mkdir(parents=True)
@@ -597,9 +570,6 @@ def build(ws):
     written = []
     for lang in LANGS:
         written.append(render(env, "home.html.j2", page_ctx("index.html", lang, "home"), {"h": home, "data": data}))
-        for cid in only:
-            written.append(render(env, "report.html.j2", page_ctx(f"reports/{cid}.html", lang, "reports"),
-                                  {"v": views[cid], "data": data}))
         written.append(render(env, "public.html.j2", page_ctx("reports/public.html", lang, "public"),
                               {"v": views["public"], "pub": data["public"], "data": data, "currency": "GBP"}))
     # Assets first: if the other builder's pages fail, the build still fails, but these pages stay usable to inspect.
@@ -626,19 +596,10 @@ def _rewrite_case_lang_href(html: str, lang: str, stem: str) -> str:
 
 
 def _copy_case_html_reports(data, views):
-    """Copy offline case HTML reports (written by `run`) into dist so the site can link to them."""
+    """Copy the public-data case's HTML report into dist so the site can link to it (the demo-shop cases are offline)."""
     written = []
     for lang in LANGS:
         prefix = "" if lang == "zh" else "en/"
-        for cid in CASE_IDS:
-            html = (data["cases"][cid].get("html_reports") or {}).get(lang)
-            if not html:
-                continue
-            rel = f"{prefix}reports/{cid}.case.html"
-            out = DIST / rel
-            out.parent.mkdir(parents=True, exist_ok=True)
-            out.write_text(_rewrite_case_lang_href(html, lang, cid), encoding="utf-8")
-            written.append(rel)
         html = (data["public"].get("html_reports") or {}).get(lang)
         if html:
             rel = f"{prefix}reports/public.case.html"
