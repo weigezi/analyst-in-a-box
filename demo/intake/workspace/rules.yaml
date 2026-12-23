@@ -432,13 +432,6 @@ params:
       note: A base share at least this large, with excess multiple near 1, is expected and not a finding by itself. Example
         default, not calibrated. example default, waiting for the user to confirm
     status: proposed
-  waterfall_top_enums:
-    value: 4
-    source:
-      kind: demo_setting
-      note: How many main enum values a contribution waterfall lists before residual. example default, waiting for the user
-        to confirm
-    status: proposed
   waterfall_compare_dims:
     value: 3
     source:
