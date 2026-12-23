@@ -278,7 +278,8 @@ class Workspace:
         self.world = _read(self.root / "world.yaml", {})
         self.sources = Sources(self.project.get("sources", {}), self.root)
         self.external = Sources(self.project.get("external", {}), self.root)
-        # Set by run for the length of one run, then reset: days left out of every window, and per-day scaling.
+        # Set for the length of one run, then reset: days left out of every window. per_day scales nothing here any more;
+        # the attribute stays only because quality.py still reads it.
         self.exclude_days: frozenset = frozenset()
         self.run_exclude: dict = {}
         self.per_day = False
@@ -662,7 +663,7 @@ class Workspace:
             d = self.total(m["denominator"], w, filters, copies)
             return n / d if d else float("nan")
         v = float(self._measure(m["measure"], w, None, filters, copies))
-        return v / max(self.days_in(w), 1) if self.per_day else v
+        return v
 
     def rows(self, source: str, w: tuple, by=None, filters=None) -> "dict | float":
         """Row counts of a source in a window (for sample sizes and data-quality checks); never scaled per day."""
@@ -752,9 +753,8 @@ class Workspace:
         """dim may be a list: the keys are then the values joined with ' / ' (one cell per combination)."""
         dims = list(dim) if isinstance(dim, (list, tuple)) else [dim]
         s = self._measure(self.metrics[metric]["measure"], w, dims, filters)
-        k = max(self.days_in(w), 1) if self.per_day else 1
         key = (lambda x: " / ".join(map(str, x)) if isinstance(x, tuple) else str(x))
-        return {key(i): float(v) / k for i, v in s.items()}
+        return {key(i): float(v) for i, v in s.items()}
 
     def series(self, metric: str, start, end, freq_days: int = 7, filters=None) -> list:
         """Consecutive non-overlapping windows ending at `end`, oldest first: [(window, value)]."""
