@@ -77,13 +77,16 @@ def _write_json(path: Path, obj):
     path.write_text(json.dumps(obj, ensure_ascii=False, indent=1, default=str), encoding="utf-8")
 
 
-def _cli(argv: list, out: Path | None = None):
-    """Run one aib command in this process. Its JSON output is saved to `out`; a calculator or check that exits non-zero
+def _cli(argv: list, out: Path | None = None, root: Path | None = None):
+    """Run one aib command in this process. Its JSON output is saved to `out`, with paths under `root` (the workspace)
+    written relative to it so the files read the same on every machine. A calculator or check that exits non-zero
     stops the build with the command and its message, because a site built from half a flow shows wrong numbers."""
     buf, err = io.StringIO(), io.StringIO()
     with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(err):
         code = cli.main(argv)
     text = buf.getvalue()
+    if root is not None:
+        text = text.replace(str(root) + "/", "").replace(str(root), ".")
     try:
         result = json.loads(text) if text.strip() else None
     except ValueError:
@@ -93,8 +96,8 @@ def _cli(argv: list, out: Path | None = None):
     return code, result, err.getvalue()
 
 
-def _must(argv: list, out: Path | None = None):
-    code, result, err = _cli(argv, out)
+def _must(argv: list, out: Path | None = None, root: Path | None = None):
+    code, result, err = _cli(argv, out, root)
     if code != 0:
         raise RuntimeError(f"aib {' '.join(argv[:2])} exited {code}: {(err or json.dumps(result, ensure_ascii=False))[:300]}")
     return result
@@ -197,7 +200,7 @@ def form(ws: Path = WS, tables: Path | None = None, *, write_tracked: bool = Tru
     proposed = intake.propose(ws, HERE / spec["doc"], spec["items"], today=DEMO_DAY)
     steps.append("propose")
     # Evidence only: a workspace with problems is listed, not stopped.
-    _code, checked, _err = _cli(["check", "workspace", "--workspace", str(ws)], flow / "step3a_check_ws.json")
+    _code, checked, _err = _cli(["check", "workspace", "--workspace", str(ws)], flow / "step3a_check_ws.json", ws)
     steps.append("check_workspace")
     problems = (checked or {}).get("problems", [])
 
@@ -212,7 +215,7 @@ def form(ws: Path = WS, tables: Path | None = None, *, write_tracked: bool = Tru
             head, rows = RATIO_HEAD, [[c["dimension"], k, *v] for k, v in seg.items()]
             argv = ["calc", "ratio", "--mode", "three_term", "--relative", "--input"]
         _write_csv(flow / f"{c['id']}.csv", head, rows)
-        res = _must(argv + [str(flow / f"{c['id']}.csv")], flow / f"{c['id']}.out.json")
+        res = _must(argv + [str(flow / f"{c['id']}.csv")], flow / f"{c['id']}.out.json", ws)
         calc[c["id"]] = {**c, "input": f"{FLOW}/{c['id']}.csv", "output": f"{FLOW}/{c['id']}.out.json",
                          "closed": res["closed"], "rows": len(res["rows"]),
                          "total_change": res.get("总变化量", res.get("总变化"))}
@@ -230,7 +233,7 @@ def form(ws: Path = WS, tables: Path | None = None, *, write_tracked: bool = Tru
                                                  "want": channel["总变化量"]})
     for name, sub in (("chk_closes", "every-decomposition-closes"), ("chk_shares", "contribution-shares"),
                       ("chk_main_chart", "main-chart"), ("chk_reconcile", "reconcile")):
-        _must(["check", sub, "--file", str(flow / f"{name}.in.json")], flow / f"{name}.out.json")
+        _must(["check", sub, "--file", str(flow / f"{name}.in.json")], flow / f"{name}.out.json", ws)
     steps.append("check")
 
     cur, base = _iso(CURRENT), _iso(BASE)
@@ -246,12 +249,12 @@ def form(ws: Path = WS, tables: Path | None = None, *, write_tracked: bool = Tru
             f"{base[0]} to {base[1]}; change CNY {_num(channel['总变化量'], True)}."), "id": "finding_week_en", "source": src, "lang": "en"},
     ]}
     _write_json(flow / "note.in.json", notes)
-    _must(["note", "--workspace", str(ws), "--file", str(flow / "note.in.json")], flow / "step5_note.out.json")
+    _must(["note", "--workspace", str(ws), "--file", str(flow / "note.in.json")], flow / "step5_note.out.json", ws)
     steps.append("note")
 
     for lang in ("zh", "en"):
         _write_json(ws / f"report_blocks.{lang}.json", _blocks(flow, lang))
-    drawn = _must(["draw", "--workspace", str(ws), "--lang", "both", "--out", str(ws / REPORTS)], flow / "step6_draw.out.json")
+    drawn = _must(["draw", "--workspace", str(ws), "--lang", "both", "--out", str(ws / REPORTS)], flow / "step6_draw.out.json", ws)
     steps.append("draw")
 
     summary = intake.formation(ws)
