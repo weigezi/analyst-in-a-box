@@ -59,11 +59,11 @@ def test_run_raises_before_approval(tmp_path):
 
 def test_approve_direction_leaves_inferred(tmp_path):
     ws, _ = _explored_ws(tmp_path)
+    before = yaml.safe_load((ws / "model.yaml").read_text(encoding="utf-8"))["families"]
     _approve(ws)
     model = yaml.safe_load((ws / "model.yaml").read_text(encoding="utf-8"))
-    geo = model["families"]["geography"]
-    assert geo["source"]["kind"] == "inferred"
-    assert geo["status"] == "proposed"
+    assert model["families"] == before
+    assert "answered" not in model["families"]["geography"]
 
 
 def test_definitions_changed_blocks(tmp_path):

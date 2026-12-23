@@ -556,7 +556,7 @@ def test_family_level_exclusive_additive_gap_is_returned_as_evidence(tmp_path):
     assert row["unclosed_rows"] == 1
 
 
-def test_explore_returns_relation_evidence_and_keeps_status(tmp_path):
+def test_explore_returns_relation_evidence_and_adds_no_status(tmp_path):
     df = _base_shop_df()
     df["col_e"] = ["a1", "zz", "a1", "a3"]
     ws = _shop_ws(tmp_path, df)
@@ -567,7 +567,7 @@ def test_explore_returns_relation_evidence_and_keeps_status(tmp_path):
     assert row["mismatch_rows"] == 1
     assert row["match_rows"] == 3
     model = yaml.safe_load((ws / "model.yaml").read_text(encoding="utf-8"))
-    assert model["relations"][0]["status"] == "proposed"
+    assert "status" not in model["relations"][0]
     assert "check" not in model["relations"][0]
 
 

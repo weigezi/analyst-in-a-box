@@ -186,7 +186,7 @@ def _exclusive_additive_evidence_list(df: pd.DataFrame, exploration: dict) -> li
             scopes.append((f"family {fid}", fam.get("relations") or []))
     for scope, rels in scopes:
         for rel in rels:
-            if isinstance(rel, dict) and rel.get("kind") == "exclusive_additive" and rel.get("whole") and rel.get("parts"):
+            if isinstance(rel, dict) and rel.get("whole") and rel.get("parts"):
                 out.append({"scope": scope, **exclusive_additive_evidence(df, rel["whole"], list(rel["parts"]))})
     return out
 
@@ -217,37 +217,34 @@ def grain_suspect(df: pd.DataFrame, key_cols: list, *, sample_size: int = 5) -> 
     }
 
 
-def _inferred_source() -> dict:
-    return {"kind": "inferred", "by": "agent"}
-
-
-def _stamp_item(item: dict) -> dict:
-    out = deepcopy(item)
-    out.setdefault("source", _inferred_source())
-    out.setdefault("status", "proposed")
-    return out
+def _user_answered(item) -> bool:
+    """An item the user has answered, in whatever word: it carries their original answer or a user source."""
+    if not isinstance(item, dict):
+        return False
+    src = item.get("source")
+    return "answered" in item or item.get("status") == "confirmed" or (isinstance(src, dict) and src.get("kind") == "user")
 
 
 def _merge_preserve_confirmed(old: dict | list | None, new: dict | list | None):
-    """Re-run explore: confirmed dict entries and list items are not overwritten."""
+    """Re-run explore: entries and list items the user has answered (in any word) are not overwritten."""
     if isinstance(old, dict) and isinstance(new, dict):
-        if old.get("status") == "confirmed":
+        if _user_answered(old):
             return deepcopy(old)
         out = {}
         for k, v in new.items():
             prev = old.get(k)
-            if isinstance(prev, dict) and prev.get("status") == "confirmed":
+            if _user_answered(prev):
                 out[k] = prev
             elif isinstance(v, dict):
                 out[k] = _merge_preserve_confirmed(prev if isinstance(prev, dict) else {}, v)
             else:
                 out[k] = v
         for k, v in old.items():
-            if k not in out and isinstance(v, dict) and v.get("status") == "confirmed":
+            if k not in out and _user_answered(v):
                 out[k] = v
         return out
     if isinstance(old, list) and isinstance(new, list):
-        by_id = {x.get("id"): x for x in old if isinstance(x, dict) and x.get("id") and x.get("status") == "confirmed"}
+        by_id = {x.get("id"): x for x in old if isinstance(x, dict) and x.get("id") and _user_answered(x)}
         out = []
         seen = set()
         for item in new:
@@ -259,7 +256,7 @@ def _merge_preserve_confirmed(old: dict | list | None, new: dict | list | None):
                 out.append(by_id[iid])
                 seen.add(iid)
             else:
-                out.append(_stamp_item(item))
+                out.append(deepcopy(item))
                 if iid:
                     seen.add(iid)
         for iid, item in by_id.items():
@@ -323,8 +320,8 @@ def render_card_yaml(model_like: dict, *, depth: str, lang: str) -> dict:
              "body": payload.get("premortem")},
             {"id": "approval", "title": {"en": "Approval", "zh": "确认"},
              "body": {
-                 "en": "Run confirm-card --workspace <dir> --answers answers.yaml (card: approve_direction or not_yet; per-item confirm|edit|unknown).",
-                 "zh": "运行 confirm-card --workspace <目录> --answers answers.yaml（card: approve_direction 或 not_yet；条目 confirm|edit|unknown）。",
+                 "en": "Run confirm-card --workspace <dir> --answers answers.yaml and answer each item in your own words; your answer is stored exactly as written (card: approve_direction records that you confirmed the direction).",
+                 "zh": "运行 confirm-card --workspace <目录> --answers answers.yaml，每个条目用你自己的话回答；你写的原样存下（card: approve_direction 只记录你确认过方向）。",
              }},
         ],
     }
@@ -354,7 +351,7 @@ def explore(
     closure_evidence = _exclusive_additive_evidence_list(df, exploration)
 
     industry_in = exploration.get("industry")
-    industry = _stamp_item(industry_in) if isinstance(industry_in, dict) and industry_in else {}
+    industry = deepcopy(industry_in) if isinstance(industry_in, dict) and industry_in else {}
 
     model_path = ws_root / "model.yaml"
     old_model = _read_yaml(model_path) if model_path.exists() else {}
@@ -362,7 +359,7 @@ def explore(
     families_in = exploration.get("families") or {}
     families_out = {}
     for fid, fam in families_in.items():
-        stamped = _stamp_item(fam if isinstance(fam, dict) else {"columns": []})
+        stamped = deepcopy(fam if isinstance(fam, dict) else {"columns": []})
         stamped["id"] = fid
         prev = (old_model.get("families") or {}).get(fid)
         families_out[fid] = _merge_preserve_confirmed(prev or {}, stamped)
@@ -370,16 +367,16 @@ def explore(
     dimension_fields = exploration.get("dimensions") or {}
     dim_out = {}
     for col, meta in dimension_fields.items():
-        stamped = _stamp_item(meta if isinstance(meta, dict) else {})
+        stamped = deepcopy(meta if isinstance(meta, dict) else {})
         stamped["column"] = col
         prev = (old_model.get("dimension_fields") or {}).get(col)
         dim_out[col] = _merge_preserve_confirmed(prev or {}, stamped)
 
     decomp_in = exploration.get("decompositions") or []
-    decomp_out = _merge_preserve_confirmed(old_model.get("decompositions"), [_stamp_item(d) for d in decomp_in])
+    decomp_out = _merge_preserve_confirmed(old_model.get("decompositions"), [deepcopy(d) for d in decomp_in])
 
     relations_in = exploration.get("relations") or []
-    rel_out = _merge_preserve_confirmed(old_model.get("relations"), [_stamp_item(r) for r in relations_in])
+    rel_out = _merge_preserve_confirmed(old_model.get("relations"), [deepcopy(r) for r in relations_in])
 
     profile = _light_profile(df, depth)
     today = dt.date.today().isoformat()
