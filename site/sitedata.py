@@ -6,6 +6,13 @@ skills/analyst-in-a-box/references/report.md section 5). The only numbers comput
 listed in DERIVED, which are about the engine rather than produced by it.
 
 If the engine raises, this module raises: a site built from a half-failed run would show wrong numbers.
+
+The report itself is not computed here: `draw_report(ws)` lays out the workspace's report blocks with `aib.reportpage.draw`
+(both languages) and fails when draw lists any problem; `read_checks(ws)` returns the check tools' results from
+`<ws>/flow/chk_*.out.json` as written. The workspace path is always passed in. Which workspace a build uses is decided by
+whoever calls `collect(ws)` (the wiring to demo/intake/run_intake.py waits for the intake agent's replay of cb869f1).
+`intake()`, `store_cases`, `adversarial`, `public` and `learning` below still call the retired `aib.run.run`: the new
+flow has no entry for them yet, and they are not touched here.
 """
 
 from __future__ import annotations
@@ -32,6 +39,7 @@ import answer_key  # noqa: E402
 from aib import draft, evolve  # noqa: E402
 from aib.explain import World, entry_text  # noqa: E402
 from aib.report import seg_label, slot_label  # noqa: E402
+from aib.reportpage import draw  # noqa: E402
 from aib.run import run  # noqa: E402
 from aib.workspace import Workspace, label  # noqa: E402
 
@@ -47,6 +55,26 @@ DERIVED = {
     "learning.forget": "After the learning correction, the world entry it added is deleted from world.yaml and "
                        "evolve.regress is run again; `caught` is True when at least one regression case fails.",
 }
+
+
+# ---------------------------------------------------------------- report from draw
+
+def draw_report(ws: Path) -> dict:
+    """Draw the workspace's report blocks, both languages. Any problem draw lists fails the build (and is printed)."""
+    out = draw(Path(ws), lang="both")
+    if out["problems"]:
+        listed = json.dumps(out["problems"], ensure_ascii=False, indent=1)
+        print(f"draw listed {len(out['problems'])} problem(s) in {ws}:\n{listed}", file=sys.stderr)
+        raise RuntimeError(f"draw listed {len(out['problems'])} problem(s) in {ws}: {listed}")
+    return out
+
+
+def read_checks(ws: Path) -> list[dict]:
+    """The check tools' results of this workspace, as written: one row per `<ws>/flow/chk_*.out.json`, plus `check` (the name)."""
+    files = sorted((Path(ws) / "flow").glob("chk_*.out.json"))
+    if not files:
+        raise FileNotFoundError(f"no check results (flow/chk_*.out.json) in {ws}")
+    return [{"check": f.name[: -len(".out.json")], **json.loads(f.read_text(encoding="utf-8"))} for f in files]
 
 
 # ---------------------------------------------------------------- helpers
@@ -299,9 +327,10 @@ def intake() -> dict:
     return json.loads(json.dumps(facts, ensure_ascii=False, default=str))
 
 
-def collect() -> dict:
+def collect(ws: Path) -> dict:
+    report = draw_report(ws)  # first: a draw problem stops the build before anything else runs
     with tempfile.TemporaryDirectory() as t:
         tmp = Path(t)
-        data = {"meta": meta(), "derived_fields": DERIVED, "intake": intake(), "cases": store_cases(tmp),
+        data = {"report": report, "checks": read_checks(ws), "meta": meta(), "derived_fields": DERIVED, "intake": intake(), "cases": store_cases(tmp),
                 "unsure": adversarial(), "public": public(tmp), "learning": learning(tmp), "world": world_stats()}
     return data

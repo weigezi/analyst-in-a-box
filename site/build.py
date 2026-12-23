@@ -1,10 +1,10 @@
 """Build the demo site: run the engine, shape what each page shows, render Jinja2 templates.
 
-    uv run python site/build.py          -> site/dist/ (open site/dist/index.html; works from file://)
+    uv run python site/build.py --workspace <dir>   -> site/dist/ (open site/dist/index.html; works from file://)
 
-Numbers come from sitedata.collect(), which runs the engine fresh on every build; if the engine fails, the build
-fails. This file only picks engine fields and arranges them for the templates: wording lives in templates/,
-drawing in assets/charts.js. The only arithmetic here is `rest = total change − the groups shown` for the
+Numbers come from sitedata.collect(ws): the report is drawn from the workspace's report blocks and the check
+results are read as written; if draw lists a problem or an engine call fails, the build fails.
+This file only picks engine fields and arranges them for the templates: wording lives in templates/, drawing in assets/charts.js. The only arithmetic here is `rest = total change − the groups shown` for the
 collapsed "other N groups" node of a breakdown tree, flagged where it is done.
 """
 
@@ -573,8 +573,8 @@ def more_pages():
     return pages_more
 
 
-def build():
-    data = sitedata.collect()
+def build(ws):
+    data = sitedata.collect(ws)
     params = {p["id"]: p["value"] for p in data["world"]["params"]}
     only = list(CASE_IDS)
     views, charts = {}, {}
@@ -649,4 +649,8 @@ def _copy_case_html_reports(data, views):
 
 
 if __name__ == "__main__":
-    build()
+    import argparse
+
+    ap = argparse.ArgumentParser(description="Build the demo site from a workspace's report blocks and check results.")
+    ap.add_argument("--workspace", required=True, type=Path, help="workspace holding report_blocks.<lang>.json and flow/chk_*.out.json")
+    build(ap.parse_args().workspace)
