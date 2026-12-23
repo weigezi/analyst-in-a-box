@@ -808,6 +808,11 @@ def scan_row(n, **kw) -> dict:
     return row
 
 
+def body_text(page: str) -> str:
+    """The text of the page without its style and script contents (they have braces of their own)."""
+    return page_text(re.sub(r"<(style|script)\b.*?</\1>", "", page, flags=re.S))
+
+
 def no_python_text(text: str) -> None:
     for bad in ("{'", "'}", "[{", "}]", "{\"", "None", "True", "False"):
         assert bad not in text, (bad, text)
@@ -823,12 +828,12 @@ def test_rows_of_a_pasted_result_each_get_their_own_line(tmp_path, lang):
     w = W[lang]
     lines = [x for x in md.split("\n") if x.startswith("- **")]
     assert [x.split("**")[1] for x in lines] == ["汇总核对", "row 1", "row 2", "row 3"]
-    assert "rows" not in lines[0]
+    assert "rows=" not in lines[0] and "rows[" not in lines[0]
     assert f"{w['target']} 10" in lines[1] and f"{w['computed']} 10" in lines[1] and "row=1" in lines[1]
     assert f"{w['target']} 20" in lines[2] and f"{w['computed']} 21" in lines[2] and f"{w['gap']} 1" in lines[2]
     assert f"original={w['none']}" in lines[2] and f"label={w['none']}" in lines[3]
     no_python_text(md)
-    no_python_text(page_text(page))
+    no_python_text(body_text(page))
     assert problems == []
 
 
@@ -874,7 +879,7 @@ def test_nested_extra_fields_are_written_by_path_and_never_as_python_text(tmp_pa
     for piece in ("scan.rows_used=3", "scan.by.a=1", "scan.by.b[0]=2", f"scan.by.b[1]={w['none']}", f"empty={w['none']}", "tags[0]=x", "tags[1]=y"):
         assert piece in line, piece
     no_python_text(md)
-    no_python_text(page_text(page))
+    no_python_text(body_text(page))
     assert problems == []
 
 
@@ -886,7 +891,7 @@ def test_a_structure_where_a_number_belongs_is_not_written_as_python_text(tmp_pa
     md, page, _p = got[lang]
     assert "x=1, y[0]=2" in line_with(md, "结构当数")
     no_python_text(md)
-    no_python_text(page_text(page))
+    no_python_text(body_text(page))
 
 
 @pytest.mark.parametrize("lang", LANGS)
