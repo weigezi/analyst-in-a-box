@@ -249,11 +249,24 @@ def needs_other_source(specs) -> bool:
     return any((sp or {}).get("op") == "from_detail" for sp in specs or [])
 
 
-def _numeric(df, name, c):
+def _as_numeric(df, name, c) -> pd.Series:
     if c not in df.columns:
         raise ValueError(f"derived column '{name}': no column '{c}' in the table")
-    if not pd.api.types.is_numeric_dtype(df[c]) or pd.api.types.is_bool_dtype(df[c]):
-        raise ValueError(f"derived column '{name}': column '{c}' is not a number")
+    s = df[c]
+    if pd.api.types.is_numeric_dtype(s) and not pd.api.types.is_bool_dtype(s):
+        return s
+    if s.dtype == object or pd.api.types.is_string_dtype(s):
+        non_empty = s.dropna().astype(str).str.strip()
+        non_empty = non_empty[non_empty != ""]
+        if len(non_empty):
+            conv = pd.to_numeric(s, errors="coerce")
+            if conv.loc[non_empty.index].notna().all():
+                return conv
+    raise ValueError(f"derived column '{name}': column '{c}' is not a number")
+
+
+def _numeric(df, name, c):
+    _as_numeric(df, name, c)
 
 
 def _bands(s: pd.Series, edges: list, labels: list) -> pd.Series:
@@ -271,9 +284,9 @@ def _by_key(df: pd.DataFrame, agg: str, key: str, value: str | None) -> pd.Serie
     if agg == "count":
         per = k.dropna().value_counts()
     elif agg == "sum":
-        per = df[value].groupby(k, dropna=True).sum(min_count=1)
+        per = _as_numeric(df, "by_key", value).groupby(k, dropna=True).sum(min_count=1)
     else:
-        per = df[value].groupby(k, dropna=True).first()
+        per = _as_numeric(df, "by_key", value).groupby(k, dropna=True).first()
     return k.map(per).astype(float)
 
 
@@ -361,10 +374,9 @@ def apply_derived_columns(df: pd.DataFrame, specs: list, lookup=None) -> pd.Data
                 _numeric(df, name, c)
             df[name] = _by_key(df, sp["agg"], cols[0], cols[1] if len(cols) > 1 else None)
             continue
-        for c in cols:
-            _numeric(df, name, c)
+        nums = [_as_numeric(df, name, c) for c in cols]
         if op == "div":
-            a, b = df[cols[0]].astype(float), df[cols[1]].astype(float)
+            a, b = nums[0].astype(float), nums[1].astype(float)
             ok = b.notna() & (b != 0) & a.notna()
             df[name] = (a / b.where(ok)).where(ok)
         elif op == "bands":
@@ -376,14 +388,14 @@ def apply_derived_columns(df: pd.DataFrame, specs: list, lookup=None) -> pd.Data
                 raise ValueError(f"derived column '{name}': edges must increase")
             if len(labels) != len(edges) + 1 or len(set(map(str, labels))) != len(labels):
                 raise ValueError(f"derived column '{name}': needs {len(edges) + 1} different labels, one per band")
-            df[name] = _bands(df[cols[0]], edges, [str(x) for x in labels])
+            df[name] = _bands(nums[0], edges, [str(x) for x in labels])
         elif op == "add":
-            total = df[cols[0]]
-            for c in cols[1:]:
-                total = total + df[c]
+            total = nums[0]
+            for s_num in nums[1:]:
+                total = total + s_num
             df[name] = total
         else:
-            df[name] = DERIVE_OPS[op](df[cols[0]], df[cols[1]])
+            df[name] = DERIVE_OPS[op](nums[0], nums[1])
     return df
 
 
