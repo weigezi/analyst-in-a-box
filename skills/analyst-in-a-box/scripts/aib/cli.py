@@ -24,7 +24,7 @@ from pathlib import Path
 
 import yaml
 
-from . import calc, checks, confirm_card, draft, evolve, explore, intake, netpage, reportpage
+from . import calc, checks, confirm_card, draft, evolve, explore, intake, netpage
 from .validate import all_problems
 from .workspace import Workspace
 
@@ -185,6 +185,22 @@ def cmd_draw(a):
 
 
 
+_MISSING = object()
+
+
+def _resolve_path(obj, path: str):
+    """Resolve a dotted/indexed path in a JSON-like mapping or list without external deps."""
+    cur = obj
+    for part in path.split("."):
+        if isinstance(cur, dict) and part in cur:
+            cur = cur[part]
+        elif isinstance(cur, list) and part.isdigit() and int(part) < len(cur):
+            cur = cur[int(part)]
+        else:
+            return _MISSING
+    return cur
+
+
 def cmd_note(a):
     raw_input = a.file or a.json
     if not raw_input:
@@ -203,8 +219,9 @@ def cmd_note(a):
 
     record = None
     if a.from_dir:
-        rec_path = Path(a.from_dir) / "record.json"
-        if rec_path.exists():
+        src_p = Path(a.from_dir)
+        rec_path = src_p if src_p.is_file() else (src_p / "record.json")
+        if rec_path.is_file():
             record = json.loads(rec_path.read_text(encoding="utf-8"))
 
     world_p = Path(a.workspace) / "world.yaml"
@@ -223,7 +240,7 @@ def cmd_note(a):
         if record is not None and isinstance(nums, dict):
             for key, path_spec in nums.items():
                 path = path_spec if isinstance(path_spec, str) else (path_spec.get("path") if isinstance(path_spec, dict) else None)
-                if isinstance(path, str) and reportpage.resolve(record, path) is reportpage._MISSING:
+                if isinstance(path, str) and _resolve_path(record, path) is _MISSING:
                     missing_paths.append({"index": idx, "key": str(key), "path": path})
         bucket.append(entry)
 
