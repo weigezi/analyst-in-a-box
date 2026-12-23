@@ -476,7 +476,7 @@ KN = {
         "approval": "方向确认", "process": "过程", "industry": "行业", "must_answer": "必答题",
         "families": "切片族", "decompositions": "分解式", "columns": "可选的列（全部列出，不预先挑）", "findings": "发现",
         "shape": "数据形状附录",
-        "none": "暂无", "approved": "已确认方向", "not_approved": "尚未确认方向",
+        "none": "暂无",
         "status_counts": "按记录自己的 status 原文分组计数", "status_unfilled": "未填",
     },
     "en": {
@@ -484,7 +484,7 @@ KN = {
         "approval": "Direction approval", "process": "Process", "industry": "Industry", "must_answer": "Must answer",
         "families": "Families", "decompositions": "Decompositions", "columns": "Columns on offer (all listed, none picked)", "findings": "Findings",
         "shape": "Shape appendix",
-        "none": "none yet", "approved": "direction approved", "not_approved": "direction not approved yet",
+        "none": "none yet",
         "status_counts": "Records grouped by their own status string, as stored", "status_unfilled": "not filled in",
     },
 }
@@ -599,9 +599,7 @@ def knowledge_panel_html(ws: Workspace, lang: str | None = None) -> str:
         return ""
 
     model = ws.model
-    approval = model.get("card_approval") or {}
-    appr_text = kn["approved"] if approval.get("approved_at") else kn["not_approved"]
-    appr_detail = approval.get("approved_at") or ""
+    approval = model.get("card_approval")
     groups, missing = _status_groups(_iter_records(ws))
     chips = [f'<span class="kn-status" data-status="{_e(k)}" data-count="{n}"><code>{_e(k)}</code>: {n}</span>'
              for k, n in groups.items()]
@@ -610,8 +608,12 @@ def knowledge_panel_html(ws: Workspace, lang: str | None = None) -> str:
     status_block = (f'<p class="kn-meta">{_e(kn["status_counts"])}</p>'
                     f'<div class="kn-status-counts">{"".join(chips) if chips else _e("—")}</div>')
 
-    sections = [
-        _kv_block(kn["approval"], f"<p><b>{_e(appr_text)}</b> {_e(appr_detail)}</p>{status_block}", True),
+    # card_approval: whatever the file holds is shown as stored; with no value nothing is written (no verdict, no heading).
+    sections = []
+    if approval not in (None, "", {}, []):
+        sections.append(_kv_block(kn["approval"], _pre(approval), True))
+    sections += [
+        f'<div class="kn-status-block">{status_block}</div>',
         _kv_block(kn["process"], _pre(model.get("process")), True),
         _kv_block(kn["industry"], _pre(model.get("industry")), True),
         _kv_block(kn["must_answer"], _pre(model.get("must_answer")), True),
