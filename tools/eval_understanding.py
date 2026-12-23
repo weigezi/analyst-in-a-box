@@ -9,6 +9,7 @@ import shutil
 import sys
 from pathlib import Path
 
+import pandas as pd
 import yaml
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -18,14 +19,14 @@ sys.path.insert(0, str(ROOT / "tests"))
 from aib import confirm_card, draft, explore  # noqa: E402
 from aib.run import run  # noqa: E402
 from aib.understanding import (  # noqa: E402
+    apply_relation_data_checks,
     eval_windows,
-    fixed_drill_dimensions,
-    relation_passes,
 )
 from test_understanding_eval import (  # noqa: E402
     TABLES,
     UNDERSTANDING,
     _build_workspace,
+    _drill_dimensions,
     _intake_answers,
     planted_outside_entry,
     planted_share_from_scan,
@@ -66,14 +67,12 @@ def eval_table(table_id: str, tmp: Path) -> dict:
             "metric": w.model["north_star"],
             "current": cur,
             "base": base,
-            "dimensions": fixed_drill_dimensions(exploration, expected),
+            "dimensions": _drill_dimensions(exploration, expected),
             "mode": "fixed",
         },
         write=False,
     )
-    rels = model.get("relations") or []
-    judged = len(rels)
-    rel_ok = sum(1 for r in rels if isinstance(r, dict) and r.get("status") != "retired")
+    relation_evidence = apply_relation_data_checks(model, pd.read_csv(fix / "data.csv"))
     must_total, must_unknown = _must_answer_counts(model)
     planted_col = expected["planted_outside_column"]
     entry = planted_outside_entry(rec, planted_col)
@@ -88,9 +87,8 @@ def eval_table(table_id: str, tmp: Path) -> dict:
     cov = rec.get("network_coverage") or {}
     return {
         "table_id": table_id,
-        "relations_judged": judged,
-        "relations_active": rel_ok,
-        "relations_expected_pass": relation_passes(model, expected),
+        "relations_judged": len(relation_evidence),
+        "relation_evidence": relation_evidence,
         "must_answer_total": must_total,
         "must_answer_unknown": must_unknown,
         "planted_column": planted_col,
@@ -117,7 +115,6 @@ def main(argv: list[str] | None = None) -> int:
     totals = {
         "tables": len(rows),
         "relations_judged": sum(r["relations_judged"] for r in rows),
-        "relations_active": sum(r["relations_active"] for r in rows),
         "must_answer_total": sum(r["must_answer_total"] for r in rows),
         "must_answer_unknown": sum(r["must_answer_unknown"] for r in rows),
         "planted_found": sum(1 for r in rows if r["planted_found_in_top"]),
