@@ -99,7 +99,9 @@ def test_the_command_line_prints_the_follow_up_question_instead_of_a_traceback(t
     answers.write_text(json.dumps({"date_column": "day", "role:amount": "amount", "order_id": "order_id", "dimensions": [],
                                    "reversal_column": "status"}), encoding="utf-8")
     code = cli.main(["confirm", "--workspace", str(ws), "--answers", str(answers)])
-    out = json.loads(capsys.readouterr().out)
+    raw = capsys.readouterr().out
+    assert raw.endswith("\n") and "\n" not in raw.strip()  # one compact line
+    out = json.loads(raw)
     assert code == 3
     assert out["ok"] is False and out["needs_answers"] is True
     assert [q["id"] for q in out["questions"]] == ["reversal_values:status"]

@@ -144,8 +144,10 @@ def test_confirm_followup_round_still_writes_intake_html(formed, tmp_path, capsy
     rc = cli.main(["confirm", "--workspace", str(ws), "--answers", str(ans)])
     assert rc == 3
     assert (ws / "intake.html").exists()
-    out = json.loads(capsys.readouterr().out)
-    assert out["needs_answers"] is True and out["questions"]
+    raw = capsys.readouterr().out
+    assert raw.endswith("\n") and "\n" not in raw.strip()  # one compact line
+    out = json.loads(raw)
+    assert out["ok"] is False and out["needs_answers"] is True and out["questions"]
     assert out["page"] and Path(out["page"]).exists()
 
 

@@ -464,7 +464,9 @@ def test_confirm_with_nothing_confirmed_hands_back_questions_and_decides_nothing
                                    "north_star": "amount", "dimensions": ["region"], "single_point_share": 0.5,
                                    "reversal_column": "none"}), encoding="utf-8")
     rc = cli.main(["confirm", "--workspace", str(ws), "--answers", str(answers)])
-    out = json.loads(capsys.readouterr().out)
+    raw = capsys.readouterr().out
+    assert raw.endswith("\n") and "\n" not in raw.strip()  # one compact line
+    out = json.loads(raw)
     assert rc == 3
     assert out["ok"] is False and out["needs_answers"] is True and out["questions"]
     # no conclusion in the output: only the ok flag, the open questions and where to look; nothing says confirmed / yes / no

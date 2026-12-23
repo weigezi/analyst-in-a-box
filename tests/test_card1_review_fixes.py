@@ -254,6 +254,7 @@ def test_blank_cell_cli_csv_exit_2_exact_message(tmp_path):
     code, out, err = _cli(["calc", "add", "--input", str(p)])
     assert code == 2
     assert err == "第 2 行 基期 为空\n"
+    assert out.endswith("\n") and "\n" not in out.strip()  # one compact line
     j = json.loads(out)  # stdout: one JSON object with the same sentence (was empty)
     assert j["ok"] is False and j["message"] == "第 2 行 基期 为空"
 
@@ -330,6 +331,7 @@ def test_non_numeric_cell_exact_sentence_and_exit_code(tmp_path):
     code, out, err = _cli(["calc", "add", "--input", str(p)])
     assert code == 2
     assert err == "第 2 行 基期 不是数字：abc\n"
+    assert out.endswith("\n") and "\n" not in out.strip()  # one compact line
     j = json.loads(out)  # stdout: one JSON object with the same sentence (was empty)
     assert j["ok"] is False and j["message"] == "第 2 行 基期 不是数字：abc"
 

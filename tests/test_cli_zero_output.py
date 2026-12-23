@@ -32,6 +32,12 @@ def as_json(out: str) -> dict:
     return json.loads(out)  # one JSON document, nothing else on stdout
 
 
+def error_json(out: str) -> dict:
+    """An error or a follow-up is exactly one compact line on stdout, and that line is one JSON object."""
+    assert out.endswith("\n") and out.strip() and "\n" not in out.strip(), "stdout is not exactly one line"
+    return json.loads(out)
+
+
 def answers_file(tmp_path, name, body) -> Path:
     p = tmp_path / name
     p.write_text(yaml.safe_dump(body), encoding="utf-8")
@@ -129,7 +135,7 @@ def test_confirm_that_needs_answers_prints_the_questions_on_stdout(asking, capsy
     ws, answers = asking
     rc, out, err = run(capsys, "confirm", "--workspace", ws, "--answers", answers)
     assert rc == NEEDS_ANSWERS_EXIT
-    j = as_json(out)
+    j = error_json(out)
     assert j["ok"] is False and j["needs_answers"] is True
     assert j["questions"] and all(isinstance(q, dict) and q.get("id") for q in j["questions"])
     assert j["ids"] == [q["id"] for q in j["questions"]]
@@ -142,14 +148,14 @@ def test_the_questions_on_stdout_are_the_ones_the_draft_saved(asking, capsys):
     rc, out, err = run(capsys, "confirm", "--workspace", ws, "--answers", answers)
     saved = {q["id"]: q for q in json.loads((ws / "draft.json").read_text(encoding="utf-8"))["questions"]}
     assert rc == NEEDS_ANSWERS_EXIT
-    for q in as_json(out)["questions"]:
+    for q in error_json(out)["questions"]:
         assert q == saved[q["id"]]
 
 
 def test_the_progress_page_is_written_on_a_follow_up_round_and_named_in_the_output(asking, capsys):
     ws, answers = asking
     rc, out, err = run(capsys, "confirm", "--workspace", ws, "--answers", answers)
-    j = as_json(out)
+    j = error_json(out)
     assert rc == NEEDS_ANSWERS_EXIT and j.get("page") and Path(j["page"]).exists(), j.get("page_error")
 
 
@@ -165,7 +171,7 @@ def test_the_second_round_can_be_answered_from_the_stdout_alone(tmp_path, capsys
     assert run(capsys, "init", *tables, "--workspace", ws, "--lang", "en")[0] == 0
     rc, out, err = run(capsys, "confirm", "--workspace", ws, "--answers", answers_file(tmp_path, "a.yaml", answers))
     assert rc == NEEDS_ANSWERS_EXIT
-    ask = as_json(out)["questions"][0]
+    ask = error_json(out)["questions"][0]
     pick = ask["options"][0]["value"]
     answers["measure_roles"] = {c: pick for c in ask["columns"]}
     rc, out, err = run(capsys, "confirm", "--workspace", ws, "--answers", answers_file(tmp_path, "b.yaml", answers))
@@ -187,7 +193,7 @@ def test_network_on_a_path_that_does_not_exist_names_the_path(tmp_path, capsys):
     ghost = tmp_path / "nowhere"
     rc, out, err = run(capsys, "network", "--workspace", ghost)
     assert rc == 2
-    j = as_json(out)
+    j = error_json(out)
     assert j["ok"] is False and j["error"] == "not_a_workspace" and j["path"] == str(ghost)
     assert str(ghost) in j["message"] and "knowledge.html" not in j["message"]
     assert str(ghost) in err
@@ -200,7 +206,7 @@ def test_network_on_an_existing_folder_that_is_not_a_workspace_writes_no_page(tm
     (folder / "notes.txt").write_text("x", encoding="utf-8")
     rc, out, err = run(capsys, "network", "--workspace", folder)
     assert rc == 2
-    j = as_json(out)
+    j = error_json(out)
     assert j["ok"] is False and j["error"] == "not_a_workspace" and str(folder) in j["message"]
     assert sorted(p.name for p in folder.iterdir()) == ["notes.txt"]
 
@@ -266,7 +272,7 @@ def test_an_error_is_one_json_object_on_stdout_and_the_log_line_stays_on_stderr(
         assert run(capsys, "init", tmp_path / "sales.csv", "--workspace", tmp_path / "ws", "--lang", "en")[0] == 0
         argv[argv.index("ws")] = tmp_path / "ws"
     rc, out, err = run(capsys, *argv)
-    j = as_json(out)
+    j = error_json(out)
     assert rc == expected_rc  # the exit codes are the ones the command line always had
     assert j["ok"] is False and isinstance(j["error"], str) and j["error"]
     assert isinstance(j["message"], str) and j["message"].strip() and j["message"].strip() == err.strip()
@@ -275,7 +281,7 @@ def test_an_error_is_one_json_object_on_stdout_and_the_log_line_stays_on_stderr(
 def test_a_missing_answers_file_is_json_on_stdout(inited, capsys):
     tmp_path, ws, answers = inited
     rc, out, err = run(capsys, "confirm", "--workspace", ws, "--answers", tmp_path / "nonexistent.yaml")
-    j = as_json(out)
+    j = error_json(out)
     assert rc == 2 and j["ok"] is False and "nonexistent.yaml" in j["message"]
 
 
@@ -284,7 +290,7 @@ def test_an_unexpected_exception_is_json_on_stdout_with_exit_1(tmp_path, capsys,
         raise RuntimeError("internal detail")
     monkeypatch.setattr(cli, "cmd_check_workspace", boom)
     rc, out, err = run(capsys, "check", "workspace", "--workspace", tmp_path)
-    j = as_json(out)
+    j = error_json(out)
     assert rc == 1 and j["ok"] is False and j["error"] == "RuntimeError" and "internal detail" in j["message"]
     assert "--debug" in err and "Traceback" not in out + err
 
@@ -293,7 +299,7 @@ def test_a_missing_required_argument_is_json_on_stdout_and_usage_on_stderr(tmp_p
     with pytest.raises(SystemExit) as e:
         cli.main(["confirm", "--answers", str(tmp_path / "a.yaml")])
     cap = capsys.readouterr()
-    j = as_json(cap.out)
+    j = error_json(cap.out)
     assert e.value.code == 2
     assert j["ok"] is False and j["error"] == "usage" and "--workspace" in j["message"]
     assert "usage" in cap.err.lower()
@@ -301,7 +307,7 @@ def test_a_missing_required_argument_is_json_on_stdout_and_usage_on_stderr(tmp_p
 
 def test_a_command_that_stops_with_a_sentence_is_json_on_stdout_too(tmp_path, capsys):
     rc, out, err = run(capsys, "propose", "--workspace", tmp_path)
-    j = as_json(out)
+    j = error_json(out)
     assert rc == 1 and j["ok"] is False and j["message"] == err.strip()
 
 
@@ -309,7 +315,7 @@ def test_a_calc_format_error_is_json_on_stdout_too(tmp_path, capsys):
     table = tmp_path / "t.csv"
     table.write_text("country,before,after\nA,1,2\n", encoding="utf-8")
     rc, out, err = run(capsys, "calc", "ratio", "--input", table)
-    j = as_json(out)
+    j = error_json(out)
     assert rc == 2 and j["ok"] is False and j["error"] == "CalcFormatError"
     assert j["message"] == err.strip()
 
@@ -330,3 +336,26 @@ def test_a_successful_command_prints_no_error_object(inited, capsys):
     tmp_path, ws, answers = inited
     rc, out, err = run(capsys, "formation", "--workspace", ws)
     assert rc == 0 and err == "" and "ok" not in as_json(out)
+
+
+# ---------- what works prints exactly what it printed before (indented, byte for byte) ----------
+
+
+def test_a_successful_init_prints_exactly_what_it_printed_before(tmp_path, capsys):
+    """Output of a command that works is untouched by the error/follow-up format: sha256 of stdout as printed by 3f43a9a."""
+    import hashlib
+
+    tables, _ = scenario_measure_roles(tmp_path)
+    rc, out, err = run(capsys, "init", *tables, "--workspace", tmp_path / "ws", "--lang", "en")
+    assert rc == 0 and err == ""
+    assert out.startswith('{\n "main"') and out.count("\n") > 10
+    assert hashlib.sha256(out.encode("utf-8")).hexdigest() == "18f90363b5fbfc63c0d0118f710b093c6d919fb9775c10128028a9ce75c5a900"
+
+
+def test_a_successful_confirm_and_network_stay_indented(inited, capsys):
+    tmp_path, ws, answers = inited
+    answers["measure_roles"] = {"amount": "amount"}
+    rc, out, err = run(capsys, "confirm", "--workspace", ws, "--answers", answers_file(tmp_path, "a.yaml", answers))
+    assert rc == 0 and out.startswith('{\n "') and out.count("\n") > 10
+    rc, out, err = run(capsys, "network", "--workspace", ws)
+    assert rc == 0 and out.startswith('{\n "') and out.count("\n") > 5
