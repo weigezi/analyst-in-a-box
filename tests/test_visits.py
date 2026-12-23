@@ -62,11 +62,11 @@ def truth(s, o, w, by=None):
 
 def answers(role="records", **extra):
     a = {"main_table": "orders", "kind:website_sessions": "business", SESSIONS_LINK: "yes",
-         "date_column": "created_at", "unit_price": "none", "sum_columns": [], "measure_columns": ["price_usd", "cogs_usd"],
+         "date_column": "created_at", "date_column:website_sessions": "created_at", "unit_price": "none", "sum_columns": [], "measure_columns": ["price_usd", "cogs_usd"],
          "order_id": "order_id", "template": "orders", "north_star": "price_usd",
          "dimensions": ["utm_source", "device_type"], "single_point_share": 0.5, "reversal_column": "none",
          "measure_roles": {"price_usd": "amount", "cogs_usd": "cost"},
-         "role:website_sessions.website_session_id": role, "role:website_sessions.user_id": "skip",
+         "role:website_sessions.website_session_id": role, "agg:website_session_id": "count_distinct", "role:website_sessions.user_id": "skip",
          "role:website_sessions.is_repeat_session": "skip"}
     a.update(extra)
     return a
@@ -83,16 +83,15 @@ def formed(shop, name, a):
     ws = shop["tmp"] / name
     intake.init([shop["tables"]], ws, lang="en")
     out = intake.confirm(ws, a)
-    # Formula-built ratios start as proposed; confirm them so analysis tests exercise the metric itself.
-    from aib.evolve import apply as evolve_apply
-    from aib.workspace import Workspace
-    model_ws = Workspace(ws)
-    for mid, spec in list(model_ws.metrics.items()):
-        if isinstance(spec, dict) and spec.get("status") == "proposed" and spec.get("kind") == "ratio":
-            evolve_apply(ws, {
-                "type": "confirm_metric", "metric": mid, "quote": f"confirm {mid} for test",
-                "denominator": spec.get("denominator"),
-            })
+    # Intake writes no ratio: the caller writes conversion over the metric that counts the sessions.
+    import yaml
+    mp = ws / "model.yaml"
+    model = yaml.safe_load(mp.read_text(encoding="utf-8"))
+    den = next((mid for mid, m in model["metrics"].items() if m.get("measure") == "m_website_session_id"), None)
+    if den is not None:
+        model["metrics"]["conversion"] = {"label": {"en": "Conversion"}, "kind": "ratio", "numerator": "id_count", "denominator": den,
+                                          "unit": "ratio", "source": {"kind": "user", "date": "2026-12-23"}, "status": "confirmed"}
+        mp.write_text(yaml.safe_dump(model, allow_unicode=True, sort_keys=False), encoding="utf-8")
     return ws, out
 
 

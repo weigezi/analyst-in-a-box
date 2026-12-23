@@ -18,6 +18,12 @@ INTAKE = ROOT / "demo" / "intake"
 sys.path.insert(0, str(INTAKE))
 import build_tables  # noqa: E402
 
+# Answers the demo owner's file does not carry: intake no longer finds a table's dates, values or event columns itself.
+CONTRACT = {"event_start:promotions": "start", "event_end:promotions": "end", "event_start:price_changes": "start",
+            "event_end:price_changes": "end", "calendar_start:holidays": "start", "calendar_end:holidays": "end",
+            "date_column:traffic": "date", "date_column:weather": "date", "value_column:weather": "rainfall_mm",
+            "date_column:market": "date", "value_column:market": "market_sales"}
+
 REV = {"metric": "revenue", "current": ["2026-10-19", "2026-10-25"], "base": "yoy"}
 
 
@@ -28,7 +34,7 @@ def formed(tmp_path_factory):
     build_tables.main(tables)
     ws = tmp / "ws"
     d = intake.init([tables], ws, lang="zh")
-    answers = yaml.safe_load((INTAKE / "answers.yaml").read_text(encoding="utf-8"))
+    answers = {**yaml.safe_load((INTAKE / "answers.yaml").read_text(encoding="utf-8")), **CONTRACT}
     out = intake.confirm(ws, answers)
     spec = yaml.safe_load((INTAKE / "proposals.yaml").read_text(encoding="utf-8"))
     prop = intake.propose(ws, INTAKE / spec["doc"], spec["items"])
@@ -65,7 +71,8 @@ def test_formed_workspace_is_valid_and_complete(formed):
     ws = Workspace(formed["ws"])
     assert all_problems(ws) == []
     assert set(ws.dimensions) == {"channel", "category", "region", "city", "delivery", "customer_type"}
-    assert {"revenue", "gross_profit", "id_count", "per_id", "margin", "visits", "conversion"} <= set(ws.metrics)
+    assert {"revenue", "gross_profit", "id_count", "visits"} <= set(ws.metrics)
+    assert not {"per_id", "margin", "conversion"} & set(ws.metrics)  # a ratio is written by the caller, never by intake
     assert ws.sources.specs["orders"]["type"] == "join"
     rel = {(r["subject"], r["object"]) for r in ws.world["relations"]}
     assert ("city:Shanghai", "region:east") in rel and len(rel) == 8
@@ -206,12 +213,13 @@ def test_a_made_up_quote_is_refused(formed, tmp_path):
                                  {"type": "event", "quote": "大暴雨", "entry": entry},
                                  {"type": "event", "quote": real, "entry": {**entry, "entities": ["region:nowhere"]}},
                                  {"type": "event", "quote": real.replace("，", "，\n  "), "entry": entry}])
-    reasons = [x["reason"] for x in r["rejected"]]
-    assert len(r["rejected"]) == 3 and len(r["accepted"]) == 1
-    assert "not in the document" in reasons[0] and "shorter" in reasons[1] and "unknown entities" in reasons[2]
-    ids = {e["id"] for e in Workspace(ws).world["events"]}
-    assert r["accepted"][0]["id"] in ids
-    assert not any(e.get("source", {}).get("quote") == made_up for e in Workspace(ws).world["events"])
+    # nothing is judged by length or by being in the document: the evidence comes back, the caller decides
+    assert len(r["rejected"]) == 1 and "unknown entities" in r["rejected"][0]["reason"]
+    assert len(r["accepted"]) == 3
+    found = [x["quote_found"] for x in r["accepted"]]
+    assert found[0] is False and found[1] is True and found[2] is True
+    assert all({"char_len", "match_offset"} <= set(x) for x in r["accepted"])
+    assert r["accepted"][1]["match_offset"] is not None and r["accepted"][0]["match_offset"] is None
 
 
 def test_cli_propose_exits_non_zero_on_a_refusal(formed, tmp_path):
