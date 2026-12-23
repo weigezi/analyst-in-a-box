@@ -189,7 +189,16 @@ def test_the_draw_output_and_both_reports_are_in_the_workspace(flow):
             p = ws / "reports" / f"report.{lang}.{ext}"
             assert p.is_file() and p.stat().st_size > 500, p
         assert list((ws / "reports" / "charts" / lang).glob("*.svg"))
-    assert all(str(ws) in f for f in done["files"])
+    assert done["files"] and not any(str(ws) in f for f in done["files"]), "paths are written relative to the workspace"
+    assert "reports/report.zh.md" in done["files"] and "reports/report.en.md" in done["files"]
+
+
+def test_no_flow_file_carries_a_machine_path(flow):
+    """The files under flow/ are committed captures and the site's inputs: they must read the same on every machine."""
+    ws = Path(flow.need())
+    for p in sorted((ws / "flow").iterdir()):
+        text = p.read_text(encoding="utf-8")
+        assert str(ws) not in text and str(ws.parent) not in text, p.name
 
 
 def test_calculators_and_checks_left_numbers_only_and_all_close(flow):
