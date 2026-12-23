@@ -97,7 +97,7 @@ Goal: within one conversation the user sees an attribution that is correct and t
    inferred items in `model.yaml`, and writes `card.yaml` — show the card up front; industry options appear mid-probe,
    and packs apply only after the user selects an industry on confirm (E2).
 5. **Onboarding E2:** `confirm-card --workspace <dir> --answers answers.yaml` (`card: approve_direction` records direction
-   in `model.yaml`; per-item `confirm`/`edit`/`unknown`). Explored workspaces block `run` with exit code 4 until E2 is done.
+   in `model.yaml`; per item, only a boolean `confirmed: true/false` confirms or rejects; the person's words are stored as written). Explored workspaces block `run` with exit code 4 until E2 is done.
 6. Run a first analysis when ready: `run --workspace <dir> --config '<first_run as JSON>'`, then present the report (section 3).
 7. Offer, do not force: "Which dimension do you usually look at first?" Their answer is a `set_priority`
    correction (section 4). Further business knowledge is asked **when an answer needs it**, not as an upfront survey.

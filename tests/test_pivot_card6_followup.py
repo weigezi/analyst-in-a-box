@@ -34,28 +34,21 @@ def _model(ws: Path) -> dict:
 # --- an answer is stored as the word the user wrote ---
 
 
-@pytest.mark.parametrize("word,status", [
-    ("yes", "confirmed"),
-    ("confirm", "confirmed"),
-    ("no", "rejected"),
-    ("reject", "rejected"),
-    ("不对", "不对"),
-    ("maybe later", "maybe later"),
-])
-def test_family_answer_status_follows_the_word_and_original_is_kept(tmp_path, word, status):
+@pytest.mark.parametrize("word", ["yes", "confirm", "no", "reject", "不对", "maybe later"])
+def test_family_answer_word_is_kept_and_no_status_is_made_from_it(tmp_path, word):
     ws = _ws(tmp_path)
     confirm_card.confirm_card(ws, {"family:custom_x": word})
     item = _model(ws)["families"]["custom_x"]
-    assert item["status"] == status
+    assert item["status"] == "proposed"
     assert item["answered"] == word
-    assert item["source"]["kind"] == "user"
-    assert item["source"]["quote"] == word
+    assert item["source"] == {"kind": "inferred", "by": "agent"}
 
 
-@pytest.mark.parametrize("word,status", [("reject", "rejected"), ("不对", "不对"), ("yes", "confirmed")])
-def test_mapping_answer_keeps_the_whole_original_and_the_users_quote(tmp_path, word, status):
+@pytest.mark.parametrize("word", ["reject", "不对", "yes"])
+@pytest.mark.parametrize("flag,status", [(True, "confirmed"), (False, "rejected")])
+def test_mapping_answer_keeps_the_whole_original_and_the_users_quote(tmp_path, word, flag, status):
     ws = _ws(tmp_path)
-    raw = {"action": word, "quote": "this is what I said"}
+    raw = {"confirmed": flag, "action": word, "quote": "this is what I said"}
     confirm_card.confirm_card(ws, {"must:grain": raw, "relation:col_a~col_b": raw, "decomp:d1": raw})
     model = _model(ws)
     items = [model["must_answer"]["grain"], model["relations"][0], model["decompositions"][0]]
@@ -67,7 +60,7 @@ def test_mapping_answer_keeps_the_whole_original_and_the_users_quote(tmp_path, w
 
 def test_rejected_answer_is_not_turned_into_confirmed_user_item(tmp_path):
     ws = _ws(tmp_path)
-    confirm_card.confirm_card(ws, {"family:custom_x": {"action": "reject", "quote": "wrong grouping"}})
+    confirm_card.confirm_card(ws, {"family:custom_x": {"confirmed": False, "quote": "wrong grouping"}})
     item = _model(ws)["families"]["custom_x"]
     assert item["status"] != "confirmed"
     assert item["columns"] == ["region"]
@@ -100,24 +93,24 @@ def test_edit_merges_the_users_fields_and_keeps_the_original(tmp_path):
     assert out["edited"] is True
     assert item["columns"] == ["region", "col_a"]
     assert item["answered"] == raw
-    assert item["status"] == "confirmed"
+    assert item["status"] == "proposed"  # an edit alone is not a confirmation
 
 
 def test_a_second_answer_replaces_the_first_with_what_was_just_written(tmp_path):
     ws = _ws(tmp_path)
-    confirm_card.confirm_card(ws, {"family:custom_x": "yes"})
-    confirm_card.confirm_card(ws, {"family:custom_x": "no"})
+    confirm_card.confirm_card(ws, {"family:custom_x": {"confirmed": True, "quote": "yes"}})
+    confirm_card.confirm_card(ws, {"family:custom_x": {"confirmed": False, "quote": "no"}})
     item = _model(ws)["families"]["custom_x"]
     assert item["status"] == "rejected"
-    assert item["answered"] == "no"
+    assert item["answered"] == {"confirmed": False, "quote": "no"}
 
 
 def test_industry_answer_with_a_word_is_stored_as_given(tmp_path):
     ws = _ws(tmp_path)
-    confirm_card.confirm_card(ws, {"industry": {"select": "travel", "action": "reject", "quote": "not travel"}})
+    confirm_card.confirm_card(ws, {"industry": {"select": "travel", "confirmed": False, "quote": "not travel"}})
     ind = _model(ws)["industry"]
     assert ind["status"] == "rejected"
-    assert ind["answered"] == {"select": "travel", "action": "reject", "quote": "not travel"}
+    assert ind["answered"] == {"select": "travel", "confirmed": False, "quote": "not travel"}
 
 
 # --- no quote is made up ---
@@ -125,7 +118,7 @@ def test_industry_answer_with_a_word_is_stored_as_given(tmp_path):
 
 def test_no_quote_is_invented_when_the_user_gave_no_text(tmp_path):
     ws = _ws(tmp_path)
-    confirm_card.confirm_card(ws, {"family:custom_x": {"action": "yes"}})
+    confirm_card.confirm_card(ws, {"family:custom_x": {"confirmed": True}})
     item = _model(ws)["families"]["custom_x"]
     assert item["status"] == "confirmed"
     assert item["source"]["quote"] is None
@@ -134,7 +127,7 @@ def test_no_quote_is_invented_when_the_user_gave_no_text(tmp_path):
 
 def test_users_own_quote_is_kept_verbatim(tmp_path):
     ws = _ws(tmp_path)
-    confirm_card.confirm_card(ws, {"family:custom_x": {"action": "yes", "quote": "keep region as is"}})
+    confirm_card.confirm_card(ws, {"family:custom_x": {"confirmed": True, "quote": "keep region as is"}})
     assert _model(ws)["families"]["custom_x"]["source"]["quote"] == "keep region as is"
 
 
@@ -143,7 +136,7 @@ def test_users_own_quote_is_kept_verbatim(tmp_path):
 
 def test_unknown_keys_are_listed_and_the_rest_is_stored(tmp_path):
     ws = _ws(tmp_path)
-    out = confirm_card.confirm_card(ws, {"zzz:one": "yes", "family:custom_x": "yes", "candidate:n1": "yes", "qqq": 1})
+    out = confirm_card.confirm_card(ws, {"zzz:one": "yes", "family:custom_x": {"confirmed": True}, "candidate:n1": "yes", "qqq": 1})
     assert out["unhandled_keys"] == ["zzz:one", "candidate:n1", "qqq"]
     assert _model(ws)["families"]["custom_x"]["status"] == "confirmed"
     world = yaml.safe_load((ws / "world.yaml").read_text(encoding="utf-8"))

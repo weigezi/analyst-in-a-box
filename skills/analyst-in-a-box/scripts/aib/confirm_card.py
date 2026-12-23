@@ -1,4 +1,7 @@
-"""E2 confirm-card: store the user's answers in model.yaml exactly as given; never read card.yaml back."""
+"""E2 confirm-card: store the user's answers in model.yaml exactly as given; never read card.yaml back.
+
+An item is confirmed or rejected only by the structured boolean field `confirmed` (true / false). The words a person
+wrote are stored as written for the reader and are never matched against any word list."""
 
 from __future__ import annotations
 
@@ -32,22 +35,28 @@ def _today() -> str:
     return dt.date.today().isoformat()
 
 
+_ONLY_BOOLEAN = ("only a boolean true or false in the confirmed field counts; anything else leaves the item as it "
+                 "was. The reply is kept as received for the reader to interpret.")
+
+
 def _word(raw) -> str | None:
-    """The word the user gave: a bare answer, or the action of a mapping. None when they gave no word."""
-    word = raw.get("action") if isinstance(raw, dict) else raw
+    """The action name of a mapping answer, when it has one. Used only to find a structured edit; never for a verdict."""
+    word = raw.get("action") if isinstance(raw, dict) else None
     return None if word is None else str(word).strip()
 
 
-def _status_for(word: str | None) -> str | None:
-    """yes is confirmed, no/reject is rejected, any other word is kept as itself. No word, or unknown: no status change."""
-    if word is None or word.lower() == "unknown":
-        return None
-    low = word.lower()
-    if low in ("yes", "confirm", "edit"):
-        return "confirmed"
-    if low in ("no", "reject"):
-        return "rejected"
-    return word
+def _received(raw) -> tuple[bool | None, dict]:
+    """Read the one structured field that confirms: "confirmed" inside a mapping answer. Returns (decision, evidence).
+    The decision is True or False only for a real boolean; for anything else, or no field at all, it is None. No
+    wording is ever read. The evidence says what arrived."""
+    if isinstance(raw, dict) and "confirmed" in raw:
+        value = raw["confirmed"]
+        decision = value if isinstance(value, bool) else None
+        got = {"field": "confirmed", "value": repr(value), "type": type(value).__name__}
+    else:
+        decision = None
+        got = {"field": None, "value": repr(raw), "type": type(raw).__name__}
+    return decision, {"confirmed": decision, "received": got, "note": _ONLY_BOOLEAN}
 
 
 def _quote_of(raw) -> str | None:
@@ -61,7 +70,8 @@ def _quote_of(raw) -> str | None:
 
 
 def _answer(item: dict | None, raw, today: str) -> tuple[dict, bool]:
-    """Return (item with the answer stored, whether it was an edit). The original answer is always kept under `answered`."""
+    """Return (item with the answer stored, whether it was an edit). The original answer is always kept under `answered`.
+    The status changes only when the structured `confirmed` field is a boolean."""
     out = deepcopy(item) if isinstance(item, dict) else {}
     word = _word(raw)
     edit = word is not None and word.lower() == "edit"
@@ -70,9 +80,9 @@ def _answer(item: dict | None, raw, today: str) -> tuple[dict, bool]:
             if k not in ("action", "quote", "answered"):
                 out[k] = deepcopy(v)
     out["answered"] = deepcopy(raw)
-    status = _status_for(word)
-    if status is not None:
-        out["status"] = status
+    decision, _evidence = _received(raw)
+    if decision is not None:
+        out["status"] = "confirmed" if decision else "rejected"
         out["source"] = user_source(_quote_of(raw), today)
     return out, edit
 
@@ -88,6 +98,7 @@ def confirm_card(workspace: str | Path, answers: dict) -> dict:
     today = _today()
     edited = False
     unhandled: list[str] = []
+    received = {k: _received(v)[1] for k, v in answers.items() if k != "quote"}
     card_answer = answers.get(_CARD_KEY)
     top_quote = answers.get("quote")
 
@@ -95,18 +106,11 @@ def confirm_card(workspace: str | Path, answers: dict) -> dict:
     if "industry" in answers:
         raw = answers["industry"]
         ind = deepcopy(model.get("industry") or {})
-        if isinstance(raw, dict):
-            selected = raw.get("select") or raw.get("value")
-            word = _word(raw)
-        else:
-            selected, word = raw, "confirm"  # picking an option is itself the answer
-        if selected and (word or "").lower() != "unknown":
+        selected = (raw.get("select") or raw.get("value")) if isinstance(raw, dict) else raw
+        if selected:
             ind["selected"] = selected
             ind["subtype"] = selected
         model["industry"], was_edit = _answer(ind, raw, today)
-        if not isinstance(raw, dict):
-            model["industry"]["status"] = "confirmed"
-            model["industry"]["source"] = user_source(_quote_of(raw), today)
         edited = edited or was_edit
 
     for key, raw in answers.items():
@@ -181,6 +185,7 @@ def confirm_card(workspace: str | Path, answers: dict) -> dict:
         "direction_confirmation": model.get("direction_confirmation"),
         "edited": edited,
         "unhandled_keys": unhandled,
+        "received": received,
         "approve_direction": bool(approve_direction),
         "industry": model.get("industry"),
         "next": next_msg,

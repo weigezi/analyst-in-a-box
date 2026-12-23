@@ -73,7 +73,7 @@ python3 scripts/aib_cli.py <命令> --workspace <目录> ...
    在 `ACCEPT_ALL_CONFIRMS=false` 时，批量接受的阈值仍存为 `kind: default, status: proposed`。
 4. **入职 E1：** 起草 `exploration.yaml`（探查问题与切片族），再运行
    `explore --workspace <目录> --file exploration.yaml [--depth full|minimal]`。脚本校验草稿，把推断项写入 `model.yaml` 并生成 `card.yaml`——先展示假设卡；行业选项在探查中途出现，知识包仅在用户在 E2 确认卡上选定行业后才生效。
-5. **入职 E2：** `confirm-card --workspace <目录> --answers answers.yaml`（`card: approve_direction` 在 `model.yaml` 记录方向；条目用 `confirm`/`edit`/`unknown`）。已探查的工作区在 E2 完成前 `run` 退出码 4。
+5. **入职 E2：** `confirm-card --workspace <目录> --answers answers.yaml`（`card: approve_direction` 在 `model.yaml` 记录方向；每条只有布尔字段 `confirmed: true/false` 才算确认/否决，用户原话照存）。已探查的工作区在 E2 完成前 `run` 退出码 4。
 6. 准备好后再跑第一次分析：`run --workspace <目录> --config '<first_run 的 JSON>'`，然后按第 3 节呈现报告。
 7. 可以问，但不要强求：「你一般先看哪个维度？」他的回答记成一条 `set_priority` 纠正（第 4 节）。更多业务知识**用到时才问**，不要开头就做一轮问卷。
 8. 用户给了文档（周报、复盘）时，**你自己读**，脚本不读文档。读到能解释数字的事件或机制，就用 `propose --workspace <目录> --doc <文件> --file <候选>`
