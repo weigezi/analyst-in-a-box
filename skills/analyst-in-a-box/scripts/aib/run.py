@@ -2016,6 +2016,8 @@ def run(
     write: bool = True,
     *,
     gate_caller: str | None = None,
+    followup_from: str | Path | None = None,
+    _recalc_pass: bool = False,
 ) -> dict:
     from .card import check_card_gate
 
@@ -2040,6 +2042,10 @@ def run(
     s["steps"].append({"step": "record", "next": None, "phase": "P5"})
     s["run_id"] = config.get("id") or f"{s['metric']}-{s['current'][0]}-{s['current'][1]}"
     s["created_at"] = dt.datetime.now().isoformat(timespec="seconds")
+    from .workspace import is_new_route
+    if is_new_route(ws.root) and not _recalc_pass:
+        from .recalc import apply_new_route_recalc
+        apply_new_route_recalc(ws, s, followup_from=followup_from)
     s["fingerprint"] = fingerprint(s)
     from .findings import earlier_findings, sync_candidates
 
