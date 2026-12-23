@@ -291,3 +291,66 @@ def test_layout_adds_no_denominator_zero_sentence_when_the_blocks_have_none(tmp_
     for text in (out["md"][lang], out["html"][lang]):
         for banned in (ZH_DEN_ZERO, EN_DEN_ZERO, "denominator is zero", "某一期的分母合计为 0"):
             assert banned not in text
+
+
+# ---------- tiny non-zero values never show as zero (successor of the removed _delta_text test) ----------
+# Format correctness, not a judgement: a value that rounds to zero at the shown precision is written as
+# "less than one smallest unit", with its real sign. A true zero still shows as zero. Values are invented.
+
+TINY_CASES = [
+    # unit, value, signed text, unsigned text
+    ("count", 0.004, "+<1", "<1"),
+    ("count", -0.004, "−<1", "−<1"),
+    ("count", 0.5, "+<1", "<1"),      # 0.5 rounds to 0 at whole numbers
+    ("currency", 0.004, "+<0.01", "<0.01"),
+    ("currency", -0.004, "−<0.01", "−<0.01"),
+    ("currency", 0.0049, "+<0.01", "<0.01"),
+    ("ratio", 0.00004, "+<0.01%", "<0.01%"),
+    ("ratio", -0.00004, "−<0.01%", "−<0.01%"),
+]
+
+
+@pytest.mark.parametrize("unit, value, signed_text, plain_text", TINY_CASES)
+def test_tiny_nonzero_values_are_written_as_less_than_one_unit(unit, value, signed_text, plain_text):
+    assert report.fmt(value, unit, signed=True) == signed_text
+    assert report.fmt(value, unit) == plain_text
+
+
+@pytest.mark.parametrize("unit, signed_text, plain_text", [("count", "+0", "0"), ("currency", "+0.00", "0.00"), ("ratio", "+0.00%", "0.00%")])
+@pytest.mark.parametrize("zero", [0, 0.0])
+def test_a_true_zero_still_shows_as_zero(unit, signed_text, plain_text, zero):
+    # Already green before the change: the guard against the new rule swallowing a real zero.
+    assert report.fmt(zero, unit, signed=True) == signed_text
+    assert report.fmt(zero, unit) == plain_text
+
+
+@pytest.mark.parametrize("unit, value", [(u, v) for u, v, _s, _p in TINY_CASES])
+def test_tiny_values_keep_their_sign_and_never_look_like_zero(unit, value):
+    shown = report.fmt(value, unit, signed=True)
+    assert shown[0] == ("+" if value > 0 else "−") and "-" not in shown
+    assert "<" in shown and not re.fullmatch(r"[+−]?[0.,]+%?", shown)
+
+
+def test_tiny_percent_and_pp_follow_their_own_precision():
+    assert report.pct(0.0004) == "+<0.1%" and report.pct(-0.0004) == "−<0.1%" and report.pct(0.0004, signed=False) == "<0.1%"
+    assert report.pp(0.0004) == "+<0.1pp" and report.pp(-0.0004) == "−<0.1pp"
+    assert report.pct(0.0) == "+0.0%" and report.pp(0.0) == "+0.0pp"
+    assert report.pct(0.0006) == "+0.1%" and report.pp(0.0006) == "+0.1pp"  # at the precision: still a number
+
+
+@pytest.mark.parametrize("unit, value, text", [("count", 0.004, "+<1"), ("count", -0.004, "−<1"), ("count", 0, "+0"),
+                                               ("currency", 0.004, "+<0.01"), ("currency", -0.004, "−<0.01"), ("currency", 0, "+0.00")])
+def test_zh_and_en_reports_show_the_same_cell(tmp_path, unit, value, text):
+    cell = report.fmt(value, unit, signed=True)
+    blocks = lambda title: rs.blocks(title, [rs.section("S", "x", [rs.table(["segment", "change"], [["a", cell]])])])  # noqa: E731
+    out = rs.draw(tmp_path, zh=blocks("某店"), en=blocks("Shop"))
+    assert cell == text
+    for lang in ("zh", "en"):
+        assert "| a | " + text + " |" in out["md"][lang].splitlines()
+
+
+def test_chart_labels_use_the_same_rule():
+    svg = report.render_waterfall_svg([{"label": "a", "value": 0.004}, {"label": "b", "value": -0.004}],
+                                      base=100.0, current=100.0, title="T", unit="currency", lang="en")
+    text = svg["svg"] if isinstance(svg, dict) else svg
+    assert "+&lt;0.01" in text and "−&lt;0.01" in text and "+0.00" not in text
