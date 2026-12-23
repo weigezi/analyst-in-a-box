@@ -269,6 +269,34 @@ def test_denominator_zero_note_stays_in_its_own_language_and_layout_adds_no_erro
     assert out["md"]["zh"].split("\n") == rs.expected_md(zh, "zh")
     assert out["md"]["en"].split("\n") == rs.expected_md(en, "en")
     assert en_note not in out["md"]["zh"] and zh_note not in out["md"]["en"]
+    # the page too: the whole visible page equals the input (any added sentence, any wording), and no error text
+    rs.assert_page_is_exactly(out["html"]["zh"], zh, "zh")
+    rs.assert_page_is_exactly(out["html"]["en"], en, "en")
+    _assert_no_leaks([*out["md"].values(), *out["html"].values()])
+
+
+def _assert_no_leaks(texts):
+    for text in texts:
+        for leak in LEAK_MARKERS:
+            assert leak not in text, leak
+
+
+@pytest.mark.parametrize("lang", ["zh", "en"])
+@pytest.mark.parametrize("injected", ["<p>Traceback (most recent call last): ValueError</p>",
+                                      "<p>分母在某一期合计为零，所以比率算不出来。 The denominator adds up to zero in one period.</p>"])
+def test_text_added_only_to_the_page_is_caught_on_the_denominator_note(tmp_path, monkeypatch, lang, injected):
+    # Counterexample: the Markdown stays right and only the page layout adds text (an error trace, or the same
+    # denominator sentence in other words). The page checks must fail.
+    note = "某一期的分母合计为 0，比率没有定义" if lang == "zh" else "total denominator is zero in one period; the rate is undefined"
+    blocks = rs.blocks("某店" if lang == "zh" else "Shop", [rs.section("数据说明" if lang == "zh" else "Data note", note)])
+    rs.page_only_edit(monkeypatch, lambda page: page.replace("</section>", injected + "</section>", 1))
+    out = rs.draw(tmp_path, **{lang: blocks})
+    assert out["md"][lang].split("\n") == rs.expected_md(blocks, lang)  # the Markdown is fine
+    with pytest.raises(AssertionError):
+        rs.assert_page_is_exactly(out["html"][lang], blocks, lang)
+    if "Traceback" in injected:
+        with pytest.raises(AssertionError):
+            _assert_no_leaks([out["html"][lang]])
 
 
 @pytest.mark.parametrize("value, signed, text", [(12.5, True, "+12.50"), (-3.2, True, "−3.20"), (2500.0, True, "+2,500"),
@@ -294,6 +322,7 @@ def test_layout_adds_no_denominator_zero_sentence_when_the_blocks_have_none(tmp_
     assert out["md"][lang].split("\n") == rs.expected_md(blocks, lang)
     for banned in (ZH_DEN_ZERO, EN_DEN_ZERO):
         assert banned not in out["html"][lang]
+    rs.assert_page_is_exactly(out["html"][lang], blocks, lang)  # the page equals the input too, in any wording
 
 
 # ---------- tiny non-zero values never show as zero (successor of the removed _delta_text test) ----------
