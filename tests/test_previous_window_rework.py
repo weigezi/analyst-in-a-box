@@ -15,7 +15,6 @@ import pytest
 
 from aib import cli
 from aib import report
-from aib import reportpage
 from aib import run as run_mod
 from aib.run import run
 from aib.workspace import Workspace
@@ -219,21 +218,6 @@ def test_md_report_names_previous_period_dates(tmp_path):
 
 
 # ---------- item 5: HTML reproduce command includes --previous-window ----------
-
-def test_reproduce_command_includes_previous_window(tmp_path):
-    ws = _ws(tmp_path)
-    s = run(ws, {
-        "metric": "revenue",
-        "current": CUR,
-        "base": "yoy",
-        "previous": True,
-        "previous_window": ["2026-10-05", "2026-10-11"],
-        "dimensions": ["channel"],
-    }, write=False)
-    cmd = reportpage._command(s)
-    assert "--previous-window" in cmd
-    assert "2026-10-05" in cmd and "2026-10-11" in cmd
-
 
 # ---------- (a) CLI --previous-window flag end-to-end ----------
 

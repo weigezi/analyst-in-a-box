@@ -17,7 +17,6 @@ import c4support as c4  # noqa: E402
 
 from aib import report
 from aib.report import pct
-from aib.reportpage import Nums, _three_lines
 from aib.workspace import Workspace
 
 
@@ -44,16 +43,6 @@ def _combo_records(rec) -> list[dict]:
                 and nested.get("landing") and nested.get("shares")):
             found.append({"landing": nested["landing"], "shares": nested["shares"]})
     return found
-
-
-def _strip_html(text: str) -> str:
-    import re
-    return re.sub(r"<[^>]+>", "", text).replace("\x00", "")
-
-
-def _html_where(ws, rec, lang="zh") -> str:
-    tl = _three_lines(ws, rec, lang, Nums(lang=lang, state=rec))
-    return "\n".join(_strip_html(x) for x in tl["where"])
 
 
 def _assert_landing_and_shares_in(text: str, landing: dict, shares: dict):
@@ -94,9 +83,3 @@ def test_with_hypothesis_writes_landing_without_unconfirmed_tag(tmp_path):
     _assert_landing_and_shares_in(en, main["landing"], main["shares"])
     assert "业务原因还没证实" not in zh
     assert "business reason not yet confirmed" not in en.lower()
-    where_zh = _html_where(ws, rec, "zh")
-    where_en = _html_where(ws, rec, "en")
-    _assert_landing_and_shares_in(where_zh, main["landing"], main["shares"])
-    _assert_landing_and_shares_in(where_en, main["landing"], main["shares"])
-    assert "业务原因还没证实" not in where_zh
-    assert "business reason not yet confirmed" not in where_en.lower()

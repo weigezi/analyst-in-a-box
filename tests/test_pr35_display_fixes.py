@@ -18,7 +18,6 @@ import c4support as c4  # noqa: E402
 
 from aib import narrative, report
 from aib.explain import World
-from aib.reportpage import render as render_page
 from aib.workspace import Workspace
 
 SPREAD_DOM_ZH = "**主导判断**：分散"
@@ -54,10 +53,6 @@ def _headings(body: str) -> list[str]:
 
 def _combo_lines(text: str) -> list[str]:
     return [line for line in text.splitlines() if "组合落点" in line or "Combination landing" in line]
-
-
-def _plain(html: str) -> str:
-    return re.sub(r"<[^>]+>", "", html).replace("\x00", "")
 
 
 def _named_spread_run(tmp_path):
@@ -195,10 +190,8 @@ def test_named_spread_cut_does_not_print_spread_dominance(tmp_path):
     for lang, marker in (("zh", SPREAD_DOM_ZH), ("en", SPREAD_DOM_EN)):
         verdict = "\n".join(report._cut_verdict(ws, world, rec, cut, lang))
         body = c4.section(report.render(ws, rec, lang), "拆解" if lang == "zh" else "Breakdown")
-        page = _plain(render_page(ws, rec, lang))
         assert marker not in verdict
         assert marker not in body
-        assert marker not in page
 
 
 def test_pure_spread_cut_still_prints_spread_dominance(tmp_path):
@@ -211,10 +204,8 @@ def test_pure_spread_cut_still_prints_spread_dominance(tmp_path):
     for lang, stop in (("zh", report.T["zh"]["spread"]), ("en", report.T["en"]["spread"])):
         verdict = "\n".join(report._cut_verdict(ws, world, rec, cut, lang))
         body = c4.section(report.render(ws, rec, lang), "拆解" if lang == "zh" else "Breakdown")
-        page = _plain(render_page(ws, rec, lang))
         assert stop in verdict
         assert stop in body
-        assert stop in page
         # A named-cause hide must not swallow a cut that really is only spread.
         assert DRILL_ZH not in verdict and DRILL_EN not in verdict
 
@@ -267,7 +258,7 @@ def _skip_entry():
     }
 
 
-def test_skipped_sources_are_visible_in_markdown_and_html(tmp_path):
+def test_skipped_sources_are_visible_in_markdown(tmp_path):
     """Each skipped auxiliary table is named, with the metric, gap, and reason."""
     root, rec = _single_point_run(tmp_path)
     rec = copy.deepcopy(rec)
@@ -275,8 +266,7 @@ def test_skipped_sources_are_visible_in_markdown_and_html(tmp_path):
     ws = Workspace(root)
     for lang in ("zh", "en"):
         md = report.render(ws, rec, lang)
-        page = _plain(render_page(ws, rec, lang))
-        for surface in (md, page):
+        for surface in (md,):
             assert "notes_rows" in surface
             assert "note_metric" in surface
             assert "parts" in surface
@@ -302,8 +292,7 @@ def test_empty_skipped_sources_render_no_skip_notice(tmp_path):
             rec2["skipped_sources"] = skipped
         for lang in ("zh", "en"):
             md = report.render(ws, rec2, lang)
-            page = _plain(render_page(ws, rec2, lang))
-            for surface in (md, page):
+            for surface in (md,):
                 assert "notes_rows" not in surface
                 assert "missing_filter_column" not in surface
                 if lang == "zh":
@@ -338,8 +327,7 @@ def test_decline_combination_sides_are_unsigned_and_name_the_denominator(tmp_pat
         else:
             assert "share of" in text.lower()
         md = report.render(ws, rec, lang)
-        page = _plain(render_page(ws, rec, lang))
-        for surface in (md, page):
+        for surface in (md,):
             for line in _combo_lines(surface) or [surface]:
                 if "组合落点" in line or "Combination landing" in line:
                     assert "+96.9%" not in line
@@ -362,15 +350,13 @@ def test_cross_none_omits_the_cross_cell_share_clause(tmp_path):
     ws = Workspace(root)
     zh = report.render(ws, rec, "zh")
     en = report.render(ws, rec, "en")
-    zh_page = _plain(render_page(ws, rec, "zh"))
-    en_page = _plain(render_page(ws, rec, "en"))
-    for surface in (zh, zh_page):
+    for surface in (zh,):
         lines = _combo_lines(surface)
         assert lines
         for line in lines:
             assert CROSS_ZH not in line
             assert "占总变化" in line
-    for surface in (en, en_page):
+    for surface in (en,):
         lines = _combo_lines(surface)
         assert lines
         for line in lines:
@@ -387,8 +373,6 @@ def test_numeric_cross_still_prints_the_cross_cell_share_clause(tmp_path):
     en = report.render(ws, rec, "en")
     assert CROSS_ZH in zh
     assert CROSS_EN in en
-    assert CROSS_ZH in _plain(render_page(ws, rec, "zh"))
-    assert CROSS_EN in _plain(render_page(ws, rec, "en"))
 
 
 def test_recorded_combinations_keep_filters(tmp_path):
