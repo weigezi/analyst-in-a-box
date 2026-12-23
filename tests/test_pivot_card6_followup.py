@@ -161,3 +161,114 @@ def test_answers_that_are_not_a_mapping_still_say_so(tmp_path):
     with pytest.raises(confirm_card.ConfirmCardError) as ei:
         confirm_card.confirm_card(ws, ["family:custom_x"])
     assert ei.value.error_id == "answers_invalid"
+
+
+# --- explore: evidence for any kind word, items stored as sent, user answers of any word survive a re-run ---
+
+from aib import explore  # noqa: E402
+
+
+def _explore_ws(tmp: Path, df: pd.DataFrame) -> Path:
+    ws = tmp / "ws2"
+    ws.mkdir()
+    df.to_csv(ws / "data.csv", index=False)
+    draft._dump(ws / "project.yaml", {"name": "neutral_shop", "language": "en",
+                                      "sources": {"data": {"type": "csv", "path": "data.csv"}}})
+    draft._dump(ws / "model.yaml", {"north_star": "amount", "measures": {}, "metrics": {}, "dimensions": {}})
+    draft._dump(ws / "rules.yaml", {"params": {}})
+    draft._dump(ws / "world.yaml", {"entities": [], "relations": [], "mechanisms": [], "events": [], "actions": []})
+    return ws
+
+
+def _df() -> pd.DataFrame:
+    return pd.DataFrame({
+        "order_id": [1, 2, 3],
+        "region": ["north", "south", "east"],
+        "amount": [100.0, 50.0, 30.0],
+        "part_a": [60.0, 20.0, 10.0],
+        "part_b": [30.0, 30.0, 20.0],
+        "col_a": ["x", "y", "z"],
+    })
+
+
+def _write(path: Path, payload: dict) -> Path:
+    path.write_text(yaml.safe_dump(payload, allow_unicode=True, sort_keys=False), encoding="utf-8")
+    return path
+
+
+@pytest.mark.parametrize("kind", ["sum_of", "exclusive_additive", None])
+def test_whole_and_parts_get_evidence_whatever_the_kind_word(tmp_path, kind):
+    ws = _explore_ws(tmp_path, _df())
+    rel = {"whole": "amount", "parts": ["part_a", "part_b"]}
+    if kind:
+        rel["kind"] = kind
+    out = explore.explore(ws, _write(tmp_path / "e.yaml", {"families": {"custom_x": {"columns": ["region"]}},
+                                                             "relations": [rel]}))
+    assert len(out["exclusive_additive"]) == 1
+    row = out["exclusive_additive"][0]
+    assert row["max_abs_diff"] == pytest.approx(10.0)
+    assert row["unclosed_rows"] == 1
+
+
+def test_relation_without_whole_and_parts_gets_no_closure_evidence(tmp_path):
+    ws = _explore_ws(tmp_path, _df())
+    out = explore.explore(ws, _write(tmp_path / "e.yaml", {"families": {"custom_x": {"columns": ["region"]}},
+                                                             "relations": [{"kind": "same", "a": "col_a", "b": "region"}]}))
+    assert out["exclusive_additive"] == []
+
+
+def test_items_are_stored_exactly_as_the_ai_sent_them(tmp_path):
+    ws = _explore_ws(tmp_path, _df())
+    sent = {
+        "families": {"custom_x": {"columns": ["region"]}, "custom_y": {"columns": ["col_a"], "status": "my_word"}},
+        "dimensions": {"region": {"family": "custom_x"}},
+        "decompositions": [{"id": "d1", "whole": "amount", "parts": ["part_a", "part_b"]}],
+        "relations": [{"kind": "same", "a": "col_a", "b": "region"}],
+        "industry": {"selected": "somewhere"},
+    }
+    explore.explore(ws, _write(tmp_path / "e.yaml", sent))
+    model = _model(ws)
+    assert model["families"]["custom_x"] == {"columns": ["region"], "id": "custom_x"}
+    assert model["families"]["custom_y"] == {"columns": ["col_a"], "status": "my_word", "id": "custom_y"}
+    assert model["dimension_fields"]["region"] == {"family": "custom_x", "column": "region"}
+    assert model["decompositions"] == sent["decompositions"]
+    assert model["relations"] == sent["relations"]
+    assert model["industry"] == sent["industry"]
+
+
+@pytest.mark.parametrize("word", ["no", "reject", "不对", "maybe later", "yes"])
+def test_rerun_keeps_an_item_the_user_answered_with_any_word(tmp_path, word):
+    ws = _explore_ws(tmp_path, _df())
+    first = {"families": {"custom_x": {"columns": ["region"]}},
+             "decompositions": [{"id": "d1", "whole": "amount", "parts": ["part_a"]}]}
+    explore.explore(ws, _write(tmp_path / "e.yaml", first))
+    confirm_card.confirm_card(ws, {"family:custom_x": word, "decomp:d1": word})
+    kept = _model(ws)
+    second = {"families": {"custom_x": {"columns": ["col_a"]}},
+              "decompositions": [{"id": "d1", "whole": "amount", "parts": ["part_b"]}]}
+    explore.explore(ws, _write(tmp_path / "e2.yaml", second))
+    after = _model(ws)
+    assert after["families"]["custom_x"] == kept["families"]["custom_x"]
+    assert after["families"]["custom_x"]["columns"] == ["region"]
+    assert after["decompositions"] == kept["decompositions"]
+
+
+def test_rerun_still_replaces_an_item_nobody_answered(tmp_path):
+    ws = _explore_ws(tmp_path, _df())
+    explore.explore(ws, _write(tmp_path / "e.yaml", {"families": {"custom_x": {"columns": ["region"]}}}))
+    explore.explore(ws, _write(tmp_path / "e2.yaml", {"families": {"custom_x": {"columns": ["col_a"]}}}))
+    assert _model(ws)["families"]["custom_x"]["columns"] == ["col_a"]
+
+
+@pytest.mark.parametrize("lang", ["en", "zh"])
+def test_card_text_does_not_teach_a_fixed_answer_list(tmp_path, lang):
+    ws = _explore_ws(tmp_path, _df())
+    proj = yaml.safe_load((ws / "project.yaml").read_text(encoding="utf-8"))
+    proj["language"] = lang
+    draft._dump(ws / "project.yaml", proj)
+    explore.explore(ws, _write(tmp_path / "e.yaml", {"families": {"custom_x": {"columns": ["region"]}}}))
+    card = yaml.safe_load((ws / "card.yaml").read_text(encoding="utf-8"))
+    body = next(s for s in card["sections"] if s["id"] == "approval")["body"][lang]
+    assert "not_yet" not in body
+    assert "confirm|edit|unknown" not in body
+    assert "stored" in body or "原样" in body
