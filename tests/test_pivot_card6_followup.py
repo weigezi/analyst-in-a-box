@@ -272,3 +272,47 @@ def test_card_text_does_not_teach_a_fixed_answer_list(tmp_path, lang):
     assert "not_yet" not in body
     assert "confirm|edit|unknown" not in body
     assert "stored" in body or "原样" in body
+
+
+# --- tools/eval_understanding.py: imports, runs, and prints numbers only ---
+
+import importlib.util  # noqa: E402
+import json  # noqa: E402
+
+ROOT = Path(__file__).resolve().parent.parent
+TOOL = ROOT / "tools" / "eval_understanding.py"
+
+
+def _load_tool():
+    spec = importlib.util.spec_from_file_location("eval_understanding_tool", TOOL)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def test_eval_understanding_tool_imports():
+    mod = _load_tool()
+    assert callable(mod.main)
+    assert callable(mod.eval_table)
+
+
+def test_eval_understanding_tool_runs_on_one_fictional_table_and_gives_numbers_only(tmp_path, monkeypatch, capsys):
+    import aib.card
+
+    # the old run gate belongs to another change; the tool is exercised without it
+    monkeypatch.setattr(aib.card, "check_card_gate", lambda ws, config, *, gate_caller=None: {
+        "state": "absent", "reason": "not under test", "approved_at": None, "card_hash": None,
+        "data_changed_since_approval": False, "exempt_reason": None}, raising=False)
+    mod = _load_tool()
+    monkeypatch.setattr(mod, "TABLES", ["03_travel_bookings"])
+    assert mod.main(["--tmpdir", str(tmp_path / "tmp")]) == 0
+    payload = json.loads(capsys.readouterr().out)
+    row = payload["per_table"][0]
+    assert row["table_id"] == "03_travel_bookings"
+    for gone in ("relations_expected_pass", "relations_active"):
+        assert gone not in row
+        assert gone not in payload["totals"]
+    by_id = {r["id"]: r for r in row["relation_evidence"]}
+    ev = by_id["booking_id~ticket_id"]
+    assert ev["match_rows"] + ev["mismatch_rows"] + ev["null_rows"] == 660
+    assert row["relations_judged"] == len(row["relation_evidence"])
