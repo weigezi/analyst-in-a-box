@@ -14,6 +14,37 @@ import pandas as pd
 
 LOADERS = {}
 
+# Words a database export writes for "no date". Read as text (see READ_AS_TEXT) they stay words; as dates they are
+# not readable, so they are counted in the evidence (unparsed_dates), never dropped or filled in.
+MISSING_TEXT = {"null", "none", "nan", "na", "n/a", "nat", "\\n", "<null>"}
+
+
+def to_dates(s: pd.Series) -> pd.Series:
+    """A column read as dates. Values that are not dates become NaT (they stay in their rows); `unparsed_dates` says
+    which and how many. A column that is entirely well-formed takes the fast path and is read exactly as before."""
+    if pd.api.types.is_datetime64_any_dtype(s):
+        return s
+    try:
+        return pd.to_datetime(s)
+    except (ValueError, TypeError):
+        return pd.to_datetime(s, format="mixed", errors="coerce")
+
+
+def unparsed_dates(df: pd.DataFrame, table: str, columns, examples: int = 5) -> list[dict]:
+    """Evidence, one entry per date column that has values that cannot be read as a date: the column, how many values
+    (of how many non-empty ones), and a few raw examples (most frequent first). Nothing is removed or replaced."""
+    out = []
+    for c in columns:
+        s = df[c]
+        if pd.api.types.is_datetime64_any_dtype(s):
+            continue
+        present = s.dropna()
+        bad = present[to_dates(present).isna()]
+        if len(bad):
+            out.append({"table": table, "column": c, "unparsed_count": int(len(bad)), "of_rows": int(len(present)),
+                        "examples": [str(v) for v in bad.astype(str).value_counts().head(examples).index]})
+    return out
+
 
 def loader(kind):
     def wrap(fn):
@@ -329,7 +360,7 @@ class Sources:
                 if len(subset) == 3:
                     df = df.drop_duplicates(subset=subset)
             for col in spec.get("date_columns", []):
-                s = pd.to_datetime(df[col])
+                s = to_dates(df[col])
                 if getattr(s.dt, "tz", None) is not None:
                     s = s.dt.tz_convert(None)
                 df[col] = s.dt.normalize()

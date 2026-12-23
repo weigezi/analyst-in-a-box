@@ -28,7 +28,7 @@ import pandas as pd
 import yaml
 
 from . import defaults, draft
-from .sources import EXACT_COPIES, apply_derived_columns, derive_dates
+from .sources import EXACT_COPIES, apply_derived_columns, derive_dates, to_dates, unparsed_dates
 
 TABLE_SUFFIXES = (".csv", ".csv.gz", ".xlsx", ".xls")
 
@@ -106,7 +106,7 @@ def _table_facts(name, path, df):
              "word_columns": words, "keys": keys}
     if len(dates) >= 2:
         a, b = dates[:2]
-        da, db = pd.to_datetime(df[a]), pd.to_datetime(df[b])
+        da, db = to_dates(df[a]), to_dates(df[b])
         # Two dates in order on every row are a start and an end only for a small table or one with no amounts.
         # An orders table (ordered, shipped) passes the order test too, but it is a fact table with two dates.
         small = len(df) <= _param("intake_event_table_max_rows") or not facts["measure_columns"]
@@ -123,7 +123,7 @@ def _table_facts(name, path, df):
         d = dates[0]
         col = df[d]
         try:
-            ts = pd.to_datetime(col)
+            ts = to_dates(col)
             has_datetime_with_time = not ((ts.dt.hour == 0) & (ts.dt.minute == 0) & (ts.dt.second == 0)).all()
         except (ValueError, TypeError):
             pass
@@ -187,7 +187,9 @@ def _child_not_before_parent(frames, tables, left, lcol, right, rcol):
     m = a.merge(b, on=lcol)
     if m.empty:
         return None
-    return float((pd.to_datetime(m[ld[0]]) >= pd.to_datetime(m["_parent"])).mean())
+    a_d, b_d = to_dates(m[ld[0]]), to_dates(m["_parent"])
+    ok = a_d.notna() & b_d.notna()
+    return float((a_d[ok] >= b_d[ok]).mean()) if ok.any() else None
 
 
 def _range_use(frames, left, lcol, right, rcol):
@@ -1967,7 +1969,9 @@ def _derive(paths, workspace, lang="zh", main=None) -> dict:
     if dq is not None:
         main_qs.append(dq)
     qs += main_qs
+    unparsed = [e for t in tables.values() for e in unparsed_dates(frames[t["name"]], t["name"], t["date_columns"])]
     out = {"kind": "tables", "language": lang, "main": main, "tables": tables, "links": links, "joins": joins, "grain": grain,
+           "unparsed_dates": unparsed,
            "belongs_to": fds, "quiet_weekdays": quiet, "joined_profile": prof, "questions": qs}
     if missing_detail:
         out["missing_detail"] = list(missing_detail)
@@ -2450,6 +2454,7 @@ def confirm(workspace, answers: dict, today: dt.date | None = None) -> dict:
                                                ensure_ascii=False, indent=1, default=str), encoding="utf-8")
     from . import explore
     return {"north_star": north, "metrics": list(metrics), "dimensions": dims, "intake": record, "problems": problems,
+            "unparsed_dates": d.get("unparsed_dates", []),
             "first_run": draft.first_run(ws, north), "next": explore.next_after_intake_confirm(lang)}
 
 
