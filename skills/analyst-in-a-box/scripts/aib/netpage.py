@@ -474,7 +474,7 @@ KN = {
     "zh": {
         "title": "假设卡与记录", "layer": "可读知识",
         "approval": "方向确认", "process": "过程", "industry": "行业", "must_answer": "必答题",
-        "families": "切片族", "decompositions": "分解式", "route": "路径", "findings": "发现",
+        "families": "切片族", "decompositions": "分解式", "columns": "可选的列（全部列出，不预先挑）", "findings": "发现",
         "shape": "数据形状附录",
         "none": "暂无", "approved": "已确认方向", "not_approved": "尚未确认方向",
         "status_counts": "按记录自己的 status 原文分组计数", "status_unfilled": "未填",
@@ -482,7 +482,7 @@ KN = {
     "en": {
         "title": "Hypothesis card and records", "layer": "Readable knowledge",
         "approval": "Direction approval", "process": "Process", "industry": "Industry", "must_answer": "Must answer",
-        "families": "Families", "decompositions": "Decompositions", "route": "Route", "findings": "Findings",
+        "families": "Families", "decompositions": "Decompositions", "columns": "Columns on offer (all listed, none picked)", "findings": "Findings",
         "shape": "Shape appendix",
         "none": "none yet", "approved": "direction approved", "not_approved": "direction not approved yet",
         "status_counts": "Records grouped by their own status string, as stored", "status_unfilled": "not filled in",
@@ -610,12 +610,6 @@ def knowledge_panel_html(ws: Workspace, lang: str | None = None) -> str:
     status_block = (f'<p class="kn-meta">{_e(kn["status_counts"])}</p>'
                     f'<div class="kn-status-counts">{"".join(chips) if chips else _e("—")}</div>')
 
-    route_col = None
-    for col, meta in (model.get("dimension_fields") or {}).items():
-        if col == "route" or (isinstance(meta, dict) and meta.get("route_hint")):
-            route_col = col
-            break
-
     sections = [
         _kv_block(kn["approval"], f"<p><b>{_e(appr_text)}</b> {_e(appr_detail)}</p>{status_block}", True),
         _kv_block(kn["process"], _pre(model.get("process")), True),
@@ -623,7 +617,7 @@ def knowledge_panel_html(ws: Workspace, lang: str | None = None) -> str:
         _kv_block(kn["must_answer"], _pre(model.get("must_answer")), True),
         _kv_block(kn["families"], _pre(model.get("families")), True),
         _kv_block(kn["decompositions"], _pre(model.get("decompositions")), False),
-        _kv_block(kn["route"], _pre({"column": route_col}), False),
+        _kv_block(kn["columns"], _pre(model.get("dimension_fields") or {}), False),
         _kv_block(kn["findings"], _pre(ws.world.get("findings") or []), False),
     ]
 
