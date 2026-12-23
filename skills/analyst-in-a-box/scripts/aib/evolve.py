@@ -84,6 +84,17 @@ def _find_bucket_entry(world: dict, model: dict, bucket: str, item_id: str):
     raise KeyError(item_id)
 
 
+# Wanted checks that regress cannot replay today (see _pending). Everything written to `expect` must be runnable by check().
+NO_METHOD_RUN_STATE = "needs a check method: this check was bound to the retired run state machine, regress cannot replay it"
+NO_METHOD_SCOPE_RUN = "needs a check method: the correction carried no run (metric, current and base windows) to replay the scope on"
+
+
+def _pending(wanted: dict, why: str) -> dict:
+    """A check the user's correction calls for but regress cannot run. Written beside the expectations, not in them:
+    it is not a regression and never passes or fails; it waits until a check method exists for it."""
+    return {"status": "needs_check_method", "wanted": wanted, "why": why}
+
+
 def apply(ws_root, correction: dict, today: dt.date | None = None) -> dict:
     """Apply one correction. Returns {'correction': ..., 'regression': path}."""
     root = Path(ws_root)
@@ -93,6 +104,7 @@ def apply(ws_root, correction: dict, today: dt.date | None = None) -> dict:
     source = {"kind": "user", "date": today.isoformat(), "quote": quote}
     world_p, model_p, rules_p = root / "world.yaml", root / "model.yaml", root / "rules.yaml"
     expect = []
+    pending = []  # wanted checks that regress has no method to run; kept apart from expect, never counted as a regression
 
     if kind in KINDS:
         world = _load(world_p)
@@ -109,9 +121,9 @@ def apply(ws_root, correction: dict, today: dt.date | None = None) -> dict:
         _dump(world_p, world)
         target = entry["id"]
         if kind == "add_action":
-            expect.append({"actions_include": target})
+            pending.append(_pending({"actions_include": target}, NO_METHOD_RUN_STATE))
         elif correction.get("slot"):
-            expect.append({"slot": correction["slot"], "cites": target})
+            pending.append(_pending({"slot": correction["slot"], "cites": target}, NO_METHOD_RUN_STATE))
     elif kind == "add_alias":
         world = _load(world_p)
         ent = next(e for e in world["entities"] if e["id"] == correction["entity"])
@@ -134,14 +146,18 @@ def apply(ws_root, correction: dict, today: dt.date | None = None) -> dict:
         _dump(model_p, model)
         target = sid
         run_cfg = correction.get("run") or {}
-        expect.append({"scope_resolves_to_same_rows": {
+        scope_check = {"scope_resolves_to_same_rows": {
             "id": sid,
             "include": dict(entry.get("include") or {}),
             "exclude": dict(entry.get("exclude") or {}),
             "metric": run_cfg.get("metric"),
             "current": run_cfg.get("current"),
             "base": run_cfg.get("base"),
-        }})
+        }}
+        if run_cfg.get("metric") and run_cfg.get("current") and run_cfg.get("base"):
+            expect.append(scope_check)
+        else:  # without the metric and both windows this check could only ever fail, so it is not written as a regression
+            pending.append(_pending(scope_check, NO_METHOD_SCOPE_RUN))
     elif kind == "set_priority":
         model = _load(model_p)
         pr = model.setdefault("priorities", {}).setdefault(correction["metric"], {})
@@ -185,7 +201,7 @@ def apply(ws_root, correction: dict, today: dt.date | None = None) -> dict:
         if entry["status"] is not None:  # no status given: nothing to replay, so no expectation is written
             expect.append({"status_of": target, "equals": entry["status"]})
         if kind == "retire" and correction.get("slot"):
-            expect.append({"slot": correction["slot"], "not_cites": target})
+            pending.append(_pending({"slot": correction["slot"], "not_cites": target}, NO_METHOD_RUN_STATE))
     elif kind == "confirm_metric":
         from .metric_def import apply_metric_definition
         metric = correction["metric"]
@@ -213,9 +229,11 @@ def apply(ws_root, correction: dict, today: dt.date | None = None) -> dict:
     case_id = f"{today.isoformat()}_{_slug(target)}"
     case = {"id": case_id, "from_correction": {"type": kind, "target": target, "quote": correction.get("quote", "")},
             "run": correction.get("run"), "expect": expect}
+    if pending:
+        case["pending_checks"] = pending
     path = reg_dir / f"{case_id}.yaml"
     _dump(path, case)
-    return {"correction": record, "regression": str(path), "target": target}
+    return {"correction": record, "regression": str(path), "target": target, "pending_checks": pending}
 
 
 def check(ws: Workspace, state: dict | None, expectation: dict) -> tuple[bool | None, str]:
@@ -281,6 +299,17 @@ def check(ws: Workspace, state: dict | None, expectation: dict) -> tuple[bool | 
                 return False, f"row count mismatch in window {w}"
         return True, "scope resolves to same rows"
     return False, f"unknown expectation {e}"
+
+
+def pending_checks(ws_root) -> list[dict]:
+    """Every check waiting for a check method, across all regression cases. They are not expectations and are not
+    counted by regress; they are listed so they stay visible."""
+    out = []
+    for path in sorted((Path(ws_root) / "regressions").glob("*.yaml")):
+        case = _load(path)
+        for p in case.get("pending_checks") or []:
+            out.append({"case": case.get("id"), **p})
+    return out
 
 
 def regress(ws_root) -> list[dict]:
