@@ -14,8 +14,7 @@ caches are cleared on the way out, including when a later step raises.
 Additive measures: each set's value is its own change, and the five add up to the
 total change. A ratio on one source is split with the rate decomposition. A measure
 that does not add, or a ratio across two sources, is unsupported — not reported as
-a partition. `revise_card_suggested` when the outside cells, measured on their own,
-move more than set A.
+a partition.
 """
 
 from __future__ import annotations
@@ -193,7 +192,6 @@ def _unsupported(kind: str, reason: str, delta_t, layer0) -> dict:
         "closure_gap": None,
         "closure_ok": False,
         "unstable": False,
-        "revise_card_suggested": False,
         "layer0_dimension": layer0,
     }
 
@@ -203,8 +201,6 @@ def _pack(kind: str, delta_t: float, values: dict, d_standalone: float, flags: d
     for name in _SETS:
         val = float(values.get(name) or 0.0)
         sets[name] = {"value": val, "share": share(val, delta_t)}
-    a_val = sets["A"]["value"]
-    revise = d_standalone is not None and abs(float(d_standalone)) > abs(a_val)
     status = "ok" if flags["closure_ok"] else ("unstable" if flags["unstable"] else "partial")
     return {
         "kind": kind,
@@ -216,7 +212,6 @@ def _pack(kind: str, delta_t: float, values: dict, d_standalone: float, flags: d
         "closure_gap": flags["closure_gap"],
         "closure_ok": flags["closure_ok"],
         "unstable": flags["unstable"],
-        "revise_card_suggested": bool(revise),
         "layer0_dimension": layer0,
     }
 
@@ -295,14 +290,3 @@ def compute(ws, metric: str, base, cur, filters: dict | None = None, *, in_netwo
     flags = closure_flags(delta_t if delta_t is not None else 0.0, [values[n] for n in _SETS], base_level, cur_level)
     return _pack("ratio", delta_t if delta_t is not None else 0.0, values, d_standalone, flags, layer0_dimension)
 
-
-def attach_residual(ws, s) -> None:
-    from .route import in_network_dims, layer0_from_run, outside_cells, run_cells
-    metric = s["metric"]
-    s["residual"] = compute(
-        ws, metric, s["base"], s["current"], s.get("filters") or {},
-        in_network_cells=run_cells(s),
-        outside_cells=outside_cells(s),
-        in_network_dims=in_network_dims(ws, metric),
-        layer0_dimension=layer0_from_run(ws, s),
-    )
