@@ -71,10 +71,16 @@ def distribution_and_residual(result: dict, keep: int | None = None) -> dict:
 
     keep is the caller's choice: without it every group is listed and the residual is empty.
     A keep that is not a whole number of 1 or more (zero, negative, True, a decimal, a string) is an input
-    error (ValueError naming keep and the value received).
+    error (ValueError naming keep and the value received, in Chinese and in English).
+
+    The residual lists every folded group one by one in ``items`` (key, value, contribution), so nothing that
+    was merged into "the rest" is only a key.
     """
     if keep is not None and (isinstance(keep, bool) or not isinstance(keep, numbers.Integral) or keep < 1):
-        raise ValueError(f"keep must be a whole number of 1 or more, or None to keep every item; got {keep!r}")
+        raise ValueError(
+            f"keep 必须是 None（全部保留）或 1 以上的整数；收到 {keep!r} / "
+            f"keep must be a whole number of 1 or more, or None to keep every item; got {keep!r}"
+        )
     segs = list(result.get("segments") or [])
     field = "total" if result.get("operator") == "divisive" else "delta"
     total_abs = math.fsum(abs(x.get(field) or 0.0) for x in segs) or 0.0
@@ -93,6 +99,11 @@ def distribution_and_residual(result: dict, keep: int | None = None) -> dict:
             "contribution": safe_div(residual_abs, total_abs) if total_abs else 0.0,
             "n_groups": len(rest),
             "keys": [x.get("key") for x in rest],
+            "items": [
+                {"key": x.get("key"), "value": x.get(field),
+                 "contribution": safe_div(abs(x.get(field) or 0.0), total_abs) if total_abs else 0.0}
+                for x in rest
+            ],
         },
         "n_groups": len(segs),
     }

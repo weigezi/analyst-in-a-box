@@ -9,6 +9,7 @@ Charts use the Okabe-Ito colour-blind-safe palette (M. Okabe & K. Ito, 2008,
 from __future__ import annotations
 
 import math
+import numbers
 
 from .workspace import label
 
@@ -149,14 +150,27 @@ def _as_float(value) -> float:
     return float(value)
 
 
+def _check_top_k(top_k, name="top_k") -> None:
+    """None draws every row. A whole number of 1 or more is the caller's choice. Anything else is an input error
+    that names the parameter and the value received, in Chinese and in English."""
+    if top_k is not None and (isinstance(top_k, bool) or not isinstance(top_k, numbers.Integral) or top_k < 1):
+        raise ValueError(
+            f"{name} 必须是 None（全部画出）或 1 以上的整数；收到 {top_k!r} / "
+            f"{name} must be None (draw every row) or a whole number of 1 or more; got {top_k!r}"
+        )
+
+
 def render_bar_svg(rows, *, title, lang="zh", top_k=None):
     """Draw a horizontal bar chart from label/value rows.
 
     ``top_k=None`` draws every row. A positive integer merges the tail (ranked by abs(value)) when there are
-    more rows than ``top_k``. Anything else (0, negative, a string, a bool, a float) raises ValueError.
+    more rows than ``top_k``. Anything else (0, negative, a string, a bool, a float) raises ValueError naming
+    top_k and the value, in Chinese and in English.
+
+    ``collapsed`` in the result lists every row folded into the "other" row, in input order, each with its own
+    label, value, share and display_value (an empty list when nothing was folded).
     """
-    if top_k is not None and (not isinstance(top_k, int) or isinstance(top_k, bool) or top_k < 1):
-        raise ValueError(f"top_k must be None or a positive integer; got {top_k!r}")
+    _check_top_k(top_k)
     missing = _missing_columns(rows, _BAR_REQUIRED)
     if missing:
         return _only_missing(missing)
@@ -170,11 +184,13 @@ def render_bar_svg(rows, *, title, lang="zh", top_k=None):
         }
         for row in rows
     ]
+    collapsed: list[dict] = []
     if top_k is not None and len(drawn) > top_k:
         ranked = sorted(range(len(drawn)), key=lambda i: abs(drawn[i]["value"]), reverse=True)
         keep = set(ranked[:top_k])
         kept = [drawn[i] for i in range(len(drawn)) if i in keep]
         rest = [drawn[i] for i in range(len(drawn)) if i not in keep]
+        collapsed = [dict(item) for item in rest]
         rest_share = None
         if rest and all(item["share"] is not None for item in rest):
             rest_share = math.fsum(float(item["share"]) for item in rest)
@@ -223,7 +239,7 @@ def render_bar_svg(rows, *, title, lang="zh", top_k=None):
         f'<line x1="{zero:.1f}" y1="{top}" x2="{zero:.1f}" y2="{top + row_h * len(drawn)}" stroke="#555"/>'
     )
     out.append("</svg>")
-    return {"svg": "\n".join(out), "row_count": len(drawn), "missing_columns": []}
+    return {"svg": "\n".join(out), "row_count": len(drawn), "missing_columns": [], "collapsed": collapsed}
 
 
 def render_waterfall_svg(steps, *, base, current, title, unit=None, lang="zh"):

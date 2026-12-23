@@ -486,20 +486,41 @@ def _draw_absent(rows, cols: dict, required: tuple, key: str) -> list[str]:
     return absent
 
 
-def _draw_chart(spec: dict, lang: str):
-    """Return (svg or None, field names that are missing or unreadable)."""
+def _draw_collapsed_table(collapsed: list, lang: str, report) -> dict:
+    """The rows a bar chart folded into its "other N items" row, one by one with their own value and share."""
+    n = len(collapsed)
+    if lang == "en":
+        headers = [f'Items inside "Other {n} items"', "Value", "Share"]
+    else:
+        headers = [f"被并入「其余 {n} 项」的项", "数值", "占比"]
+    rows = []
+    for item in collapsed:
+        shown = item["display_value"] if item.get("display_value") is not None else report.fmt(item["value"], None, True)
+        rows.append([str(item["label"]), str(shown), report._pct(item.get("share"))])
+    return {"headers": headers, "rows": rows}
+
+
+def _draw_chart(spec: dict, lang: str, tables=None):
+    """Return (svg or None, fields that are missing or unreadable).
+
+    A field is its name, or a dict {"field", "值", "说明"} when the value itself is the problem. When `tables` is
+    given, the rows a bar chart folded into its "other" row are appended to it as one table."""
     from . import report as _report
 
     kind = spec.get("类型")
     unit = spec.get("单位")
-    problems: list[str] = []  # nothing can be drawn without these
-    soft: list[str] = []  # drawn anyway, but the field is still listed
+    problems: list = []  # nothing can be drawn without these
+    soft: list = []  # drawn anyway, but the field is still listed
     if kind in ("条形", "瀑布", "日趋势") and "标题" not in spec:
         soft.append("标题")
     title = spec.get("标题", "")
     try:
         if kind == "条形":
             problems += _draw_absent(spec.get("行"), _DRAW_BAR_COLS, ("label", "value"), "行")
+            try:
+                _report._check_top_k(spec.get("前K项"), "前K项")
+            except ValueError as exc:
+                problems.append({"field": "前K项", "值": repr(spec.get("前K项")), "说明": str(exc)})
             call = lambda: _report.render_bar_svg(  # noqa: E731
                 _draw_rows(spec.get("行"), _DRAW_BAR_COLS), title=title, lang=lang, top_k=spec.get("前K项")
             )
@@ -538,6 +559,8 @@ def _draw_chart(spec: dict, lang: str):
         result = call()
     except (TypeError, ValueError, OverflowError):
         return None, soft + ["参数格式"]
+    if kind == "条形" and tables is not None and result.get("collapsed"):
+        tables.append(_draw_collapsed_table(result["collapsed"], lang, _report))
     return result["svg"], soft
 
 
@@ -582,9 +605,13 @@ def _draw_section(index: int, raw, lang: str, file: str, problems: list, assets:
             continue
         rel = f"charts/{lang}/s{index}_c{c_index}.svg"
         alt = str(spec["说明"]) if "说明" in spec else str(spec.get("标题", ""))
-        svg, bad = _draw_chart(spec, lang)
+        svg, bad = _draw_chart(spec, lang, section["tables"])
         for field in bad:
-            problems.append(_draw_problem(lang, file, c_block, field))
+            if isinstance(field, dict):
+                problems.append({**_draw_problem(lang, file, c_block, field["field"]),
+                                 "值": field["值"], "说明": field["说明"]})
+            else:
+                problems.append(_draw_problem(lang, file, c_block, field))
         section["charts"].append({"alt": alt, "path": rel})
         if svg:
             assets[rel] = svg
