@@ -234,14 +234,16 @@ def form(ws: Path = WS, tables: Path | None = None, *, write_tracked: bool = Tru
     steps.append("check")
 
     cur, base = _iso(CURRENT), _iso(BASE)
-    unit = "calc_add_channel.out.json"
+    ref = "calc_add_channel.out.json"
+    # netpage reads every finding: it needs an id, and a source as a mapping (kind, ref, date).
+    src = {"kind": "data", "ref": ref, "date": DEMO_DAY.isoformat()}
     notes = {"findings": [
         {"observation": (
             f"{cur[0]} 至 {cur[1]} 营收 {_num(channel['总当期'])} 元，对比去年同期（{base[0]} 至 {base[1]}）{_num(channel['总基期'])} 元，"
-            f"变化 {_num(channel['总变化量'], True)} 元。"), "source": unit, "lang": "zh"},
+            f"变化 {_num(channel['总变化量'], True)} 元。"), "id": "finding_week_zh", "source": src, "lang": "zh"},
         {"observation": (
             f"Revenue {cur[0]} to {cur[1]}: CNY {_num(channel['总当期'])}, against CNY {_num(channel['总基期'])} for "
-            f"{base[0]} to {base[1]}; change CNY {_num(channel['总变化量'], True)}."), "source": unit, "lang": "en"},
+            f"{base[0]} to {base[1]}; change CNY {_num(channel['总变化量'], True)}."), "id": "finding_week_en", "source": src, "lang": "en"},
     ]}
     _write_json(flow / "note.in.json", notes)
     _must(["note", "--workspace", str(ws), "--file", str(flow / "note.in.json")], flow / "step5_note.out.json")
