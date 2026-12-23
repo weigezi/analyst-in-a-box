@@ -401,3 +401,332 @@ def render_report_html(*, title, markdown, svg_assets=None, checks=None, lang="z
         "</html>\n"
     )
     return {"html": page, "embedded_svgs": len(embedded), "missing_columns": []}
+
+
+# ---------- draw: lay out the report blocks the AI wrote ----------
+#
+# `draw` is the function behind `aib draw`. It reads only the report blocks the
+# AI wrote (report_blocks.zh.json / report_blocks.en.json), draws the charts the
+# blocks ask for, and lays everything out as Markdown and offline HTML. It does not
+# pick, calculate, sort, translate, or block anything. Every name below that starts
+# with `_draw_` belongs to it.
+
+import json as _json
+from pathlib import Path as _Path
+
+_DRAW_LANGS = ("zh", "en")
+_DRAW_BLANK = "—"
+
+# Chinese block keys -> the English parameters of the drawing functions.
+_DRAW_BAR_COLS = {"标签": "label", "数值": "value", "占比": "share", "展示文本": "display_value"}
+_DRAW_WATERFALL_COLS = {"标签": "label", "数值": "value", "是否余差": "is_residual"}
+_DRAW_DAILY_COLS = {"日期": "day", "序列": "series", "数值": "value"}
+_DRAW_HISTORY_COLS = {"期标签": "period_label", "变化": "change"}
+_DRAW_SERIES_VALUES = {"当期": "current", "基期": "base"}
+# Check-evidence names, all in this one place (lead's decision: the card 2 check output
+# names got / want / gap / closed). The block's Chinese key -> the underlying field.
+# Optional keys (labels, sum_base, closed_base, ...) are passed on as written.
+_DRAW_CHECK_COLS = {
+    "核对项": "check",
+    "期望值": "want",
+    "实算值": "got",
+    "差值": "gap",
+    "是否对上": "closed",
+}
+_DRAW_CHECK_REQUIRED = ("check", "want", "got", "gap", "closed")
+_DRAW_CHECK_NUMBERS = ("want", "got", "gap")
+# render_report_md (card 7) reads the card 2 names directly. render_report_html (card 9) still
+# reads these older names, so the fields are renamed once, right before it is called.
+# Delete this and _draw_to_layout when card 9 reads check/got/want/gap/closed.
+_DRAW_LAYOUT_CHECK_NAMES = {"check": "check_name", "got": "actual", "want": "expected", "gap": "diff", "closed": "matched"}
+# json.load reads NaN as a float; it is written out as NaN, never as a missing value.
+_DRAW_NONFINITE = {"nan": "NaN", "inf": "Infinity", "-inf": "-Infinity"}
+
+
+def _draw_problem(lang, file, block, field) -> dict:
+    return {"lang": lang, "file": file, "block": block, "field": field}
+
+
+def _draw_back(cols: dict) -> dict:
+    return {english: chinese for chinese, english in cols.items()}
+
+
+def _draw_rows(rows, cols: dict, series_values=None):
+    """Rename Chinese row keys to the English column names. Values are copied as they are."""
+    if not isinstance(rows, list):
+        return rows
+    renamed = []
+    for row in rows:
+        if not isinstance(row, dict):
+            renamed.append(row)
+            continue
+        item = {}
+        for chinese, english in cols.items():
+            if chinese in row:
+                value = row[chinese]
+                if series_values is not None and english == "series" and value in series_values:
+                    value = series_values[value]
+                item[english] = value
+        renamed.append(item)
+    return renamed
+
+
+def _draw_absent(rows, cols: dict, required: tuple, key: str) -> list[str]:
+    """Names (Chinese) of the required columns that some row lacks, as "<key>.<column>"."""
+    back = _draw_back(cols)
+    if not isinstance(rows, list):
+        return [key + "." + back[col] for col in required]
+    absent = []
+    for col in required:
+        for row in rows:
+            if not isinstance(row, dict) or back[col] not in row:
+                absent.append(key + "." + back[col])
+                break
+    return absent
+
+
+def _draw_chart(spec: dict, lang: str):
+    """Return (svg or None, field names that are missing or unreadable)."""
+    from . import report as _report
+
+    kind = spec.get("类型")
+    unit = spec.get("单位")
+    problems: list[str] = []  # nothing can be drawn without these
+    soft: list[str] = []  # drawn anyway, but the field is still listed
+    if kind in ("条形", "瀑布", "日趋势") and "标题" not in spec:
+        soft.append("标题")
+    title = spec.get("标题", "")
+    try:
+        if kind == "条形":
+            problems += _draw_absent(spec.get("行"), _DRAW_BAR_COLS, ("label", "value"), "行")
+            call = lambda: _report.render_bar_svg(  # noqa: E731
+                _draw_rows(spec.get("行"), _DRAW_BAR_COLS), title=title, lang=lang, top_k=spec.get("前K项")
+            )
+        elif kind == "瀑布":
+            problems += [name for name in ("基期", "当期") if name not in spec]
+            problems += _draw_absent(spec.get("步"), _DRAW_WATERFALL_COLS, ("label", "value"), "步")
+            call = lambda: _report.render_waterfall_svg(  # noqa: E731
+                _draw_rows(spec.get("步"), _DRAW_WATERFALL_COLS),
+                base=spec["基期"],
+                current=spec["当期"],
+                title=title,
+                unit=unit,
+                lang=lang,
+            )
+        elif kind == "日趋势":
+            problems += _draw_absent(spec.get("行"), _DRAW_DAILY_COLS, ("day", "series", "value"), "行")
+            call = lambda: _report.render_daily_svg(  # noqa: E731
+                _draw_rows(spec.get("行"), _DRAW_DAILY_COLS, _DRAW_SERIES_VALUES), title=title, unit=unit, lang=lang
+            )
+        elif kind == "历史波动":
+            if "当期变化" not in spec:
+                problems.append("当期变化")
+            problems += _draw_absent(spec.get("历史"), _DRAW_HISTORY_COLS, ("period_label", "change"), "历史")
+            call = lambda: render_range_svg(  # noqa: E731
+                _draw_rows(spec.get("历史"), _DRAW_HISTORY_COLS),
+                current_change=spec["当期变化"],
+                band_low=spec.get("区间下沿"),
+                band_high=spec.get("区间上沿"),
+                unit=unit,
+                lang=lang,
+            )
+        else:
+            return None, ["类型"]
+        if problems:
+            return None, soft + problems
+        result = call()
+    except (TypeError, ValueError, OverflowError):
+        return None, soft + ["参数格式"]
+    return result["svg"], soft
+
+
+def _draw_section(index: int, raw, lang: str, file: str, problems: list, assets: dict, files: list, out: _Path):
+    """Return (section dict for render_report_md, number of charts drawn)."""
+    block = f"章节[{index}]"
+    if not isinstance(raw, dict):
+        problems.append(_draw_problem(lang, file, block, "章节内容"))
+        return {"title": _DRAW_BLANK, "body_md": "", "tables": [], "charts": []}, 0
+    for field in ("小标题", "正文"):
+        if field not in raw:
+            problems.append(_draw_problem(lang, file, block, field))
+    section = {
+        "title": raw["小标题"] if "小标题" in raw else _DRAW_BLANK,
+        "body_md": str(raw["正文"]) if "正文" in raw else "",
+        "tables": [],
+        "charts": [],
+    }
+    tables = raw.get("表格")
+    if tables is not None and not isinstance(tables, list):
+        problems.append(_draw_problem(lang, file, block, "表格"))
+        tables = []
+    for t_index, table in enumerate(tables or []):
+        t_block = f"{block}.表格[{t_index}]"
+        if not isinstance(table, dict):
+            problems.append(_draw_problem(lang, file, t_block, "表格内容"))
+            continue
+        absent = [field for field in ("表头", "行") if field not in table]
+        for field in absent:
+            problems.append(_draw_problem(lang, file, t_block, field))
+        if not absent:
+            section["tables"].append({"headers": table["表头"], "rows": table["行"]})
+    charts = raw.get("图")
+    if charts is not None and not isinstance(charts, list):
+        problems.append(_draw_problem(lang, file, block, "图"))
+        charts = []
+    drawn = 0
+    for c_index, spec in enumerate(charts or []):
+        c_block = f"{block}.图[{c_index}]"
+        if not isinstance(spec, dict):
+            problems.append(_draw_problem(lang, file, c_block, "图内容"))
+            continue
+        rel = f"charts/{lang}/s{index}_c{c_index}.svg"
+        alt = str(spec["说明"]) if "说明" in spec else str(spec.get("标题", ""))
+        svg, bad = _draw_chart(spec, lang)
+        for field in bad:
+            problems.append(_draw_problem(lang, file, c_block, field))
+        section["charts"].append({"alt": alt, "path": rel})
+        if svg:
+            assets[rel] = svg
+            target = out.joinpath(rel)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(svg, encoding="utf-8")
+            files.append(str(target))
+            drawn += 1
+    return section, drawn
+
+
+def _draw_checks(raw, lang: str, file: str, problems: list):
+    """Return the checks list for the layout functions (English keys), or None."""
+    if raw is None:
+        return None
+    if not isinstance(raw, list):
+        problems.append(_draw_problem(lang, file, "报告", "核对证据"))
+        return None
+    checks = []
+    for index, row in enumerate(raw):
+        block = f"核对证据[{index}]"
+        if not isinstance(row, dict):
+            problems.append(_draw_problem(lang, file, block, "核对内容"))
+            row = {}
+        item = {}
+        for chinese, english in _DRAW_CHECK_COLS.items():
+            if chinese in row:
+                item[english] = row[chinese]
+            elif english in _DRAW_CHECK_REQUIRED:
+                problems.append(_draw_problem(lang, file, block, chinese))
+                item[english] = _DRAW_BLANK
+        for key, value in row.items():
+            if key not in _DRAW_CHECK_COLS:
+                item[key] = value
+        checks.append(item)
+    return checks or None
+
+
+def _draw_to_layout(checks):
+    """Rename the check fields to the names the layout functions read. Values are untouched."""
+    if checks is None:
+        return None
+    return [{_DRAW_LAYOUT_CHECK_NAMES.get(key, key): value for key, value in row.items()} for row in checks]
+
+
+def _draw_as_text(checks):
+    """Numbers become their own text so the page shows the digits that were written."""
+    if checks is None:
+        return None
+    shown = []
+    for row in checks:
+        item = dict(row)
+        for key in _DRAW_CHECK_NUMBERS:
+            value = item.get(key)
+            if isinstance(value, (int, float)) and not isinstance(value, bool):
+                text = str(value)
+                item[key] = _DRAW_NONFINITE.get(text, text)
+        shown.append(item)
+    return shown
+
+
+def _draw_one_language(workspace: _Path, out: _Path, lang: str, problems: list, files: list):
+    from . import report as _report
+
+    file = f"report_blocks.{lang}.json"
+    source = workspace.joinpath(file)
+    if not source.is_file():
+        problems.append(_draw_problem(lang, file, None, None))
+        return 0, 0
+    try:
+        data = _json.loads(source.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        problems.append(_draw_problem(lang, file, None, "JSON格式"))
+        return 0, 0
+    if not isinstance(data, dict):
+        problems.append(_draw_problem(lang, file, None, "顶层对象"))
+        return 0, 0
+
+    if "标题" not in data or data["标题"] in (None, ""):
+        problems.append(_draw_problem(lang, file, "报告", "标题"))
+    title = str(data["标题"]) if "标题" in data and data["标题"] not in (None, "") else _DRAW_BLANK
+    raw_sections = data.get("章节")
+    if not isinstance(raw_sections, list):
+        problems.append(_draw_problem(lang, file, "报告", "章节"))
+        raw_sections = []
+
+    assets: dict = {}
+    sections, chart_count = [], 0
+    for index, raw in enumerate(raw_sections):
+        section, drawn = _draw_section(index, raw, lang, file, problems, assets, files, out)
+        sections.append(section)
+        chart_count += drawn
+    checks = _draw_checks(data.get("核对证据"), lang, file, problems)
+
+    shown = _draw_as_text(checks)
+    md = _report.render_report_md(sections, title=title, checks=shown, lang=lang)
+    plain = _report.render_report_md(sections, title=title, checks=None, lang=lang)
+    for col in md["missing_columns"]:
+        problems.append(_draw_problem(lang, file, "报告", "排版." + col))
+    _title, _gap, body = plain["markdown"].partition("\n\n")
+    page = render_report_html(
+        title=title, markdown=body, svg_assets=assets, checks=_draw_to_layout(shown), lang=lang
+    )
+    for col in page["missing_columns"]:
+        problems.append(_draw_problem(lang, file, "报告", "网页." + col))
+
+    out.mkdir(parents=True, exist_ok=True)
+    for suffix, text in (("md", md.get("markdown", "")), ("html", page["html"])):
+        if text:
+            target = out.joinpath(f"report.{lang}.{suffix}")
+            target.write_text(text, encoding="utf-8")
+            files.append(str(target))
+    return len(sections), chart_count
+
+
+def draw(workspace, lang: str = "both", out=None) -> dict:
+    """Lay out the report blocks the AI wrote, as Markdown and offline HTML.
+
+    Reads only `<workspace>/report_blocks.zh.json` and `report_blocks.en.json`.
+    `lang` is "zh", "en" or "both"; each language uses its own file and nothing is
+    translated. Files go to `out` (the workspace when `out` is None):
+    `report.<lang>.md`, `report.<lang>.html` and the chart files under
+    `charts/<lang>/`.
+
+    Only layout and drawing happen here: numbers are written as given, no block is
+    chosen, dropped, sorted, or judged, and no banner is added. A missing file or a
+    missing required field never raises and never removes a block: whatever can be
+    drawn is written, and each gap is listed in `problems`.
+
+    Returns {"files": [paths written], "sections": {lang: n}, "charts": {lang: n drawn},
+    "problems": [{"lang", "file", "block", "field"}]}. For a missing file, block and
+    field are None. The command line exits with code 2 when `problems` is not empty.
+    """
+    workspace = _Path(workspace)
+    target = _Path(out) if out is not None else workspace
+    langs = _DRAW_LANGS if lang == "both" else (lang,)
+    files: list = []
+    problems: list = []
+    sections: dict = {}
+    charts: dict = {}
+    for one in langs:
+        if one not in _DRAW_LANGS:
+            problems.append(_draw_problem(one, None, None, "lang"))
+            continue
+        sections[one], charts[one] = _draw_one_language(workspace, target, one, problems, files)
+    return {"files": files, "sections": sections, "charts": charts, "problems": problems}
