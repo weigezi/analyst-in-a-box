@@ -2,7 +2,7 @@
 
 A per_date table (one row per date × groups) has daily totals: sum them, never count distinct.
 A per_event table (one row per session, order, etc.) may have identifiers: count distinct, never sum.
-Validation checks that agg and additivity agree.
+Validation does not rule on additivity words: any additivity or agg pairing is accepted.
 """
 
 import tempfile
@@ -148,17 +148,12 @@ def _make_ws(tmp_path, measures: dict):
 
 
 class TestAdditivityValidation:
-    """Validation catches mismatches between additivity and agg."""
+    """Validation never stops a measure over its additivity word."""
     
     def test_valid_additive_sum(self, tmp_path):
         ws = _make_ws(tmp_path, {"m_revenue": {"column": "revenue", "agg": "sum", "additivity": "additive"}})
         problems = model_problems(ws)
         assert all("additivity" not in p for p in problems)
-    
-    def test_invalid_additive_count_distinct(self, tmp_path):
-        ws = _make_ws(tmp_path, {"m_visits": {"column": "visits", "agg": "count_distinct", "additivity": "additive"}})
-        problems = model_problems(ws)
-        assert any("additivity 'additive' does not match agg 'count_distinct'" in p for p in problems)
     
     def test_valid_distinct_count_count_distinct(self, tmp_path):
         ws = _make_ws(tmp_path, {"m_sessions": {"column": "session_id", "agg": "count_distinct", "additivity": "distinct_count"}})

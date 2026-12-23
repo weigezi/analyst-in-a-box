@@ -11,7 +11,7 @@ import pandas as pd
 import yaml
 
 from aib.run import run
-from aib.validate import data_problems
+from aib.validate import identity_evidence
 from aib.workspace import Workspace
 
 import synth
@@ -48,7 +48,8 @@ def two_source_workspace(tmp_path):
 def test_identity_holds_overall_in_the_two_source_workspace(tmp_path):
     ws = Workspace(two_source_workspace(tmp_path))
     w = (pd.Timestamp("2026-10-19").date(), pd.Timestamp("2026-10-25").date())
-    assert data_problems(ws, w) == []
+    ev = identity_evidence(ws, w)
+    assert ev and all(e["closed"] for e in ev), ev
 
 
 def test_identity_that_breaks_inside_the_asked_slice_blocks_the_report(tmp_path):
