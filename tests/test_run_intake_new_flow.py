@@ -232,6 +232,16 @@ def test_notes_are_stored_verbatim_in_world_yaml(flow):
     assert all(x.get("observation") and x.get("source") for x in found)
 
 
+def test_the_knowledge_page_still_builds_after_the_notes(flow, tmp_path):
+    """netpage reads every world.yaml finding: each needs an id, and its source as a mapping, or the page cannot be built."""
+    from aib import netpage
+    ws = Path(flow.need())
+    for x in yaml.safe_load((ws / "world.yaml").read_text(encoding="utf-8"))["findings"]:
+        assert x.get("id") and isinstance(x.get("source"), dict) and x["source"].get("ref")
+    page = netpage.write(Workspace(ws), str(tmp_path / "knowledge.html"), "zh")
+    assert Path(page["page"]).is_file()
+
+
 # ---------------------------------------------------------------- what is gone
 
 def test_no_old_run_state_in_the_facts(flow):
