@@ -65,7 +65,7 @@ def test_overwritten_rows_are_returned_with_their_values_and_the_value_that_won(
 
 def test_a_later_empty_row_does_not_erase_an_earlier_real_value():
     result = render_daily_svg(MIXED, title="t")
-    assert result["empty_rows"] == [{"day": D[2], "series": "current"}]
+    assert result["empty_rows"] == [{"day": D[2], "series": "current", "kept_value": 20.0}]
     assert [g for g in result["gaps"] if g["day"] == D[2]] == [
         {"day": D[2], "current": 20.0, "base": 10.0, "gap": 10.0}
     ]
@@ -76,7 +76,7 @@ def test_a_later_empty_row_does_not_erase_an_earlier_real_value():
 def test_an_empty_row_alone_is_listed_and_draws_nothing():
     rows = [_row(D[0], "current", None), _row(D[0], "base", 4.0)]
     result = render_daily_svg(rows, title="t")
-    assert result["empty_rows"] == [{"day": D[0], "series": "current"}]
+    assert result["empty_rows"] == [{"day": D[0], "series": "current", "kept_value": None}]
     assert result["drawn_count"] == 1 and result["unmatched_days"] == [D[0]]
     assert _balance(rows, result) == len(rows)
 
