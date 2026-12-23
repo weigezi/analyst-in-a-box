@@ -1,11 +1,9 @@
 """The business knowledge graph as one self-contained HTML page.
 
 `aib network --workspace W` reads model.yaml (the metric tree) and world.yaml (the business world description)
-and writes W/knowledge.html: a force-directed network with a detail panel and a legend of how far each part can be
-trusted. The page draws only what the files contain. It adds no node and no claim; where a record has no source
-or status of its own, the page says so instead of filling the gap.
-
-Trust tiers are derived from `source.kind` and `status` of the record alone (see `tier_of`).
+and writes W/knowledge.html: a force-directed network with a detail panel. The page draws only what the files
+contain. It adds no node and no claim; where a record has no source or status of its own, the page says so
+instead of filling the gap. Source kind, quote and status are shown as stored on the record.
 """
 
 from __future__ import annotations
@@ -18,15 +16,9 @@ from pathlib import Path
 
 import yaml
 
-from .report import SOURCE_KINDS
 from .workspace import Workspace, label
 
 TEMPLATES = Path(__file__).resolve().parents[2] / "templates" / "network"
-
-FACT_KINDS = ("user", "system_record", "data", "formula")
-INFERENCE_KINDS = ("general_knowledge", "demo_setting", "inferred")
-TIERS = ("fact", "confirm", "inference", "retired", "none")
-_WEAKNESS = {"fact": 0, "confirm": 1, "inference": 2}
 
 UI = {
     "en": {
@@ -54,7 +46,7 @@ UI = {
         "zoom_in": "Zoom in", "zoom_out": "Zoom out", "zoom_fit": "Fit to screen",
         "kind_metric": "Metric", "kind_north": "North star", "kind_dimension": "Cut", "kind_entity": "Entity",
         "kind_outside": "Outside party", "kind_mechanism": "Mechanism", "kind_event": "Event", "kind_action": "Action",
-        "kind_finding": "Finding", "kind_candidate": "Outside candidate",
+        "kind_finding": "Finding",
         "edge_formula": "Formula", "edge_cut": "Cut order", "edge_relation": "Relation", "edge_about": "Link",
         "empty_tree": "model.yaml has no metrics to draw yet.", "empty_world": "world.yaml has no entries yet.",
         "footer": "Drawn only from model.yaml and world.yaml in this workspace. The page adds nothing of its own.",
@@ -93,7 +85,7 @@ UI = {
         "zoom_in": "放大", "zoom_out": "缩小", "zoom_fit": "适应屏幕",
         "kind_metric": "指标", "kind_north": "北极星指标", "kind_dimension": "维度", "kind_entity": "实体",
         "kind_outside": "外部方", "kind_mechanism": "机制", "kind_event": "事件", "kind_action": "动作",
-        "kind_finding": "发现", "kind_candidate": "网络外候选",
+        "kind_finding": "发现",
         "edge_formula": "公式", "edge_cut": "切分顺序", "edge_relation": "关系", "edge_about": "关联",
         "empty_tree": "model.yaml 里还没有可画的指标。", "empty_world": "world.yaml 里还没有内容。",
         "footer": "只画这个工作目录里 model.yaml 和 world.yaml 的内容，页面自己不添加任何东西。",
@@ -110,50 +102,39 @@ UI = {
 }
 
 
-# ---------- trust tiers ----------
-
-def tier_of(rec) -> str:
-    """fact / confirm / inference / retired, from the record's own source.kind and status and nothing else.
-
-    Order matters when the two fields disagree: retired wins over everything; an inference source (general
-    knowledge, a demo setting) stays an inference even when marked confirmed, because confirming a draft
-    does not turn general knowledge into an observation; proposed or document means a person still has to
-    confirm; only a person, a system record, the data or arithmetic, confirmed, is a fact. A record with no
-    usable source is never a fact.
-    """
-    src = rec.get("source") if isinstance(rec, dict) else None
-    kind = src.get("kind") if isinstance(src, dict) else None
-    status = rec.get("status") if isinstance(rec, dict) else None
-    if status == "retired":
-        return "retired"
-    if kind in INFERENCE_KINDS:
-        return "inference"
-    if status == "proposed" or kind == "document":
-        return "confirm"
-    if kind in FACT_KINDS and status == "confirmed":
-        return "fact"
-    return "confirm"
-
-
-def weakest(tiers) -> str | None:
-    """The least trusted live tier among `tiers`; retired only if every one of them is retired."""
-    tiers = list(tiers)
-    live = [t for t in tiers if t != "retired"]
-    if live:
-        return max(live, key=_WEAKNESS.__getitem__)
-    return "retired" if tiers else None
-
-
 # ---------- small helpers ----------
+
+def _as_stored(v) -> str:
+    if v is None:
+        return ""
+    return v if isinstance(v, str) else str(v)
+
+
+def _raw_fields(rec) -> dict:
+    rec = rec if isinstance(rec, dict) else {}
+    src = rec.get("source") if isinstance(rec.get("source"), dict) else {}
+    status = rec["status"] if "status" in rec else ""
+    return {
+        "source_raw": _as_stored(src.get("kind")),
+        "status_raw": status if isinstance(status, str) else _as_stored(status),
+        "quote": _as_stored(src.get("quote")),
+    }
+
 
 def _src(rec, lang: str) -> dict:
     s = rec.get("source") if isinstance(rec.get("source"), dict) else {}
-    kind = s.get("kind")
+    kind = _as_stored(s.get("kind"))
+    if s.get("ref") not in (None, ""):
+        name = _as_stored(s.get("ref"))
+    elif s.get("label") not in (None, ""):
+        name = label(s["label"], lang) if isinstance(s.get("label"), dict) else _as_stored(s.get("label"))
+    else:
+        name = ""
     return {
-        "kind": kind or "", "kind_text": SOURCE_KINDS[lang].get(kind, kind or ""),
-        "name": label(s["label"], lang) if s.get("label") else str(s.get("ref") or ""),
-        "quote": str(s.get("quote") or ""), "date": str(s["date"]) if s.get("date") else "",
-        "note": label(s.get("note"), lang), "tier": tier_of(rec),
+        "kind": kind, "kind_text": kind,
+        "name": name, "ref": _as_stored(s.get("ref")),
+        "quote": _as_stored(s.get("quote")), "date": str(s["date"]) if s.get("date") else "",
+        "note": label(s.get("note"), lang),
     }
 
 
@@ -218,10 +199,6 @@ def _tree(ws: Workspace, lang: str, ui: dict) -> dict:
         depth.setdefault(m, 1 if depth else 0)
 
     nodes, edges = [], []
-    tiers_of_metric: dict = {m: [] for m in metrics}
-    for i in ident:
-        for m in [i["left"], *[f for f in i.get("factors", []) if f in metrics]]:
-            tiers_of_metric[m].append(tier_of(i))
     ident_by_metric: dict = {m: [] for m in metrics}
     for i in ident:
         for m in [i["left"], *[f for f in i.get("factors", []) if f in metrics]]:
@@ -249,19 +226,18 @@ def _tree(ws: Workspace, lang: str, ui: dict) -> dict:
         if rest:
             facts.append(_fact(ui["cut_by"], ", ".join(dl(d) for d in rest) + f" ({ui['unordered']})"))
         own = ident_by_metric[m]
-        t = weakest(tiers_of_metric[m])
         sources = []
         for i in own:
             s = _src(i, lang)
             s["what"] = formula_text(i)
             sources.append(s)
-        if t is None:
-            t = "none"
+        raw = _raw_fields(spec)
         nodes.append({
             "id": f"metric:{m}", "kind": "metric", "north": m == north, "depth": depth[m],
             "label": ml(m), "full": ml(m), "tag": ui["kind_north"] if m == north else ui["kind_metric"],
-            "tier": t, "status": "", "sources": sources, "no_source": False,
-            "note": ui["weakest"] if len(own) > 1 else (ui["no_record_metric"] if not own else ""), "refuted_by": "", "facts": facts,
+            "status": raw["status_raw"], "sources": sources, "no_source": not sources and not raw["source_raw"],
+            "note": ui["no_record_metric"] if not own else "", "refuted_by": "", "facts": facts,
+            **raw,
         })
 
     cut_edges: list = []
@@ -274,10 +250,12 @@ def _tree(ws: Workspace, lang: str, ui: dict) -> dict:
         spec = dims[d]
         facts = [_fact(ui["column"], str(spec.get("column", d)))]
         facts.append(_fact(ui["used_in"], ", ".join(f"{ml(m)} ({n})" for m, _, n in uses)))
+        raw = _raw_fields(spec)
         nodes.append({
             "id": f"dimension:{d}", "kind": "dimension", "depth": 99, "label": dl(d), "full": dl(d), "tag": ui["kind_dimension"],
-            "tier": weakest(tier_of(p) for _, p, _n in uses), "status": "", "sources": [],
-            "no_source": False, "note": ui["no_own_record"], "refuted_by": "", "facts": facts,
+            "status": raw["status_raw"], "sources": [_src(spec, lang)] if isinstance(spec.get("source"), dict) else [],
+            "no_source": not isinstance(spec.get("source"), dict), "note": "", "refuted_by": "", "facts": facts,
+            **raw,
         })
 
     for n, i in enumerate(ident):
@@ -295,10 +273,13 @@ def _tree(ws: Workspace, lang: str, ui: dict) -> dict:
     return {"nodes": nodes, "edges": edges}
 
 
-def _edge(eid, s, t, kind, glyph, rec, lang, what, tag, **extra):
+def _edge(eid, s, t, kind, glyph, rec, lang, what, tag, relation=None, **extra):
     src = _src(rec, lang)
-    return {"id": eid, "s": s, "t": t, "kind": kind, "glyph": glyph, "tier": tier_of(rec), "status": rec.get("status") or "",
-            "full": what, "tag": tag, "sources": [src], "refuted_by": label(rec.get("refuted_by"), lang), "facts": [], **extra}
+    raw = _raw_fields(rec)
+    rel = relation if relation is not None else kind
+    return {"id": eid, "s": s, "t": t, "from_id": s, "to_id": t, "kind": kind, "relation": rel, "glyph": glyph,
+            "status": raw["status_raw"], "full": what, "tag": tag, "sources": [src],
+            "refuted_by": label(rec.get("refuted_by"), lang), "facts": [], **raw, **extra}
 
 
 # ---------- the business world description ----------
@@ -312,10 +293,11 @@ def _world(ws: Workspace, lang: str, ui: dict) -> dict:
     nodes, edges = [], []
 
     def base(rec, kind, text, tag, facts, full=None):
+        raw = _raw_fields(rec)
         return {"id": f"{kind}:{rec['id']}", "kind": kind, "label": text, "full": full or text, "tag": tag,
-                "tier": tier_of(rec), "status": rec.get("status") or "", "sources": [_src(rec, lang)],
+                "status": raw["status_raw"], "sources": [_src(rec, lang)],
                 "no_source": not isinstance(rec.get("source"), dict), "note": "",
-                "refuted_by": label(rec.get("refuted_by"), lang), "facts": facts}
+                "refuted_by": label(rec.get("refuted_by"), lang), "facts": facts, **raw}
 
     for e in ents.values():
         dim = e.get("dimension")
@@ -373,20 +355,13 @@ def _world(ws: Workspace, lang: str, ui: dict) -> dict:
         facts = [_fact(ui["date"], str(x.get("recorded_at") or x.get("run_id") or ""))]
         nodes.append(base(x, "finding", _shorten(text, lang), ui.get("kind_finding", "Finding"), facts, text))
 
-    for x in w.get("candidates", []):
-        dim = x.get("dimension") or x.get("column") or x.get("id")
-        text = label((ws.dimensions.get(dim) or {}).get("label", dim), lang) if dim else str(x.get("id"))
-        facts = [_fact(ui["dimension"], text)]
-        if x.get("family"):
-            facts.append(_fact("family", str(x["family"])))
-        nodes.append(base(x, "candidate", _shorten(text, lang), ui.get("kind_candidate", "Candidate"), facts, text))
-
     for r in w.get("relations", []):
         s, o = f"entity:{r.get('subject')}", f"entity:{r.get('object')}"
         if r.get("subject") in ents and r.get("object") in ents:
             pred = str(r.get("predicate", "")).replace("_", " ")
             edges.append(_edge(f"relation:{r.get('id')}", s, o, "relation", pred, r, lang,
-                               what=f"{el(r['subject'])} {pred} {el(r['object'])}", tag=ui["edge_relation"]))
+                               what=f"{el(r['subject'])} {pred} {el(r['object'])}", tag=ui["edge_relation"],
+                               relation=_as_stored(r.get("predicate"))))
     for kind, key in (("mechanism", "mechanisms"), ("event", "events"), ("action", "actions")):
         for x in w.get(key, []):
             for e in x.get("entities", []):
@@ -407,7 +382,16 @@ def build_data(ws: Workspace, lang: str | None = None) -> dict:
     ui = UI[lang]
     views = {"tree": _tree(ws, lang, ui), "world": _world(ws, lang, ui)}
     for v in views.values():
-        v["counts"] = {t: sum(1 for n in v["nodes"] if n["tier"] == t) for t in TIERS}
+        counts: dict = {}
+        missing = 0
+        for n in v["nodes"]:
+            if n.get("status_raw") == "" and not n.get("status"):
+                missing += 1
+                continue
+            key = n.get("status_raw")
+            counts[key] = counts.get(key, 0) + 1
+        v["counts"] = counts
+        v["status_missing"] = missing
     name = label(ws.project.get("name"), lang) or ws.root.name
     return {"lang": lang, "name": name, "ui": ui, "views": views}
 
