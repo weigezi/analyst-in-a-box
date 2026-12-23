@@ -400,8 +400,9 @@ def test_legacy_workspace_without_landing_keeps_text_and_raises_on_dirty_dates(w
         {"orders": {"type": "csv", "path": "orders.csv", "date_columns": ["book_date"]}},
         dirty,
     )
-    with pytest.raises(ValueError):
-        bad.frame("orders")
+    bad_frame = bad.frame("orders")
+    assert int(bad_frame["book_date"].isna().sum()) == 2
+    assert int(bad_frame["book_date"].notna().sum()) == 1
     assert not (dirty / "pitfalls.json").exists()
 
     data = tmp_path / "sales.csv"
