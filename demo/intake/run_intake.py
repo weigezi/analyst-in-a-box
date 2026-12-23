@@ -131,7 +131,7 @@ def _blocks(flow: Path, lang: str):
     read = lambda n: json.loads((flow / f"{n}.out.json").read_text(encoding="utf-8"))  # noqa: E731
     ch, cat, cust, ratio = (read(c["id"]) for c in CALCS)
     cur, base = _iso(CURRENT), _iso(BASE)
-    unit = "元" if zh else "CNY"
+    unit = "currency"  # the draw tool accepts None, "ratio", "count" or "currency"; it picks the symbol itself
     rows = lambda o: [r for r in o["rows"]]  # noqa: E731
     chg = ch["总变化量"]
     text = (
