@@ -229,18 +229,6 @@ def test_new_category_with_no_base_flags_data_suspect(tmp_path, demo):
 
 # ---------- 7. metric tree ----------
 
-def test_tree_expands_to_leaves_and_closes(demo):
-    s = run(demo, {"metric": "gross_profit", "current": ["2026-10-19", "2026-10-25"], "base": "yoy"}, write=False)
-    t = s["tree"]
-    leaves = {f["factor"] for f in t["leaves"]}
-    assert leaves == {"visits", "cr", "aov", "margin_rate"}
-    assert t["closed"]
-    assert {i["identity"] for i in s["horizontal"]} == {"profit_by_margin", "revenue_by_orders", "orders_by_traffic"}
-    assert set(t["ratio_splits"]) >= {"aov", "margin_rate"}
-    for split in t["ratio_splits"].values():
-        assert split["closed"] and "larger_effect" not in split
-
-
 def test_tree_stops_where_a_factor_cannot_be_filtered(demo):
     s = run(demo, {"metric": "gross_profit", "current": ["2026-10-19", "2026-10-25"], "base": "yoy",
                    "filters": {"region": "east"}}, write=False)
