@@ -33,7 +33,8 @@ def test_world_page_holds_every_entry_of_world_yaml(demo):
         for kind, node_kind in (("entities", "entity"), ("mechanisms", "mechanism"), ("events", "event"), ("actions", "action")):
             for x in world.get(kind, []):
                 assert f"{node_kind}:{x['id']}" in ids, (kind, x["id"])
-        assert len(ids) == sum(len(world.get(k, [])) for k in ("entities", "mechanisms", "events", "actions"))
+        # findings (notes stored by `aib note`) are nodes of the world view too
+        assert len(ids) == sum(len(world.get(k, [])) for k in ("entities", "mechanisms", "events", "actions", "findings"))
 
 
 def test_world_page_holds_every_relation_and_link(demo):
