@@ -15,6 +15,7 @@ enough to say is the analyst's call, not this module's.
 from __future__ import annotations
 
 import math
+import numbers
 from typing import Any
 
 from .ops.common import is_closed, safe_div
@@ -103,9 +104,9 @@ def moves_against_total(step: dict) -> bool:
 
 
 def _check_keep(keep: int | None) -> None:
-    """keep is the caller's choice. None keeps every item; 0 or a negative number is an input error."""
-    if keep is not None and keep < 1:
-        raise ValueError(f"keep must be a whole number of 1 or more, or None to keep every item; got {keep}")
+    """keep is the caller's choice. None keeps every item; anything but a whole number of 1 or more is an input error."""
+    if keep is not None and (isinstance(keep, bool) or not isinstance(keep, numbers.Integral) or keep < 1):
+        raise ValueError(f"keep must be a whole number of 1 or more, or None to keep every item; got {keep!r}")
 
 
 def contribution_steps(result: dict, *, dimension: str, keep: int | None = None,

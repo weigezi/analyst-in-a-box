@@ -7,6 +7,7 @@ Finding gates and cut judgments were removed in card 2.
 from __future__ import annotations
 
 import math
+import numbers
 from typing import Any
 
 from .ops.common import safe_div
@@ -69,10 +70,11 @@ def distribution_and_residual(result: dict, keep: int | None = None) -> dict:
     """How the change is spread, plus residual (everything beyond the listed enums).
 
     keep is the caller's choice: without it every group is listed and the residual is empty.
-    A zero or negative keep is an input error (ValueError).
+    A keep that is not a whole number of 1 or more (zero, negative, True, a decimal, a string) is an input
+    error (ValueError naming keep and the value received).
     """
-    if keep is not None and keep < 1:
-        raise ValueError(f"keep must be a whole number of 1 or more, or None to keep every item; got {keep}")
+    if keep is not None and (isinstance(keep, bool) or not isinstance(keep, numbers.Integral) or keep < 1):
+        raise ValueError(f"keep must be a whole number of 1 or more, or None to keep every item; got {keep!r}")
     segs = list(result.get("segments") or [])
     field = "total" if result.get("operator") == "divisive" else "delta"
     total_abs = math.fsum(abs(x.get(field) or 0.0) for x in segs) or 0.0
