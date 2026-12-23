@@ -301,7 +301,9 @@ def ratio(rows: list[dict], *, mode: str, relative: bool) -> dict:
     }
 
 
-def multiplicative(rows: list[dict], *, method: str = "auto") -> dict:
+def multiplicative(rows: list[dict], *, method: str | None = None) -> dict:
+    if method is None or method not in ("auto", "lmdi", "shapley"):
+        raise CalcFormatError("missing required parameter: method")
     _require_columns(rows, MUL_COLS)
     rows = _validate_rows(rows, MUL_COLS, ("基期", "当期"))
     base, cur = {}, {}
@@ -447,38 +449,45 @@ def second_order(rows: list[dict]) -> dict:
 
 def growth(rows: list[dict]) -> dict:
     _require_columns(rows, GROWTH_REQ)
-    # optional column may be absent
     rows_in = rows
     if not rows_in:
         raise CalcFormatError("empty table: no data rows")
+    # Column present at table level if any row carries the key.
+    earlier_col_present = any("更早是否活跃" in r for r in rows_in)
     parsed = []
     for i, raw in enumerate(rows_in, start=1):
         if _row_fully_blank(raw, GROWTH_REQ):
             raise CalcFormatError(f"row {i} column 实体编号: fully blank row")
+        if _is_blank(raw.get("基期")):
+            raise CalcFormatError(f"row {i} column 基期: blank cell")
+        if _is_blank(raw.get("当期")):
+            raise CalcFormatError(f"row {i} column 当期: blank cell")
         b = _parse_number(raw.get("基期"), row_index=i, column="基期")
         c = _parse_number(raw.get("当期"), row_index=i, column="当期")
         eid = raw.get("实体编号")
         if _is_blank(eid):
             raise CalcFormatError(f"row {i} column 实体编号: missing value")
         earlier = False
-        if "更早是否活跃" in raw:
+        if earlier_col_present:
+            if "更早是否活跃" not in raw or _is_blank(raw.get("更早是否活跃")):
+                raise CalcFormatError(f"row {i} column 更早是否活跃: blank cell")
             earlier = _parse_boolish(raw.get("更早是否活跃"))
         parsed.append({"实体编号": str(eid), "基期": b, "当期": c, "更早是否活跃": earlier})
 
     base, cur, earlier_set = {}, {}, set()
     for r in parsed:
         k = r["实体编号"]
-        if r["基期"] is not None and r["基期"] != 0:
+        # 0 means inactive (omit from the active set); blanks already rejected above.
+        if r["基期"] != 0:
             base[k] = r["基期"]
-        if r["当期"] is not None and r["当期"] != 0:
+        if r["当期"] != 0:
             cur[k] = r["当期"]
-        if r["更早是否活跃"]:
+        if earlier_col_present and r["更早是否活跃"]:
             earlier_set.add(k)
 
-    raw = op_growth.decompose(base, cur, earlier_set)
-    return {
+    raw = op_growth.decompose(base, cur, earlier_set if earlier_col_present else None)
+    out = {
         "新增": raw["new"],
-        "回流": raw["resurrected"],
         "留存": raw["retained"],
         "扩张": raw["expansion"],
         "收缩": raw["contraction"],
@@ -488,6 +497,13 @@ def growth(rows: list[dict]) -> dict:
         "closed": raw["closed"],
         "closure_gap": raw["closure_gap"],
     }
+    if earlier_col_present:
+        out["回流"] = raw["resurrected"]
+        out["回流_defined"] = True
+    else:
+        out["回流"] = None
+        out["回流_defined"] = False
+    return out
 
 
 # --- CLI helpers -------------------------------------------------------------
@@ -514,7 +530,10 @@ def run_kind(kind: str, rows: list[dict], **params) -> dict:
             raise CalcFormatError("ratio requires --relative or --absolute")
         return ratio(rows, mode=mode, relative=relative)
     if kind == "multiply":
-        return multiplicative(rows, method=params.get("method") or "auto")
+        method = params.get("method")
+        if method is None:
+            raise CalcFormatError("missing required parameter: method")
+        return multiplicative(rows, method=method)
     if kind == "pvm":
         return pvm(rows)
     if kind == "second-order":

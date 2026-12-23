@@ -333,7 +333,7 @@ def test_no_forbidden_fields_any_kind():
     mul = calc.multiplicative([
         {"因子名称": "x", "基期": 10.0, "当期": 12.0},
         {"因子名称": "z", "基期": 2.0, "当期": 3.0},
-    ])
+    ], method="auto")
     pvm = calc.pvm([
         {"品项": "item1", "基期数量": 100.0, "基期金额": 1000.0, "当期数量": 110.0, "当期金额": 1100.0},
         {"品项": "item2", "基期数量": 100.0, "基期金额": 2000.0, "当期数量": 100.0, "当期金额": 2400.0},
@@ -347,11 +347,11 @@ def test_no_forbidden_fields_any_kind():
         {"维度": "store", "维度值": "B", "A侧基期": 40.0, "A侧当期": 43.0, "B侧基期": 70.0, "B侧当期": 70.0},
     ])
     ga = calc.growth([
-        {"实体编号": "c1", "基期": 10.0, "当期": 12.0},
-        {"实体编号": "c2", "基期": 10.0, "当期": 8.0},
-        {"实体编号": "c3", "基期": 5.0, "当期": None},
-        {"实体编号": "c4", "基期": None, "当期": 4.0},
-        {"实体编号": "c5", "基期": None, "当期": 3.0, "更早是否活跃": True},
+        {"实体编号": "c1", "基期": 10.0, "当期": 12.0, "更早是否活跃": False},
+        {"实体编号": "c2", "基期": 10.0, "当期": 8.0, "更早是否活跃": False},
+        {"实体编号": "c3", "基期": 5.0, "当期": 0.0, "更早是否活跃": False},
+        {"实体编号": "c4", "基期": 0.0, "当期": 4.0, "更早是否活跃": False},
+        {"实体编号": "c5", "基期": 0.0, "当期": 3.0, "更早是否活跃": True},
     ])
     for obj in (add, rat, mul, pvm, so_t, so_s, ga):
         assert_no_forbidden(obj)
@@ -365,7 +365,7 @@ def test_multiplicative_outputs_and_closes():
     out = calc.multiplicative([
         {"因子名称": "x", "基期": 10.0, "当期": 12.0},
         {"因子名称": "z", "基期": 2.0, "当期": 3.0},
-    ])
+    ], method="shapley")
     assert_no_forbidden(out)
     for name in ("基期总值", "当期总值", "总变化", "总增速", "closed", "closure_gap"):
         assert name in out
@@ -420,11 +420,11 @@ def test_growth_outputs_and_closes():
     from aib import calc
 
     out = calc.growth([
-        {"实体编号": "c1", "基期": 10.0, "当期": 12.0},
-        {"实体编号": "c2", "基期": 10.0, "当期": 8.0},
-        {"实体编号": "c3", "基期": 5.0, "当期": None},
-        {"实体编号": "c4", "基期": None, "当期": 4.0},
-        {"实体编号": "c5", "基期": None, "当期": 3.0, "更早是否活跃": True},
+        {"实体编号": "c1", "基期": 10.0, "当期": 12.0, "更早是否活跃": False},
+        {"实体编号": "c2", "基期": 10.0, "当期": 8.0, "更早是否活跃": False},
+        {"实体编号": "c3", "基期": 5.0, "当期": 0.0, "更早是否活跃": False},
+        {"实体编号": "c4", "基期": 0.0, "当期": 4.0, "更早是否活跃": False},
+        {"实体编号": "c5", "基期": 0.0, "当期": 3.0, "更早是否活跃": True},
     ])
     assert_no_forbidden(out)
     for name in ("新增", "回流", "留存", "扩张", "收缩", "流失", "快速比率", "毛留存", "closed", "closure_gap"):
@@ -433,6 +433,7 @@ def test_growth_outputs_and_closes():
     assert out["closure_gap"] == pytest.approx(0.0, abs=1e-9)
     assert out["新增"] == pytest.approx(4.0)
     assert out["回流"] == pytest.approx(3.0)
+    assert out["回流_defined"] is True
 
 
 def test_cli_and_python_identical_numbers(tmp_path):

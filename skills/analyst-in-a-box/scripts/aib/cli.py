@@ -247,8 +247,12 @@ def cmd_calc(a):
         # --mode and --relative/--absolute are required flags (operator defaults exposed explicitly).
         params["mode"] = a.mode
         params["relative"] = False if a.absolute else True
-    if a.kind == "multiply" and getattr(a, "method", None):
-        params["method"] = a.method
+    if a.kind == "multiply":
+        method = getattr(a, "method", None)
+        if method is None:
+            print("missing required parameter: method", file=sys.stderr)
+            return 2
+        params["method"] = method
     try:
         rows = calc._load_table(a.input)
         result = calc.run_kind(a.kind, rows, **params)
@@ -418,8 +422,9 @@ def _main(argv):
             rel.add_argument("--absolute", action="store_true",
                              help="absolute structure (relative=False)")
         if kind == "multiply":
-            sp.add_argument("--method", choices=["auto", "lmdi", "shapley"], default="auto",
-                            help="decomposition method (explicit; auto is the operator default)")
+            # No default: missing --method is a format-style error (exit 2) from cmd_calc.
+            sp.add_argument("--method", choices=["auto", "lmdi", "shapley"], default=None,
+                            help="decomposition method (required; no silent default)")
         sp.set_defaults(fn=cmd_calc)
     a = ap.parse_args(argv)
     return a.fn(a) or 0
