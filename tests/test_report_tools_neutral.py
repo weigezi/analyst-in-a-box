@@ -300,7 +300,7 @@ def test_neutral_body_with_hypothesis_words_is_left_exactly_as_given():
 
 def test_neutral_waterfall_result_has_exactly_the_documented_keys():
     result = render_waterfall_svg([{"label": "s", "value": 1.0}], base=1.0, current=2.0, title="w")
-    assert set(result) == {"svg", "base", "current", "steps_sum", "net_change", "diff", "missing_columns"}
+    assert set(result) == {"svg", "base", "current", "steps_sum", "net_change", "diff", "unit_format", "missing_columns"}
 
 
 def test_neutral_waterfall_svg_is_one_document():
