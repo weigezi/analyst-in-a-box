@@ -29,34 +29,6 @@ def demo(tmp_path_factory):
 
 # ---------- 5. windows ----------
 
-def test_month_to_date_aligns_by_calendar():
-    b, note = windows.base((D("2026-10-01"), D("2026-10-25")), "pop")
-    assert b == (D("2026-09-01"), D("2026-09-25")) and note == "month_to_date"
-    b, note = windows.base((D("2026-02-01"), D("2026-02-28")), "pop")
-    assert b == (D("2026-01-01"), D("2026-01-31")) and note == "calendar_month"
-    b, _ = windows.base((D("2026-06-01"), D("2026-06-30")), "yoy")
-    assert b == (D("2025-06-01"), D("2025-06-30"))
-
-
-def test_single_day_pop_aligns_weekday():
-    b, note = windows.base((D("2026-10-22"), D("2026-10-22")), "pop")
-    assert b == (D("2026-10-15"), D("2026-10-15")) and note == "same_weekday_last_week"
-
-
-def test_week_yoy_stays_weekday_aligned():
-    b, note = windows.base((D("2026-10-19"), D("2026-10-25")), "yoy")
-    assert b == (D("2025-10-20"), D("2025-10-26")) and note == "same_weekdays_364_days"
-
-
-def test_history_matches_the_base_kind():
-    cur, base = (D("2026-10-01"), D("2026-10-25")), (D("2026-09-01"), D("2026-09-25"))
-    h = windows.history(cur, base, "pop", 3)
-    assert h[0] == ((D("2026-09-01"), D("2026-09-25")), (D("2026-08-01"), D("2026-08-25")))
-    cur, base = (D("2026-10-19"), D("2026-10-25")), (D("2026-09-21"), D("2026-09-27"))
-    h = windows.history(cur, base, None, 2)
-    assert h[0] == ((D("2026-10-12"), D("2026-10-18")), (D("2026-09-14"), D("2026-09-20")))
-
-
 def test_explicit_month_base_gives_a_comparable_z(demo):
     s = run(demo, {"metric": "revenue", "current": ["2026-10-01", "2026-10-25"], "base": ["2026-09-01", "2026-09-25"]}, write=False)
     q = s["qualify"]

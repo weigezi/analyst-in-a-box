@@ -18,7 +18,7 @@ import json
 
 from aib import cli
 from aib.run import run
-from aib.workspace import Workspace, shift_window, window
+from aib.workspace import Workspace, window
 
 sys.path.insert(0, str(Path(__file__).parent))
 import synth  # noqa: E402
