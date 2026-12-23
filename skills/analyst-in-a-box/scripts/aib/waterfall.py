@@ -102,13 +102,14 @@ def moves_against_total(step: dict) -> bool:
     return float(share) < 0
 
 
-def contribution_steps(result: dict, *, dimension: str, keep: int = 4,
+def contribution_steps(result: dict, *, dimension: str, keep: int | None = None,
                        filters: dict | None = None) -> dict[str, Any]:
     """Per-dimension detail waterfall: top enums + separate residual (not the main conclusion)."""
     vf = _value_field(result)
     segs = list(result.get("segments") or [])
     segs = sorted(segs, key=lambda x: abs(x.get(vf) or 0.0), reverse=True)
-    top, rest = segs[:keep], segs[keep:]
+    # No keep passed: keep every item, merge nothing. keep passed: merge the rest into residual.
+    top, rest = (segs, []) if keep is None else (segs[:keep], segs[keep:])
     steps = []
     for x in top:
         val = float(x.get(vf) or 0.0)
@@ -157,7 +158,7 @@ def contribution_steps(result: dict, *, dimension: str, keep: int = 4,
 
 
 def waterfalls_for_dimensions(ws, metric: str, base, cur, filters: dict,
-                              dimensions: list[str], *, keep: int = 4) -> list[dict]:
+                              dimensions: list[str], *, keep: int | None = None) -> list[dict]:
     """Per-dimension detail waterfalls (not the main cross-dimension conclusion)."""
     from . import search
 
