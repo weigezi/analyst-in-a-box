@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="90" viewBox="0 0 640 90" font-family="sans-serif" font-size="12">
+<text x="8" y="16" font-weight="bold">Revenue change by customer type</text>
+<text x="164" y="47" text-anchor="end">new</text>
+<rect x="330.0" y="35" width="33.2" height="16" fill="#0072B2"/>
+<text x="498.0" y="47" text-anchor="start" fill="#0072B2">+11,313 (17.2%)</text>
+<text x="164" y="73" text-anchor="end">returning</text>
+<rect x="170.0" y="61" width="160.0" height="16" fill="#D55E00"/>
+<text x="498.0" y="73" text-anchor="start" fill="#9A3F00">−54,471 (82.8%)</text>
+<line x1="330.0" y1="30" x2="330.0" y2="82" stroke="#555"/>
+</svg>

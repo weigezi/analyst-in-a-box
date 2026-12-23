@@ -1,0 +1,21 @@
+{
+ "files": [
+  "/workspace/aib-dev/采集与口径/wt-runintake/demo/intake/workspace/reports/charts/zh/s0_c0.svg",
+  "/workspace/aib-dev/采集与口径/wt-runintake/demo/intake/workspace/reports/charts/zh/s1_c0.svg",
+  "/workspace/aib-dev/采集与口径/wt-runintake/demo/intake/workspace/reports/report.zh.md",
+  "/workspace/aib-dev/采集与口径/wt-runintake/demo/intake/workspace/reports/report.zh.html",
+  "/workspace/aib-dev/采集与口径/wt-runintake/demo/intake/workspace/reports/charts/en/s0_c0.svg",
+  "/workspace/aib-dev/采集与口径/wt-runintake/demo/intake/workspace/reports/charts/en/s1_c0.svg",
+  "/workspace/aib-dev/采集与口径/wt-runintake/demo/intake/workspace/reports/report.en.md",
+  "/workspace/aib-dev/采集与口径/wt-runintake/demo/intake/workspace/reports/report.en.html"
+ ],
+ "sections": {
+  "zh": 3,
+  "en": 3
+ },
+ "charts": {
+  "zh": 2,
+  "en": 2
+ },
+ "problems": []
+}
