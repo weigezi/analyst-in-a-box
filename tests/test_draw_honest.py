@@ -123,7 +123,7 @@ def page_text(page: str) -> str:
 
 
 def item(label="总额对账", **kw) -> dict:
-    row = {"核对项": label, "目标值": 435, "算出值": 446.44, "差值": 11.44, "算出值口径": "yoy_rate"}
+    row = {"核对项": label, "目标值": 120, "算出值": 128.37, "差值": 8.37, "算出值口径": "yoy_rate"}
     row.update(kw)
     return {k: v for k, v in row.items() if v is not ...}
 
@@ -133,7 +133,7 @@ def expected_line(lang: str, label: str, parts: list[str]) -> str:
     return head + W[lang]["sep"].join(parts)
 
 
-def base_parts(lang: str, *, target="435", computed="446.44", basis="yoy_rate", gap="11.44") -> list[str]:
+def base_parts(lang: str, *, target="120", computed="128.37", basis="yoy_rate", gap="8.37") -> list[str]:
     w = W[lang]
     if lang == "zh":
         return [f"{w['target']} {target}", f"{w['computed']} {computed}（{w['basis']}：{basis}）", f"{w['gap']} {gap}"]
@@ -277,16 +277,16 @@ def test_the_cause_text_is_not_leaked_as_an_extra_field(tmp_path, lang):
 
 @pytest.mark.parametrize("lang", LANGS)
 def test_only_one_of_the_three_numbers_is_given(tmp_path, lang):
-    row = {"核对项": "只给了目标", "目标值": 435}
+    row = {"核对项": "只给了目标", "目标值": 120}
     got, result, _ = run(tmp_path, lambda l: blocks(l, recon=[row]))
     md, page, problems = got[lang]
     w = W[lang]
-    parts = [f"{w['target']} 435", f"{w['computed']} {w['missing']}", f"{w['gap']} {w['missing']}", w["tol_none"]]
+    parts = [f"{w['target']} 120", f"{w['computed']} {w['missing']}", f"{w['gap']} {w['missing']}", w["tol_none"]]
     both_forms(lang, expected_line(lang, "只给了目标", parts), md, page)
     assert sorted(p["field"] for p in problems if p["block"] == "对账[0]") == sorted(["算出值", "差值", "算出值口径"])
-    # nothing was worked out from the one number that exists: 435 is the only number in the line
+    # nothing was worked out from the one number that exists: 120 is the only number in the line
     line = line_with(md, "只给了目标")
-    assert re.findall(r"\d+(?:\.\d+)?", line) == ["435"]
+    assert re.findall(r"\d+(?:\.\d+)?", line) == ["120"]
 
 
 @pytest.mark.parametrize("lang", LANGS)
@@ -363,7 +363,7 @@ def test_no_tolerance_means_no_verdict_only_the_gap(tmp_path, lang, flag):
     for text in (md.replace(W[lang]["tol_none"], ""), page_text(page).replace(W[lang]["tol_none"], "")):
         for word in TOLERANCE_WORDS:
             assert word not in text, word
-    assert f"{W[lang]['gap']} 11.44" in line and f"{W[lang]['gap']} 11.44" in page_text(page)
+    assert f"{W[lang]['gap']} 8.37" in line and f"{W[lang]['gap']} 8.37" in page_text(page)
 
 
 @pytest.mark.parametrize("lang", LANGS)
@@ -392,9 +392,9 @@ def test_basis_is_written_next_to_the_computed_value(tmp_path, lang):
     for label, basis in (("增速", "yoy_rate"), ("差值型", "yoy_diff")):
         line = line_with(md, f"**{label}**")
         if lang == "zh":
-            assert f"{w['computed']} 446.44（{w['basis']}：{basis}）" in line
+            assert f"{w['computed']} 128.37（{w['basis']}：{basis}）" in line
         else:
-            assert f"{w['computed']} 446.44 ({w['basis']}: {basis})" in line
+            assert f"{w['computed']} 128.37 ({w['basis']}: {basis})" in line
 
 
 @pytest.mark.parametrize("lang", LANGS)
@@ -518,11 +518,11 @@ def calc_output(**kw) -> dict:
     out = {
         "computed_basis": "yoy_rate",
         "base": 200,
-        "current": 289,
-        "computed": 0.445,
-        "target": 0.435,
+        "current": 226,
+        "computed": 0.13,
+        "target": 0.12,
         "gap": 0.01,
-        "relative_gap": 0.0229885,
+        "relative_gap": 0.0833333,
         "tolerance": 0.05,
         "tolerance_kind": "relative_gap",
         "within_tolerance": True,
@@ -541,13 +541,13 @@ def test_calc_reconcile_output_is_read_as_it_is(tmp_path, lang):
     w = W[lang]
     if lang == "zh":
         parts = [
-            "目标值 0.435", "算出值 0.445（口径：yoy_rate）", "差值 0.01", "容差 0.05（类型：relative_gap）", "在容差内：是",
-            "基期值 200", "当期值 289", "相对差 0.0229885", "rows_used=12", "原因未查明",
+            "目标值 0.12", "算出值 0.13（口径：yoy_rate）", "差值 0.01", "容差 0.05（类型：relative_gap）", "在容差内：是",
+            "基期值 200", "当期值 226", "相对差 0.0833333", "rows_used=12", "原因未查明",
         ]
     else:
         parts = [
-            "Target 0.435", "Computed 0.445 (basis: yoy_rate)", "Gap 0.01", "Tolerance 0.05 (kind: relative_gap)",
-            "within tolerance: yes", "Base 200", "Current 289", "Relative gap 0.0229885", "rows_used=12", "Cause not established",
+            "Target 0.12", "Computed 0.13 (basis: yoy_rate)", "Gap 0.01", "Tolerance 0.05 (kind: relative_gap)",
+            "within tolerance: yes", "Base 200", "Current 226", "Relative gap 0.0833333", "rows_used=12", "Cause not established",
         ]
     both_forms(lang, expected_line(lang, "同比对账", parts), md, page)
     assert problems == []
