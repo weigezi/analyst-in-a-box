@@ -42,14 +42,14 @@ def _check_lines(md):
     return [line for line in md.splitlines() if line.startswith("- ")]
 
 
-UNMATCHED = {"check_name": "parts_add_up", "expected": 100.0, "actual": 97.5, "diff": -2.5, "matched": False}
+UNMATCHED = {"check": "parts_add_up", "want": 100.0, "got": 97.5, "gap": -2.5, "closed": False}
 SEC = {"title": "One", "body_md": "Body text one."}
 
 
 # ---- check evidence is shown as given, never as a banner ---------------------------------------
 
-@pytest.mark.parametrize("lang, words", [("zh", ("期望值=100.0", "实算值=97.5", "差值=-2.5", "是否对上=False")),
-                                         ("en", ("expected=100.0", "actual=97.5", "diff=-2.5", "matched=False"))])
+@pytest.mark.parametrize("lang, words", [("zh", ("want=100.0", "got=97.5", "gap=-2.5", "closed=False")),
+                                         ("en", ("want=100.0", "got=97.5", "gap=-2.5", "closed=False"))])
 def test_neutral_unmatched_check_prints_all_four_fields(lang, words):
     line = _check_lines(_md([SEC], [UNMATCHED], lang))[0]
     assert line.startswith("- parts_add_up:")
@@ -60,7 +60,7 @@ def test_neutral_unmatched_check_prints_all_four_fields(lang, words):
 
 
 def test_neutral_several_unmatched_checks_each_get_their_own_line():
-    checks = [dict(UNMATCHED, check_name=f"check_{i}") for i in range(4)]
+    checks = [dict(UNMATCHED, check=f"check_{i}") for i in range(4)]
     lines = _check_lines(_md([SEC], checks))
     assert [line.split(":")[0] for line in lines] == [f"- check_{i}" for i in range(4)]
 
@@ -76,13 +76,14 @@ def test_neutral_unmatched_check_leaves_every_section_body_untouched():
 
 def test_neutral_check_diff_text_is_printed_as_given():
     evidence = "rows 12 vs 13; first gap at row 7"
-    line = _check_lines(_md([SEC], [dict(UNMATCHED, diff=evidence)]))[0]
-    assert f"差值={evidence};" in line
+    line = _check_lines(_md([SEC], [dict(UNMATCHED, gap=evidence)]))[0]
+    assert f"gap={evidence};" in line
 
 
-def test_neutral_missing_optional_check_fields_print_a_dash():
-    line = _check_lines(_md([SEC], [{"check_name": "bare", "matched": True}]))[0]
-    assert "期望值=—" in line and "实算值=—" in line and "差值=—" in line and "是否对上=True" in line
+def test_neutral_null_check_values_print_a_dash():
+    row = {"check": "bare", "got": None, "want": None, "gap": None, "closed": True}
+    line = _check_lines(_md([SEC], [row]))[0]
+    assert line == "- bare: got=—; want=—; gap=—; closed=True"
 
 
 @pytest.mark.parametrize("lang, heading", [("zh", "## 核对"), ("en", "## Checks")])
@@ -94,18 +95,18 @@ def test_neutral_checks_section_follows_the_sections(lang, heading):
 
 def test_neutral_check_names_print_verbatim_with_symbols_and_unicode():
     names = ["a/b (c)", "核对：合计 = 总数", "x_y-z.v2"]
-    lines = _check_lines(_md([SEC], [dict(UNMATCHED, check_name=n) for n in names]))
-    assert [line.split(": 期望值")[0] for line in lines] == [f"- {n}" for n in names]
+    lines = _check_lines(_md([SEC], [dict(UNMATCHED, check=n) for n in names]))
+    assert [line.split(": want=")[0] for line in lines] == [f"- {n}" for n in names]
 
 
 def test_neutral_check_numbers_print_without_rounding():
-    line = _check_lines(_md([SEC], [dict(UNMATCHED, expected=1000.0, actual=1000.4, diff=0.4000000000000909)]))[0]
-    assert "期望值=1000.0" in line and "实算值=1000.4" in line and "差值=0.4000000000000909" in line
+    line = _check_lines(_md([SEC], [dict(UNMATCHED, want=1000.0, got=1000.4, gap=0.4000000000000909)]))[0]
+    assert "want=1000.0" in line and "got=1000.4" in line and "gap=0.4000000000000909" in line
 
 
 def test_neutral_matched_value_prints_as_given():
-    line = _check_lines(_md([SEC], [dict(UNMATCHED, matched="partly")]))[0]
-    assert line.endswith("是否对上=partly")
+    line = _check_lines(_md([SEC], [dict(UNMATCHED, closed="partly")]))[0]
+    assert line.endswith("closed=partly")
 
 
 @pytest.mark.parametrize("checks", [None, []])
@@ -116,12 +117,12 @@ def test_neutral_no_checks_means_no_checks_section(checks):
 
 def test_neutral_check_order_is_the_order_given():
     names = ["zeta", "alpha", "mid"]
-    lines = _check_lines(_md([SEC], [dict(UNMATCHED, check_name=n) for n in names]))
+    lines = _check_lines(_md([SEC], [dict(UNMATCHED, check=n) for n in names]))
     assert [line.split(":")[0][2:] for line in lines] == names
 
 
 def test_neutral_check_line_count_equals_check_count():
-    checks = [dict(UNMATCHED, check_name=f"c{i}", matched=bool(i % 2)) for i in range(11)]
+    checks = [dict(UNMATCHED, check=f"c{i}", closed=bool(i % 2)) for i in range(11)]
     assert len(_check_lines(_md([SEC], checks))) == 11
 
 

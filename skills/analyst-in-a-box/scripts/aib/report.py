@@ -21,7 +21,7 @@ _BAR_REQUIRED = ("label", "value")
 _WATERFALL_REQUIRED = ("label", "value")
 _DAILY_REQUIRED = ("day", "series", "value")
 _SECTION_REQUIRED = ("title", "body_md")
-_CHECK_REQUIRED = ("check_name", "matched")
+_CHECK_REQUIRED = ("check", "got", "want", "gap", "closed")
 _OVERLAP_REQUIRED = ("id", "members")
 
 _TEXT = {
@@ -30,20 +30,12 @@ _TEXT = {
         "base": "基期",
         "current": "本期",
         "checks": "核对",
-        "expected": "期望值",
-        "actual": "实算值",
-        "diff": "差值",
-        "matched": "是否对上",
     },
     "en": {
         "other_n": "Other {n} items",
         "base": "Base",
         "current": "Current",
         "checks": "Checks",
-        "expected": "expected",
-        "actual": "actual",
-        "diff": "diff",
-        "matched": "matched",
     },
 }
 
@@ -413,6 +405,8 @@ def _md_table(headers, rows) -> list[str]:
 def _shown(value) -> str:
     if value is None:
         return "—"
+    if isinstance(value, float) and math.isnan(value):
+        return "NaN"
     return str(value)
 
 
@@ -470,13 +464,8 @@ def render_report_md(sections, *, title, checks=None, lang="zh"):
     if checks:
         lines += [f"## {labels['checks']}", ""]
         for check in checks:
-            lines.append(
-                f"- {check['check_name']}: "
-                f"{labels['expected']}={_shown(check['expected'] if 'expected' in check else None)}; "
-                f"{labels['actual']}={_shown(check['actual'] if 'actual' in check else None)}; "
-                f"{labels['diff']}={_shown(check['diff'] if 'diff' in check else None)}; "
-                f"{labels['matched']}={check['matched']}"
-            )
+            fields = "; ".join(f"{key}={_shown(value)}" for key, value in check.items() if key != "check")
+            lines.append(f"- {check['check']}: {fields}")
         lines.append("")
     return {
         "markdown": "\n".join(lines),

@@ -260,22 +260,22 @@ def test_report_missing_body_md_returns_only_missing_columns():
     _assert_only_missing(result, ["body_md"])
 
 
-def test_report_missing_check_name_returns_only_missing_columns():
+def test_report_missing_check_returns_only_missing_columns():
     result = render_report_md(
         [{"title": "One", "body_md": "body"}],
         title="Report",
-        checks=[{"matched": True}],
+        checks=[{"got": 1.0, "want": 1.0, "gap": 0.0, "closed": True}],
     )
-    _assert_only_missing(result, ["check_name"])
+    _assert_only_missing(result, ["check"])
 
 
-def test_report_missing_matched_returns_only_missing_columns():
+def test_report_missing_closed_returns_only_missing_columns():
     result = render_report_md(
         [{"title": "One", "body_md": "body"}],
         title="Report",
-        checks=[{"check_name": "sum"}],
+        checks=[{"check": "sum", "got": 1.0, "want": 1.0, "gap": 0.0}],
     )
-    _assert_only_missing(result, ["matched"])
+    _assert_only_missing(result, ["closed"])
 
 
 def test_report_unmatched_check_is_listed_without_a_block_banner():
@@ -283,11 +283,11 @@ def test_report_unmatched_check_is_listed_without_a_block_banner():
         [{"title": "Findings", "body_md": "The parts are listed below."}],
         title="Report",
         checks=[{
-            "check_name": "parts add up",
-            "expected": 10.0,
-            "actual": 9.0,
-            "diff": -1.0,
-            "matched": False,
+            "check": "parts add up",
+            "got": 9.0,
+            "want": 10.0,
+            "gap": -1.0,
+            "closed": False,
         }],
         lang="en",
     )
@@ -308,11 +308,11 @@ def test_report_matched_check_is_listed_as_evidence():
         [{"title": "Findings", "body_md": "Closed."}],
         title="Report",
         checks=[{
-            "check_name": "parts add up",
-            "expected": 10.0,
-            "actual": 10.0,
-            "diff": 0.0,
-            "matched": True,
+            "check": "parts add up",
+            "got": 10.0,
+            "want": 10.0,
+            "gap": 0.0,
+            "closed": True,
         }],
         lang="en",
     )
