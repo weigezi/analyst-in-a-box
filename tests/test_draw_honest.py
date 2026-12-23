@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import html as _html
 import json
+import os
 import re
 from pathlib import Path
 
@@ -99,9 +100,13 @@ def blocks(lang: str, *, recon=None, sets=None) -> dict:
     return data
 
 
-def run(tmp_path: Path, make, *, with_evidence: bool = True):
-    """make(lang) -> report blocks for that language. Returns (md, html, problems) per language."""
+def run(tmp_path: Path, make, *, with_evidence: bool = True, prepare=None):
+    """make(lang) -> report blocks for that language. Returns (md, html, problems) per language.
+
+    prepare(ws), when given, runs after the workspace is made and before draw (links, extra files)."""
     ws = make_ws(tmp_path, {lang: make(lang) for lang in LANGS}, with_evidence=with_evidence)
+    if prepare is not None:
+        prepare(ws)
     out = tmp_path / "out"
     result = reportpage.draw(ws, "both", out)
     got = {}
@@ -637,4 +642,257 @@ def test_english_shaped_side_by_side_block_is_read(tmp_path, lang):
     md, page, problems = got[lang]
     expected = pair_line(lang, "甲套", "乙套", "差一个过滤条件") if lang == "zh" else pair_line(lang, "Set A", "Set B", "one filter differs")
     assert expected in md.split("\n")
+    assert problems == []
+
+
+# ---------- the report block is recognised by being the same file, not by its name ----------
+#
+# The box is a case-sensitive Linux file system: the upper-case-name case below is checked
+# there only. What a case-insensitive disk does with it cannot be verified on this box.
+
+def cite(lang, path, field=None):
+    entry = {"路径": path}
+    if field is not None:
+        entry["字段"] = field
+    return {"说明": CAUSE[lang], "证据": [entry]}
+
+
+def link_cases(tmp_path):
+    """name -> (prepare(ws, lang), the path to cite). All of them must NOT draw the cause."""
+
+    def outside_dir():
+        d = tmp_path / "outside_dir"
+        d.mkdir(exist_ok=True)
+        (d / "out.json").write_text("{}", encoding="utf-8")
+        return d
+
+    def symlink_outside(ws, lang):
+        (tmp_path / "outside.json").write_text("{}", encoding="utf-8")
+        (ws / "calc" / "ext.json").symlink_to(tmp_path / "outside.json")
+
+    def symlink_to_block(ws, lang):
+        (ws / "calc" / "blocks.json").symlink_to(ws / f"report_blocks.{lang}.json")
+
+    def symlink_to_other_language_block(ws, lang):
+        other = "en" if lang == "zh" else "zh"
+        (ws / "calc" / "blocks.json").symlink_to(ws / f"report_blocks.{other}.json")
+
+    def hardlink_to_block(ws, lang):
+        os.link(ws / f"report_blocks.{lang}.json", ws / "calc" / "copy.json")
+
+    def hardlink_to_other_language_block(ws, lang):
+        other = "en" if lang == "zh" else "zh"
+        os.link(ws / f"report_blocks.{other}.json", ws / "calc" / "copy.json")
+
+    def hardlink_in_the_root(ws, lang):
+        os.link(ws / f"report_blocks.{lang}.json", ws / "renamed.json")
+
+    def dir_symlink_outside(ws, lang):
+        (ws / "linkdir").symlink_to(outside_dir(), target_is_directory=True)
+
+    def dir_symlink_to_workspace_root(ws, lang):
+        (ws / "rootlink").symlink_to(ws, target_is_directory=True)
+
+    def dir_symlink_itself(ws, lang):
+        (ws / "dirlink").symlink_to(ws / "calc", target_is_directory=True)
+
+    def nothing(ws, lang):
+        pass
+
+    return {
+        "symlink_to_file_outside_workspace": (symlink_outside, lambda lang: "calc/ext.json"),
+        "symlink_to_report_block": (symlink_to_block, lambda lang: "calc/blocks.json"),
+        "symlink_to_other_language_block": (symlink_to_other_language_block, lambda lang: "calc/blocks.json"),
+        "hardlink_to_report_block": (hardlink_to_block, lambda lang: "calc/copy.json"),
+        "hardlink_to_other_language_block": (hardlink_to_other_language_block, lambda lang: "calc/copy.json"),
+        "hardlink_to_report_block_in_the_root": (hardlink_in_the_root, lambda lang: "renamed.json"),
+        "dir_symlink_leading_outside": (dir_symlink_outside, lambda lang: "linkdir/out.json"),
+        "dir_symlink_back_to_the_root": (dir_symlink_to_workspace_root, lambda lang: f"rootlink/report_blocks.{lang}.json"),
+        "dir_symlink_cited_itself": (dir_symlink_itself, lambda lang: "dirlink"),
+        "dot_segments_to_report_block": (nothing, lambda lang: f"calc/../report_blocks.{lang}.json"),
+        "upper_case_name_of_report_block": (nothing, lambda lang: f"REPORT_BLOCKS.{lang.upper()}.JSON"),
+    }
+
+
+LINK_SHAPES = [
+    "symlink_to_file_outside_workspace",
+    "symlink_to_report_block",
+    "symlink_to_other_language_block",
+    "hardlink_to_report_block",
+    "hardlink_to_other_language_block",
+    "hardlink_to_report_block_in_the_root",
+    "dir_symlink_leading_outside",
+    "dir_symlink_back_to_the_root",
+    "dir_symlink_cited_itself",
+    "dot_segments_to_report_block",
+    "upper_case_name_of_report_block",
+]
+
+
+@pytest.mark.parametrize("lang", LANGS)
+@pytest.mark.parametrize("shape", LINK_SHAPES)
+def test_a_link_or_other_name_for_the_report_or_for_a_file_outside_is_no_evidence(tmp_path, lang, shape):
+    prepare, path_of = link_cases(tmp_path)[shape]
+    got, result, out = run(
+        tmp_path,
+        lambda l: blocks(l, recon=[item(原因=cite(l, path_of(l)))]),
+        prepare=lambda ws: prepare(ws, lang),
+    )
+    md, page, problems = got[lang]
+    parts = base_parts(lang) + [W[lang]["tol_none"], W[lang]["unknown_cause"]]
+    both_forms(lang, expected_line(lang, "总额对账", parts), md, page)
+    first = re.split(r"[，,]", CAUSE[lang])[0]
+    for text in (md, page, page_text(page)):
+        assert CAUSE[lang] not in text and first not in text
+    assert [p["field"] for p in problems] == ["原因.证据[0].路径"]
+    assert (out / f"report.{lang}.md").is_file()
+
+
+def test_the_link_cases_are_not_vacuous_the_cited_path_really_exists(tmp_path):
+    # every case except the upper-case name points at something that really is there, and the
+    # links are the kind the case says (so a pass of the cases above is not a pass for a missing file)
+    for name, (prepare, path_of) in link_cases(tmp_path).items():
+        ws = make_ws(tmp_path / name, {l: blocks(l) for l in LANGS})
+        prepare(ws, "zh")
+        target = ws / path_of("zh")
+        if name == "upper_case_name_of_report_block":
+            assert not target.exists()  # a case-sensitive file system: only this box's behaviour is checked
+            continue
+        assert target.exists(), name
+        if name.startswith("hardlink_to_report_block"):
+            assert os.path.samefile(target, ws / "report_blocks.zh.json") and not target.is_symlink()
+        if name == "hardlink_to_other_language_block":
+            assert os.path.samefile(target, ws / "report_blocks.en.json")
+        if name.startswith(("symlink", "dir_symlink")):
+            assert any(p.is_symlink() for p in [target, *target.parents] if ws in p.parents or p == target)
+        if name == "symlink_to_report_block":
+            assert os.path.samefile(target, ws / "report_blocks.zh.json")
+
+
+def good_links(ws, lang):
+    (ws / "calc" / "evidence_link.json").symlink_to(ws / "calc" / "out.json")  # a symlink that stays inside
+    os.link(ws / "calc" / "out.json", ws / "calc" / "evidence_copy.json")  # a hard link to ordinary evidence
+    (ws / "calc" / f"report_blocks.{lang}.json").write_text(json.dumps(EVIDENCE_DATA), encoding="utf-8")  # same name, other file
+    (ws / "dirlink").symlink_to(ws / "calc", target_is_directory=True)  # a directory link that stays inside
+
+
+@pytest.mark.parametrize("lang", LANGS)
+@pytest.mark.parametrize(
+    "path_of",
+    [
+        lambda lang: "calc/evidence_link.json",
+        lambda lang: "calc/evidence_copy.json",
+        lambda lang: f"calc/report_blocks.{lang}.json",
+        lambda lang: "dirlink/out.json",
+    ],
+    ids=["symlink_inside", "hardlink_to_ordinary_evidence", "same_name_other_file", "dir_symlink_inside"],
+)
+def test_links_that_stay_inside_and_lead_to_real_evidence_are_still_evidence(tmp_path, lang, path_of):
+    got, *_ = run(
+        tmp_path,
+        lambda l: blocks(l, recon=[item(原因=cite(l, path_of(l), "summary.rows[1].v"))]),
+        prepare=lambda ws: good_links(ws, lang),
+    )
+    md, page, problems = got[lang]
+    assert CAUSE[lang] in md and CAUSE[lang] in page_text(page)
+    assert W[lang]["unknown_cause"] not in md
+    assert problems == []
+
+
+# ---------- the per-row detail of calc reconcile is drawn row by row, never as Python text ----------
+
+def scan_row(n, **kw) -> dict:
+    row = {"row": n, "check": f"row {n}", "target": 10 * n, "computed": 10 * n, "gap": 0,
+           "computed_basis": "sum"}
+    row.update(kw)
+    return row
+
+
+def no_python_text(text: str) -> None:
+    for bad in ("{'", "'}", "[{", "}]", "{\"", "None", "True", "False"):
+        assert bad not in text, (bad, text)
+    assert "{" not in text and "}" not in text
+
+
+@pytest.mark.parametrize("lang", LANGS)
+def test_rows_of_a_pasted_result_each_get_their_own_line(tmp_path, lang):
+    rows = [scan_row(1), scan_row(2, target=20, computed=21, gap=1, original=None), scan_row(3, label=None)]
+    row = dict(calc_output(), check="汇总核对", rows=rows)
+    got, *_ = run(tmp_path, lambda l: blocks(l, recon=[row]))
+    md, page, problems = got[lang]
+    w = W[lang]
+    lines = [x for x in md.split("\n") if x.startswith("- **")]
+    assert [x.split("**")[1] for x in lines] == ["汇总核对", "row 1", "row 2", "row 3"]
+    assert "rows" not in lines[0]
+    assert f"{w['target']} 10" in lines[1] and f"{w['computed']} 10" in lines[1] and "row=1" in lines[1]
+    assert f"{w['target']} 20" in lines[2] and f"{w['computed']} 21" in lines[2] and f"{w['gap']} 1" in lines[2]
+    assert f"original={w['none']}" in lines[2] and f"label={w['none']}" in lines[3]
+    no_python_text(md)
+    no_python_text(page_text(page))
+    assert problems == []
+
+
+@pytest.mark.parametrize("lang", LANGS)
+def test_an_entry_that_is_only_rows_has_no_line_of_its_own(tmp_path, lang):
+    got, *_ = run(tmp_path, lambda l: blocks(l, recon=[{"rows": [scan_row(1), scan_row(2)]}]))
+    md, page, problems = got[lang]
+    assert [x.split("**")[1] for x in md.split("\n") if x.startswith("- **")] == ["row 1", "row 2"]
+    assert problems == []
+
+
+@pytest.mark.parametrize("lang", LANGS)
+def test_a_row_without_a_name_is_listed_in_problems_with_its_place(tmp_path, lang):
+    nameless = {k: v for k, v in scan_row(2).items() if k != "check"}
+    got, *_ = run(tmp_path, lambda l: blocks(l, recon=[dict(calc_output(), check="汇总", rows=[scan_row(1), nameless, "oops"])]))
+    md, page, problems = got[lang]
+    assert sorted((p["block"], p["field"]) for p in problems) == [
+        ("对账[0].rows[1]", "核对项"),
+        ("对账[0].rows[2]", "对账内容"),
+    ]
+    assert len([x for x in md.split("\n") if x.startswith("- **")]) == 3  # parent, row 1, the nameless row
+    no_python_text(md)
+
+
+@pytest.mark.parametrize("lang", LANGS)
+def test_rows_that_are_not_dicts_are_not_split_but_still_not_python_text(tmp_path, lang):
+    row = dict(calc_output(), check="标量行", rows=[1, 2])
+    got, *_ = run(tmp_path, lambda l: blocks(l, recon=[row]))
+    md, page, problems = got[lang]
+    line = line_with(md, "标量行")
+    assert "rows[0]=1" in line and "rows[1]=2" in line
+    no_python_text(md)
+    assert problems == []
+
+
+@pytest.mark.parametrize("lang", LANGS)
+def test_nested_extra_fields_are_written_by_path_and_never_as_python_text(tmp_path, lang):
+    row = dict(calc_output(), check="嵌套", scan={"rows_used": 3, "by": {"a": 1, "b": [2, None]}}, empty={}, tags=["x", "y"])
+    got, *_ = run(tmp_path, lambda l: blocks(l, recon=[row]))
+    md, page, problems = got[lang]
+    line = line_with(md, "嵌套")
+    w = W[lang]
+    for piece in ("scan.rows_used=3", "scan.by.a=1", "scan.by.b[0]=2", f"scan.by.b[1]={w['none']}", f"empty={w['none']}", "tags[0]=x", "tags[1]=y"):
+        assert piece in line, piece
+    no_python_text(md)
+    no_python_text(page_text(page))
+    assert problems == []
+
+
+@pytest.mark.parametrize("lang", LANGS)
+@pytest.mark.parametrize("key", ["目标值", "算出值", "差值", "容差", "基期值", "当期值", "相对差"])
+def test_a_structure_where_a_number_belongs_is_not_written_as_python_text(tmp_path, lang, key):
+    row = item("结构当数", **{key: {"x": 1, "y": [2]}})
+    got, *_ = run(tmp_path, lambda l: blocks(l, recon=[row]))
+    md, page, _p = got[lang]
+    assert "x=1, y[0]=2" in line_with(md, "结构当数")
+    no_python_text(md)
+    no_python_text(page_text(page))
+
+
+@pytest.mark.parametrize("lang", LANGS)
+def test_a_known_key_pasted_with_the_same_numbers_still_draws_as_before(tmp_path, lang):
+    # the guard for the row split: an entry whose "rows" is absent is drawn exactly as one line
+    got, *_ = run(tmp_path, lambda l: blocks(l, recon=[item()]))
+    md, page, problems = got[lang]
+    assert len([x for x in md.split("\n") if x.startswith("- **")]) == 1
     assert problems == []
