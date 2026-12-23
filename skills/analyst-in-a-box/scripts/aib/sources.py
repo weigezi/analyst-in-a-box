@@ -6,7 +6,6 @@ nothing else in the skill changes.
 
 from __future__ import annotations
 
-import re
 import sqlite3
 from pathlib import Path
 
@@ -28,13 +27,14 @@ def loader(kind):
 # the file ends up holding numbers and words together, and counts such as exact copies change with the block size.
 READ_AS_TEXT = {"keep_default_na": False, "na_values": [""]}
 READ_CSV_ONCE = {"low_memory": False}
-CURRENCY = re.compile(r"^\s*[-+]?\s*[$€£¥]?\s*[-+]?\d{1,3}(,\d{3})*(\.\d+)?\s*$|^\s*[-+]?\s*[$€£¥]?\s*[-+]?\d+(\.\d+)?\s*$")
 MONTHS = {m: i for i, m in enumerate(["january", "february", "march", "april", "may", "june", "july", "august",
                                       "september", "october", "november", "december"], 1)}
 MONTHS.update({m[:3]: i for m, i in list(MONTHS.items())})
 
 
 DERIVE_OPS = {"add": lambda a, b: a + b, "sub": lambda a, b: a - b, "mul": lambda a, b: a * b}
+# "add" takes two or more columns; "sub" and "mul" take exactly two.
+ADD_MIN_COLUMNS = 2
 # Operations that are not a plain two-column arithmetic: a ratio that is blank where it cannot be taken, and bands.
 DERIVE_SPECIAL = ("div", "bands", "by_key")
 # by_key: one number per value of a key column (an order), put back on every row with that key.
@@ -125,8 +125,9 @@ def _from_detail(df: pd.DataFrame, sp: dict, lookup) -> pd.Series:
 def apply_derived_columns(df: pd.DataFrame, specs: list, lookup=None) -> pd.DataFrame:
     """New columns from existing ones, in order (a later one may use an earlier one). A fixed set of operations, never an
     expression that is evaluated:
-      [{name, op: add|sub|mul, columns: [a, b]}]  a blank in either column gives a blank;
-      [{name, op: div, columns: [a, b]}]          a / b, blank where b is blank, zero or below;
+      [{name, op: sub|mul, columns: [a, b]}]      a blank in either column gives a blank;
+      [{name, op: add, columns: [a, b, ...]}]     the sum of two or more columns, a blank in any of them gives a blank;
+      [{name, op: div, columns: [a, b]}]          a / b, blank where a or b is blank or b is zero (a negative b divides as usual);
       [{name, op: bands, columns: [a], edges: [e1, ...], labels: [l0, l1, ...]}]  the band each value of a falls in,
           with literal edges (written at intake, never recomputed on load) and one label more than there are edges;
       [{name, op: by_key, agg: count, columns: [key]}] or [{name, op: by_key, agg: sum|first, columns: [key, a]}]
@@ -143,7 +144,10 @@ def apply_derived_columns(df: pd.DataFrame, specs: list, lookup=None) -> pd.Data
         if op in ("by_key", "from_detail") and sp.get("agg") not in BY_KEY_AGGS:
             raise ValueError(f"derived column '{name}': agg must be one of {', '.join(BY_KEY_AGGS)}, not {sp.get('agg')!r}")
         need = 1 if op == "bands" or (op in ("by_key", "from_detail") and sp.get("agg") == "count") else 2
-        if len(cols) != need:
+        if op == "add":
+            if len(cols) < ADD_MIN_COLUMNS:
+                raise ValueError(f"derived column '{name}': op add needs at least two columns, got {len(cols)}")
+        elif len(cols) != need:
             raise ValueError(f"derived column '{name}': needs exactly {'one column' if need == 1 else 'two columns'}, got {len(cols)}")
         if not name or name in df.columns:
             raise ValueError(f"derived column '{name}': the table already has a column of that name")
@@ -161,7 +165,7 @@ def apply_derived_columns(df: pd.DataFrame, specs: list, lookup=None) -> pd.Data
             _numeric(df, name, c)
         if op == "div":
             a, b = df[cols[0]].astype(float), df[cols[1]].astype(float)
-            ok = b.notna() & (b > 0) & a.notna()
+            ok = b.notna() & (b != 0) & a.notna()
             df[name] = (a / b.where(ok)).where(ok)
         elif op == "bands":
             edges, labels = list(sp.get("edges") or []), list(sp.get("labels") or [])
@@ -173,28 +177,32 @@ def apply_derived_columns(df: pd.DataFrame, specs: list, lookup=None) -> pd.Data
             if len(labels) != len(edges) + 1 or len(set(map(str, labels))) != len(labels):
                 raise ValueError(f"derived column '{name}': needs {len(edges) + 1} different labels, one per band")
             df[name] = _bands(df[cols[0]], edges, [str(x) for x in labels])
+        elif op == "add":
+            total = df[cols[0]]
+            for c in cols[1:]:
+                total = total + df[c]
+            df[name] = total
         else:
             df[name] = DERIVE_OPS[op](df[cols[0]], df[cols[1]])
     return df
 
 
+def div_denominator_evidence(numerator: pd.Series, denominator: pd.Series) -> dict:
+    """Row counts for a division a / b: how many rows have a zero, a negative or an empty denominator. Numbers only;
+    the division itself leaves a blank where b is zero or empty and divides as usual where b is negative."""
+    b = pd.to_numeric(denominator, errors="coerce")
+    return {"rows": int(len(b)), "zero_denominator_rows": int((b == 0).sum()),
+            "negative_denominator_rows": int((b < 0).sum()), "null_denominator_rows": int(b.isna().sum())}
+
 def clean(df: pd.DataFrame, derive: list | None = None, exclude_rows: dict | None = None,
           drop_duplicates: bool = False, derive_columns: list | None = None) -> pd.DataFrame:
-    """The one place a table is tidied, for intake and for every later run: header cells lose their outer spaces,
-    a text column of amounts such as "$1,025.00 " becomes numbers, and the dates the workspace derived from
-    several columns (see `derive_dates`) are added. Columns that are not clearly amounts are left alone."""
+    """The one place a table is tidied, for intake and for every later run: header cells lose their outer spaces, and the
+    dates the workspace derived from several columns (see `derive_dates`) are added. Cell values are never rewritten:
+    a text column stays text (`currency_column_evidence` counts the cells that carry a currency sign)."""
     stripped = {c: c.strip() for c in df.columns if isinstance(c, str) and c != c.strip()}
     taken = set(df.columns)
     # a header that would collide with another once its spaces are gone keeps its spaces
     df = df.rename(columns={c: n for c, n in stripped.items() if n not in taken and list(stripped.values()).count(n) == 1})
-    for c in df.columns:
-        s = df[c]
-        if not (s.dtype == object or pd.api.types.is_string_dtype(s)):   # pandas 3 reads text as its own "str" type
-            continue
-        vals = s.dropna().astype(str)
-        if len(vals) and vals.str.contains(r"[$€£¥,]", regex=True).any() and vals.map(lambda v: bool(CURRENCY.match(v))).all():
-            df[c] = pd.to_numeric(s.astype(str).str.replace(r"[$€£¥,\s]", "", regex=True).replace({"nan": None, "": None}),
-                                  errors="coerce")
     for d in derive or []:
         df[d["name"]] = derive_dates(df, d)
     df = apply_derived_columns(df, derive_columns)
@@ -203,6 +211,27 @@ def clean(df: pd.DataFrame, derive: list | None = None, exclude_rows: dict | Non
         if pd.api.types.is_datetime64_any_dtype(df[c]) and getattr(df[c].dt, "tz", None) is not None:
             df[c] = df[c].dt.tz_convert(None)
     return df.drop_duplicates() if drop_duplicates else df
+
+
+def currency_column_evidence(df: pd.DataFrame) -> list[dict]:
+    """For every text column: how many cells carry a currency sign or a thousands comma (symbol_rows) and, in a column that
+    has any, how many filled cells are not a number once the sign, commas and blanks are taken out (unparsed_rows, with
+    up to five of them in unparsed_samples). The table is not changed."""
+    out = []
+    for c in df.columns:
+        s = df[c]
+        if not (s.dtype == object or pd.api.types.is_string_dtype(s)):   # pandas 3 reads text as its own "str" type
+            continue
+        vals = s.dropna().astype(str)
+        symbol = vals.str.contains(r"[$€£¥,]", regex=True)
+        item = {"column": c, "symbol_rows": int(symbol.sum()), "unparsed_rows": 0, "unparsed_samples": []}
+        if item["symbol_rows"]:
+            stripped = vals.str.replace(r"[$€£¥,\s]", "", regex=True)
+            bad = vals[pd.to_numeric(stripped, errors="coerce").isna() & (stripped != "")]
+            item["unparsed_rows"] = int(len(bad))
+            item["unparsed_samples"] = [str(x) for x in bad.unique()[:5]]
+        out.append(item)
+    return out
 
 
 def exclude(df: pd.DataFrame, exclude_rows: dict | None) -> pd.DataFrame:
@@ -282,6 +311,8 @@ class Sources:
         self.specs = specs or {}
         self.root = Path(root)
         self._cache: dict = {}
+        self._date_evidence: dict = {}
+        self._join_evidence: dict = {}
 
     def names(self):
         return list(self.specs)
@@ -329,12 +360,29 @@ class Sources:
                 if len(subset) == 3:
                     df = df.drop_duplicates(subset=subset)
             for col in spec.get("date_columns", []):
-                s = pd.to_datetime(df[col])
+                raw = df[col]
+                s = pd.to_datetime(raw, errors="coerce")
                 if getattr(s.dt, "tz", None) is not None:
                     s = s.dt.tz_convert(None)
+                bad = raw[s.isna() & raw.notna()]
+                self._date_evidence.setdefault(name, {})[col] = {
+                    "unparsed_count": int(len(bad)), "unparsed_samples": [str(x) for x in bad.unique()[:5]]}
                 df[col] = s.dt.normalize()
             self._cache[name] = df
         return self._cache[name]
+
+    def date_parse_evidence(self, name: str) -> dict:
+        """{date column: {unparsed_count, unparsed_samples}}: the cells of the source's date_columns that are not a date
+        (they are blank in the table; the other rows keep their dates)."""
+        self.frame(name)
+        return self._date_evidence.get(name, {})
+
+    def join_evidence(self, name: str) -> dict:
+        """What the lookups of a join source did: rows before and after, and for each lookup the number of keys that repeat
+        in its table (right_duplicate_key_count), the rows those keys sit on (right_duplicate_row_count), the columns it
+        brought that the base already has (clash_columns) and the names they were kept under (renamed_columns)."""
+        self.frame(name)
+        return self._join_evidence.get(name, {})
 
     def frame_once(self, name: str) -> pd.DataFrame:
         """The source with exact copies of a row counted once (computed on the finished table, cached). Nothing is
@@ -374,27 +422,34 @@ class Sources:
         """A base table with attribute columns looked up from other tables by a key.
 
         spec: {type: join, base: <source>, joins: [{source: <source>, on: {base_col: key_col}, columns: [...]}]}.
-        Each lookup key must be unique in its table, so every base row stays exactly one row; a base value with no
-        match gets empty attributes (the data-quality step's reconciliation then shows it)."""
+        Nothing stops the join. A key that repeats in the lookup repeats the base row (the row count shows it); a column the
+        base already has comes in under the name <column>_<source>. What happened is in join_evidence(name)."""
         df = self.frame(spec["base"]).copy()
         n = len(df)
+        ev = {"joins": [], "rows_before": n, "right_duplicate_key_count": 0, "right_duplicate_row_count": 0,
+              "clash_columns": [], "renamed_columns": {}}
         for j in spec.get("joins", []):
             (left, right), = j["on"].items()
             other = self.frame(j["source"])
-            if not other[right].is_unique:
-                raise ValueError(f"source '{name}': key '{right}' repeats in '{j['source']}'; a lookup needs one row per key")
+            counts = other[right].dropna().value_counts()
+            dup_keys, dup_rows = int((counts > 1).sum()), int(counts[counts > 1].sum())
             cols = [c for c in j.get("columns", []) if c != right]
             clash = [c for c in cols if c in df.columns]
-            if clash:
-                raise ValueError(f"source '{name}': '{j['source']}' would bring in {', '.join(clash)}, which '{spec['base']}' already has; "
-                                 "the two are not the same number (an order's price repeated on each of its items would be added up once per item). "
-                                 "Leave the column out of the join, or rename one of them.")
-            look = other[[right, *cols]]
+            rename = {c: f"{c}_{j['source']}" for c in clash}
+            look = other[[right, *cols]].rename(columns=rename)
             if left != right:
                 look = look.rename(columns={right: left})
-            df = df.merge(look, on=left, how="left", validate="many_to_one")
-        if len(df) != n:
-            raise ValueError(f"source '{name}': the lookups changed the number of rows ({n} -> {len(df)})")
+            before = len(df)
+            df = df.merge(look, on=left, how="left")
+            ev["joins"].append({"source": j["source"], "right_duplicate_key_count": dup_keys,
+                                "right_duplicate_row_count": dup_rows, "clash_columns": clash, "renamed_columns": rename,
+                                "rows_before": before, "rows_after": len(df)})
+            ev["right_duplicate_key_count"] += dup_keys
+            ev["right_duplicate_row_count"] += dup_rows
+            ev["clash_columns"] += [c for c in clash if c not in ev["clash_columns"]]
+            ev["renamed_columns"].update(rename)
+        ev["rows_after"] = len(df)
+        self._join_evidence[name] = ev
         return df
 
 

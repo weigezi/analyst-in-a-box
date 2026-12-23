@@ -1,8 +1,8 @@
-"""First use: read a table, draft a workspace, and ask the user to confirm what every column means.
+"""First use: read a table, draft a workspace, and let the caller say what every column is.
 
-Column meaning is never guessed from a column name. The draft only looks at the shape of the data
-(numbers or text, how many distinct values, unique per row or not) to decide which questions to ask
-and which options to offer. Every role the workspace relies on comes from the user's answer.
+Nothing here decides what a column means. The draft lists what can be counted about each column (raw type, filled and
+empty cells, distinct values, smallest and largest value, a few samples); every role, label and unit in the workspace is
+the caller's own answer, kept as written.
 """
 
 from __future__ import annotations
@@ -17,150 +17,6 @@ import yaml
 
 from . import defaults
 from .sources import LOADERS
-
-ROLES = {
-    "amount": {"en": "Money in (sales amount)", "zh": "收入金额（卖了多少钱）"},
-    "profit": {"en": "Profit amount", "zh": "利润金额"},
-    "cost": {"en": "Cost amount", "zh": "成本金额"},
-    "quantity": {"en": "A count or quantity (items)", "zh": "数量（件数）"},
-    "visits": {"en": "Visits or visitors (people who came, bought or not)", "zh": "访问量（来过的人，不管买没买）"},
-    "records": {"en": "Each row is one visit or record: count the rows (or distinct keys)", "zh": "每一行是一次访问或一条记录：数行数（或数不重复的编号）"},
-    "skip": {"en": "Not a number to analyse (an ID, a code, a name), ignore", "zh": "不是要分析的数（编号、代码、名称），忽略"},
-}
-TEMPLATES = Path(__file__).resolve().parents[2] / "templates" / "formulas"
-MAX_DIM_VALUES = 50
-
-
-ISO_DATE = r"^\d{4}-\d{1,2}-\d{1,2}([ T].*)?$"
-MONTH_NAMES = {"january", "february", "march", "april", "may", "june", "july", "august", "september", "october",
-               "november", "december"}
-MONTH_NAMES |= {m[:3] for m in MONTH_NAMES}
-
-
-def is_identifier(s: pd.Series, share: float | None = None, grain: str | None = None) -> bool:
-    """A whole-number column (integer type) with mostly distinct values: an order, session or user number.
-    Decimals are never identifiers; a column of a few distinct values is never one either.
-    
-    When `grain` is 'per_date', the column is not treated as an identifier: a table aggregated by date has
-    numeric columns that are daily totals (visits, revenue), and high uniqueness is natural for continuously
-    varying numbers, not evidence of an identifier."""
-    share = defaults.PARAMS["intake_id_distinct_share"]["value"] if share is None else share
-    if not pd.api.types.is_integer_dtype(s) or pd.api.types.is_bool_dtype(s) or len(s) == 0:
-        return False
-    if grain == "per_date":
-        return False
-    return s.nunique(dropna=True) / len(s) >= share
-
-
-ID_NEVER_ADDED = {"en": "A column of identifiers (a session, an order, a user number) is never added up: choose \"visits\" or \"records\" "
-                        "to count its distinct values, or skip it.",
-                  "zh": "编号类的列（会话号、订单号、用户号）不会被加起来：选「访问量」或「记录」就是数不重复的编号个数，不分析就选忽略。"}
-
-
-def classify_measure(df: pd.DataFrame, column: str, grain: str, links: list | None = None) -> dict:
-    """Classify how a numeric column should be aggregated based on table grain and column characteristics.
-    
-    Returns {"additivity": str, "confidence": "sure"|"unsure", "why": str} where additivity is one of:
-    - "additive": values can be summed across rows
-    - "distinct_count": count distinct values (identifier-like)
-    - "non_additive": cannot be meaningfully summed (rates, prices, etc.)
-    
-    The classification is based on the table's grain:
-    - per_date: a table with one row per date (or date × groups) has columns that are daily totals → additive
-    - per_event: a table with multiple rows per date (orders, sessions) may have identifiers → check further
-    - undated: lookup tables without dates
-    
-    Args:
-        df: The DataFrame containing the column
-        column: The column name to classify
-        grain: The table's grain: "per_date", "per_event", or "undated"
-        links: List of confirmed links, to check if this column is a foreign key
-    """
-    s = df[column]
-    n = len(s)
-    nunique = s.nunique(dropna=True)
-    
-    if n == 0:
-        return {"additivity": "additive", "confidence": "sure", "why": "empty column"}
-    
-    if pd.api.types.is_float_dtype(s) and not pd.api.types.is_integer_dtype(s):
-        return {"additivity": "additive", "confidence": "sure", 
-                "why": "decimal column (floats are amounts, not identifiers)"}
-    
-    if pd.api.types.is_integer_dtype(s) and not pd.api.types.is_bool_dtype(s):
-        unique_share = nunique / n
-        unique_threshold = defaults.PARAMS["measure_id_unique_share"]["value"]
-        range_ratio_threshold = defaults.PARAMS["measure_id_range_ratio"]["value"]
-        smin, smax = int(s.min()), int(s.max())
-        range_span = smax - smin + 1
-        range_ratio = range_span / nunique if nunique > 0 else float("inf")
-        shape = (f"{n:,} rows, {nunique:,} distinct ({unique_share:.1%}), "
-                 f"sum {int(s.sum()):,}, (max−min+1)/nunique = {range_ratio:.2f}")
-
-        if grain == "per_date":
-            # A nearly-unique dense integer sequence in a per_date table may be a sequential id
-            # (one order per day) rather than a daily total — ask instead of assuming additive.
-            if unique_share >= unique_threshold and range_ratio <= range_ratio_threshold:
-                return {"additivity": None, "confidence": "unsure",
-                        "why": f"per_date table; {shape}: looks like a sequential id, not a sure daily total"}
-            return {"additivity": "additive", "confidence": "sure",
-                    "why": f"per_date table; {shape}: integer columns are daily totals, not identifiers"}
-
-        if grain == "per_event":
-            if unique_share >= unique_threshold and range_ratio <= range_ratio_threshold:
-                # Dense sequence: user picks role (records/visits/skip); do not pre-set additivity.
-                return {"additivity": None, "confidence": "sure",
-                        "why": f"per_event table; {shape}: dense sequence, likely an identifier"}
-
-            if links:
-                for lk in links:
-                    if (lk.get("left_column") == column or lk.get("right_column") == column) and lk.get("suggested") == "yes":
-                        if lk.get("right_is_key"):
-                            return {"additivity": None, "confidence": "sure",
-                                    "why": f"column is a key reference in a confirmed link to {lk.get('right_table')}"}
-
-            id_threshold = defaults.PARAMS["intake_id_distinct_share"]["value"]
-            if unique_share >= id_threshold:
-                return {"additivity": None, "confidence": "unsure",
-                        "why": f"per_event table; {shape}: not dense enough for a certain identifier, "
-                               f"but too unique for a typical measure"}
-
-    return {"additivity": "additive", "confidence": "sure",
-            "why": "integer column with repeated values: a typical measure"}
-
-
-def count_basis(role: str, column: str, identifier: bool, key: str | None) -> dict | None:
-    """What a role counts instead of adds, or None when the column is added up as usual.
-
-    "records": each row is one record. Distinct values of the column when it is an identifier, else of the table's declared
-    key, else the rows themselves ({"column": None}). "visits" on an identifier is the same count; on any other number
-    (visits per day) it is a sum. An identifier is never summed."""
-    if role == "records":
-        return {"column": column if identifier else key}
-    if role == "visits" and identifier:
-        return {"column": column}
-    return None
-
-
-def with_count(spec: dict, df: pd.DataFrame, key: str | None = None, grain: str | None = None) -> dict:
-    """`spec` with `count` set by `count_basis` and its dimensions cut to those a count can be added over: distinct keys
-    add across a dimension only when each key has one value on it (a session has one channel). `spec["columns"]` maps a
-    dimension to the column that holds it in `df`."""
-    basis = count_basis(spec["role"], spec["column"], spec["column"] in df.columns and is_identifier(df[spec["column"]], grain=grain), key)
-    if basis is None:
-        return spec
-    spec = {**spec, "count": basis}
-    if basis["column"] is not None and basis["column"] in df.columns:
-        cols = spec.get("columns") or {}
-        spec["dimensions"] = [d for d in spec["dimensions"] if cols.get(d, d) not in df.columns
-                              or df.groupby(basis["column"])[cols.get(d, d)].nunique().max() <= 1]
-    return spec
-
-
-def measure_columns(df: pd.DataFrame, number_columns: list[str]) -> list[str]:
-    """Numeric columns that can be added up: not identifier-like, and with more than a flag's worth of distinct values."""
-    lo = defaults.PARAMS["intake_measure_min_distinct"]["value"]
-    return [c for c in number_columns if not is_identifier(df[c]) and df[c].nunique(dropna=True) >= lo]
 
 
 # Holiday calendar: one row per day. Written into project.yaml external specs; sources.frame copies start → end.
@@ -183,24 +39,6 @@ CALENDAR_EMPTY_NAME_PROBLEM = {
     "en": "Table \"{table}\": {n} row(s) had an empty holiday name; kept as an empty string "
           "(not the text 'nan').",
 }
-
-
-def is_single_day_calendar(t: dict) -> bool:
-    """True when a table chosen as calendar should be read one row per day (start == end, rows not merged).
-
-    Both conditions must hold: exactly one date column, and every other column is name-like
-    (text / category / unique — not a number, not another date, not a measure). At least one
-    name-like column is required so the calendar reader has a name.
-    """
-    dates = t.get("date_columns") or []
-    if len(dates) != 1:
-        return False
-    if t.get("number_columns") or t.get("measure_columns"):
-        return False
-    words = t.get("word_columns") or []
-    if not words:
-        return False
-    return True
 
 
 def calendar_name_value(value) -> str:
@@ -231,66 +69,6 @@ def inspect_calendar_rows(df: pd.DataFrame, name_col: str, start_col: str, end_c
         "empty_names": empty_names,
         "dropped_duplicates": dropped_duplicates,
     }
-
-def _int_between(s: pd.Series, lo: int, hi: int) -> bool:
-    v = s.dropna()
-    return bool(len(v)) and pd.api.types.is_numeric_dtype(s) and bool((v == v.round()).all()) and bool(v.between(lo, hi).all())
-
-
-def composite_dates(df: pd.DataFrame) -> list[dict]:
-    """Dates written over several columns, found by the values and by neighbouring columns, never by the names:
-    year + month (1..12), year + month name + day, or a yyyymmdd whole number. Returns
-    [{"name", "kind", "columns"}]; the name is the columns lowercased and joined with "+"."""
-    cols, out = list(df.columns), []
-    taken = set()
-    def name(cs):
-        return "+".join(re.sub(r"\W+", "_", str(c).strip().lower()) for c in cs)
-    for i, c in enumerate(cols):
-        s = df[c]
-        if pd.api.types.is_numeric_dtype(s) and _int_between(s, 1900, 2100) and s.nunique() >= 2 and i + 1 < len(cols):
-            m = df[cols[i + 1]]
-            if pd.api.types.is_object_dtype(m) or pd.api.types.is_string_dtype(m):
-                if m.dropna().astype(str).str.strip().str.lower().isin(MONTH_NAMES).all() and len(m.dropna()):
-                    day = next((cols[j] for j in range(i + 2, min(i + 4, len(cols))) if _int_between(df[cols[j]], 1, 31)
-                                and df[cols[j]].max() > 12), None)
-                    if day:
-                        trio = [c, cols[i + 1], day]
-                        out.append({"name": name(trio), "kind": "year_monthname_day", "columns": trio})
-                        taken |= set(trio)
-                        continue
-            elif _int_between(m, 1, 12) and m.nunique() >= 2:
-                nxt = cols[i + 2] if i + 2 < len(cols) else None
-                if nxt is not None and _int_between(df[nxt], 1, 31) and df[nxt].max() > 12:
-                    trio = [c, cols[i + 1], nxt]
-                    out.append({"name": name(trio), "kind": "year_month_day", "columns": trio})
-                    taken |= set(trio)
-                else:
-                    out.append({"name": name([c, cols[i + 1]]), "kind": "year_month", "columns": [c, cols[i + 1]]})
-                    taken |= {c, cols[i + 1]}
-    for c in cols:
-        s = df[c]
-        if c in taken or not pd.api.types.is_integer_dtype(s) or not _int_between(s, 19000101, 21001231):
-            continue
-        sample = s.dropna().astype("int64").astype(str).head(500)
-        if sample.str.len().eq(8).all() and pd.to_datetime(sample, format="%Y%m%d", errors="coerce").notna().all():
-            out.append({"name": name([c]), "kind": "yyyymmdd", "columns": [c]})
-            taken.add(c)
-    return out
-
-
-def _kind(s: pd.Series, n: int) -> str:
-    """Shape only: date, number, unique, category or text. Says nothing about what the column means."""
-    if pd.api.types.is_datetime64_any_dtype(s):
-        return "date"
-    sample = s.dropna().astype(str).head(200)
-    if len(sample) and not pd.api.types.is_numeric_dtype(s) and sample.str.match(ISO_DATE).all():
-        return "date"
-    if pd.api.types.is_numeric_dtype(s) and not pd.api.types.is_bool_dtype(s):
-        return "number"
-    nun = s.nunique(dropna=True)
-    if nun == n and n > 0:
-        return "unique"
-    return "category" if nun <= MAX_DIM_VALUES else "text"
 
 
 # Readable names for columns. These are names, not meanings: what a column *means* is still asked as a question
@@ -338,18 +116,31 @@ def readable(column):
     return {"zh": "".join(parts) or str(column), "en": en or str(column)}
 
 
-def profile(df: pd.DataFrame) -> list[dict]:
-    n = len(df)
-    out = []
+def _extreme(s: pd.Series, which: str):
+    """Smallest or largest filled value as plain JSON, or None when the column cannot be ordered (mixed types) or is empty."""
+    v = s.dropna()
+    if v.empty:
+        return None
+    try:
+        x = v.min() if which == "min" else v.max()
+    except TypeError:
+        return None
+    if hasattr(x, "item"):
+        x = x.item()
+    return x if isinstance(x, (int, float, str, bool)) else str(x)
+
+
+def profile(df: pd.DataFrame) -> dict:
+    """What can be counted about a table: rows, rows that are an exact copy of an earlier one, and for every column its
+    name, raw type, filled and empty cells, distinct values, smallest and largest value, and up to five sample values."""
+    cols = []
     for col in df.columns:
         s = df[col]
-        k = _kind(s, n)
-        item = {"column": col, "name": readable(col), "shape": k, "distinct": int(s.nunique(dropna=True)),
-                "nulls": int(s.isna().sum()), "filled": int(s.notna().sum()), "examples": [str(x) for x in s.dropna().unique()[:5]]}
-        if k == "number":
-            item["min"], item["max"] = float(s.min()), float(s.max())
-        out.append(item)
-    return out
+        cols.append({"name": col, "raw_dtype": str(s.dtype), "non_null_count": int(s.notna().sum()),
+                     "null_count": int(s.isna().sum()), "distinct_count": int(s.nunique(dropna=True)),
+                     "min": _extreme(s, "min"), "max": _extreme(s, "max"),
+                     "sample_values": [str(x) for x in s.dropna().unique()[:5]]})
+    return {"rows": int(len(df)), "duplicate_rows": int(df.duplicated().sum()), "columns": cols}
 
 
 def belongs_to_candidates(df: pd.DataFrame, cols: list[str]) -> list[dict]:
@@ -365,56 +156,23 @@ def belongs_to_candidates(df: pd.DataFrame, cols: list[str]) -> list[dict]:
     return out
 
 
-def questions(prof: list[dict], fds: list[dict], lang: str = "zh", quiet: list[dict] | None = None,
-              exclude: set | None = None, id_columns: set | None = None) -> list[dict]:
-    """`exclude`: columns that are not amounts to add up (parts of a composite date, identifiers): no role question,
-    and not offered as the number that matters most."""
-    exclude = exclude or set()
-    id_columns = id_columns or set()   # identifier-like whole numbers: asked about (suggested: not an amount), counted, never "the number that matters"
+def questions(prof: dict, fds: list[dict], lang: str = "zh", quiet: list[dict] | None = None) -> list[dict]:
+    """The questions a caller answers before confirm. Every column of the table is offered for each of them; none is
+    pre-selected or ordered by what it looks like. A measure is a column the caller answers role:<column> for."""
     zh = lang == "zh"
-    qs = []
-    dates = [p["column"] for p in prof if p["shape"] == "date"]
-    if dates:
-        qs.append({"id": "date_column", "ask": "按哪一列的日期统计？" if zh else "Which date column should the numbers be counted by?",
-                   "options": [{"value": c, "label": (next(x for x in prof if x["column"] == c).get("name") or {}).get(lang) or c}
-                               for c in dates]})
-    def nm(item, lg):
-        return (item.get("name") or {}).get(lg) or item["column"]
-
-    for p in prof:
-        if p["shape"] == "number" and p["column"] not in exclude:
-            empty = p["nulls"] / max(p["nulls"] + p.get("filled", 0), 1) if "filled" in p else None
-            note_zh = f"（有 {empty:.0%} 的格子是空的：空的不当 0 加，但这些单还在订单数里）" if empty else ""
-            note_en = f" ({empty:.0%} of the cells are empty: they are not added as 0, yet those orders still count in the order total)" if empty else ""
-            qs.append({"id": f"role:{p['column']}", "column": p["column"], **({"empty_share": empty} if empty else {}),
-                       "ask": (f"「{nm(p, 'zh')}」这一列是什么？例子：{', '.join(p['examples'][:3])}{note_zh}"
-                               + (ID_NEVER_ADDED["zh"] if p["column"] in id_columns else "") if zh else
-                               f"What is the column \"{nm(p, 'en')}\"? Examples: {', '.join(p['examples'][:3])}{note_en}"
-                               + (" " + ID_NEVER_ADDED["en"] if p["column"] in id_columns else "")),
-                       "options": [{"value": k, "label": v[lang]} for k, v in ROLES.items()],
-                       **({"suggested": "skip"} if p["column"] in id_columns else {})})
-    rows = max((p["distinct"] + p["nulls"] for p in prof), default=0)
-    ids = [p["column"] for p in prof if p["shape"] in ("unique", "text")
-           or (p["shape"] == "number" and (p["column"] in id_columns
-                                           or (p["distinct"] == rows and float(p.get("min", 0)).is_integer())))]
-    if ids:
-        qs.append({"id": "order_id", "ask": "哪一列是一笔订单（或一笔交易、一个订阅）的编号？" if zh else
-                   "Which column identifies one order (or one transaction, one subscription)?",
-                   "options": [{"value": c, "label": (next((x for x in prof if x["column"] == c), {}).get("name") or {}).get(lang) or c}
-                               for c in ids] + ["none"]})
-        qs.append({"id": "template", "ask": "这份数据按什么记？只影响叫法，不影响算法。" if zh else
-                   "What does each row record? This only changes the names, not the arithmetic.",
-                   "options": [{"value": "orders", "label": "订单（电商、零售、餐饮）" if zh else "Orders (e-commerce, retail, restaurants)"},
-                               {"value": "subscription", "label": "订阅或会员" if zh else "Subscriptions or memberships"}]})
-    nums = [p["column"] for p in prof if p["shape"] == "number" and p["column"] not in exclude | id_columns]
-    if nums:
-        qs.append({"id": "north_star", "ask": "这些数里，你最关心哪一个？" if zh else "Of these numbers, which matters most to you?",
-                   "options": nums})
-    cats = [p["column"] for p in prof if p["shape"] == "category" or (p["shape"] == "number" and p["distinct"] <= MAX_DIM_VALUES)]
-    if cats:
-        qs.append({"id": "dimensions", "multi": True,
-                   "ask": "哪些列可以用来切分看（渠道、地区、品类这类）？" if zh else "Which columns can the numbers be cut by (channel, region, category and the like)?",
-                   "options": cats})
+    cols = [c["name"] for c in prof["columns"]]
+    options = [{"value": c, "label": readable(c)[lang]} for c in cols]
+    qs = [{"id": "date_column", "ask": "按哪一列的日期统计？" if zh else "Which date column should the numbers be counted by?",
+           "options": options},
+          {"id": "order_id", "ask": "哪一列是一笔订单（或一笔交易、一个订阅）的编号？没有就选 none。" if zh else
+           "Which column identifies one order (or one transaction, one subscription)? none if there is not one.",
+           "options": [*options, "none"]},
+          {"id": "north_star", "ask": "你最关心哪一个数？答案是你在 role:<列名> 里选过的列。" if zh else
+           "Which number matters most to you? The answer is a column you gave a role:<column> answer for.",
+           "options": cols},
+          {"id": "dimensions", "multi": True,
+           "ask": "哪些列可以用来切分看（渠道、地区、品类这类）？" if zh else "Which columns can the numbers be cut by (channel, region, category and the like)?",
+           "options": cols}]
     for f in fds:
         qs.append({"id": f"belongs:{f['child']}>{f['parent']}",
                    "ask": (f"数据里每个「{f['child']}」只出现在一个「{f['parent']}」下面。它是不是属于那个「{f['parent']}」？" if zh else
@@ -471,12 +229,8 @@ def init(data_path, workspace, lang: str = "zh") -> dict:
     ws.mkdir(parents=True, exist_ok=True)
     df, spec = load_table(data_path)
     prof = profile(df)
-    cats = [p["column"] for p in prof if p["shape"] == "category" or (p["shape"] == "number" and p["distinct"] <= MAX_DIM_VALUES)]
-    fds = belongs_to_candidates(df, cats)
-    dates = [p["column"] for p in prof if p["shape"] == "date"]
-    quiet = quiet_weekdays(df, dates[0]) if len(dates) == 1 else []
     draft = {"data": str(data_path), "source": spec, "language": lang, "rows": len(df), "profile": prof,
-             "belongs_to": fds, "quiet_weekdays": quiet, "questions": questions(prof, fds, lang, quiet)}
+             "questions": questions(prof, [], lang)}
     (ws / "draft.json").write_text(json.dumps(draft, ensure_ascii=False, indent=1), encoding="utf-8")
     return draft
 
@@ -524,316 +278,16 @@ def _as_name(v):
     return {"zh": v, "en": v}
 
 
-def name_map(profile: list, answers: dict) -> dict:
-    """Readable name per column: the answer "name:<column>" if given, else the one read from the column name."""
-    out = {}
-    for it in profile:
-        given = answers.get(f"name:{it['column']}")
-        out[it["column"]] = _as_name(given) if given else it.get("name") or readable(it["column"])
-    return out
-
-
-def _ratio_grain_check(num_metric: str, den_metric: str, metrics: dict, measures: dict, grain: list | None, links: list | None) -> dict:
-    """Check whether the numerator and denominator of a ratio are on compatible grains.
-
-    Returns {"ok": bool, "reason_en": str, "reason_zh": str}.
-    - ok=True: same table, or denominator is from a parent table (upstream)
-    - ok=False with reason: denominator is from a downstream detail table, or grain cannot be determined
-    """
-    num_m = metrics.get(num_metric, {})
-    den_m = metrics.get(den_metric, {})
-    num_measure = num_m.get("measure")
-    den_measure = den_m.get("measure")
-    if not num_measure or not den_measure:
-        return {"ok": False, "reason_en": "grain cannot be determined", "reason_zh": "粒度无法判断"}
-
-    num_source = measures.get(num_measure, {}).get("source")
-    den_source = measures.get(den_measure, {}).get("source")
-    if not num_source or not den_source:
-        return {"ok": False, "reason_en": "grain cannot be determined", "reason_zh": "粒度无法判断"}
-
-    # Same table: grain is compatible
-    if num_source == den_source:
-        return {"ok": True, "reason_en": "", "reason_zh": ""}
-
-    # Different tables: need grain or links info to determine relationship
-    if grain is None and links is None:
-        return {"ok": False, "reason_en": "grain cannot be determined", "reason_zh": "粒度无法判断"}
-
-    grain = grain or []
-    for g in grain:
-        # numerator from child, denominator from parent: OK (parent is upstream)
-        if g["child"] == num_source and g["parent"] == den_source:
-            return {"ok": True, "reason_en": "", "reason_zh": ""}
-        # numerator from parent, denominator from child: NOT OK (child is downstream detail)
-        if g["child"] == den_source and g["parent"] == num_source:
-            return {"ok": False, "reason_en": "denominator is from a downstream detail table",
-                    "reason_zh": "分母来自下游明细表"}
-
-    links = links or []
-    for lk in links:
-        if lk.get("suggested") != "yes":
-            continue
-        # left_table points at right_table (right is parent/lookup)
-        # numerator from left (child), denominator from right (parent): OK
-        if lk["left_table"] == num_source and lk["right_table"] == den_source and lk.get("right_is_key"):
-            return {"ok": True, "reason_en": "", "reason_zh": ""}
-        # numerator from right (parent), denominator from left (child): NOT OK
-        if lk["left_table"] == den_source and lk["right_table"] == num_source and lk.get("right_is_key"):
-            return {"ok": False, "reason_en": "denominator is from a downstream detail table",
-                    "reason_zh": "分母来自下游明细表"}
-
-    return {"ok": False, "reason_en": "grain cannot be determined", "reason_zh": "粒度无法判断"}
-
-
 # --------------------------------------------------------------------------- conversion denominator (visits role)
 
-# Word stems only — never a specific business or exam column name.
-_VISIT_STEMS = (
-    "visit", "visits", "visitor", "visitors", "session", "sessions", "traffic", "uv", "pv",
-    "page_view", "pageviews", "page_views",
-    "访问", "访客", "流量", "会话", "浏览",
-)
-_CLICK_STEMS = (
-    "click", "clicks", "ad_click", "ad_clicks", "impression", "impressions", "reach",
-    "点击", "曝光", "展现", "触达",
-)
 
-
-def _column_name_tokens(name: str) -> set[str]:
-    """Lowercased tokens from a column id: snake/kebab pieces plus the whole lower name."""
-    raw = str(name or "")
-    lower = raw.lower()
-    parts = re.split(r"[^a-z0-9\u4e00-\u9fff]+", lower)
-    tokens = {p for p in parts if p}
-    tokens.add(lower)
-    # Join snake pieces so page_views matches the multi-word stem.
-    if "_" in lower:
-        tokens.add(lower.replace("_", ""))
-    return tokens
-
-
-def classify_visits_column_name(column: str) -> str:
-    """Classify a visits-role column name as visit / click / unclear from generic stems.
-
-    - visit: clear traffic/visits stems, and no click/impression stems
-    - click: clear mid-funnel click/impression stems, and no visit stems
-    - unclear: neither, or both mixed in one name
-    """
-    tokens = _column_name_tokens(column)
-    text = str(column or "").lower()
-
-    def _hit(stems: tuple[str, ...]) -> bool:
-        for stem in stems:
-            s = stem.lower()
-            if s in tokens:
-                return True
-            # Multi-char CJK or multi-word stems may sit inside the raw name.
-            if len(s) >= 2 and s in text:
-                return True
-        return False
-
-    has_visit = _hit(_VISIT_STEMS)
-    has_click = _hit(_CLICK_STEMS)
-    if has_visit and not has_click:
-        return "visit"
-    if has_click and not has_visit:
-        return "click"
-    return "unclear"
-
-
-def _spec_metric_id(sp: dict, conflict_cols: set[str]) -> str:
-    col = sp["column"]
-    return f"{sp['source']}__{col}" if col in conflict_cols else col
-
-
-def visits_column_total(sp: dict, frames: dict) -> float:
-    """Same-grain total for a visits-role column: count/distinct when counted, else sum.
-
-    When the column is an additive visits *measure* (daily/monthly totals) but `count` was
-    attached because the values looked identifier-like, prefer the sum for magnitude checks —
-    counting distinct visit-totals is not the traffic total.
-    """
-    df = frames.get(sp["source"])
-    if df is None or len(df) == 0:
-        return 0.0
-    col = sp["column"]
-    if sp.get("count"):
-        by = sp["count"].get("column")
-        # Additive visits measure tagged with count-of-itself: use sum (traffic total).
-        if not (by == col and sp.get("additivity") == "additive"):
-            if by and by in df.columns:
-                return float(df[by].nunique(dropna=True))
-            return float(len(df))
-    if col in df.columns and pd.api.types.is_numeric_dtype(df[col]):
-        return float(pd.to_numeric(df[col], errors="coerce").fillna(0).sum())
-    return 0.0
-
-
-def numerator_order_total(id_spec: dict, frames: dict) -> float:
-    """Order/row count used as the conversion numerator at the same grain."""
-    df = frames.get(id_spec["source"])
-    if df is None:
-        return 0.0
-    if id_spec.get("rows_only") or not id_spec.get("column"):
-        return float(len(df))
-    col = id_spec["column"]
-    if col not in df.columns:
-        return float(len(df))
-    return float(df[col].nunique(dropna=True))
-
-
-def conversion_denominator_question(candidates: list[dict], lang: str, *, reason: str) -> dict:
-    """Multiple-choice question listing each visits candidate (name, table, total) plus none."""
-    lines_zh, lines_en = [], []
-    options = []
-    for c in candidates:
-        mid, col, src, total, kind = c["metric_id"], c["column"], c["source"], c["total"], c["kind"]
-        kind_zh = {"visit": "明确访问/流量", "click": "点击/曝光等中间环节", "unclear": "语义不明"}.get(kind, kind)
-        kind_en = {"visit": "clear visits/traffic", "click": "click/impression mid-funnel",
-                   "unclear": "unclear meaning"}.get(kind, kind)
-        lines_zh.append(f"「{mid}」（列 {col}，表 {src}，同粒度总量 {total:g}，{kind_zh}）")
-        lines_en.append(f"'{mid}' (column {col}, table {src}, same-grain total {total:g}, {kind_en})")
-        options.append({
-            "value": mid,
-            "label": {"en": f"{mid} — {kind_en}; total {total:g}",
-                      "zh": f"{mid} — {kind_zh}；总量 {total:g}"},
-        })
-    options.append({
-        "value": "none",
-        "label": {"en": "Do not build conversion rate", "zh": "暂不建转化率"},
-    })
-    if reason == "clicks_only":
-        ask_zh = ("当前标成访问量的列都是点击/曝光等中间环节，缺少明确的访问/流量分母。"
-                  "转化率 = 订单数 ÷ 分母。请选择用作分母的列，或选「暂不建转化率」。候选："
-                  + "；".join(lines_zh))
-        ask_en = ("Only click/impression mid-funnel columns are marked as visits; there is no clear "
-                  "traffic/visits denominator. Conversion rate = orders ÷ denominator. Pick one candidate "
-                  "column as the denominator, or choose 'Do not build conversion rate'. Candidates: "
-                  + "; ".join(lines_en))
-    elif reason == "magnitude":
-        ask_zh = ("同粒度总量汇总下，候选分母总量小于订单数，不宜静默选用。转化率 = 订单数 ÷ 分母。"
-                  "请选择分母列，或选「暂不建转化率」。候选：" + "；".join(lines_zh))
-        ask_en = ("At the same-grain total, a candidate denominator's total is smaller than the order "
-                  "count, so it must not be chosen silently. Conversion rate = orders ÷ denominator. "
-                  "Pick a denominator column, or 'Do not build conversion rate'. Candidates: "
-                  + "; ".join(lines_en))
-    else:
-        ask_zh = ("有多列访问量候选（或多个语义不明列），转化率分母不能静默取第一个。"
-                  "转化率 = 订单数 ÷ 分母。请选择分母列，或选「暂不建转化率」。候选："
-                  + "；".join(lines_zh))
-        ask_en = ("Several visits candidates (or unclear ones) are marked; the conversion denominator "
-                  "must not silently take the first. Conversion rate = orders ÷ denominator. Pick a "
-                  "denominator column, or 'Do not build conversion rate'. Candidates: "
-                  + "; ".join(lines_en))
-    ask = ask_zh if lang == "zh" else ask_en
-    # Keep the other language visible so zh/en copy stay paired in draft.json.
-    return {
-        "id": "conversion_denominator",
-        "ask": ask,
-        "ask_zh": ask_zh,
-        "ask_en": ask_en,
-        "options": options,
-        "reason": reason,
-    }
-
-
-def resolve_conversion_denominator(visit_specs: list, id_spec: dict | None, frames: dict,
-                                   answer: str | None = None, lang: str = "en",
-                                   all_specs: list | None = None) -> dict:
-    """Decide the conversion visits denominator, or return a question to ask.
-
-    Returns one of:
-      {"action": "use", "metric_id": str}
-      {"action": "skip"}
-      {"action": "ask", "question": dict, "message": str}
-    Only runs when there is a conversion numerator (id_spec) and at least one visits-role column.
-    Never reads an old model.yaml — only the current answer and the current specs/frames.
-    all_specs: full metric specs (same as build_metrics) so conflicted names get source__col ids.
-    """
-    if not id_spec or not visit_specs:
-        return {"action": "noop"}
-    conflict_cols = _metric_conflict_cols(all_specs if all_specs is not None else visit_specs)
-
-    candidates = []
-    for sp in visit_specs:
-        mid = _spec_metric_id(sp, conflict_cols)
-        kind = classify_visits_column_name(sp["column"])
-        total = visits_column_total(sp, frames)
-        candidates.append({
-            "metric_id": mid, "column": sp["column"], "source": sp["source"],
-            "kind": kind, "total": total, "spec": sp,
-        })
-    by_id = {c["metric_id"]: c for c in candidates}
-    num_total = numerator_order_total(id_spec, frames)
-
-    if answer is not None:
-        if isinstance(answer, str):
-            if answer == "none":
-                return {"action": "skip"}
-            if answer in by_id:
-                return {"action": "use", "metric_id": answer}
-        # Unknown or non-string answer → ask again with the same candidates.
-        q = conversion_denominator_question(candidates, lang, reason="ambiguous")
-        msg = ("请回答 conversion_denominator（选一列作转化率分母，或 none 暂不建转化率），再运行 confirm。"
-               if lang == "zh" else
-               "Answer conversion_denominator (pick a denominator column, or none to skip conversion), "
-               "then run confirm again.")
-        return {"action": "ask", "question": q, "message": msg}
-
-    visits = [c for c in candidates if c["kind"] == "visit"]
-    clicks = [c for c in candidates if c["kind"] == "click"]
-    unclear = [c for c in candidates if c["kind"] == "unclear"]
-
-    def _ask(reason: str) -> dict:
-        q = conversion_denominator_question(candidates, lang, reason=reason)
-        if reason == "clicks_only":
-            msg = ("当前只有点击/曝光等中间环节列标成访问量，缺少明确访问分母。"
-                   "请回答 conversion_denominator，再运行 confirm。问题已写进 draft.json。"
-                   if lang == "zh" else
-                   "Only click/impression mid-funnel columns are marked as visits; there is no clear "
-                   "traffic denominator. Answer conversion_denominator, then run confirm again. "
-                   "The question is saved in draft.json.")
-        elif reason == "magnitude":
-            msg = ("同粒度总量下候选分母小于订单数，不能静默选用。请回答 conversion_denominator，再运行 confirm。"
-                   "问题已写进 draft.json。"
-                   if lang == "zh" else
-                   "A candidate denominator's same-grain total is below the order count, so it cannot "
-                   "be chosen silently. Answer conversion_denominator, then run confirm again. "
-                   "The question is saved in draft.json.")
-        else:
-            msg = ("转化率分母有歧义，不能静默取第一个。请回答 conversion_denominator，再运行 confirm。"
-                   "问题已写进 draft.json。"
-                   if lang == "zh" else
-                   "The conversion denominator is ambiguous and must not silently take the first column. "
-                   "Answer conversion_denominator, then run confirm again. The question is saved in draft.json.")
-        return {"action": "ask", "question": q, "message": msg}
-
-    # (c) only click/mid-funnel columns — never auto-build conversion from them.
-    if visits == [] and unclear == [] and clicks:
-        return _ask("clicks_only")
-
-    # (b) multiple clear visits, any unclear, or mixed unclear with others → ask.
-    if len(visits) > 1 or unclear:
-        return _ask("ambiguous")
-
-    # (a) exactly one clear visit; remaining candidates (if any) are all clicks.
-    if len(visits) == 1 and all(c["kind"] == "click" for c in candidates if c is not visits[0]):
-        chosen = visits[0]
-        # Magnitude only at the same-grain TOTAL — a single-day dip must not force an ask.
-        if chosen["total"] < num_total:
-            return _ask("magnitude")
-        return {"action": "use", "metric_id": chosen["metric_id"]}
-
-    # No clear visit and some unclear already handled; fallback ask.
-    return _ask("ambiguous")
-
-
-def apply_follow_up_question(draft_dict: dict, question: dict) -> dict:
-    """Replace-or-append a follow-up question on draft.json content (in memory)."""
-    qid = question["id"]
-    draft_dict["questions"] = [x for x in draft_dict.get("questions", []) if x.get("id") != qid] + [question]
-    return draft_dict
+def name_map(columns, answers: dict) -> dict:
+    """Readable name per column: the answer "name:<column>" if given, else the one read from the column name."""
+    out = {}
+    for c in columns:
+        given = answers.get(f"name:{c}")
+        out[c] = _as_name(given) if given else readable(c)
+    return out
 
 
 def _metric_conflict_cols(specs: list) -> set[str]:
@@ -852,37 +306,26 @@ def _conflict_metric_label(col: str, source: str, names: dict | None):
     return {"en": f"{base['en']} ({source})", "zh": f"{base['zh']}（{source}）"}
 
 
-def build_metrics(specs: list, id_spec: dict | None, template: str, said: dict, names: dict | None = None,
-                  per_unit: dict | None = None, grain: list | None = None, links: list | None = None,
-                  records_as_visits: bool = False, conflicts_out: list | None = None,
-                  main_source: str | None = None,
-                  conversion_denominator: str | None = None,
-                  skip_conversion: bool = False):
-    """Measures, metrics and identities from the columns whose meaning the user confirmed.
+def build_metrics(specs: list, id_spec: dict | None, said: dict, names: dict | None = None,
+                  conflicts_out: list | None = None, main_source: str | None = None):
+    """Measures and metrics from the columns the caller named, exactly as named. Returns (measures, metrics).
 
-    specs: [{column, role, source, date, dimensions[, columns]}]; id_spec: the order-id column, if any.
-    The template only names formulas (arithmetic); which columns fill them comes from the user's roles.
+    specs: [{column, source, date, dimensions[, role, unit, label, agg, count, columns]}]. role and unit are kept as written
+    when given and left out when not; nothing is read off them. agg is the aggregation word the caller gave (sum when none);
+    count, when given, counts distinct values of count['column'] (or the rows when it is None) instead of adding up.
+    id_spec: the column that identifies one order, if any: it becomes one distinct count, id_count.
+    No ratio, identity or formula is added: a ratio is a metric the caller writes.
 
-    grain: list of {child, parent, ...} relationships from intake, used to check ratio grain compatibility.
-    links: list of link dictionaries from intake, used to infer table relationships when grain is not available.
-    records_as_visits: True when 'records' is used in place of 'visits' as denominator for conversion rate.
-    main_source: the confirmed main table name from intake (never inferred from spec order). When missing,
-      conflicted roles are not preferred for by_role / formulas.
-    conflicts_out: when given, cleared and filled with one dict per conflicted column name:
-      {column, entries: [{source, metric_id, label}, ...], main_source} — never silently overwrite.
-    conversion_denominator: when set, force by_role['visits'] to this metric_id for the conversion formula.
-    skip_conversion: when True, do not put visits into by_role (no conversion formula), but keep visit metrics.
+    conflicts_out: when given, cleared and filled with one dict per column name chosen on more than one source:
+      {column, entries: [{source, metric_id, label}, ...], main_source} — both are kept, never one over the other.
     """
-    measures, metrics, identities, by_role = {}, {}, [], {}
+    measures, metrics = {}, {}
     nm = lambda c: (names or {}).get(c) or _as_name(c)  # noqa: E731
     conflict_cols = _metric_conflict_cols(specs)
     conflict_entries: dict[str, list] = {c: [] for c in conflict_cols}
     for sp in specs:
-        if sp["role"] == "skip":
-            continue
         col = sp["column"]
         source = sp["source"]
-        # Same column name on two confirmed metric tables → keep both, id carries the table name.
         if col in conflict_cols:
             metric_id = f"{source}__{col}"
             measure_key = f"m_{metric_id}"
@@ -891,136 +334,39 @@ def build_metrics(specs: list, id_spec: dict | None, template: str, said: dict, 
             metric_id = col
             measure_key = f"m_{col}"
             label = sp.get("label") or nm(col)
-        m = {"label": nm(col), "source": source, "agg": "sum", "column": col, "date": sp["date"],
+        m = {"label": nm(col), "source": source, "agg": sp.get("agg") or "sum", "column": col, "date": sp["date"],
              "dimensions": list(sp["dimensions"])}
         if sp.get("count"):
-            # counted, never summed: distinct values of the key, or the rows when nothing identifies one
             by = sp["count"].get("column")
             m = {**{k: v for k, v in m.items() if k != "column"}, "agg": "count_distinct" if by else "count",
                  **({"column": by, "additive_over": list(sp["dimensions"])} if by else {})}
         if sp.get("columns"):
             m["columns"] = dict(sp["columns"])
-        if sp.get("additivity"):
-            m["additivity"] = sp["additivity"]
-        if sp.get("additivity_basis"):
-            m["additivity_basis"] = sp["additivity_basis"]
         measures[measure_key] = m
-        metrics[metric_id] = {"label": label, "measure": measure_key,
-                              "unit": "count" if sp["role"] in ("quantity", "visits", "records") else "currency",
-                              "role": sp["role"], "source": said, "status": "confirmed"}
-        role = sp["role"]
-        if role == "visits" and skip_conversion:
-            # Keep the metric; do not fill by_role['visits'] (no conversion formula).
-            if col in conflict_cols:
-                conflict_entries[col].append({"source": source, "metric_id": metric_id, "label": label})
-            continue
-        if role == "visits" and conversion_denominator is not None:
-            if metric_id == conversion_denominator:
-                by_role["visits"] = metric_id
-            if col in conflict_cols:
-                conflict_entries[col].append({"source": source, "metric_id": metric_id, "label": label})
-            continue
+        metric = {"label": label, "measure": measure_key, "source": said, "status": "confirmed"}
+        if sp.get("role") is not None:
+            metric["role"] = sp["role"]
+        if sp.get("unit") is not None:
+            metric["unit"] = sp["unit"]
+        metrics[metric_id] = metric
         if col in conflict_cols:
-            # Prefer the confirmed main table explicitly — never "whoever was written first".
-            if main_source and source == main_source:
-                by_role[role] = metric_id
-            elif main_source:
-                by_role.setdefault(role, metric_id)
-            # no main_source: leave by_role unset for this conflicted role (no silent preference)
             conflict_entries[col].append({"source": source, "metric_id": metric_id, "label": label})
-        else:
-            by_role.setdefault(role, metric_id)
     if conflicts_out is not None:
         conflicts_out.clear()
         for col, entries in conflict_entries.items():
             if len({e["source"] for e in entries}) > 1:
                 conflicts_out.append({"column": col, "entries": entries, "main_source": main_source})
-    if not skip_conversion and "visits" not in by_role and "records" in by_role:
-        by_role["visits"] = by_role["records"]    # conversion = orders / (the records counted), when no column was called visits
-    tpl = yaml.safe_load((TEMPLATES / f"{template}.yaml").read_text(encoding="utf-8"))
-    tnames = dict(tpl["names"])
-    rows_only = bool(id_spec and id_spec.get("rows_only"))
-    if rows_only:
-        # no column identifies a record: what can be counted is rows, and what a row is stays for the user to say
-        tnames["id_count"] = {"en": "Rows", "zh": "行数"}
-        tnames["per_id"] = {"en": "Amount per row", "zh": "每行金额"}
     if id_spec:
         d = list(id_spec["dimensions"])
+        rows_only = bool(id_spec.get("rows_only"))
         measures["m_count"] = ({"source": id_spec["source"], "agg": "count", "date": id_spec["date"], "dimensions": d}
                                if rows_only else
                                {"source": id_spec["source"], "agg": "count_distinct", "column": id_spec["column"],
                                 "date": id_spec["date"], "dimensions": d, "additive_over": d})
-        amount_col = next((s["column"] for s in specs if s.get("role") == "amount"), None)
-        if amount_col:
-            # a blank amount means the order has no amount: it is not an order of value, so it leaves the order total
-            # that the average is taken over (amount / orders with an amount)
-            measures["m_count"]["where_filled"] = amount_col
-        metrics["id_count"] = {"label": tnames["id_count"], "measure": "m_count", "unit": "count", "source": said, "status": "confirmed"}
-        by_role["id_column"] = "id_count"
-    for f in tpl["formulas"]:
-        if not all(n in by_role for n in f["needs"]):
-            continue
-        resolve = lambda x: by_role.get(x, x)  # noqa: E731
-        num, den = (resolve(x) for x in f["ratio"])
-
-        # Row-count stand-in takes precedence over the grain check when intake says so.
-        is_records_as_visits = (
-            records_as_visits
-            and "visits" in f["needs"]
-            and by_role.get("visits") == by_role.get("records")
-        )
-        if is_records_as_visits:
-            ratio_status = "proposed"
-            ratio_reason = {"en": "denominator uses row count in place of visits", "zh": "分母用行数顶替访问数"}
-        else:
-            grain_check = _ratio_grain_check(num, den, metrics, measures, grain, links)
-            if grain_check["ok"]:
-                ratio_status = "proposed"
-                ratio_reason = {"en": "not yet confirmed by user", "zh": "尚未经人确认"}
-            else:
-                ratio_status = "proposed"
-                ratio_reason = {"en": grain_check["reason_en"], "zh": grain_check["reason_zh"]}
-
-        ratio_metric = {"label": tnames[f["metric"]], "kind": "ratio", "numerator": num, "denominator": den,
-                        "unit": f.get("unit", "currency"),
-                        "source": {"kind": "formula", "ref": f"templates/formulas/{tpl['id']}.yaml"},
-                        "status": ratio_status, "status_reason": ratio_reason}
-        metrics[f["metric"]] = ratio_metric
-        identities.append({"id": f"{resolve(f['identity']['left'])}_by_{f['metric']}", "left": resolve(f["identity"]["left"]),
-                           "factors": [resolve(x) for x in f["identity"]["factors"]], "operator": "multiply",
-                           "source": {"kind": "formula"}, "status": ratio_status, "status_reason": ratio_reason})
-    if rows_only:
-        for col in [c for c, mt in list(metrics.items()) if mt.get("role") == "quantity"]:
-            name = f"{col}_per_id"
-            lab = nm(col)
-            lab = {"en": f"({lab['en']})" if " + " in lab["en"] or " × " in lab["en"] else lab["en"],
-                   "zh": f"（{lab['zh']}）" if "＋" in lab["zh"] or "×" in lab["zh"] else lab["zh"]}
-            # Check grain for rows_only ratios
-            grain_check = _ratio_grain_check(col, "id_count", metrics, measures, grain, links)
-            if grain_check["ok"]:
-                ratio_reason = {"en": "not yet confirmed by user", "zh": "尚未经人确认"}
-            else:
-                ratio_reason = {"en": grain_check["reason_en"], "zh": grain_check["reason_zh"]}
-            metrics[name] = {"label": {"en": f"{lab['en']} per row", "zh": f"每行{lab['zh']}"}, "kind": "ratio",
-                             "numerator": col, "denominator": "id_count", "unit": "count",
-                             "source": {"kind": "formula"}, "status": "proposed", "status_reason": ratio_reason}
-            identities.append({"id": f"{col}_by_{name}", "left": col, "factors": ["id_count", name], "operator": "multiply",
-                               "source": {"kind": "formula"}, "status": "proposed", "status_reason": ratio_reason})
-    if per_unit and per_unit["amount"] in metrics and per_unit["quantity"] in metrics:
-        # a weighted average price (an average rate per night): amount / quantity, never the average of the rates
-        # Check grain for per_unit ratio
-        grain_check = _ratio_grain_check(per_unit["amount"], per_unit["quantity"], metrics, measures, grain, links)
-        if grain_check["ok"]:
-            ratio_reason = {"en": "not yet confirmed by user", "zh": "尚未经人确认"}
-        else:
-            ratio_reason = {"en": grain_check["reason_en"], "zh": grain_check["reason_zh"]}
-        metrics["per_unit"] = {"label": {"en": "Average price per unit", "zh": "平均单价"}, "kind": "ratio",
-                               "numerator": per_unit["amount"], "denominator": per_unit["quantity"], "unit": "currency",
-                               "source": {"kind": "formula"}, "status": "proposed", "status_reason": ratio_reason}
-        identities.append({"id": f"{per_unit['amount']}_by_per_unit", "left": per_unit["amount"],
-                           "factors": [per_unit["quantity"], "per_unit"], "operator": "multiply",
-                           "source": {"kind": "formula"}, "status": "proposed", "status_reason": ratio_reason})
-    return measures, metrics, identities, by_role
+        label = {"en": "Rows", "zh": "行数"} if rows_only else \
+            {"en": f"Distinct {nm(id_spec['column'])['en']}", "zh": f"不重复的{nm(id_spec['column'])['zh']}"}
+        metrics["id_count"] = {"label": label, "measure": "m_count", "unit": "count", "source": said, "status": "confirmed"}
+    return measures, metrics
 
 
 class _NoAliasDumper(yaml.SafeDumper):
@@ -1041,70 +387,46 @@ def _additive_dims(df, id_col, dims):
 
 
 def confirm(workspace, answers: dict, today: dt.date | None = None) -> dict:
-    """Turn the user's answers into project.yaml, model.yaml, rules.yaml and world.yaml."""
+    """Turn the caller's answers into project.yaml, model.yaml, rules.yaml and world.yaml. Only a missing date_column
+    stops it, and the message names it. A column becomes a measure when it has a role:<column> answer."""
     ws = Path(workspace)
     draft = json.loads((ws / "draft.json").read_text(encoding="utf-8"))
     lang = draft["language"]
     today = (today or dt.date.today()).isoformat()
     said = {"kind": "user", "date": today}
     df, _ = load_table(Path(draft["data"]))
-    date_cols = [p["column"] for p in draft["profile"] if p["shape"] == "date"]
-    date_col = answers.get("date_column") or (date_cols[0] if len(date_cols) == 1 else None)
+    date_col = answers.get("date_column")
     if not date_col:
-        raise ValueError("answer 'date_column' first: there is no single date column")
+        raise ValueError("missing answer: date_column")
+    for col in [date_col, *[k[5:] for k in answers if k.startswith("role:")]]:
+        if col not in df.columns:
+            raise ValueError(f"'{col}' was answered, but the table has no column of that name")
     dims = [d for d in answers.get("dimensions", [])]
     id_col = answers.get("order_id") if answers.get("order_id") not in (None, "none") else None
-    roles = {q["column"]: answers.get(q["id"]) for q in draft["questions"] if q["id"].startswith("role:")}
-    missing = [c for c, r in roles.items() if r is None]
-    if missing:
-        raise ValueError(f"answer what these columns are first: {', '.join(missing)}")
+    roles = {k[5:]: v for k, v in answers.items() if k.startswith("role:") and v is not None}
 
     source = {**draft["source"], "path": draft["data"], "date_columns": [date_col]}
     if id_col and df[id_col].notna().all() and df[id_col].is_unique:
         # the user named the column as the order id, and the data confirms one row per value: a key to check
         source["key"] = id_col
     project = {"name": Path(draft["data"]).stem, "language": lang, "sources": {"data": source}}
-    q = closed_block(answers, draft.get("quiet_weekdays", []), said, today)
+    quiet = quiet_weekdays(df, date_col) if answers.get("closed_weekdays") else []
+    q = closed_block(answers, quiet, said, today)
     if q:
         project["quality"] = q
-    _dump(ws / "project.yaml", project)
 
-    specs = [with_count({"column": col, "role": role, "source": "data", "date": date_col, "dimensions": dims}, df, source.get("key"))
+    specs = [{"column": col, "role": role, "source": "data", "date": date_col, "dimensions": dims,
+              **({"unit": answers[f"unit:{col}"]} if answers.get(f"unit:{col}") is not None else {})}
              for col, role in roles.items()]
     id_spec = None
     if id_col:
-        add = _additive_dims(df, id_col, dims)
-        id_spec = {"column": id_col, "source": "data", "date": date_col, "dimensions": add}
-    names = name_map(draft["profile"], answers)
+        id_spec = {"column": id_col, "source": "data", "date": date_col, "dimensions": _additive_dims(df, id_col, dims)}
+    names = name_map(df.columns, answers)
     project["columns"] = {c: n for c, n in names.items()}
     _dump(ws / "project.yaml", project)
-    has_visits_role = any(sp.get("role") == "visits" for sp in specs)
-    has_records_role = any(sp.get("role") == "records" for sp in specs)
-    records_as_visits = not has_visits_role and has_records_role
-    visit_specs = [sp for sp in specs if sp.get("role") == "visits"]
-    skip_conversion = False
-    conversion_denominator = None
-    if id_spec and visit_specs:
-        decision = resolve_conversion_denominator(
-            visit_specs, id_spec, {"data": df},
-            answer=answers.get("conversion_denominator"), lang=lang, all_specs=specs)
-        if decision["action"] == "ask":
-            apply_follow_up_question(draft, decision["question"])
-            (ws / "draft.json").write_text(json.dumps(draft, ensure_ascii=False, indent=1, default=str),
-                                           encoding="utf-8")
-            # Lazy import: intake imports draft at module load; NeedsAnswers lives on intake for the CLI.
-            from .intake import NeedsAnswers
-            raise NeedsAnswers(decision["message"], ["conversion_denominator"], [decision["question"]])
-        if decision["action"] == "skip":
-            skip_conversion = True
-        elif decision["action"] == "use":
-            conversion_denominator = decision["metric_id"]
-    measures, metrics, identities, by_role = build_metrics(
-        specs, id_spec, answers.get("template", "orders"), said, names,
-        records_as_visits=records_as_visits,
-        conversion_denominator=conversion_denominator, skip_conversion=skip_conversion)
-    north = answers.get("north_star") if answers.get("north_star") in metrics else by_role.get("amount") or next(iter(metrics), None)
-    model = {"north_star": north, "measures": measures, "metrics": metrics, "identities": identities,
+    measures, metrics = build_metrics(specs, id_spec, said, names)
+    north = answers.get("north_star") if answers.get("north_star") in metrics else next(iter(metrics), None)
+    model = {"north_star": north, "measures": measures, "metrics": metrics, "identities": [],
              "dimensions": {d: {"label": names.get(d) or _as_name(d), "column": d} for d in dims},
              "priorities": proposed_priorities(measures, metrics, dims, said),
              "comparisons": []}
@@ -1118,30 +440,22 @@ def confirm(workspace, answers: dict, today: dt.date | None = None) -> dict:
 
     entities, relations = [], []
     for d in dims:
-        vals = df[d].dropna().unique()
-        if len(vals) > MAX_DIM_VALUES:
-            continue
-        for v in sorted(map(str, vals)):
+        for v in sorted(map(str, df[d].dropna().unique())):
             entities.append({"id": f"{d}:{v}", "type": d, "dimension": d, "key": v, "label": v,
                              "source": {"kind": "data"}, "status": "confirmed"})
     ids = {e["id"] for e in entities}
-    from .workspace import ACCEPT_ALL_CONFIRMS
-    via_map = answers.get("_via") or {}
-    for f in draft["belongs_to"]:
-        qid = f"belongs:{f['child']}>{f['parent']}"
-        if answers.get(qid) != "yes" or f["child"] not in dims or f["parent"] not in dims:
+    for f in belongs_to_candidates(df, dims):
+        if answers.get(f"belongs:{f['child']}>{f['parent']}") != "yes":
             continue
-        bulk = via_map.get(qid) == "bulk_accept" and not ACCEPT_ALL_CONFIRMS
-        rel_status = "proposed" if bulk else "confirmed"
-        rel_note = "accepted in bulk" if bulk else "confirmed by the user"
         for c, p in df[[f["child"], f["parent"]]].dropna().drop_duplicates().itertuples(index=False):
             a, b = f"{f['child']}:{c}", f"{f['parent']}:{p}"
             if a in ids and b in ids:
                 relations.append({"id": f"rel:{a}>{b}", "subject": a, "predicate": "belongs_to", "object": b,
-                                  "source": {"kind": "data", "note": rel_note}, "status": rel_status})
+                                  "source": {"kind": "data", "note": "confirmed by the user"}, "status": "confirmed"})
     _dump(ws / "world.yaml", {"entities": entities, "relations": relations, "mechanisms": [], "events": [], "actions": []})
     from . import explore
-    return {"north_star": north, "metrics": list(metrics), "dimensions": dims, "first_run": first_run(ws, north),
+    return {"north_star": north, "metrics": list(metrics), "dimensions": dims,
+            "first_run": first_run(ws, north) if north else None,
             "next": explore.next_after_intake_confirm(lang)}
 
 
