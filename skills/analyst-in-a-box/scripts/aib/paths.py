@@ -13,11 +13,12 @@ A path is steps joined as in these examples (dot and bracket forms can be mixed 
     a.k[usd]                 the key "k[usd]": a path that does not parse is read as the older plain form, split on dots,
                              each part taken as a key text (or a list index when it is digits)
 
-If a record holds both a list "b" and a literal key "b[0]", the path b[0] reads item 0 of the list: the list wins. The
-literal key is reached by quoting it, ["b[0]"]. When there is no list b, b[0] still finds the literal key (older plain form).
+If a record holds both a list "b" (or a mapping "b" with the key "0" or 0) and a literal key "b[0]", the path b[0]
+reads item 0 of b: b wins. The literal key is reached by quoting it, ["b[0]"]. When b has no item 0, b[0] still finds
+the literal key (older plain form).
 
-Every path the older plain dot form could find is still found. Apart from the one rule written above (a list wins over
-a same-named literal bracket key), nothing here picks, repairs or guesses: a path that is malformed or does not exist in
+Every path the older plain dot form could find is still found. Apart from the one rule written above (a same-named list,
+or mapping with the key "0", wins over a literal bracket key), nothing here picks, repairs or guesses: a path that is malformed or does not exist in
 the record is reported as such.
 
 Interface (parse, resolve, MISSING, PathError, is_missing are stable; lookup, parse_steps and Step were added later):
