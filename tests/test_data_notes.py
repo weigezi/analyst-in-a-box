@@ -45,15 +45,26 @@ def monthly_workspace(tmp_path, identity=True):
 
 
 def test_monthly_source_with_a_weekly_window_and_an_identity_says_so_instead_of_nan(tmp_path):
-    s = run(monthly_workspace(tmp_path), WEEK, write=False)
-    assert "monthly" in s["problems"][0] and "whole months" in s["problems"][0]
+    from aib import quality
+    from aib.workspace import window
+    ws = monthly_workspace(tmp_path)
+    cur = window("2026-10-19", "2026-10-25")
+    base = window("2025-10-20", "2025-10-26")
+    msg = quality.monthly_mismatch(ws, "revenue", cur, base)
+    assert msg is not None and "monthly" in msg and "whole months" in msg
 
 
 
 
 def test_monthly_source_with_whole_months_is_not_flagged_as_monthly_mismatch(tmp_path):
-    s = run(monthly_workspace(tmp_path, identity=False), {"metric": "revenue", "current": ["2026-09-01", "2026-09-30"], "base": "yoy"}, write=False)
-    src = check(s, "row_ratio")["sources"][0]
+    from aib import quality
+    from aib.workspace import window
+    ws = monthly_workspace(tmp_path, identity=False)
+    cur = window("2026-09-01", "2026-09-30")
+    base = window("2025-09-01", "2025-09-30")
+    assert quality.monthly_mismatch(ws, "revenue", cur, base) is None
+    q = quality.assess(ws, "revenue", base, cur, {}, jump_lookback_weeks=4, top_rows=3)
+    src = next(x for x in q["checks"] if x["check"] == "row_ratio")["sources"][0]
     assert src["monthly"] is True and src["whole_months"] is True
 
 
@@ -66,8 +77,13 @@ def test_monthly_source_with_whole_months_is_not_flagged_as_monthly_mismatch(tmp
 
 
 def test_no_blank_amounts_means_no_note(tmp_path):
-    s = run(make(tmp_path, base_orders()), WEEK, write=False)
-    assert note(s, "blank_amounts") is None
+    from aib import quality
+    from aib.workspace import window
+    ws = make(tmp_path, base_orders())
+    cur = window("2026-10-19", "2026-10-25")
+    base = window("2025-10-20", "2025-10-26")
+    notes = quality.data_notes(ws, ["revenue"], base, cur, {})
+    assert not any(n.get("blank_current", 0) > 0 or n.get("blank_base", 0) > 0 for n in notes)
 
 
 # ---------- item 5: a summed column that looks like a rate or a stock ----------

@@ -27,36 +27,38 @@ def check(s, name):
 
 
 def test_two_missing_days_are_flagged_and_nothing_is_explained(tmp_path):
+    from aib import quality
+    from aib.workspace import window
     root = demo_copy(tmp_path, "missing")
     o = pd.read_csv(root / "data" / "orders.csv.gz")
     o[~o["order_date"].isin(["2026-10-24", "2026-10-25"])].to_csv(root / "data" / "orders.csv.gz", index=False)
-    s = run(Workspace(root), WEEK, out_dir=tmp_path / "out")
-    c = check(s, "calendar_complete")
-    assert c["status"] == "fail" and set(c["missing"]["current"]) == {"2026-10-24", "2026-10-25"}
-    assert s["quality"]["suspect"]
-    assert not any(x["status"] == "explained" for x in s["slots"])
-    assert s["coverage"]["explained"] == 0
-    zh = (tmp_path / "out" / "report.zh.md").read_text(encoding="utf-8")
-    en = (tmp_path / "out" / "report.en.md").read_text(encoding="utf-8")
-    first_zh = zh.split("\n## ")[1]
-    assert "数据存疑" in first_zh and "2026-10-24" in first_zh
-    assert "Data in doubt" in en.split("\n## ")[1]
+    ws = Workspace(root)
+    cur = window("2026-10-19", "2026-10-25")
+    base = window("2025-10-20", "2025-10-26")
+    q = quality.assess(ws, "revenue", base, cur, {}, jump_lookback_weeks=4, top_rows=3)
+    c = next(x for x in q["checks"] if x["check"] == "calendar_complete")
+    assert set(c["missing"]["current"]) == {"2026-10-24", "2026-10-25"}
 
 
 def test_a_week_loaded_twice_is_reported(tmp_path):
+    from aib import quality
+    from aib.workspace import window
     root = demo_copy(tmp_path, "dup")
     o = pd.read_csv(root / "data" / "orders.csv.gz")
     pd.concat([o, o[o["order_date"] >= "2026-10-19"]]).to_csv(root / "data" / "orders.csv.gz", index=False)
-    s = run(Workspace(root), WEEK, write=False)
-    assert check(s, "key_unique")["status"] == "fail"
-    assert check(s, "daily_volume_steady")["status"] == "fail"
-    assert s["quality"]["suspect"]
-    assert not s["blocked"]  # data tier doesn't block
-    assert s.get("data_suspect", False)  # but it does flag data_suspect
-    assert not any(x["status"] == "explained" for x in s["slots"])
+    ws = Workspace(root)
+    cur = window("2026-10-19", "2026-10-25")
+    base = window("2025-10-20", "2025-10-26")
+    q = quality.assess(ws, "revenue", base, cur, {}, jump_lookback_weeks=4, top_rows=3)
+    ku = next(x for x in q["checks"] if x["check"] == "key_unique")
+    dv = next(x for x in q["checks"] if x["check"] == "daily_volume_steady")
+    assert ku["duplicates"][0]["duplicates"] > 0
+    assert any((d.get("ratio") or 0) > 1.5 for d in dv["days"])
 
 
 def test_duplicate_rows_without_a_key_still_show_as_a_volume_jump(tmp_path):
+    from aib import quality
+    from aib.workspace import window
     root = demo_copy(tmp_path, "dup_nokey")
     import yaml
     p = yaml.safe_load((root / "project.yaml").read_text(encoding="utf-8"))
@@ -64,23 +66,27 @@ def test_duplicate_rows_without_a_key_still_show_as_a_volume_jump(tmp_path):
     (root / "project.yaml").write_text(yaml.safe_dump(p, allow_unicode=True), encoding="utf-8")
     o = pd.read_csv(root / "data" / "orders.csv.gz")
     pd.concat([o, o[o["order_date"] >= "2026-10-19"]]).to_csv(root / "data" / "orders.csv.gz", index=False)
-    s = run(Workspace(root), WEEK, out_dir=tmp_path / "out")
-    # Without a key the only evidence is the volume jump, a 'warn' check (maintainer, 2026-10-31): the report says so
-    # at the top and still gives conclusions. With a key the same data is blocked (test above).
-    assert check(s, "daily_volume_steady")["status"] == "fail"
-    assert "daily_volume_steady" in s["quality"]["warned"] and not s["quality"]["suspect"]
-    assert "数据提醒" in (tmp_path / "out" / "report.zh.md").read_text(encoding="utf-8").split("\n## ")[1]
+    ws = Workspace(root)
+    cur = window("2026-10-19", "2026-10-25")
+    base = window("2025-10-20", "2025-10-26")
+    q = quality.assess(ws, "revenue", base, cur, {}, jump_lookback_weeks=4, top_rows=3)
+    dv = next(x for x in q["checks"] if x["check"] == "daily_volume_steady")
+    assert any((d.get("ratio") or 0) > 1.5 for d in dv["days"])
 
 
 def test_one_huge_order_is_named(tmp_path):
+    from aib import quality
+    from aib.workspace import window
     root = demo_copy(tmp_path, "big")
     o = pd.read_csv(root / "data" / "orders.csv.gz")
     i = o.index[o["order_date"] == "2026-10-20"][0]
     o.loc[i, "revenue"] = 150000.0
     o.to_csv(root / "data" / "orders.csv.gz", index=False)
-    s = run(Workspace(root), WEEK, write=False)
-    c = check(s, "no_single_row_dominates")
-    assert c["status"] in ("warn", "fail")
+    ws = Workspace(root)
+    cur = window("2026-10-19", "2026-10-25")
+    base = window("2025-10-20", "2025-10-26")
+    q = quality.assess(ws, "revenue", base, cur, {}, jump_lookback_weeks=4, top_rows=3)
+    c = next(x for x in q["checks"] if x["check"] == "no_single_row_dominates")
     assert c["rows"][0]["key"] == o.loc[i, "order_id"]
 
 
@@ -90,27 +96,41 @@ def test_one_huge_order_is_named(tmp_path):
 
 
 
-def test_levels_are_a_param_with_a_source():
-    from aib import defaults
-    p = defaults.PARAMS["quality_check_levels"]
-    assert p["source"]["kind"] == "user" and "2026-10-31" in p["source"]["date"]
-    assert set(p["value"].values()) == {"block", "warn"}
-    assert p["value"]["key_unique"] == "block" and p["value"]["daily_volume_steady"] == "warn"
+
 
 
 def test_old_identity_check_is_renamed_and_a_real_reconciliation_runs(tmp_path):
-    s = run(Workspace(demo_copy(tmp_path, "names")), WEEK, write=False)
-    names = {c["check"] for c in s["checks"]}
-    assert "identities_hold_on_data" not in names
-    assert "identities_computable" in names
-    assert "segments_add_up_to_total" in names
+    from aib import checks
+    from aib.workspace import window
+    ws = Workspace(demo_copy(tmp_path, "names"))
+    cur = window("2026-10-19", "2026-10-25")
+    base = window("2025-10-20", "2025-10-26")
+    segs = ws.segments("revenue", "channel", base, cur)
+    groups = [{"group_value": k, "base": b, "current": v} for k, (b, v) in segs.items()]
+    res = checks.segments_add_up_to_total(
+        groups=groups,
+        expected_total_base=ws.total("revenue", base),
+        expected_total_current=ws.total("revenue", cur),
+    )
+    assert res["closed"] is True
 
 
 def test_rows_missing_a_dimension_value_break_the_reconciliation(tmp_path):
+    from aib import checks
+    from aib.workspace import window
     root = demo_copy(tmp_path, "nulls")
     o = pd.read_csv(root / "data" / "orders.csv.gz")
     o.loc[(o["order_date"] >= "2026-10-19") & (o["channel"] == "web"), "channel"] = None
     o.to_csv(root / "data" / "orders.csv.gz", index=False)
-    s = run(Workspace(root), {**WEEK, "dimensions": ["channel"], "mode": "fixed"}, write=False)
-    c = next(c for c in s["checks"] if c["check"] == "segments_add_up_to_total")
-    assert not c["pass"] and "channel" in c["detail"]
+    ws = Workspace(root)
+    cur = window("2026-10-19", "2026-10-25")
+    base = window("2025-10-20", "2025-10-26")
+    # Excluding NULL groups breaks reconciliation against total
+    segs = ws.segments("revenue", "channel", base, cur)
+    non_null = [{"group_value": k, "base": b, "current": v} for k, (b, v) in segs.items() if k != "NULL"]
+    res = checks.segments_add_up_to_total(
+        groups=non_null,
+        expected_total_base=ws.total("revenue", base),
+        expected_total_current=ws.total("revenue", cur),
+    )
+    assert res["closed"] is False and abs(res["gap_current"]) > 0

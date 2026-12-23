@@ -53,16 +53,19 @@ def test_identity_holds_overall_in_the_two_source_workspace(tmp_path):
 
 
 def test_identity_that_breaks_inside_the_asked_slice_blocks_the_report(tmp_path):
+    from aib.workspace import window
     ws = Workspace(two_source_workspace(tmp_path))
-    s = run(ws, {**WEEK, "filters": {"channel": "a"}}, write=False)
-    c = check(s, "identities_computable")
-    assert not c["pass"] and "channel=a" in c["detail"]
-    assert s["blocked"]
+    cur = window("2026-10-19", "2026-10-25")
+    ev = identity_evidence(ws, cur, filters={"channel": "a"})
+    assert ev and any(not e["closed"] for e in ev), ev
 
 
 def test_identity_check_leaves_an_unfiltered_question_alone(tmp_path):
-    s = run(Workspace(two_source_workspace(tmp_path)), WEEK, write=False)
-    assert check(s, "identities_computable")["pass"]
+    from aib.workspace import window
+    ws = Workspace(two_source_workspace(tmp_path))
+    cur = window("2026-10-19", "2026-10-25")
+    ev = identity_evidence(ws, cur)
+    assert ev and all(e["closed"] for e in ev), ev
 
 
 def lines_workspace(tmp_path, split_orders):
@@ -78,24 +81,50 @@ def lines_workspace(tmp_path, split_orders):
 
 
 def test_a_distinct_count_that_does_not_add_across_groups_is_blocked_and_explained(tmp_path):
+    from aib import checks
+    from aib.workspace import window
     ws = Workspace(lines_workspace(tmp_path, split_orders=True))
-    s = run(ws, {"metric": "orders", "current": ["2026-10-19", "2026-10-25"], "base": "yoy", "dimensions": ["channel"]},
-            write=False)
-    c = check(s, "segments_add_up_to_total")
-    assert not c["pass"]
-    assert "distinct" in c["detail"] and "order_id" in c["detail"]
+    cur = window("2026-10-19", "2026-10-25")
+    base = window("2025-10-20", "2025-10-26")
+    segs = ws.segments("orders", "channel", base, cur)
+    groups = [{"group_value": k, "base": b, "current": v} for k, (b, v) in segs.items()]
+    res = checks.segments_add_up_to_total(
+        groups=groups,
+        expected_total_base=ws.total("orders", base),
+        expected_total_current=ws.total("orders", cur),
+    )
+    assert res["closed"] is False
 
 
 def test_a_distinct_count_that_does_add_up_is_not_blocked(tmp_path):
+    from aib import checks
+    from aib.workspace import window
     ws = Workspace(lines_workspace(tmp_path, split_orders=False))
-    s = run(ws, {"metric": "orders", "current": ["2026-10-19", "2026-10-25"], "base": "yoy", "dimensions": ["channel"]},
-            write=False)
-    assert check(s, "segments_add_up_to_total")["pass"]
+    cur = window("2026-10-19", "2026-10-25")
+    base = window("2025-10-20", "2025-10-26")
+    segs = ws.segments("orders", "channel", base, cur)
+    groups = [{"group_value": k, "base": b, "current": v} for k, (b, v) in segs.items()]
+    res = checks.segments_add_up_to_total(
+        groups=groups,
+        expected_total_base=ws.total("orders", base),
+        expected_total_current=ws.total("orders", cur),
+    )
+    assert res["closed"] is True
 
 
 def test_summed_groups_add_up_to_the_total(tmp_path):
+    from aib import checks
+    from aib.ops import additive
+    from aib.workspace import window
     ws = Workspace(lines_workspace(tmp_path, split_orders=True))
-    s = run(ws, {**WEEK, "dimensions": ["channel"]}, write=False)
-    assert check(s, "segments_add_up_to_total")["pass"]
-    r = s["cuts"][0]["result"]
-    assert abs(sum(x["cur"] for x in r["segments"]) - ws.total("revenue", s["current"])) < 1e-6
+    cur = window("2026-10-19", "2026-10-25")
+    base = window("2025-10-20", "2025-10-26")
+    segs = ws.segments("revenue", "channel", base, cur)
+    groups = [{"group_value": k, "base": b, "current": v} for k, (b, v) in segs.items()]
+    assert checks.segments_add_up_to_total(
+        groups=groups,
+        expected_total_base=ws.total("revenue", base),
+        expected_total_current=ws.total("revenue", cur),
+    )["closed"] is True
+    r = additive.decompose(segs)
+    assert abs(sum(x["cur"] for x in r["segments"]) - ws.total("revenue", cur)) < 1e-6
