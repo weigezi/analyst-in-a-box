@@ -274,3 +274,203 @@ def test_the_formation_report_reads_the_new_facts_in_both_languages(flow):
 def test_a_site_build_run_leaves_the_tracked_demo_files_alone(flow):
     flow.need()
     assert flow.before == flow.after
+
+
+# ---------------------------------------------------------------- sentences: numbers and evidence only
+#
+# A generated sentence may carry a number only if a calculator or check wrote it to flow/*.out.json, and each number must
+# stand in the place where its meaning says it goes (current and base period are different numbers). It must carry no cause
+# and no recommendation: those are the AI's to write. The helpers below are plain functions so that tests of the tests
+# (a swapped number, an invented number, a banned sentence) run without the flow.
+
+import re  # noqa: E402
+
+_DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
+_NUMBER = re.compile(r"[+-]?\d[\d,]*(?:\.\d+)?")
+_TOL = 0.0051   # the generator prints two decimals
+
+# What a script is not allowed to say: a cause, a verdict, a recommendation (Chinese and English).
+_BANNED = re.compile(
+    r"主要原因|主因|原因|归因|导致|由于|因为|因此|所以|建议|应该|应当|驱动|拖累|拉动|"
+    r"\b(?:main cause|root cause|cause|causes|caused|because|due to|driven by|drives|recommend|recommends|recommended|"
+    r"suggest|suggests|suggested|should|ought to|therefore|thus|consequently|as a result|leads to|led to)\b",
+    re.IGNORECASE)
+
+
+def _numbers_of(text):
+    """The numbers written in a sentence, in order (dates are taken out first and returned separately)."""
+    dates = _DATE.findall(text)
+    return [float(m.replace(",", "")) for m in _NUMBER.findall(_DATE.sub(" ", text))], dates
+
+
+def _floats_in(obj):
+    if isinstance(obj, bool):
+        return
+    if isinstance(obj, (int, float)):
+        yield float(obj)
+    elif isinstance(obj, dict):
+        for v in obj.values():
+            yield from _floats_in(v)
+    elif isinstance(obj, list):
+        for v in obj:
+            yield from _floats_in(v)
+
+
+def _allowed(ws):
+    """Every number the calculators and checks wrote (also as a percentage), and every date of the window."""
+    nums, dates = set(), set()
+    for p in sorted((ws / "flow").glob("*.out.json")):
+        for x in _floats_in(json.loads(p.read_text(encoding="utf-8"))):
+            nums.add(abs(x))
+            nums.add(abs(x) * 100)
+    facts = json.loads((ws / "flow" / "facts.json").read_text(encoding="utf-8"))
+    for w in (facts["flow"]["window"]["current"], facts["flow"]["window"]["base"]):
+        dates |= set(w)
+    return nums, dates
+
+
+def numbers_not_in_outputs(text, allowed):
+    """The numbers (and dates) of `text` that no calculator or check output holds."""
+    nums, dates = allowed
+    found, found_dates = _numbers_of(text)
+    bad = [n for n in found if not any(abs(abs(n) - a) <= _TOL for a in nums)]
+    return bad + [d for d in found_dates if d not in dates]
+
+
+def numbers_out_of_place(text, expected):
+    """[] when the numbers of `text`, in order, are exactly `expected` (to the printed two decimals)."""
+    found, _ = _numbers_of(text)
+    if len(found) == len(expected) and all(abs(a - b) <= _TOL for a, b in zip(found, expected)):
+        return []
+    return [f"found {found}, expected {[round(e, 2) for e in expected]}"]
+
+
+def banned_wording(text):
+    return sorted({m.group(0).lower() for m in _BANNED.finditer(text)})
+
+
+def _walk_strings(obj, skip=()):
+    if isinstance(obj, str):
+        yield obj
+    elif isinstance(obj, dict):
+        for k, v in obj.items():
+            if k not in skip:
+                yield from _walk_strings(v, skip)
+    elif isinstance(obj, list):
+        for v in obj:
+            yield from _walk_strings(v, skip)
+
+
+def _out(ws, name):
+    return json.loads((ws / "flow" / f"{name}.out.json").read_text(encoding="utf-8"))
+
+
+def _blocks_of(ws, lang):
+    return json.loads((ws / f"report_blocks.{lang}.json").read_text(encoding="utf-8"))
+
+
+def _notes_of(ws):
+    world = yaml.safe_load((ws / "world.yaml").read_text(encoding="utf-8"))
+    return {x["lang"]: x["observation"] for x in world["findings"]}
+
+
+def _expected_by_section(ws):
+    ch, cat, cust, ratio = (_out(ws, n) for n in ("calc_add_channel", "calc_add_category", "calc_add_customer_type",
+                                                  "calc_ratio_channel"))
+    chg = lambda o: [r["变化量"] for r in o["rows"]]  # noqa: E731
+    return [
+        [ch["总当期"], ch["总基期"], ch["总变化量"], ch["总增速"] * 100] + chg(ch),
+        chg(cat) + chg(cust),
+        [ratio[k] for k in ("基期总比率", "当期总比率", "总变化", "结构合计", "比率合计", "交互合计")],
+    ]
+
+
+def _report_and_note_texts(ws):
+    """(label, text) of every sentence and table cell the generator wrote: both report block files and the notes."""
+    out = []
+    for lang in ("zh", "en"):
+        b = _blocks_of(ws, lang)
+        for i, s in enumerate(b["章节"]):
+            out.append((f"{lang} section {i} text", s["正文"]))
+            for t in s.get("表格", []):
+                out += [(f"{lang} section {i} table cell", str(c)) for row in t["行"] for c in row[1:]]
+    out += [(f"note {lang}", text) for lang, text in _notes_of(ws).items()]
+    return out
+
+
+def test_every_number_in_the_report_and_notes_is_in_a_calculator_or_check_output(flow):
+    ws = Path(flow.need())
+    allowed = _allowed(ws)
+    texts = _report_and_note_texts(ws)
+    assert len(texts) >= 8
+    for label, text in texts:
+        assert numbers_not_in_outputs(text, allowed) == [], (label, text)
+
+
+def test_each_number_stands_where_its_meaning_puts_it(flow):
+    """Current and base period, change, share: a number that is in the outputs but in the wrong place fails here."""
+    ws = Path(flow.need())
+    expected = _expected_by_section(ws)
+    ch = _out(ws, "calc_add_channel")
+    for lang in ("zh", "en"):
+        b = _blocks_of(ws, lang)
+        for i, exp in enumerate(expected):
+            assert numbers_out_of_place(b["章节"][i]["正文"], exp) == [], (lang, i, b["章节"][i]["正文"])
+        # the table: change, contribution and abs-change share of each category, in the calculator's row order
+        cat = _out(ws, "calc_add_category")["rows"]
+        cells = [[_numbers_of(str(c))[0][0] for c in row[1:]] for row in b["章节"][1]["表格"][0]["行"]]
+        want = [[r["变化量"], r["贡献度"] * 100, r["绝对变动占比"] * 100] for r in cat]
+        assert len(cells) == len(want)
+        for got_row, want_row in zip(cells, want):
+            assert all(abs(g - w) <= _TOL for g, w in zip(got_row, want_row)), (lang, got_row, want_row)
+        # the waterfall: base, current, and one step per channel
+        chart = b["章节"][0]["图"][0]
+        assert chart["基期"] == pytest.approx(ch["总基期"]) and chart["当期"] == pytest.approx(ch["总当期"])
+        assert [s["数值"] for s in chart["步"]] == pytest.approx([r["变化量"] for r in ch["rows"]])
+        # the evidence rows carry the checks' own got / want / gap
+        for row, name in zip(b["核对证据"], ("chk_reconcile", "chk_closes", "chk_shares", "chk_main_chart")):
+            o = _out(ws, name)
+            assert (row["期望值"], row["实算值"], row["差值"], row["是否对上"]) == (o["want"], o["got"], o["gap"], o["closed"])
+    notes = _notes_of(ws)
+    for lang in ("zh", "en"):
+        assert numbers_out_of_place(notes[lang], expected[0][:3]) == [], (lang, notes[lang])
+
+
+def test_no_sentence_the_generator_wrote_carries_a_cause_or_a_recommendation(flow):
+    ws = Path(flow.need())
+    seen = [t for lang in ("zh", "en") for t in _walk_strings(_blocks_of(ws, lang))] + list(_notes_of(ws).values())
+    assert len(seen) > 20
+    for text in seen:
+        assert banned_wording(text) == [], text
+
+
+# tests of the tests: the three mutations the reviewer's probe made, applied to real generated text.
+
+def test_the_number_checks_catch_a_swapped_an_invented_and_a_dropped_number(flow):
+    ws = Path(flow.need())
+    allowed = _allowed(ws)
+    exp = _expected_by_section(ws)[0]
+    good = _blocks_of(ws, "en")["章节"][0]["正文"]
+    assert numbers_out_of_place(good, exp) == []
+    cur, base = f"{exp[0]:,.2f}", f"{exp[1]:,.2f}"
+    swapped = good.replace(cur, "@@").replace(base, cur).replace("@@", base)
+    assert swapped != good
+    assert numbers_not_in_outputs(swapped, allowed) == [], "both numbers are real outputs: only the place check can see this"
+    assert numbers_out_of_place(swapped, exp) != []
+    invented = good.replace(cur, "412,345.67")
+    assert numbers_not_in_outputs(invented, allowed) != []
+    assert numbers_out_of_place(invented, exp) != []
+    assert numbers_out_of_place(good.replace(f" ({exp[3]:+.2f}%)", ""), exp) != []
+    assert numbers_not_in_outputs(good.replace("2026-10-19", "2026-10-18"), allowed) == ["2026-10-18"]
+
+
+def test_the_wording_check_catches_a_cause_and_a_recommendation(flow):
+    ws = Path(flow.need())
+    for text in ("主要原因是线上渠道下滑，建议加大投放。", "营收下降，因为渠道减少，所以应该加大投放。",
+                 "Main cause is the online channel decline; we recommend more spend.", "Revenue fell because of X; it should recover.",
+                 "The drop is driven by one channel, therefore act."):
+        assert banned_wording(text) != [], text
+    for lang in ("zh", "en"):
+        plain = _blocks_of(ws, lang)["章节"][0]["正文"]
+        assert banned_wording(plain) == []
+        assert banned_wording(plain + " " + ("主要原因是线上渠道下滑，建议加大投放。" if lang == "zh" else "Main cause is the online channel decline, recommend more spend.")) != []
