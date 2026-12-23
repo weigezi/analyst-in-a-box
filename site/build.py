@@ -424,11 +424,7 @@ def case_view(cid, case, world_params, entries=None):
     tree = cut_tree(s, lab, entries)
     assert_tree_closes(tree, cid)
     pv = s.get("pvm")
-    # When three-gate judgment yields general_change and there is no main finding, use the general
-    # report body (distribution + residual waterfall). Keep pvm/sides kinds that tell a different story.
     kind = case.get("kind")
-    if n.get("general_change") and not main and kind in ("external", "additive", "ratio"):
-        kind = "general"
     # Label distribution rows for the general-change body.
     narr = dict(n)
     dim_for_dist = (narr.get("explanation") or {}).get("dimension") or (tree or {}).get("dimension_id")
