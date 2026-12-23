@@ -121,12 +121,25 @@ def test_warn_level_reminds_and_still_concludes(tmp_path):
     assert "Data note" in en
 
 
-def test_levels_are_a_param_with_a_source():
-    from aib import defaults
-    p = defaults.PARAMS["quality_check_levels"]
-    assert p["source"]["kind"] == "user" and "2026-10-31" in p["source"]["date"]
-    assert set(p["value"].values()) == {"block", "warn"}
-    assert p["value"]["key_unique"] == "block" and p["value"]["daily_volume_steady"] == "warn"
+def test_quality_still_reports_counts_and_days_as_plain_numbers(tmp_path):
+    """What quality still outputs after the judging thresholds are gone: counts and calendar facts, no label."""
+    import datetime as dt
+    from aib import quality
+    root = demo_copy(tmp_path, "facts")
+    w = (dt.date(2026, 10, 19), dt.date(2026, 10, 25))
+    o = pd.read_csv(root / "data" / "orders.csv.gz")
+    in_week = (o["order_date"] >= "2026-10-19") & (o["order_date"] <= "2026-10-25")
+    rows = int(in_week.sum())
+    ws = Workspace(root)
+    first = ws.metric_measures("revenue")[0]
+    assert quality.blank_share(ws, first, ["channel"], w) == (0, rows)
+    o.loc[o.index[in_week][:3], "channel"] = None
+    o.to_csv(root / "data" / "orders.csv.gz", index=False)
+    assert quality.blank_share(Workspace(root), first, ["channel"], w) == (3, rows)
+    assert quality.expected_days(ws, w) == [w[0] + dt.timedelta(days=i) for i in range(7)]
+    assert quality.expected_months(w) == [dt.date(2026, 10, 1)]
+    assert quality.whole_months((dt.date(2026, 10, 1), dt.date(2026, 10, 31)))
+    assert not quality.whole_months(w)
 
 
 def test_old_identity_check_is_renamed_and_a_real_reconciliation_runs(tmp_path):
