@@ -336,6 +336,7 @@ def cmd_calc(a):
         result = calc.run_kind(a.kind, rows, **params)
     except calc.CalcFormatError as exc:
         print(exc.message, file=sys.stderr)
+        _out({"ok": False, "error": "CalcFormatError", "message": exc.message})
         return 2
     _out(result)
     return 0
