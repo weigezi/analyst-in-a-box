@@ -50,19 +50,19 @@ def _q(d, qid):
     return next(q for q in d["questions"] if q["id"] == qid)
 
 
-def _answer_all(d, amounts, dims, order_id):
-    """Answer every question of a draft: the suggestion for kinds and links, 'amount' for the named columns."""
-    ans = {}
-    for q in d["questions"]:
-        i = q["id"]
-        if i.startswith(("kind:", "link:")):
-            ans[i] = q["suggested"]
-        elif i.startswith("role:"):
-            ans[i] = "amount" if q["column"] in amounts else "skip"
-        elif i == "measure_columns":
-            ans[i] = [c for c in amounts if c in [o["value"] for o in q["options"]]]
-            ans["measure_roles"] = {c: "amount" for c in ans[i]}
-    ans.update({"main_table": d["main"], "dimensions": dims, "order_id": order_id})
+def _answer_all(d, amounts, dims, order_id, main="orders"):
+    """Every answer written out: the other tables are lookups, every link is confirmed, the named numbers are amounts."""
+    ans = {"main_table": main, "measure_columns": sorted(amounts), "measure_roles": {c: "amount" for c in amounts},
+           "date_column": "placed_at", "dimensions": dims, "order_id": order_id}
+    for n in d["tables"]:
+        if n != main:
+            ans[f"kind:{n}"] = "lookup"
+    real = {("orders", "session_id", "sessions", "session_id"), ("items", "order_id", "orders", "order_id")}
+    if main == "orders":
+        real.discard(("items", "order_id", "orders", "order_id"))   # not needed to cut by channel: not confirmed
+    for lk in d["links"]:
+        key = (lk["left_table"], lk["left_column"], lk["right_table"], lk["right_column"])
+        ans[intake._link_id(lk)] = "yes" if key in real else "no"
     return ans
 
 
@@ -92,13 +92,36 @@ def test_a_single_file_gets_the_same_questions_as_a_folder(tmp_path, capsys):
     assert "reversal_column" in ids and "main_table" in ids
 
 
+
+
 # ---------- the suggestion ----------
+
+
+
+
+
+
+
 
 
 # ---------- when the parent must not be preferred ----------
 
 
+
+
+
 # ---------- an answer that differs from the suggestion ----------
+
+
+
+
+
+def test_an_answer_for_a_table_that_does_not_exist_names_the_tables(tmp_path):
+    d = _init(tmp_path, _shop())
+    bad = _answer_all(d, {"amount"}, ["channel"], "order_id")
+    bad["main_table"] = "nothing"
+    with pytest.raises(ValueError, match="orders"):
+        intake.confirm(tmp_path / "ws", bad)
 
 
 # ---------- how many links the channel needs ----------
@@ -108,6 +131,47 @@ def _by_channel(frames, value, via_orders):
     return m.merge(frames["sessions"][["session_id", "channel"]], on="session_id").groupby("channel")[value].sum()
 
 
+def test_revenue_by_channel_from_the_parent_needs_one_link(tmp_path):
+    frames = _shop()
+    d = _init(tmp_path, frames)
+    ws = tmp_path / "ws"
+    r = intake.confirm(ws, _answer_all(d, {"amount"}, ["channel"], "order_id"))
+    assert [j["source"] for j in r["intake"]["joins"]] == ["sessions"]
+    W = Workspace(ws)
+    w = (frames["orders"].placed_at.min().date(), frames["orders"].placed_at.max().date())
+    got = {c: W.total("amount", w, {"channel": c}) for c in ("search", "social", "direct")}
+    assert got == pytest.approx(_by_channel(frames, "amount", False).to_dict())
+    assert sum(got.values()) == pytest.approx(frames["orders"].amount.sum())
+
+
+def test_revenue_by_channel_from_the_detail_table_needs_two_links_and_still_adds_up(tmp_path):
+    frames = _shop()
+    d = _init(tmp_path, frames)
+    ws = tmp_path / "ws"
+    r = intake.confirm(ws, _answer_all(d, {"price"}, ["channel"], "item_id", main="items"))
+    assert [j["source"] for j in r["intake"]["joins"]] == ["orders", "sessions"]
+    W = Workspace(ws)
+    w = (frames["items"].placed_at.min().date(), frames["items"].placed_at.max().date())
+    got = {c: W.total("price", w, {"channel": c}) for c in ("search", "social", "direct")}
+    assert got == pytest.approx(_by_channel(frames, "price", True).to_dict())
+    assert sum(got.values()) == pytest.approx(frames["items"].price.sum())
+
+
 # ---------- a chosen dimension is never dropped without saying so ----------
 
+def test_a_dimension_that_no_link_reaches_comes_back_as_a_problem_in_plain_words(tmp_path):
+    frames = _shop()
+    d = _init(tmp_path, frames)
+    ans = _answer_all(d, {"amount"}, ["channel"], "order_id")
+    ans["link:orders.session_id>sessions.session_id"] = "no"
+    r = intake.confirm(tmp_path / "ws", ans)
+    assert r["dimensions"] == []
+    assert len(r["problems"]) == 1 and "channel" in r["problems"][0] and "orders" in r["problems"][0]
 
+
+
+
+def test_a_reachable_dimension_is_not_reported(tmp_path):
+    d = _init(tmp_path, _shop())
+    r = intake.confirm(tmp_path / "ws", {**_answer_all(d, {"amount"}, ["channel"], "order_id")})
+    assert r["problems"] == [] and r["dimensions"] == ["channel"]
