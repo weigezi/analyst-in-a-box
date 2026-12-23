@@ -21,6 +21,7 @@ import datetime as dt
 import json
 import os
 import re
+import shutil
 from pathlib import Path
 
 import numpy as np
@@ -1773,7 +1774,33 @@ def _name_derived_dimensions(records, names, answers):
         put(x["dimension"], f"{r['zh']}（分档）", f"{r['en']} (bands)")
 
 
-def init(paths, workspace, lang="zh", main=None) -> dict:
+def _register_new_route(paths, workspace, today: str | None = None) -> None:
+    """Write the new-route marker and register the tables received at the start as the materials list."""
+    ws = Path(workspace)
+    today = today or dt.date.today().isoformat()
+    (ws / "new_route.json").write_text(
+        json.dumps({"route": "new", "created": today}, ensure_ascii=False), encoding="utf-8"
+    )
+    mats_dir = ws / "materials"
+    mats_dir.mkdir(parents=True, exist_ok=True)
+    materials = []
+    used = set()
+    for i, src in enumerate(find_tables(paths), 1):
+        name = Path(src).name
+        dest_name = name
+        n = 2
+        while dest_name in used:
+            dest_name = f"{Path(name).stem}_{n}{''.join(Path(name).suffixes)}"
+            n += 1
+        used.add(dest_name)
+        dest = mats_dir / dest_name
+        if Path(src).resolve() != dest.resolve():
+            shutil.copy2(src, dest)
+        materials.append({"id": f"m{i}", "path": f"materials/{dest_name}", "received": today})
+    (ws / "materials.json").write_text(json.dumps(materials, ensure_ascii=False, indent=1), encoding="utf-8")
+
+
+def init(paths, workspace, lang="zh", main=None, new_route: bool = False) -> dict:
     """Read every table, propose what each one is and how they connect, and write draft.json with the questions."""
     ws = Path(workspace)
     prev_seq = 0
@@ -1788,6 +1815,8 @@ def init(paths, workspace, lang="zh", main=None) -> dict:
     d = _derive(paths, workspace, lang, main)
     d["read_seq"] = prev_seq + 1
     (ws / "draft.json").write_text(json.dumps(d, ensure_ascii=False, indent=1, default=str), encoding="utf-8")
+    if new_route:
+        _register_new_route(paths, workspace)
     return d
 
 
@@ -1997,8 +2026,18 @@ def _yes(answers, lk):
 
 def confirm(workspace, answers: dict, today: dt.date | None = None) -> dict:
     ws = Path(workspace)
+    snap = draft.snapshot_workspace(ws)
+    return draft.confirm_with_rollback(ws, snap, lambda: _confirm_unwrapped(ws, answers, today))
+
+
+def _confirm_unwrapped(workspace, answers: dict, today: dt.date | None = None) -> dict:
+    ws = Path(workspace)
     d = json.loads((ws / "draft.json").read_text(encoding="utf-8"))
     lang, main, tables = d["language"], d["main"], d["tables"]
+    old_four = draft.snapshot_four(ws)
+    last_answers, comparable = draft.load_last_confirm_answers(ws, old_route=False)
+    raw_answers = dict(answers)
+    answers = draft.fill_unanswered_from_last(raw_answers, last_answers, comparable, old_four)
     chosen = answers.get("main_table", main)
     if chosen != main:
         if chosen not in tables:
@@ -2429,11 +2468,12 @@ def confirm(workspace, answers: dict, today: dt.date | None = None) -> dict:
         else:
             skipped.append({"table": e["id"], "reason": f"names a group that is not a chosen dimension value: {e['entities']}"})
     draft._dump(ws / "world.yaml", {"entities": entities, "relations": relations, "mechanisms": [], "events": good, "actions": []})
+    problems.extend(draft.keep_later_confirm_records(ws, old_four, raw_answers, last_answers, comparable, lang))
     asked = [x["id"] for x in d["questions"]]
     record = {"date": today_s, "main": main, "kinds": kind, "unanswered_tables": unanswered,
               "links_confirmed": [f"{lk['left_table']}.{lk['left_column']}>{lk['right_table']}.{lk['right_column']}" for lk in links],
               "joins": joins, "events_imported": len(good), "events_skipped": skipped,
-              "questions": len(asked), "answered": sum(1 for x in asked if x in answers),
+              "questions": len(asked), "answered": sum(1 for x in asked if x in raw_answers),
               "order_id": id_col, "read_seq": d.get("read_seq"),
               "order_id_kept_on_unanswered_reread": bool(order_id_carried and id_col)}
     if dd_records:
@@ -2446,11 +2486,17 @@ def confirm(workspace, answers: dict, today: dt.date | None = None) -> dict:
                     x["orders_per_band_kept"] = {lb: int(orders.get(lb, 0)) for lb in x["labels"]}
                 x["label"] = names.get(x["dimension"])
         record["derived_dimensions"] = dd_records
-    (ws / "intake.json").write_text(json.dumps({"draft": "draft.json", "answers": answers, "confirmed": record},
+    stored_answers = dict(raw_answers)
+    kept_roles = draft.kept_measure_roles(raw_answers, last_answers if comparable else None)
+    if kept_roles or "measure_roles" in raw_answers or (comparable and last_answers and last_answers.get("measure_roles")):
+        stored_answers["measure_roles"] = kept_roles
+    (ws / "intake.json").write_text(json.dumps({"draft": "draft.json", "answers": stored_answers,
+                                               "last_answers": draft.merge_last_answers(last_answers, raw_answers),
+                                               "confirmed": record},
                                                ensure_ascii=False, indent=1, default=str), encoding="utf-8")
     from . import explore
     return {"north_star": north, "metrics": list(metrics), "dimensions": dims, "intake": record, "problems": problems,
-            "first_run": draft.first_run(ws, north), "next": explore.next_after_intake_confirm(lang)}
+            "first_run": draft.first_run(ws, north), "next": explore.next_after_intake_confirm(lang, ws)}
 
 
 def _follow_up(ws, d, q, message):
