@@ -254,7 +254,7 @@ def _ratio_partition_segments(ws, metric: str, base, cur, filters: dict,
     """Mutually exclusive blocks covering all rows → {block_id: (n0,d0,n1,d1)} plus block metadata.
 
     Empty blocks (no rows in either period) are dropped from the segment dict but kept in `blocks`
-    with `dropped: true` so the chart/sentence can name them without a numeric step.
+    with `dropped: true` so the chart can name them without a numeric step.
     """
     from .ops.common import key_str
 
@@ -362,7 +362,6 @@ def _cross_dimension_ratio(ws, metric: str, base, cur, filters: dict,
         if "rest" in totals:
             res = next(st for st in steps if st.get("residual"))
             # Prefer closure via net − placed; rest total is the mathematical counterpart.
-            _ = totals["rest"]  # kept for record / callers reading blocks
             res["rest_block_total"] = float(totals["rest"])
     share_sum = math.fsum(s["share_of_net"] for s in steps)
     base_v = float(ws.total(metric, base, filt))
