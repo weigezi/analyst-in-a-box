@@ -28,6 +28,18 @@ from . import calc, checks, confirm_card, draft, evolve, explore, intake, netpag
 from .validate import all_problems
 from .workspace import Workspace
 
+# confirm still needs the person's answers: not a failure, so not 1 (crash) or 2 (a mistake the person can fix).
+# The docs and the first version of this command both say 3. The one place this number is set.
+NEEDS_ANSWERS_EXIT = 3
+
+
+class _Parser(argparse.ArgumentParser):
+    """A wrong command line also says so on stdout, as the same JSON every other failure uses (usage text stays on stderr)."""
+
+    def error(self, message):
+        _out({"ok": False, "error": "usage", "message": message})
+        super().error(message)
+
 
 def _out(obj):
     print(json.dumps(obj, ensure_ascii=False, indent=1, default=str))
@@ -71,8 +83,20 @@ def cmd_confirm(a):
     d = json.loads((Path(a.workspace) / "draft.json").read_text(encoding="utf-8"))
     fn = intake.confirm if d.get("kind") == "tables" else draft.confirm
     answers = _load_json_or_yaml(a.answers)
-    # Card 2: no business exit catch here; let errors surface via main if raised.
-    out = fn(a.workspace, answers)
+    try:
+        out = fn(a.workspace, answers)
+    except intake.NeedsAnswers as need:
+        # Not a failure: questions that exist only after earlier answers. The script only hands them back (as saved in
+        # draft.json) and decides nothing. Every other failure goes through main(), which also prints it as JSON.
+        print(str(need), file=sys.stderr)
+        try:
+            page, page_error = netpage.write_intake(a.workspace, answers).get("page"), None
+        except Exception as exc:  # noqa: BLE001 - the questions must reach stdout even if the progress page cannot be drawn
+            page, page_error = None, f"{type(exc).__name__}: {exc}"
+        _out({"ok": False, "needs_answers": True, "ids": list(need.ids), "questions": need.questions, "message": str(need),
+              "page": page, **({"page_error": page_error} if page_error else {}),
+              "next": "ask these questions as multiple choice, add the answers to the same answers file, then run confirm again"})
+        return NEEDS_ANSWERS_EXIT
     page = netpage.write_intake(a.workspace, answers)
     knowledge = netpage.write(Workspace(a.workspace))
     lang = Workspace(a.workspace).lang
@@ -185,7 +209,17 @@ def cmd_regress(a):
 
 
 def cmd_network(a):
-    _out(netpage.write(Workspace(a.workspace), a.out, a.lang))
+    root = Path(a.workspace)
+    if not any((root / name).is_file() for name in ("project.yaml", "draft.json")):
+        msg = (f"这个路径不是工作区：{a.workspace}（里面没有 project.yaml 或 draft.json）。先对数据运行 init。 / "
+               f"This path is not a workspace: {a.workspace} (no project.yaml or draft.json in it). Run init on your data first.")
+        print(msg, file=sys.stderr)
+        _out({"ok": False, "error": "not_a_workspace", "path": str(a.workspace), "message": msg})
+        return 2
+    out = netpage.write(Workspace(a.workspace), a.out, a.lang)
+    if not out["tree"]["nodes"] and not out["world"]["nodes"]:
+        out["note"] = "还没有确认过的内容：先对数据运行 init 并 confirm。 / Nothing confirmed yet: run init and confirm first."
+    _out(out)
 
 
 def cmd_draw(a):
@@ -302,6 +336,7 @@ def cmd_calc(a):
         result = calc.run_kind(a.kind, rows, **params)
     except calc.CalcFormatError as exc:
         print(exc.message, file=sys.stderr)
+        _out({"ok": False, "error": "CalcFormatError", "message": exc.message})
         return 2
     _out(result)
     return 0
@@ -360,9 +395,16 @@ def main(argv=None):
         if debug:
             raise
         msg = _plain_error(exc, argv)
-        print(msg or f"Something went wrong ({type(exc).__name__}: {exc}). Run again with --debug to see the full traceback.",
-              file=sys.stderr)
+        text = msg or f"Something went wrong ({type(exc).__name__}: {exc}). Run again with --debug to see the full traceback."
+        print(text, file=sys.stderr)  # the log line stays on stderr
+        _out({"ok": False, "error": type(exc).__name__, "message": text})  # the same sentence on stdout, as JSON
         return 2 if msg else 1
+    except SystemExit as exc:
+        if isinstance(exc.code, str):  # raise SystemExit("sentence"): Python would print it and exit 1
+            print(exc.code, file=sys.stderr)
+            _out({"ok": False, "error": "SystemExit", "message": exc.code})
+            return 1
+        raise
 
 
 def _add_check_input_args(p):
@@ -371,7 +413,7 @@ def _add_check_input_args(p):
 
 
 def _main(argv):
-    ap = argparse.ArgumentParser(prog="aib", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap = _Parser(prog="aib", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     commands = ap.add_subparsers(dest="cmd", required=True)
     p = commands.add_parser("init")
     p.add_argument("data", nargs="+", help="a table, several tables, or a folder of tables")
