@@ -11,6 +11,7 @@ import pandas as pd
 import yaml
 
 from aib.run import run
+from aib import validate
 from aib.validate import identity_evidence
 from aib.workspace import Workspace
 
@@ -52,12 +53,17 @@ def test_identity_holds_overall_in_the_two_source_workspace(tmp_path):
     assert ev and all(e["closed"] for e in ev), ev
 
 
-def test_identity_that_breaks_inside_the_asked_slice_blocks_the_report(tmp_path):
+def test_identity_that_breaks_inside_the_asked_slice_is_evidence_not_a_block(tmp_path):
     ws = Workspace(two_source_workspace(tmp_path))
-    s = run(ws, {**WEEK, "filters": {"channel": "a"}}, write=False)
-    c = check(s, "identities_computable")
-    assert not c["pass"] and "channel=a" in c["detail"]
-    assert s["blocked"]
+    w = (pd.Timestamp("2026-10-19").date(), pd.Timestamp("2026-10-25").date())
+    overall = identity_evidence(ws, w)
+    in_slice = identity_evidence(ws, w, {"channel": "a"})
+    assert [e["closed"] for e in overall] == [True]
+    assert len(in_slice) == 1 and in_slice[0]["id"] == overall[0]["id"]
+    e = in_slice[0]
+    assert e["closed"] is False and abs(e["diff"]) > 1e-6  # the numbers are there for the reader
+    assert e["diff"] == e["left"] - e["right"]
+    assert validate.all_problems(ws) == []  # it never becomes a problem that stops anything
 
 
 def test_identity_check_leaves_an_unfiltered_question_alone(tmp_path):
