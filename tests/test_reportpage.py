@@ -250,3 +250,98 @@ def test_intake_empty_list_answer_counts_as_answered(tmp_path):
     page = Path(netpage.write_intake(ws, {"q2": []})["page"]).read_text(encoding="utf-8")
     assert "已回答 1 / 2" in page or "1 / 2" in page
     assert "还有 1" in page
+
+
+# ---------- neutral layout cases (replace the removed page-judgment tests) ----------
+
+
+def _visible(html: str) -> str:
+    html = re.sub(r"<style[\s\S]*?</style>", " ", html)
+    return re.sub(r"<[^>]+>", " ", html)
+
+
+def _table_cells(html: str) -> list[list[str]]:
+    rows = []
+    for tr in re.findall(r"<tr>(.*?)</tr>", html, flags=re.S):
+        rows.append([re.sub(r"<[^>]+>", "", c).strip() for c in re.findall(r"<t[hd][^>]*>(.*?)</t[hd]>", tr, flags=re.S)])
+    return rows
+
+
+def test_data_note_paragraph_is_plain_text_and_not_a_banner():
+    md = "## Data note\n\nOne cut could not be computed for the earlier period."
+    for lang in ("zh", "en"):
+        html = reportpage.render_report_html(title="Neutral", markdown=md, lang=lang)["html"]
+        assert "<p>One cut could not be computed for the earlier period.</p>" in html
+        _assert_no_banners(html)
+        assert "banner" not in html.lower()
+
+
+def test_inline_command_line_keeps_every_argument_in_code():
+    md = "Reproduce with `aib run --metric m --previous-window 2026-10-05 2026-10-11`."
+    html = reportpage.render_report_html(title="Neutral", markdown=md)["html"]
+    assert "<code>aib run --metric m --previous-window 2026-10-05 2026-10-11</code>" in html
+
+
+def test_table_numeric_cells_are_right_aligned_and_integers_stay_integers():
+    md = "| part | w1 | w2 |\n|---|---|---|\n| A | 1,200 | +35 |\n| B | −40 | 7 |"
+    cells = reportpage.md_to_html(md)
+    assert cells.count('<td class="r">') == 4
+    assert '<td>A</td>' in cells and '<td>B</td>' in cells
+    rows = _table_cells(cells)
+    assert rows[1][1:] == ["1,200", "+35"]
+    assert all("." not in c for r in rows[1:] for c in r[1:])
+
+
+def test_table_rows_have_as_many_cells_as_the_header_and_no_empty_cell():
+    md = "| part | structure | rate | interaction |\n|---|---|---|---|\n| A | +1.0 | −0.5 | 0.1 |\n| B | 2.0 | 3.0 | −4.0 |"
+    rows = _table_cells(reportpage.md_to_html(md))
+    assert len(rows) == 3
+    assert all(len(r) == len(rows[0]) for r in rows)
+    assert all(c != "" for r in rows for c in r)
+
+
+def test_unit_suffix_and_signs_are_kept_verbatim():
+    md = "| part | change |\n|---|---|\n| A | +1.2pp |\n| B | −0.4pp |\n| C | 12.50 |"
+    html = reportpage.render_report_html(title="Neutral", markdown=md)["html"]
+    rows = _table_cells(html)
+    assert [r[1] for r in rows[1:4]] == ["+1.2pp", "−0.4pp", "12.50"]
+    assert 'class="r">+1.2pp<' in html
+
+
+def test_signed_share_text_is_not_rewritten():
+    md = "Side share is 96.9% of the total change, not +96.9%.\n\nOther side 81.2% (share of all cross movement)."
+    for lang in ("zh", "en"):
+        visible = _visible(reportpage.render_report_html(title="Neutral", markdown=md, lang=lang)["html"])
+        assert "96.9% of the total change, not +96.9%." in visible
+        assert "81.2% (share of all cross movement)" in visible
+
+
+def test_key_value_landing_line_keeps_equals_signs_and_bold():
+    md = "**Landing** alpha=a, channel=ca, share 30%"
+    html = reportpage.render_report_html(title="Neutral", markdown=md)["html"]
+    assert "<b>Landing</b> alpha=a, channel=ca, share 30%" in html
+
+
+def test_zh_and_en_pages_of_the_same_markdown_have_the_same_sections():
+    md = "# One\n\ntext\n\n## Two\n\n- item\n\n| a | b |\n|---|---|\n| 1 | 2 |"
+    zh = reportpage.render_report_html(title="Neutral", markdown=md, checks=[MATCHED_CHECK], lang="zh")["html"]
+    en = reportpage.render_report_html(title="Neutral", markdown=md, checks=[MATCHED_CHECK], lang="en")["html"]
+    for tag in ("<h1", "<h2", "<h3", "<table", "<li", "<section"):
+        assert zh.count(tag) == en.count(tag), tag
+
+
+def test_notice_items_render_one_list_entry_each_and_nothing_when_absent():
+    with_items = reportpage.render_report_html(
+        title="Neutral", markdown="Skipped tables:\n\n- notes_rows\n- other_table"
+    )["html"]
+    assert with_items.count("<li>") == 2
+    assert "notes_rows" in with_items and "other_table" in with_items
+    without = reportpage.render_report_html(title="Neutral", markdown="Nothing was skipped.")["html"]
+    assert "<li>" not in without
+    assert "notes_rows" not in without
+
+
+def test_packer_adds_no_sentence_of_its_own():
+    html = reportpage.render_report_html(title="Neutral", markdown="Only this line.", lang="en")["html"]
+    words = " ".join(_visible(html).split())
+    assert words == "Neutral · Analysis report Neutral Report body Only this line."
