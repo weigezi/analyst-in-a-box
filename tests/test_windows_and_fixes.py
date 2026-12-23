@@ -130,10 +130,17 @@ def test_tree_stops_where_a_factor_cannot_be_filtered(demo):
 
 # ---------- display-only replacement ----------
 
+def _assert_no_banner_words(page: str) -> None:
+    banned = ["⚠", "阻断", "不能用", "存疑", "交付前自检", "没通过", "blocked", "Blocked", "pre-delivery", "failed", "cannot compare"]
+    for word in banned:
+        assert word not in page, word
+
+
 def test_a_failed_check_adds_no_banner_or_gate_text_and_changes_no_section(tmp_path):
     # Whether a base is empty and what that means is the AI's wording and calc/check's numbers. Layout must show
     # the failed row as given: the whole file equals what the blocks say, so a banner or gate line in any wording
-    # (any language, with or without a heading) is an extra line and fails.
+    # (any language, with or without a heading) is an extra line and fails. The page gets the same two checks:
+    # no banned word, and the whole visible page equals the input.
     import sys
     sys.path.insert(0, str(Path(__file__).parent))
     import reporttext_support as rs
@@ -144,6 +151,32 @@ def test_a_failed_check_adds_no_banner_or_gate_text_and_changes_no_section(tmp_p
     out = rs.draw(tmp_path, zh=zh, en=en)
     assert out["md"]["zh"].split("\n") == rs.expected_md(zh, "zh")
     assert out["md"]["en"].split("\n") == rs.expected_md(en, "en")
-    for lang in ("zh", "en"):
+    for lang, data in (("zh", zh), ("en", en)):
         heads = [ln for ln in out["md"][lang].splitlines() if ln.startswith("## ")]
         assert heads[-1] == "## " + ("核对" if lang == "zh" else "Checks") and len(heads) == 3
+        _assert_no_banner_words(out["html"][lang])
+        rs.assert_page_is_exactly(out["html"][lang], data, lang)
+
+
+@pytest.mark.parametrize("lang", ["zh", "en"])
+@pytest.mark.parametrize("kind, injected", [
+    ("banned_words", {"zh": "<p>⚠ 阻断：部分核对没有对上。</p>", "en": "<p>⚠ Blocked: some checks did not match.</p>"}),
+    ("synonym", {"zh": "<p>部分核对没有对上，以下结论请谨慎参考。</p>", "en": "<p>Some checks did not match; treat the conclusions below with care.</p>"}),
+])
+def test_a_banner_added_only_to_the_page_is_caught(tmp_path, monkeypatch, lang, kind, injected):
+    # Counterexample: the Markdown stays right and only the page layout puts a line in front of the check table.
+    import sys
+    sys.path.insert(0, str(Path(__file__).parent))
+    import reporttext_support as rs
+
+    row = rs.check("base_has_data", 1, 0, -1, False)
+    data = (rs.blocks("某店", [rs.section("结论", "AI 写的结论。")], [row]) if lang == "zh"
+            else rs.blocks("Shop", [rs.section("Conclusion", "Lead by the AI.")], [row]))
+    rs.page_only_edit(monkeypatch, lambda page: page.replace('<section class="checks">', injected[lang] + '<section class="checks">', 1))
+    out = rs.draw(tmp_path, **{lang: data})
+    assert out["md"][lang].split("\n") == rs.expected_md(data, lang)  # the Markdown is fine
+    with pytest.raises(AssertionError):
+        rs.assert_page_is_exactly(out["html"][lang], data, lang)
+    if kind == "banned_words":
+        with pytest.raises(AssertionError):
+            _assert_no_banner_words(out["html"][lang])
