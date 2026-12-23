@@ -37,12 +37,18 @@ class _Parser(argparse.ArgumentParser):
     """A wrong command line also says so on stdout, as the same JSON every other failure uses (usage text stays on stderr)."""
 
     def error(self, message):
-        _out({"ok": False, "error": "usage", "message": message})
+        _out_line({"ok": False, "error": "usage", "message": message})
         super().error(message)
 
 
 def _out(obj):
     print(json.dumps(obj, ensure_ascii=False, indent=1, default=str))
+
+
+def _out_line(obj):
+    """An error or the open follow-up questions: exactly one compact line, so a tool reading stdout takes that line as the
+    whole answer. What a command prints when it works stays as _out writes it."""
+    print(json.dumps(obj, ensure_ascii=False, separators=(",", ":"), default=str))
 
 
 def _load_json_or_yaml(arg: str):
@@ -93,7 +99,7 @@ def cmd_confirm(a):
             page, page_error = netpage.write_intake(a.workspace, answers).get("page"), None
         except Exception as exc:  # noqa: BLE001 - the questions must reach stdout even if the progress page cannot be drawn
             page, page_error = None, f"{type(exc).__name__}: {exc}"
-        _out({"ok": False, "needs_answers": True, "ids": list(need.ids), "questions": need.questions, "message": str(need),
+        _out_line({"ok": False, "needs_answers": True, "ids": list(need.ids), "questions": need.questions, "message": str(need),
               "page": page, **({"page_error": page_error} if page_error else {}),
               "next": "ask these questions as multiple choice, add the answers to the same answers file, then run confirm again"})
         return NEEDS_ANSWERS_EXIT
@@ -214,7 +220,7 @@ def cmd_network(a):
         msg = (f"这个路径不是工作区：{a.workspace}（里面没有 project.yaml 或 draft.json）。先对数据运行 init。 / "
                f"This path is not a workspace: {a.workspace} (no project.yaml or draft.json in it). Run init on your data first.")
         print(msg, file=sys.stderr)
-        _out({"ok": False, "error": "not_a_workspace", "path": str(a.workspace), "message": msg})
+        _out_line({"ok": False, "error": "not_a_workspace", "path": str(a.workspace), "message": msg})
         return 2
     out = netpage.write(Workspace(a.workspace), a.out, a.lang)
     if not out["tree"]["nodes"] and not out["world"]["nodes"]:
@@ -336,7 +342,7 @@ def cmd_calc(a):
         result = calc.run_kind(a.kind, rows, **params)
     except calc.CalcFormatError as exc:
         print(exc.message, file=sys.stderr)
-        _out({"ok": False, "error": "CalcFormatError", "message": exc.message})
+        _out_line({"ok": False, "error": "CalcFormatError", "message": exc.message})
         return 2
     _out(result)
     return 0
@@ -397,12 +403,12 @@ def main(argv=None):
         msg = _plain_error(exc, argv)
         text = msg or f"Something went wrong ({type(exc).__name__}: {exc}). Run again with --debug to see the full traceback."
         print(text, file=sys.stderr)  # the log line stays on stderr
-        _out({"ok": False, "error": type(exc).__name__, "message": text})  # the same sentence on stdout, as JSON
+        _out_line({"ok": False, "error": type(exc).__name__, "message": text})  # the same sentence on stdout, as JSON
         return 2 if msg else 1
     except SystemExit as exc:
         if isinstance(exc.code, str):  # raise SystemExit("sentence"): Python would print it and exit 1
             print(exc.code, file=sys.stderr)
-            _out({"ok": False, "error": "SystemExit", "message": exc.code})
+            _out_line({"ok": False, "error": "SystemExit", "message": exc.code})
             return 1
         raise
 
