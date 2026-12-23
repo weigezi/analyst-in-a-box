@@ -263,12 +263,12 @@ def test_pp_and_percent_cells_are_not_rewritten_by_layout(tmp_path, lang):
 
 def test_denominator_zero_note_stays_in_its_own_language_and_layout_adds_no_error_text(tmp_path):
     zh_note, en_note = "某一期的分母合计为 0，比率没有定义", "total denominator is zero in one period; the rate is undefined"
-    out = rs.draw(tmp_path, zh=rs.blocks("某店", [rs.section("数据说明", zh_note)]), en=rs.blocks("Shop", [rs.section("Data note", en_note)]))
-    assert zh_note in out["md"]["zh"] and en_note not in out["md"]["zh"]
-    assert en_note in out["md"]["en"] and zh_note not in out["md"]["en"]
-    for text in (*out["md"].values(), *out["html"].values()):
-        for leak in LEAK_MARKERS:
-            assert leak not in text
+    zh, en = rs.blocks("某店", [rs.section("数据说明", zh_note)]), rs.blocks("Shop", [rs.section("Data note", en_note)])
+    out = rs.draw(tmp_path, zh=zh, en=en)
+    # whole file equals the input: nothing else is added, in any wording
+    assert out["md"]["zh"].split("\n") == rs.expected_md(zh, "zh")
+    assert out["md"]["en"].split("\n") == rs.expected_md(en, "en")
+    assert en_note not in out["md"]["zh"] and zh_note not in out["md"]["en"]
 
 
 @pytest.mark.parametrize("value, signed, text", [(12.5, True, "+12.50"), (-3.2, True, "−3.20"), (2500.0, True, "+2,500"),
@@ -286,11 +286,14 @@ def test_ordinary_count_values_never_show_decimals(value):
 
 @pytest.mark.parametrize("lang", ["zh", "en"])
 def test_layout_adds_no_denominator_zero_sentence_when_the_blocks_have_none(tmp_path, lang):
-    blocks = rs.blocks("T", [rs.section("S", "Conversion rose.", [rs.table(["segment", "change"], [["a", "+1"]])])])
+    # Equality with the input, line by line: a denominator sentence in any wording, with or without a heading,
+    # in a new section or inside the last section, is an extra line or a changed body and fails.
+    blocks = rs.blocks("T", [rs.section("S", "Conversion rose.", [rs.table(["segment", "change"], [["a", "+1"]])]),
+                             rs.section("Last", "Nothing else to say.")])
     out = rs.draw(tmp_path, **{lang: blocks})
-    for text in (out["md"][lang], out["html"][lang]):
-        for banned in (ZH_DEN_ZERO, EN_DEN_ZERO, "denominator is zero", "某一期的分母合计为 0"):
-            assert banned not in text
+    assert out["md"][lang].split("\n") == rs.expected_md(blocks, lang)
+    for banned in (ZH_DEN_ZERO, EN_DEN_ZERO):
+        assert banned not in out["html"][lang]
 
 
 # ---------- tiny non-zero values never show as zero (successor of the removed _delta_text test) ----------
@@ -361,3 +364,40 @@ def test_chart_labels_use_the_same_rule():
                                       base=100.0, current=100.0, title="T", unit="currency", lang="en")
     text = svg["svg"] if isinstance(svg, dict) else svg
     assert "+&lt;0.01" in text and "−&lt;0.01" in text and "+0.00" not in text
+
+
+@pytest.mark.parametrize("lang", ["zh", "en"])
+def test_every_row_of_a_long_table_reaches_the_md_and_the_page(tmp_path, lang):
+    rows = [[f"p{i}", f"{i}0%"] for i in range(1, 9)]
+    blocks = rs.blocks("T", [rs.section("S", "Eight columns.", [rs.table(["column", "share"], rows)])])
+    out = rs.draw(tmp_path, **{lang: blocks})
+    assert out["md"][lang].split("\n") == rs.expected_md(blocks, lang)
+    assert out["html"][lang].count("<tr>") == 1 + len(rows)  # header row plus every data row on the page
+
+
+@pytest.mark.parametrize("value, signed_text, plain_text", [(-0.5, "−<1", "−<1"), (-0.4, "−<1", "−<1"), (0.4, "+<1", "<1"), (0.5, "+<1", "<1")])
+def test_count_values_that_round_to_zero_are_pinned_at_the_edges(value, signed_text, plain_text):
+    assert report.fmt(value, "count", signed=True) == signed_text
+    assert report.fmt(value, "count") == plain_text
+
+
+@pytest.mark.parametrize("value, signed_text, plain_text", [(0.005, "+0.01", "0.01"), (-0.005, "−0.01", "−0.01")])
+def test_a_half_cent_is_a_number_not_the_tiny_form(value, signed_text, plain_text):
+    # 0.005 rounds to 0.01 at two decimals, so it is not "less than a cent"
+    assert report.fmt(value, "currency", signed=True) == signed_text
+    assert report.fmt(value, "currency") == plain_text
+
+
+def test_bar_chart_labels_use_the_same_tiny_value_rule():
+    svg = report.render_bar_svg([{"label": "a", "value": 0.004}, {"label": "b", "value": -0.004}, {"label": "c", "value": 5.0}],
+                                title="T", lang="en")["svg"]
+    assert ">+&lt;0.01<" in svg and ">−&lt;0.01<" in svg and ">+5.00<" in svg
+    assert ">+0.00<" not in svg and ">−0.00<" not in svg and ">0.00<" not in svg
+
+
+def test_daily_chart_labels_use_the_same_tiny_value_rule():
+    rows = [{"day": "2026-10-19", "series": "current", "value": 100.004}, {"day": "2026-10-19", "series": "base", "value": 100.0},
+            {"day": "2026-10-20", "series": "current", "value": 100.0}, {"day": "2026-10-20", "series": "base", "value": 100.004}]
+    svg = report.render_daily_svg(rows, title="T", unit="currency", lang="en")["svg"]
+    assert ">+&lt;0.01<" in svg and ">−&lt;0.01<" in svg
+    assert ">+0.00<" not in svg and ">−0.00<" not in svg

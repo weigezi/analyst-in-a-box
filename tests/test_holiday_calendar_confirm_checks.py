@@ -358,18 +358,16 @@ def test_empty_holiday_name_not_string_nan(tmp_path):
 # ---------- display-only replacement ----------
 
 def test_report_layout_adds_no_holiday_misalignment_sentence_of_its_own(tmp_path):
-    # The calendar arithmetic (dedup, qualify counts) is calc/check's; this only checks that layout
-    # prints the check row as given and writes no calendar sentence the blocks did not contain.
+    # The calendar arithmetic (dedup, qualify counts) is calc/check's. Here the whole Markdown file must equal
+    # what the blocks say, line by line: a calendar sentence in any wording would be an extra line.
     import sys
     from pathlib import Path as _P
     sys.path.insert(0, str(_P(__file__).parent))
     import reporttext_support as rs
 
-    row = rs.check("holiday_rows_deduped", 2, 2, 0, True)
-    zh = rs.blocks("某店", [rs.section("结论", "本周收入上升。")], [row])
-    en = rs.blocks("Shop", [rs.section("Conclusion", "Revenue went up this week.")], [row])
-    out = rs.draw(tmp_path, zh=zh, en=en)
-    for lang in ("zh", "en"):
-        md = out["md"][lang]
-        assert "节假日对不齐" not in md and "misalign" not in md.lower()
-        assert "- holiday_rows_deduped: want=2; got=2; gap=0; closed=True" in md.splitlines()
+    for index, row in enumerate([rs.check("holiday_rows_deduped", 2, 2, 0, True), rs.check("holiday_rows_deduped", 2, 3, 1, False)]):
+        zh = rs.blocks("某店", [rs.section("结论", "本周收入上升。")], [row])
+        en = rs.blocks("Shop", [rs.section("Conclusion", "Revenue went up this week.")], [row])
+        out = rs.draw(tmp_path, zh=zh, en=en, name=f"ws{index}")
+        assert out["md"]["zh"].split("\n") == rs.expected_md(zh, "zh")
+        assert out["md"]["en"].split("\n") == rs.expected_md(en, "en")

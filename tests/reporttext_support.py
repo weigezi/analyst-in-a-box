@@ -75,3 +75,28 @@ def table_lines(md: str) -> list[str]:
 
 def cells(line: str) -> list[str]:
     return [c.strip() for c in line.strip().strip("|").split("|")]
+
+
+def expected_md(data: dict, lang: str) -> list[str]:
+    """The whole Markdown file a block file should produce, built here from the invented input alone.
+
+    Title, then each section (heading, body, tables), then the check lines in the order want, got, gap, closed,
+    other fields. Compare with md.split("\\n") so that any added line, in any wording, fails the test.
+    """
+    lines = [f"# {data['标题']}", ""]
+    for sec in data["章节"]:
+        lines += [f"## {sec['小标题']}", "", str(sec["正文"]), ""]
+        for tbl in sec.get("表格", []):
+            lines.append("| " + " | ".join(str(h) for h in tbl["表头"]) + " |")
+            lines.append("|" + "---|" * len(tbl["表头"]))
+            lines += ["| " + " | ".join(str(c) for c in row) + " |" for row in tbl["行"]]
+            lines.append("")
+    checks = data.get("核对证据")
+    if checks:
+        lines += [f"## {HEAD[lang]}", ""]
+        for row in checks:
+            fields = [f"want={row['期望值']}", f"got={row['实算值']}", f"gap={row['差值']}", f"closed={row['是否对上']}"]
+            fields += [f"{k}={v}" for k, v in row.items() if k not in ("核对项", "期望值", "实算值", "差值", "是否对上")]
+            lines.append(f"- {row['核对项']}: " + "; ".join(fields))
+        lines.append("")
+    return "\n".join(lines).split("\n")

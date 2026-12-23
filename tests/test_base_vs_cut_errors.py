@@ -173,6 +173,9 @@ def test_A_check_row_for_an_empty_base_is_printed_as_given_and_no_lead_line_is_a
         md = out["md"][lang]
         assert rs.part(md, title).strip().splitlines() == [f"## {title}", "", body]
         assert "- base_has_data: want=1; got=0; gap=-1; closed=False; windows=base" in md.splitlines()
+    # the whole file, line by line: nothing may be added anywhere, in any wording
+    assert out["md"]["zh"].split("\n") == rs.expected_md(zh, "zh")
+    assert out["md"]["en"].split("\n") == rs.expected_md(en, "en")
 
 
 def test_B_each_language_report_carries_only_its_own_language(tmp_path):

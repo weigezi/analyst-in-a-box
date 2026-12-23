@@ -87,10 +87,11 @@ def test_rows_are_not_re_sorted_by_share(order):
 
 @pytest.mark.parametrize("lang", ["en", "zh"])
 @pytest.mark.parametrize("direction", ["ascending", "descending"])
-def test_every_row_of_a_five_row_table_is_printed(direction, lang):
-    names = ["p1", "p2", "p3", "p4", "p5"]
+def test_every_row_of_an_eight_row_table_is_printed(direction, lang):
+    # eight rows: a layout that keeps only the first 3, 4 or 5 rows is caught
+    names = [f"p{i}" for i in range(1, 9)]
     order = names if direction == "ascending" else names[::-1]
     rows = [[name, f"{i + 1}0%"] for i, name in enumerate(order)]
-    md = _md([{"title": HEAD[lang], "body_md": "Five columns.", "tables": [{"headers": ["column", "share"], "rows": rows}]}], lang)
+    md = _md([{"title": HEAD[lang], "body_md": "Eight columns.", "tables": [{"headers": ["column", "share"], "rows": rows}]}], lang)
     shown = [ln for ln in md.splitlines() if ln.startswith("| p")]
     assert shown == [f"| {a} | {b} |" for a, b in rows]

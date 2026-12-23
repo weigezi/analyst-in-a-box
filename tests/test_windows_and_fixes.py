@@ -131,8 +131,9 @@ def test_tree_stops_where_a_factor_cannot_be_filtered(demo):
 # ---------- display-only replacement ----------
 
 def test_a_failed_check_adds_no_banner_or_gate_text_and_changes_no_section(tmp_path):
-    # Whether a base is empty and what that means is the AI's wording and calc/check's numbers.
-    # Layout must show the failed row as given, put checks last, and add no lead line, banner or gate text.
+    # Whether a base is empty and what that means is the AI's wording and calc/check's numbers. Layout must show
+    # the failed row as given: the whole file equals what the blocks say, so a banner or gate line in any wording
+    # (any language, with or without a heading) is an extra line and fails.
     import sys
     sys.path.insert(0, str(Path(__file__).parent))
     import reporttext_support as rs
@@ -141,12 +142,8 @@ def test_a_failed_check_adds_no_banner_or_gate_text_and_changes_no_section(tmp_p
     zh = rs.blocks("某店", [rs.section("结论", "AI 写的结论。"), rs.section("为什么", "AI 写的原因。")], [row])
     en = rs.blocks("Shop", [rs.section("Conclusion", "Lead by the AI."), rs.section("Why", "Reason by the AI.")], [row])
     out = rs.draw(tmp_path, zh=zh, en=en)
-    banned = ["⚠", "阻断", "不能用", "存疑", "交付前自检", "没通过", "blocked", "Blocked", "pre-delivery", "failed", "cannot compare"]
-    for lang, lead, why, checks_head in (("zh", "AI 写的结论。", "AI 写的原因。", "核对"), ("en", "Lead by the AI.", "Reason by the AI.", "Checks")):
-        md = out["md"][lang]
-        heads = [ln for ln in md.splitlines() if ln.startswith("## ")]
-        assert heads[-1] == f"## {checks_head}" and len(heads) == 3
-        assert "- base_has_data: want=1; got=0; gap=-1; closed=False" in md.splitlines()
-        assert lead in md and why in md
-        for word in banned:
-            assert word not in md and word not in out["html"][lang], word
+    assert out["md"]["zh"].split("\n") == rs.expected_md(zh, "zh")
+    assert out["md"]["en"].split("\n") == rs.expected_md(en, "en")
+    for lang in ("zh", "en"):
+        heads = [ln for ln in out["md"][lang].splitlines() if ln.startswith("## ")]
+        assert heads[-1] == "## " + ("核对" if lang == "zh" else "Checks") and len(heads) == 3

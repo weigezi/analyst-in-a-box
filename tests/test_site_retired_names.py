@@ -75,22 +75,11 @@ def test_entity_detail_page_rows_show_source_and_status(lang):
 
 # ----- every name the site takes from aib.report exists there (structure check) -----
 
-def test_site_sources_only_use_names_that_aib_report_has():
-    report = _module("aib.report")
-    bad = []
-    for path in sorted(SITE.glob("*.py")):
-        tree = ast.parse(path.read_text(encoding="utf-8"))
-        module_aliases = set()
-        for node in ast.walk(tree):
-            if isinstance(node, ast.ImportFrom) and node.module == "aib.report":
-                bad += [f"{path.name}:{node.lineno} {a.name}" for a in node.names if not hasattr(report, a.name)]
-            if isinstance(node, ast.ImportFrom) and node.module == "aib":
-                module_aliases |= {a.asname or a.name for a in node.names if a.name == "report"}
-        for node in ast.walk(tree):
-            if (isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name)
-                    and node.value.id in module_aliases and not hasattr(report, node.attr)):
-                bad.append(f"{path.name}:{node.lineno} report.{node.attr}")
-    assert bad == [], bad
+@pytest.mark.parametrize("name", ["build", "graphdata", "pages_more", "sitedata"])
+def test_every_site_module_imports_with_the_current_aib_report(name):
+    # Run for real (not read as text): a name the site takes from aib.report that report.py no longer has
+    # stops the import. Names used inside functions are covered by the tests below that call those functions.
+    assert _module(name) is not None
 
 
 # ----- build.py: the case view does not read general_change -----
