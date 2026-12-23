@@ -18,7 +18,7 @@ def _dump(path: Path, obj) -> None:
 
 def _workspace(tmp_path: Path, world: dict) -> Workspace:
     root = tmp_path / "ws"
-    root.mkdir()
+    root.mkdir(parents=True)
     _dump(root / "project.yaml", {"name": "alpha", "language": "en", "sources": {}})
     _dump(root / "model.yaml", {
         "north_star": "n1",
