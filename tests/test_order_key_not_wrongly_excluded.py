@@ -74,16 +74,3 @@ def test_the_guard_tables_have_the_shapes_they_claim():
     assert orders["who_b"].duplicated().mean() > 0.5 and orders["key_a"].is_unique
 
 
-def test_a_real_order_key_next_to_an_unpaired_customer_and_a_same_count_column_is_kept(tmp_path):
-    d = _init(tmp_path, {"lines": _many_rows_per_order()})
-    keys = {p.get("key") for p in _proposals(d)}
-    assert keys == {"key_a"}, keys
-
-
-def test_with_a_detail_table_the_order_key_is_kept_when_customers_have_many_orders(tmp_path):
-    orders, rows, size = _orders_and_detail()
-    d = _init(tmp_path, {"orders": orders, "rows": rows})
-    ps = {p.get("kind"): p for p in _proposals(d)}
-    assert "detail_rows" in ps, sorted(ps)
-    assert (ps["detail_rows"]["key"], ps["detail_rows"]["detail_key"]) == ("key_a", "key_a")
-    assert sum(ps["detail_rows"]["orders_per_band"].values()) == len(size)

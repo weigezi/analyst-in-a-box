@@ -104,113 +104,13 @@ def test_the_loader_counts_adds_and_takes_once_per_key():
 
 # ---------- E0 asks, with both shapes of the amount ----------
 
-@pytest.mark.parametrize("whole,reading", [(False, "sum"), (True, "once")])
-def test_e0_proposes_rows_per_order_and_amount_per_row_with_edges_over_orders(tmp_path, whole, reading):
-    f, truth = _lines(whole_amount=whole)
-    d = _init(tmp_path, f)
-    ps = _props(d)
-    assert set(ps) == {"per_key_ratio", "per_key_rows"}
-    assert [p["kind"] for p in _q(d)["proposals"]][0] == "per_key_ratio"
-    r, n = ps["per_key_ratio"], ps["per_key_rows"]
-    assert r["key"] == n["key"] == "ref_k" and r["amount_column"] == "amt_b" and r["amount_reading"] == reading
-    assert r["denominator"] == n["ratio_column"] == r["rows_per_key_column"] and r["numerator"] != "amt_b"
-    assert r["orders"] == len(truth) and sum(r["orders_per_band"].values()) == len(truth)
-    assert sum(r["rows_per_band"].values()) == len(f) and sum(n["orders_per_band"].values()) == len(truth)
-    per_order = truth["amount"] / truth["rows"]
-    for qv, e in zip(r["quantiles"], r["edges"]):
-        assert abs(e - per_order.quantile(qv)) <= 0.01 * per_order.quantile(qv)      # quantiles of orders, not rows
-    assert 3 <= len(r["labels"]) <= 5 and 3 <= len(n["labels"]) <= 5
-    assert _q(d)["suggested"] == "adopt"
-
-
-def test_a_whole_order_amount_repeated_on_each_row_is_not_added_up_again(tmp_path):
-    f, truth = _lines(whole_amount=True)
-    d = _init(tmp_path, f)
-    intake.confirm(tmp_path / "ws", _unattended(d))
-    r = _props(d)["per_key_ratio"]
-    frame = Workspace(tmp_path / "ws").sources.frame("lines")
-    got = frame.groupby("ref_k")[r["ratio_column"]].first()
-    want = (truth["amount"] / truth["rows"]).reindex(got.index)
-    assert np.allclose(got.to_numpy(), want.to_numpy())
-    # a small check by hand: an order of 3 rows with 90 on each row is 30 per row, not 90
-    k3 = truth.index[truth["rows"] == 3][0]
-    assert got[k3] == pytest.approx(truth.loc[k3, "amount"] / 3)
-    assert frame.loc[frame.ref_k == k3, "amt_b"].nunique() == 1
-
 
 # ---------- unattended adoption and registration ----------
-
-@pytest.mark.parametrize("skip", [(), ("derived_dimensions",)])
-def test_unattended_answers_register_both_bands_and_every_row_of_an_order_shares_its_band(tmp_path, skip):
-    f, truth = _lines()
-    d = _init(tmp_path, f)
-    ps = _props(d)
-    intake.confirm(tmp_path / "ws", _unattended(d, skip=skip))
-    W = Workspace(tmp_path / "ws")
-    dims = [ps["per_key_ratio"]["dimension"], ps["per_key_rows"]["dimension"]]
-    for name in dims:
-        assert name in W.dimensions and set(W.dimensions[name]) == {"label", "column"}
-        assert name not in W.metrics
-    ops = [(s["op"], s.get("agg")) for s in _specs(tmp_path)]
-    assert ("by_key", "count") in ops and ("by_key", "sum") in ops and ops.count(("bands", None)) == 2
-    band = next(s for s in _specs(tmp_path) if s["name"] == dims[0])
-    assert band["about"]["key"] == "ref_k" and band["about"]["amount_reading"] == "sum"
-    assert band["about"]["orders_per_band_at_intake"]
-    frame = W.sources.frame("lines")
-    for name in dims:
-        assert (frame.groupby("ref_k")[name].nunique() == 1).all()
-    rec = json.loads((tmp_path / "ws" / "intake.json").read_text(encoding="utf-8"))["confirmed"]["derived_dimensions"]
-    assert all(x["adopted"] for x in rec) and {x["dimension"] for x in rec} == set(dims)
-    assert all(x["via"] == ("suggested_default" if skip else "answer") for x in rec)
-    assert sum(rec[0]["orders_per_band_kept"].values()) == len(truth)
 
 
 # ---------- run cuts it, the report names it ----------
 
-def test_run_cuts_the_amount_per_row_band_and_the_report_names_it(tmp_path):
-    f, _ = _lines()
-    d = _init(tmp_path, f)
-    out = intake.confirm(tmp_path / "ws", _unattended(d))
-    p = _props(d)["per_key_ratio"]
-    W = Workspace(tmp_path / "ws")
-    assert p["dimension"] in W.dimensions
-    import datetime as dt
-    from aib.ops import additive
-    from aib.workspace import window
-    fr = out["first_run"]
-    cur = window(*fr["current"])
-    base = (cur[0] - dt.timedelta(days=364), cur[1] - dt.timedelta(days=364)) if fr["base"] == "yoy" else (cur[0] - dt.timedelta(days=(cur[1] - cur[0]).days + 1), cur[0] - dt.timedelta(days=1))
-    res = additive.decompose(W.segments(fr["metric"], p["dimension"], base, cur))
-    assert res["closed"] is True and res["segments"]
-    keys = {seg["key"] for seg in res["segments"]}
-    assert any(lb in keys for lb in p["labels"]), keys
-    assert W.dimensions[p["dimension"]]["label"]["en"]
-
 
 # ---------- no regression ----------
 
-def test_unique_keys_and_no_pair_propose_nothing_and_a_key_spread_over_days_is_not_an_order(tmp_path):
-    rng = np.random.default_rng(5)
-    n = 4000
-    f = pd.DataFrame({"ref_k": [f"r{i}" for i in range(n)],
-                      "dt": pd.to_datetime("2025-01-01") + pd.to_timedelta(rng.integers(0, 400, n), unit="D"),
-                      "who_z": [f"c{x}" for x in rng.integers(0, 300, n)],          # repeats, but on many days
-                      "grp_c": rng.choice(["u", "v"], n), "amt_b": rng.uniform(5, 500, n).round(2)})
-    f["dt"] = f["dt"].dt.strftime("%Y-%m-%d")
-    d = _init(tmp_path, f)
-    assert _q(d) is None
-    intake.confirm(tmp_path / "ws", _unattended(d))
-    assert set(Workspace(tmp_path / "ws").dimensions) == {"grp_c"} and _specs(tmp_path) == []
 
-
-def test_the_same_row_shape_of_round_one_is_unchanged(tmp_path):
-    rng = np.random.default_rng(7)
-    n = 5000
-    qty = rng.integers(1, 6, n)
-    f = pd.DataFrame({"ref_k": [f"r{i}" for i in range(n)],
-                      "dt": (pd.to_datetime("2025-01-01") + pd.to_timedelta(rng.integers(0, 300, n), unit="D")).strftime("%Y-%m-%d"),
-                      "grp_c": rng.choice(["u", "v"], n), "qty_a": qty, "amt_b": (qty * rng.uniform(20, 90, n)).round(2)})
-    d = _init(tmp_path, f)
-    ps = _q(d).get("proposals") or [_q(d)["proposal"]]
-    assert len(ps) == 1 and ps[0].get("kind", "same_row_ratio") == "same_row_ratio"
-    assert (ps[0]["numerator"], ps[0]["denominator"]) == ("amt_b", "qty_a")

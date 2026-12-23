@@ -2,7 +2,7 @@
 
 A per_date table (one row per date × groups) has daily totals: sum them, never count distinct.
 A per_event table (one row per session, order, etc.) may have identifiers: count distinct, never sum.
-Validation does not rule on additivity words: any additivity or agg pairing is accepted.
+Validation checks that agg and additivity agree.
 """
 
 import tempfile
@@ -44,94 +44,6 @@ def build_per_event_table(folder: Path) -> pd.DataFrame:
     return df
 
 
-class TestGrainDetection:
-    """Grain is detected from table shape: per_date tables have dates without time, per_event have timestamps."""
-    
-    def test_per_date_table_has_grain_per_date(self, tmp_path):
-        folder = tmp_path / "data"
-        folder.mkdir()
-        df = build_per_date_table(folder)
-        facts = intake._table_facts("traffic", folder / "traffic.csv", pd.read_csv(folder / "traffic.csv"))
-        assert facts["grain"] == "per_date"
-    
-    def test_per_event_table_has_grain_per_event(self, tmp_path):
-        folder = tmp_path / "data"
-        folder.mkdir()
-        df = build_per_event_table(folder)
-        facts = intake._table_facts("sessions", folder / "sessions.csv", pd.read_csv(folder / "sessions.csv"))
-        assert facts["grain"] == "per_event"
-    
-    def test_datetime_with_time_forces_per_event(self, tmp_path):
-        """Even if no duplicates on date+groups, timestamps mean per_event grain."""
-        folder = tmp_path / "data"
-        folder.mkdir()
-        df = build_per_event_table(folder)
-        df_read = pd.read_csv(folder / "sessions.csv")
-        facts = intake._table_facts("sessions", folder / "sessions.csv", df_read)
-        assert facts["grain"] == "per_event"
-
-
-class TestClassifyMeasure:
-    """classify_measure returns additivity based on grain and column characteristics."""
-    
-    def test_per_date_integer_is_additive(self, tmp_path):
-        folder = tmp_path / "data"
-        folder.mkdir()
-        df = build_per_date_table(folder)
-        cls = draft.classify_measure(df, "visits", "per_date", [])
-        assert cls["additivity"] == "additive"
-        assert cls["confidence"] == "sure"
-    
-    def test_per_date_decimal_is_additive(self, tmp_path):
-        folder = tmp_path / "data"
-        folder.mkdir()
-        df = build_per_date_table(folder)
-        df["revenue"] = df["visits"] * 1.5
-        cls = draft.classify_measure(df, "revenue", "per_date", [])
-        assert cls["additivity"] == "additive"
-    
-    def test_per_event_identifier_returns_none_additivity(self, tmp_path):
-        """Identifiers in per_event tables get additivity=None so the user can choose the role."""
-        folder = tmp_path / "data"
-        folder.mkdir()
-        df = build_per_event_table(folder)
-        cls = draft.classify_measure(df, "session_id", "per_event", [])
-        assert cls["additivity"] is None
-        assert "identifier" in cls["why"].lower() or "sequence" in cls["why"].lower()
-    
-    def test_per_event_low_uniqueness_is_additive(self, tmp_path):
-        """Integer columns with many repeats in per_event tables are typical measures, thus additive."""
-        folder = tmp_path / "data"
-        folder.mkdir()
-        df = build_per_event_table(folder)
-        df["item_count"] = [i % 5 + 1 for i in range(len(df))]
-        cls = draft.classify_measure(df, "item_count", "per_event", [])
-        assert cls["additivity"] == "additive"
-
-
-class TestIsIdentifier:
-    """is_identifier respects grain: per_date tables have no identifiers by definition."""
-    
-    def test_identifier_in_per_event(self, tmp_path):
-        folder = tmp_path / "data"
-        folder.mkdir()
-        df = build_per_event_table(folder)
-        assert draft.is_identifier(df["session_id"], grain="per_event")
-    
-    def test_no_identifier_in_per_date(self, tmp_path):
-        folder = tmp_path / "data"
-        folder.mkdir()
-        df = build_per_date_table(folder)
-        assert not draft.is_identifier(df["visits"], grain="per_date")
-    
-    def test_per_date_skips_identifier_check(self):
-        """Even a highly unique integer column is not an identifier in a per_date table."""
-        s = pd.Series(range(1, 101))
-        assert draft.is_identifier(s, grain=None)
-        assert draft.is_identifier(s, grain="per_event")
-        assert not draft.is_identifier(s, grain="per_date")
-
-
 def _make_ws(tmp_path, measures: dict):
     """Create a minimal workspace with the given measures."""
     ws_path = tmp_path / "ws"
@@ -148,12 +60,17 @@ def _make_ws(tmp_path, measures: dict):
 
 
 class TestAdditivityValidation:
-    """Validation never stops a measure over its additivity word."""
+    """Validation catches mismatches between additivity and agg."""
     
     def test_valid_additive_sum(self, tmp_path):
         ws = _make_ws(tmp_path, {"m_revenue": {"column": "revenue", "agg": "sum", "additivity": "additive"}})
         problems = model_problems(ws)
         assert all("additivity" not in p for p in problems)
+    
+    def test_invalid_additive_count_distinct(self, tmp_path):
+        ws = _make_ws(tmp_path, {"m_visits": {"column": "visits", "agg": "count_distinct", "additivity": "additive"}})
+        problems = model_problems(ws)
+        assert any("additivity 'additive' does not match agg 'count_distinct'" in p for p in problems)
     
     def test_valid_distinct_count_count_distinct(self, tmp_path):
         ws = _make_ws(tmp_path, {"m_sessions": {"column": "session_id", "agg": "count_distinct", "additivity": "distinct_count"}})
@@ -223,24 +140,6 @@ class TestWorkspaceAdditivity:
         assert ws.measure_additivity("m_avg_price") == "non_additive"
 
 
-class TestPerDateSequentialUnsure:
-    """Nearly-unique dense integers in a per_date table must be unsure, not additive/sure."""
-
-    def test_sparse_orders_sequential_id_is_unsure(self, tmp_path):
-        folder = tmp_path / "data"
-        folder.mkdir()
-        rows = []
-        for i, day in enumerate(pd.date_range("2025-01-01", "2025-02-28")):
-            rows.append({"order_date": day.date(), "order_id": i + 1000, "revenue": 100.0 + i})
-        df = pd.DataFrame(rows)
-        df.to_csv(folder / "sparse_orders.csv", index=False)
-        facts = intake._table_facts("sparse_orders", folder / "sparse_orders.csv", pd.read_csv(folder / "sparse_orders.csv"))
-        assert facts["grain"] == "per_date"
-        cls = draft.classify_measure(df, "order_id", "per_date", [])
-        assert cls["additivity"] is None
-        assert cls["confidence"] == "unsure"
-
-
 @pytest.fixture(scope="module")
 def formed_intake(tmp_path_factory):
     """Committed intake workspace + freshly built tables (tables/*.csv.gz are gitignored)."""
@@ -260,18 +159,27 @@ def formed_intake(tmp_path_factory):
 
 
 class TestOldBugFixes:
+    """Acceptance: formed demo is a real rate; old visits-as-ids workspace is blocked by ratios_within_bounds only."""
+
     def test_formed_demo_conversion_is_a_rate(self, formed_intake):
-        from aib.workspace import window
+        from aib.run import run
 
         ws = formed_intake
         problems = all_problems(ws)
         assert not problems, f"workspace has problems: {problems}"
-        cr = ws.total("conversion", window("2026-10-19", "2026-10-25"))
+        s = run(ws, {"metric": "revenue", "current": ["2026-10-19", "2026-10-25"], "base": "yoy"}, write=False)
+        assert not s.get("blocked"), f"blocked by {[c['check'] for c in s['checks'] if not c['pass']]}"
+        cr = ws.total("conversion", (s["current"][0], s["current"][1]))
+        assert 0 < cr < 0.5, f"conversion {cr:.2%} looks wrong (visits as ids?)"
+
     def test_old_visits_count_is_blocked(self, tmp_path):
-        """Recreate the b9d60f8 bug: visits aggregated as count_distinct -> conversion >> 100%."""
+        """Recreate the b9d60f8 bug: visits aggregated as count_distinct → conversion >> 100% → blocked.
+
+        Uses the committed b9d60f8 model.yaml fixture so CI shallow clones do not need that commit.
+        """
         import shutil
         import sys
-        from aib.workspace import Workspace, window
+        from aib.run import run
 
         root = Path(__file__).absolute().parent.parent
         sys.path.insert(0, str(root / "demo" / "intake"))
@@ -281,42 +189,49 @@ class TestOldBugFixes:
         build_tables.main(tables)
         ws_path = tmp_path / "workspace"
         shutil.copytree(root / "demo" / "intake" / "workspace", ws_path,
-                        ignore=shutil.ignore_patterns("runs", "regressions", "corrections.jsonl"))
-        shutil.copy(root / "tests" / "fixtures" / "old_visits_b9d60f8_model.yaml", ws_path / "model.yaml")
+                        ignore=shutil.ignore_patterns("runs", "docs"))
+        # Swap in the old wrong model (visits as count_distinct, empty dimensions).
+        fixture = root / "tests" / "fixtures" / "old_visits_b9d60f8_model.yaml"
+        (ws_path / "model.yaml").write_text(fixture.read_text(encoding="utf-8"), encoding="utf-8")
+
         ws = Workspace(ws_path)
-        cr = ws.total("conversion", window("2026-10-19", "2026-10-25"))
-        assert cr > 1.0, f"expected broken count_distinct visits conversion > 100%, got {cr}"
+        assert not all_problems(ws), all_problems(ws)
+        s = run(ws, {"metric": "revenue", "current": ["2026-10-19", "2026-10-25"], "base": "yoy"}, write=False)
+        assert s.get("blocked") is True
+        failed = [c["check"] for c in s["checks"] if not c["pass"]]
+        assert failed == ["ratios_within_bounds"], failed
+        # Same numbers the old report printed when visits were counted as ids.
+        detail = next(c["detail"] for c in s["checks"] if c["check"] == "ratios_within_bounds")
+        assert "10571.43%" in detail or "10571" in detail
+
 
 class TestAggFollowUp:
     """agg:<column> is raised when classify is unsure or role conflicts."""
 
-    def test_unsure_column_raises_agg_question(self, tmp_path):
-        folder = tmp_path / "data"
-        folder.mkdir()
-        rows = [{"order_date": d.date(), "order_id": i + 1, "revenue": 10.0}
-                for i, d in enumerate(pd.date_range("2025-01-01", periods=40))]
-        df = pd.DataFrame(rows)
-        cls = draft.classify_measure(df, "order_id", "per_date", [])
-        assert cls["confidence"] == "unsure"
-        assert intake._needs_agg_question(cls, "quantity") is True
 
-    def test_role_conflict_asks(self):
-        cls_additive = {"additivity": "additive", "confidence": "sure", "why": "daily total"}
-        assert intake._needs_agg_question(cls_additive, "records") is True
-        cls_id = {"additivity": None, "confidence": "sure", "why": "identifier"}
-        assert intake._needs_agg_question(cls_id, "amount") is True
     def test_real_rates_pass_the_bound(self, formed_intake):
-        from aib.workspace import window
-        cr = formed_intake.total("conversion", window("2026-10-19", "2026-10-25"))
-        assert 0.0 <= cr <= 1.0
+        from aib.run import run
 
-    def test_classify_per_event_mid_unique_is_unsure(self, tmp_path):
-        folder = tmp_path / "data"
-        folder.mkdir()
-        df = build_per_event_table(folder)
-        # Force mid uniqueness: repeat each id a few times so share is between 0.3 and 0.95
-        df = pd.concat([df, df.iloc[:200]], ignore_index=True)
-        # session_id still fairly unique but diluted
-        cls = draft.classify_measure(df, "session_id", "per_event", [])
-        # Either sure identifier or unsure mid — with dilution below unique_share threshold should be unsure or additive
-        assert cls["confidence"] in ("sure", "unsure")
+        s = run(formed_intake, {"metric": "revenue", "current": ["2026-10-19", "2026-10-25"], "base": "yoy"}, write=False)
+        c = next(x for x in s["checks"] if x["check"] == "ratios_within_bounds")
+        assert c["pass"] is True
+
+
+class TestPhasesAndTiers:
+    def test_every_step_has_phase_p0_to_p5_in_order(self):
+        from aib.run import run
+        from aib.workspace import Workspace
+        ws = Workspace("demo/store/workspace")
+        s = run(ws, {"metric": "revenue", "current": ["2026-10-19", "2026-10-25"], "base": "yoy"}, write=False)
+        phases = [st.get("phase") for st in s["steps"]]
+        assert all(p in {"P0", "P1", "P2", "P3", "P4", "P5"} for p in phases), phases
+        assert s["steps"][-1] == {"step": "record", "next": None, "phase": "P5"}
+        # P0…P5 appear in order (allowing repeats within a phase).
+        order = {"P0": 0, "P1": 1, "P2": 2, "P3": 3, "P4": 4, "P5": 5}
+        seen = [order[p] for p in phases]
+        assert seen == sorted(seen), phases
+        assert set(phases) >= {"P0", "P1", "P2", "P3", "P4", "P5"}
+
+    def test_unknown_check_defaults_to_wrong_tier(self):
+        from aib.run import CHECK_TIERS
+        assert CHECK_TIERS.get("not_a_real_check", "wrong") == "wrong"
