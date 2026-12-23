@@ -11,7 +11,7 @@
   correct   --workspace W --json C        record a correction and create its regression case
   regress   --workspace W                 replay every regression case
   coverage  --workspace W                 how many explanations could cite a record, run by run
-  record-finding --workspace W --from RUN_DIR --file F   store observations from a run into world.yaml findings
+  note      --workspace W (--file F | --json J) [--from RUN_DIR]  store observations verbatim into world.yaml findings
   network   --workspace W [--lang zh|en]  write knowledge.html: structure-layer page (graph + sources, measures, rules, world, versions)
 """
 
@@ -24,7 +24,7 @@ from pathlib import Path
 
 import yaml
 
-from . import calc, checks, confirm_card, draft, evolve, explore, findings, intake, netpage
+from . import calc, checks, confirm_card, draft, evolve, explore, intake, netpage, reportpage
 from .validate import all_problems
 from .workspace import Workspace
 
@@ -183,15 +183,51 @@ def cmd_draw(a):
     return 2 if res.get("problems") else 0
 
 
-def cmd_record_finding(a):
-    spec = _load_json_or_yaml(a.file)
-    try:
-        out = findings.record_finding(a.workspace, a.from_dir, spec)
-    except findings.FindingsError as exc:
-        _out({"ok": False, "error": exc.error_id, "message": str(exc)})
-        return 1
-    knowledge = netpage.write(Workspace(a.workspace))
-    _out({**out, "knowledge": knowledge.get("page")})
+
+def cmd_note(a):
+    raw_input = a.file or a.json
+    if not raw_input:
+        raise ValueError("pass --file or --json with the note(s) to store")
+    spec = _load_json_or_yaml(raw_input)
+    if isinstance(spec, list):
+        items = spec
+    elif isinstance(spec, dict) and isinstance(spec.get("findings"), list):
+        items = spec["findings"]
+    elif isinstance(spec, dict) and isinstance(spec.get("notes"), list):
+        items = spec["notes"]
+    elif isinstance(spec, dict):
+        items = [spec]
+    else:
+        raise ValueError("note input must be a mapping or list of mappings")
+
+    record = None
+    if a.from_dir:
+        rec_path = Path(a.from_dir) / "record.json"
+        if rec_path.exists():
+            record = json.loads(rec_path.read_text(encoding="utf-8"))
+
+    world_p = Path(a.workspace) / "world.yaml"
+    world = yaml.safe_load(world_p.read_text(encoding="utf-8")) if world_p.exists() else {}
+    if not isinstance(world, dict):
+        world = {}
+    bucket = world.setdefault("findings", [])
+    if not isinstance(bucket, list):
+        bucket = []
+        world["findings"] = bucket
+
+    missing_paths = []
+    for idx, item in enumerate(items):
+        entry = dict(item) if isinstance(item, dict) else {"note": item}
+        nums = entry.get("numbers")
+        if record is not None and isinstance(nums, dict):
+            for key, path_spec in nums.items():
+                path = path_spec if isinstance(path_spec, str) else (path_spec.get("path") if isinstance(path_spec, dict) else None)
+                if isinstance(path, str) and reportpage.resolve(record, path) is reportpage._MISSING:
+                    missing_paths.append({"index": idx, "key": str(key), "path": path})
+        bucket.append(entry)
+
+    world_p.write_text(yaml.safe_dump(world, allow_unicode=True, sort_keys=False, width=120), encoding="utf-8")
+    _out({"ok": True, "stored": len(items), "missing_paths": missing_paths, "world": str(world_p)})
     return 0
 
 
@@ -353,11 +389,12 @@ def _main(argv):
     p.add_argument("--lang", choices=["zh", "en"], help="page language (default: the workspace language)")
     p.add_argument("--out", help="output file (default: <workspace>/knowledge.html)")
     p.set_defaults(fn=cmd_network)
-    p = commands.add_parser("record-finding", help="record AI observations from a run into world.yaml findings")
+    p = commands.add_parser("note", help="store human or AI observations verbatim into world.yaml findings")
     p.add_argument("--workspace", required=True)
-    p.add_argument("--from", dest="from_dir", required=True, help="run folder containing record.json")
-    p.add_argument("--file", required=True, help="YAML/JSON with findings: [{observation, numbers, ...}]")
-    p.set_defaults(fn=cmd_record_finding)
+    p.add_argument("--from", dest="from_dir", help="optional run folder containing record.json for path checks")
+    p.add_argument("--file", help="YAML/JSON file or inline text with findings/notes")
+    p.add_argument("--json", help="inline JSON/YAML string or file path with findings/notes")
+    p.set_defaults(fn=cmd_note)
     p = commands.add_parser("draw", help="render reports from workspace report_blocks via aib.reportpage.draw")
     p.add_argument("--workspace", required=True)
     p.add_argument("--lang", default="both", choices=["zh", "en", "both"])

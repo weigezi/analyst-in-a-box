@@ -28,9 +28,9 @@ SOURCE_KINDS = ("user", "document", "data", "system_record", "general_knowledge"
 ACCEPT_ALL_CONFIRMS = False
 
 # Buckets where confirm also rewrites source to user+quote (E2 / corrections).
-PROMOTE_SOURCE_BUCKETS = frozenset({"families", "decompositions", "scopes", "candidates", "findings"})
+PROMOTE_SOURCE_BUCKETS = frozenset({"families", "decompositions", "scopes", "findings"})
 MODEL_BUCKETS = frozenset({"families", "decompositions", "scopes"})
-WORLD_BUCKETS = frozenset({"mechanisms", "events", "actions", "candidates", "findings", "entities", "relations"})
+WORLD_BUCKETS = frozenset({"mechanisms", "events", "actions", "findings", "entities", "relations"})
 
 
 class InferredNotADefinition(ValueError):
