@@ -3,7 +3,7 @@
   * a `check workspace` that crashes (non-zero exit, nothing parseable on stdout) is an error report naming the step and
     the exit code; it must not be recorded as "no problems" and carried on;
   * a `check workspace` that exits non-zero but prints its problem list is evidence, and the flow carries on (nothing
-    judges, nothing blocks);
+    is judged, nothing blocks);
   * answers.yaml missing or empty gives a plain-language error, not an AttributeError from deep inside confirm;
   * main(runs=...) is accepted for old callers, ignored, and says so with a DeprecationWarning.
 Public / fictional demo data only.
