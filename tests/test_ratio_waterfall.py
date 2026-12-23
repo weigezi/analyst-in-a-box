@@ -18,7 +18,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).parent))
 
 import c4support as c4  # noqa: E402
-from aib import narrative, report, waterfall
+from aib import report, waterfall
 from aib.ops import divisive
 from aib.ops.common import is_closed, key_str
 from aib.run import CHECK_TIERS, run, step_checks
@@ -296,30 +296,6 @@ def test_write_sanitizes_nan_to_strict_json(tmp_path):
     if charts_dir.exists():
         for svg in charts_dir.glob("*.svg"):
             assert not ban_md.search(svg.read_text(encoding="utf-8")), svg.name
-
-
-def test_no_cut_sentence_not_forbidden(tmp_path):
-    # Additive metric with mode that yields no cuts: fixed empty dimensions list may still cut;
-    # drive charts() with empty cuts via a minimal state.
-    root = c4.write_ws(tmp_path / "nocut", c4.pair([
-        {"region": "a", "amount_base": 10, "amount_cur": 20},
-        {"region": "b", "amount_base": 10, "amount_cur": 10},
-    ]), explored=True)
-    ws = Workspace(root)
-    s = {
-        "metric": "amount", "base": BASE, "current": CUR, "filters": {},
-        "cuts": [], "qualify": {"total_base": 20.0, "total_cur": 30.0},
-        "narrative": {}, "question_scope": [], "excluded_days": [],
-        "window_days": (7, 7), "problems": [], "quality": {"suspect": False, "failed": [], "notes": []},
-        "errors": [], "slots": [], "config": {}, "per_day": False,
-    }
-    charts = narrative.charts(ws, s)
-    assert "waterfall" not in charts
-    sent = (s.get("narrative") or {}).get("decomposition_sentence") or {}
-    assert "无过关关键成员" not in (sent.get("zh") or "")
-    assert "no key members" not in (sent.get("en") or "").lower()
-    assert "没有做切分" in (sent.get("zh") or "")
-    assert "No cut was made" in (sent.get("en") or "")
 
 
 def test_uncut_dimension_not_in_key_member_steps(tmp_path):

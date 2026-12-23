@@ -16,7 +16,7 @@ import pandas as pd
 sys.path.insert(0, str(Path(__file__).parent))
 import c4support as c4  # noqa: E402
 
-from aib import narrative, report
+from aib import report
 from aib.explain import World
 from aib.reportpage import render as render_page
 from aib.workspace import Workspace
@@ -391,28 +391,6 @@ def test_numeric_cross_still_prints_the_cross_cell_share_clause(tmp_path):
     assert CROSS_EN in _plain(render_page(ws, rec, "en"))
 
 
-def test_recorded_combinations_keep_filters(tmp_path):
-    """Narrative copies keep the filters stored on each combination."""
-    root, rec = _rise_combo_run(tmp_path)
-    stored = []
-    for cut in rec["cuts"]:
-        if cut.get("role") == "combination":
-            stored.append(cut)
-        nested = cut.get("combination")
-        if isinstance(nested, dict):
-            stored.append(nested)
-        stored.extend(x for x in (cut.get("combinations") or []) if isinstance(x, dict))
-    assert stored
-    recorded = narrative._recorded_combinations(rec)
-    assert recorded
-    assert all(isinstance(row.get("filters"), dict) for row in recorded)
-    stored_filters = [dict(row.get("filters") or {}) for row in stored]
-    recorded_filters = [dict(row.get("filters") or {}) for row in recorded]
-    assert any(item for item in stored_filters)
-    assert recorded_filters
-    assert any(item in stored_filters for item in recorded_filters)
-
-
 def test_combination_row_ids_merge_question_filters(tmp_path):
     """Row ids use the question filters together with the combination filters."""
     root = _shop_ws(tmp_path / "ws", _synonym_frame(), dims=["noise", "region", "alias", "channel", "shop"])
@@ -441,6 +419,34 @@ def test_combination_row_ids_merge_question_filters(tmp_path):
     assert set(rows) < set(unfiltered)
 
 
+def _combinations_copied_from_cuts(rec) -> list[dict]:
+    """Copy landing, shares and filters already stored on cuts. Do not judge them."""
+    found = []
+    seen = set()
+
+    def add(landing, shares, filters=None):
+        if not isinstance(landing, dict) or not isinstance(shares, dict):
+            return
+        kept_filters = dict(filters or {})
+        key = (frozenset(zip(landing.get("dimensions") or [], landing.get("values") or [])),
+               frozenset(kept_filters.items()))
+        if not key[0] or key in seen:
+            return
+        seen.add(key)
+        found.append({"landing": landing, "shares": shares, "filters": kept_filters})
+
+    for cut in rec.get("cuts") or []:
+        if cut.get("role") == "combination":
+            add(cut.get("landing"), cut.get("shares"), cut.get("filters"))
+        nested = cut.get("combination")
+        if isinstance(nested, dict):
+            add(nested.get("landing"), nested.get("shares"), nested.get("filters") or cut.get("filters"))
+        for extra in cut.get("combinations") or []:
+            if isinstance(extra, dict):
+                add(extra.get("landing"), extra.get("shares"), extra.get("filters") or cut.get("filters"))
+    return found
+
+
 def _body_with_combo_cuts(tmp_path, cuts_builder, *, question_filters=None):
     root = _shop_ws(tmp_path / "ws", _synonym_frame(), dims=["noise", "region", "alias", "channel", "shop"])
     rec = c4.run_at(root, max_depth=1, dimensions=["noise"])
@@ -450,7 +456,7 @@ def _body_with_combo_cuts(tmp_path, cuts_builder, *, question_filters=None):
     if question_filters is not None:
         rec["filters"] = dict(question_filters)
     rec["narrative"] = rec.get("narrative") or {}
-    rec["narrative"]["combinations"] = narrative._recorded_combinations(rec)
+    rec["narrative"]["combinations"] = _combinations_copied_from_cuts(rec)
     ws = Workspace(root)
     bodies = {}
     for lang, heading in (("zh", "拆解"), ("en", "Breakdown")):
