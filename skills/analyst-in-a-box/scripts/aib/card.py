@@ -140,12 +140,6 @@ def card_footer_line(card: dict, lang: str) -> str | None:
             if lang == "zh"
             else "Hypothesis card: no onboarding exploration; the analysis skipped the direction check in Confirm the map."
         )
-    if state == "exempt":
-        return (
-            "假设卡：回归重放免去「确认建网」的把关。"
-            if lang == "zh"
-            else "Hypothesis card: regression replay is exempt from the Confirm the map check."
-        )
     if state == "approved":
         flag = "（数据自确认后有变）" if card.get("data_changed_since_approval") else ""
         flag_en = " (data changed since approval)" if card.get("data_changed_since_approval") else ""

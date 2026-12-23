@@ -91,7 +91,7 @@ def definition_questions(ws, metric: str) -> list[dict]:
             ),
             "options": [
                 {"value": "yes", "label": "确认，按这个公式用" if zh else "Yes, use this formula"},
-                {"value": "no", "label": "不对，先别算" if zh else "No, do not compute yet"},
+                {"value": "no", "label": "不对，不是这个公式" if zh else "No, this is not the formula"},
             ],
             "suggested": "yes",
         })
@@ -100,13 +100,13 @@ def definition_questions(ws, metric: str) -> list[dict]:
             "id": f"metric:{metric}:confirm_definition",
             "metric": metric,
             "ask": (
-                f"「{mlab}」还没确认口径。现在按工作区里的定义计算吗？"
+                f"「{mlab}」还没确认口径。确认按工作区里的定义吗？"
                 if zh else
-                f"\"{mlab}\" is not confirmed yet. Compute it with the workspace definition?"
+                f"\"{mlab}\" is not confirmed yet. Confirm the workspace definition?"
             ),
             "options": [
                 {"value": "yes", "label": "确认" if zh else "Confirm"},
-                {"value": "no", "label": "先别算" if zh else "Do not compute yet"},
+                {"value": "no", "label": "不确认" if zh else "Do not confirm"},
             ],
             "suggested": "yes",
         })
@@ -117,8 +117,10 @@ def apply_metric_definition(ws_root: str | Path, metric: str, answers: dict,
                             quote: str, today: str | None = None) -> dict:
     """Store exactly what was answered. A denominator answer is stored as given; a confirm answer sets the status
     as given: "yes" is confirmed, "no" is rejected, any other word is stored as that word. No answer to the confirm
-    question means the status is left as it was (no default is filled in). Nothing is filtered. Only a metric or
-    denominator that is not in the workspace is refused, and the error names it."""
+    question means the status is left as it was (no default is filled in): choosing a denominator is not a
+    confirmation. Nothing is filtered and no stored identity is touched; the result lists, as evidence, the
+    identities that still use the old denominator. Only a metric or denominator that is not in the workspace is
+    refused, and the error names it."""
     import datetime as dt
 
     from .workspace import user_source
@@ -137,6 +139,7 @@ def apply_metric_definition(ws_root: str | Path, metric: str, answers: dict,
     given = next((answers[k] for k in confirm_keys if k in answers), None)
     status = None if given is None else {"yes": "confirmed", "no": "rejected"}.get(given, given)
 
+    old_users: list[dict] = []
     den_key = f"metric:{metric}:denominator"
     if entry.get("kind") == "ratio" and den_key in answers:
         den = answers[den_key]
@@ -144,20 +147,12 @@ def apply_metric_definition(ws_root: str | Path, metric: str, answers: dict,
             raise KeyError(f"unknown denominator metric {den}")
         old_den = entry.get("denominator")
         entry["denominator"] = den
-        # Keep matching identity factors in sync when present (amount = den × ratio).
-        for ident in model.get("identities") or []:
-            if not isinstance(ident, dict):
-                continue
-            factors = list(ident.get("factors") or [])
-            if ident.get("left") == entry.get("numerator") and metric in factors:
-                ident["factors"] = [den if f == old_den else f for f in factors]
-                if den not in ident["factors"]:
-                    ident["factors"] = [den, metric]
-                if status is not None:
-                    ident["status"] = status
-                ident["source"] = dict(src)
-                if status == "confirmed":
-                    ident["status_reason"] = {"en": "confirmed with metric definition", "zh": "随指标口径一并确认"}
+        # Stored identities are never rewritten here. Evidence only: which of them still list the old denominator.
+        if old_den is not None and old_den != den:
+            for ident in model.get("identities") or []:
+                if isinstance(ident, dict) and old_den in (ident.get("factors") or []) and \
+                        ident.get("left") == entry.get("numerator") and metric in (ident.get("factors") or []):
+                    old_users.append({"id": ident.get("id"), "uses": old_den, "denominator_now": den})
 
     if status is not None:
         entry["status"] = status
@@ -168,18 +163,21 @@ def apply_metric_definition(ws_root: str | Path, metric: str, answers: dict,
     entry.setdefault("history", []).append({**src, "change": "confirm_metric", "answers": dict(answers)})
     model_p.write_text(yaml.dump(model, allow_unicode=True, sort_keys=False, width=120), encoding="utf-8")
     return {"metric": metric, "status": entry.get("status"), "denominator": entry.get("denominator"),
-            "numerator": entry.get("numerator")}
+            "numerator": entry.get("numerator"), "identities_with_old_denominator": old_users}
 
 
 def unconfirmed_formula_notes(ws, metric: str) -> list[dict]:
-    """Mark related unconfirmed formulas so a conclusion does not treat them as settled."""
+    """Related formulas (the metric itself, and ratios built on it) whose stored status is anything other than
+    "confirmed", with that status as stored. Evidence for the report; nothing is stopped. A metric with no status
+    written down is a plain definition and is not listed."""
     notes = []
     for name, spec in (ws.metrics or {}).items():
         if not isinstance(spec, dict):
             continue
-        if metric_status(spec) != "proposed":
+        status = metric_status(spec)
+        if status is None or status == "confirmed":
             continue
         if name == metric or spec.get("numerator") == metric or spec.get("denominator") == metric:
-            notes.append({"metric": name, "status": "proposed",
-                          "reason": (spec.get("status_reason") or {}).get("en") or "not yet confirmed"})
+            notes.append({"metric": name, "status": status,
+                          "reason": (spec.get("status_reason") or {}).get("en") or f"status is {status!r}"})
     return notes
