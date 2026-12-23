@@ -1842,10 +1842,14 @@ def _landing_questions(ws: Path, d: dict, lang: str) -> tuple[list[dict], list[d
 
     if len(tables) > 1:
         t_names = list(tables.keys())
+        table_counts = ", ".join(
+            f"{name}: {int((tables[name] or {}).get('rows') or 0)} rows"
+            for name in t_names
+        )
         text = (
-            f"检测到 {len(tables)} 张表（{', '.join(t_names)}），主分析表是「{main}」吗？"
+            f"检测到 {len(tables)} 张表（{', '.join(t_names)}），本次分析的主分析表是哪张？"
             if zh else
-            f"Found {len(tables)} tables ({', '.join(t_names)}). Is '{main}' the main table?"
+            f"Found {len(tables)} tables ({', '.join(t_names)}). Which table is the main table for this analysis?"
         )
         candidates.append({
             "id": "main_table",
@@ -1854,8 +1858,7 @@ def _landing_questions(ws: Path, d: dict, lang: str) -> tuple[list[dict], list[d
             "question": text,
             "ask": text,
             "options": t_names,
-            "suggested": main,
-            "evidence": _ev(t_names, rows, f"{len(tables)} tables; {main} has {rows} rows"),
+            "evidence": _ev(t_names, rows, f"{len(tables)} tables ({table_counts})"),
         })
 
     if len(date_candidates) != 1:
@@ -2998,231 +3001,3 @@ def _main_roles(ws, d, answers, main, joined, price_col, per_unit, derived_names
 
 class _NeedsTimes(ValueError):
     """A unit price was named but not the column it multiplies."""
-
-    def __init__(self, price):
-        super().__init__(f"'{price}' is a unit price, but the column it multiplies was not named (unit_price_times): a unit price on its own is not an amount")
-        self.price = price
-
-
-def _short_name(a, b, taken):
-    """An id for a sum of two columns from the words their names end with ("stays_in_weekend_nights" and
-    "stays_in_week_nights" -> "nights"), or None when they share no closing word or the id is already a column.
-    A name made of the user's own words, not a statement about what the sum means."""
-    ta, tb = a.split("_"), b.split("_")
-    k = 0
-    while k < min(len(ta), len(tb)) and ta[-1 - k] == tb[-1 - k]:
-        k += 1
-    name = "_".join(ta[len(ta) - k:]) if k else ""
-    return name if name.isidentifier() and name not in taken and name not in (a, b) else None
-
-
-def _name_derived(derived, names, answers):
-    """Labels for derived columns, added to `names` in order (a later one may use an earlier one): "A + B" and "A × (B)".
-    Chinese uses full-width punctuation. A name the person gave ("name:<id>") stays."""
-    for sp in derived:
-        given = answers.get(f"name:{sp['name']}")
-        if given:
-            names[sp["name"]] = draft._as_name(given)
-            continue
-        a, b = (names.get(c) or draft.readable(c) for c in sp["columns"])
-        if sp["op"] == "add":
-            names[sp["name"]] = {"zh": f"{a['zh']}＋{b['zh']}", "en": f"{a['en']} + {b['en']}"}
-        elif sp["op"] == "mul":
-            names[sp["name"]] = {"zh": f"{a['zh']}×（{b['zh']}）" if "＋" in b["zh"] else f"{a['zh']}×{b['zh']}",
-                                 "en": f"{a['en']} × ({b['en']})" if " + " in b["en"] else f"{a['en']} × {b['en']}"}
-        else:
-            names[sp["name"]] = {"zh": f"{a['zh']}－{b['zh']}", "en": f"{a['en']} - {b['en']}"}
-
-
-def _derived_specs(answers, main_df, joined):
-    """derive_columns from the answers: a sum of two columns, and a unit price times a quantity. Returns
-    (specs, the unit price column or None, {'amount', 'quantity', 'quantity_source'} for the average price per unit or None)."""
-    specs, price, per_unit = [], answers.get("unit_price"), None
-    if price in (None, "none"):
-        price = next((k[5:] for k, v in answers.items() if k.startswith("role:") and v == "unit_price"), None)
-    pair = answers.get("sum_columns") or []
-    pair = pair if isinstance(pair, list) else [pair]
-    pair = [c for c in pair if c != "none"]
-    if pair and len(pair) != 2:
-        raise ValueError(f"sum_columns takes exactly two columns, got {len(pair)}: {pair}")
-    sum_name = None
-    if pair:
-        sum_name = _short_name(pair[0], pair[1], set(joined.columns)) or f"{pair[0]}_plus_{pair[1]}"
-        specs.append({"name": sum_name, "op": "add", "columns": pair})
-    if price:
-        if answers.get(f"role:{price}") not in (None, "skip", "unit_price"):
-            raise ValueError(f"'{price}' was named a unit price, so it cannot be 'money in' as well: it is multiplied by a quantity, never added up "
-                             "(adding up rates gives a meaningless number)")
-        times = answers.get("unit_price_times")
-        if times in (None, "none"):
-            raise _NeedsTimes(price)
-        if times == "sum_columns":
-            if not sum_name:
-                raise ValueError("unit_price_times is sum_columns, but no two columns were given in sum_columns")
-            times = sum_name
-        amount = f"{price}_x_{times}"
-        specs.append({"name": amount, "op": "mul", "columns": [price, times]})
-        per_unit = {"amount": amount, "quantity": times, "quantity_source": times, "price": price}
-    for sp in specs:
-        for c in sp["columns"]:
-            if c not in main_df.columns and c not in {x["name"] for x in specs}:
-                raise ValueError(f"derived column '{sp['name']}' needs '{c}', which is not a column of the main table")
-    return specs, price, per_unit
-
-
-def _confirm_other_main(ws, d, chosen, answers, today):
-    """The user chose a main table other than the suggested one. Read the tables again for that table, keep the answers
-    that still fit the new questions, and either confirm or say which questions only exist now."""
-    files = [_abs(t["path"], ws) for t in d["tables"].values()]
-    new = _derive(files, ws, d["language"], chosen)
-    new["main_changed_from"] = d["main"]
-    (ws / "draft.json").write_text(json.dumps(new, ensure_ascii=False, indent=1, default=str), encoding="utf-8")
-    asked_before = {q["id"] for q in d["questions"]}
-    fit = {}
-    for q in new["questions"]:
-        if q["id"] not in answers:
-            continue
-        vals = [o["value"] if isinstance(o, dict) else o for o in q["options"]]
-        v = answers[q["id"]]
-        if not vals or all(x in vals for x in (v if isinstance(v, list) else [v])):
-            fit[q["id"]] = v
-    fresh = [q for q in new["questions"] if q["id"] not in fit and q["id"].startswith(("kind:", "link:", "role:", "measure_columns", "order_id"))
-             and (q["id"] not in asked_before or q["id"] in answers)]
-    stale = [q for q in fresh if q["id"].startswith("link:") and q.get("suggested") != "yes" and q["id"] not in answers]
-    fresh = [q for q in fresh if q not in stale]
-    rest = {k: v for k, v in answers.items() if k not in {q["id"] for q in new["questions"]} or k in fit}
-    rest["main_table"] = chosen
-    if fresh:
-        ids = [q["id"] for q in fresh]
-        raise NeedsAnswers(f"the main table is now '{chosen}' (it was '{d['main']}'). {len(ids)} questions are new or no longer fit your earlier "
-                           f"answers: {', '.join(ids)}. They are saved in draft.json; answer them and run confirm again.", ids, fresh)
-    return confirm(ws, rest, today)
-
-
-# ---------------------------------------------------------------- propose
-
-def _norm(text: str) -> str:
-    """Whitespace, line breaks and Markdown emphasis are ignored; every other character must match."""
-    return re.sub(r"[\s*`]+", "", text)
-
-
-def quote_in(doc_text: str, quote: str, min_chars: int | None = None) -> bool:
-    q = _norm(quote or "")
-    n = _param("intake_quote_min_chars") if min_chars is None else min_chars
-    return len(q) >= n and q in _norm(doc_text)
-
-
-def propose(workspace, doc, items: list, today: dt.date | None = None) -> dict:
-    """Record mechanisms and events an AI tool proposes from a document. Each needs the sentence it came from;
-    a sentence not found in the document is refused. Accepted entries are 'from a document, to confirm'."""
-    from .evolve import _next_id, _hint
-    ws = Path(workspace)
-    doc = Path(doc)
-    text = doc.read_text(encoding="utf-8")
-    world = yaml.safe_load((ws / "world.yaml").read_text(encoding="utf-8")) or {}
-    ents = {e["id"] for e in world.get("entities", [])}
-    today_s = (today or dt.date.today()).isoformat()
-    accepted, rejected = [], []
-    min_chars = _param("intake_quote_min_chars", ws)
-    for it in items:
-        kind = it.get("type")
-        entry = dict(it.get("entry") or {})
-        why = None
-        if kind not in ("mechanism", "event"):
-            why = "type must be mechanism or event"
-        elif not quote_in(text, it.get("quote", ""), min_chars):
-            why = "the quote is not in the document (whitespace aside, it must match word for word)" \
-                if len(_norm(it.get("quote", ""))) >= min_chars else f"the quote is shorter than {min_chars} characters"
-        elif not entry.get("entities"):
-            why = "say which groups it touches (entities)"
-        elif [x for x in entry["entities"] if x not in ents]:
-            why = f"unknown entities: {[x for x in entry['entities'] if x not in ents]}"
-        elif kind == "event" and not entry.get("start"):
-            why = "an event needs a start date"
-        elif kind == "mechanism" and not entry.get("claim"):
-            why = "a mechanism needs a claim"
-        elif kind == "event" and not entry.get("what"):
-            why = "an event needs a what"
-        if why:
-            rejected.append({"quote": it.get("quote"), "type": kind, "reason": why})
-            continue
-        bucket = world.setdefault("mechanisms" if kind == "mechanism" else "events", [])
-        entry["id"] = entry.get("id") or _next_id({x["id"] for x in bucket}, "mech" if kind == "mechanism" else "ev", _hint(entry))
-        entry.pop("hint", None)
-        if kind == "event":
-            entry.setdefault("kind", "internal")
-        entry["source"] = {"kind": "document", "ref": os.path.relpath(doc.resolve(), ws.resolve()), "quote": it["quote"], "date": today_s,
-                           "note": "proposed by the user's AI tool after reading the document"}
-        entry["status"] = "proposed"
-        bucket.append(entry)
-        accepted.append({"id": entry["id"], "type": kind, "quote": it["quote"]})
-    draft._dump(ws / "world.yaml", world)
-    with open(ws / "proposals.jsonl", "a", encoding="utf-8") as f:
-        at = today.isoformat() if today else dt.datetime.now().isoformat(timespec="seconds")
-        f.write(json.dumps({"at": at, "doc": os.path.relpath(doc.resolve(), ws.resolve()),
-                            "accepted": accepted, "rejected": rejected}, ensure_ascii=False) + "\n")
-    return {"accepted": accepted, "rejected": rejected}
-
-
-# ---------------------------------------------------------------- where each part came from
-
-def formation(workspace) -> dict:
-    """Every part of the workspace grouped by where it came from: the data, the user's answers, a document,
-    or nobody yet (what only a person can add)."""
-    from .workspace import Workspace
-    w = Workspace(workspace)
-    rec = {}
-    p = Path(workspace) / "intake.json"
-    if p.exists():
-        rec = json.loads(p.read_text(encoding="utf-8"))
-    world = w.world
-    by = {"from_data": [], "user_answers": [], "from_documents": [], "needs_a_person": []}
-    for e in world.get("entities", []):
-        if (e.get("source") or {}).get("kind") == "data":
-            by["from_data"].append({"kind": "entity", "id": e["id"]})
-    for r in world.get("relations", []):
-        by["from_data"].append({"kind": "relation", "id": r["id"], "confirmed_by_user": True})
-    for name, m in w.metrics.items():
-        k = (m.get("source") or {}).get("kind")
-        by["from_data" if k == "formula" else "user_answers"].append({"kind": "metric", "id": name, "via": k})
-    for i in w.model.get("identities", []):
-        by["from_data"].append({"kind": "identity", "id": i["id"], "via": "formula"})
-    for name, s in w.sources.specs.items():
-        if s.get("type") == "join":
-            by["from_data"].append({"kind": "lookup", "id": name, "joins": [j["source"] for j in s["joins"]]})
-    for name, s in w.external.specs.items():
-        by["from_data"].append({"kind": f"outside_{s.get('role')}", "id": name})
-    for k in ("events", "mechanisms", "actions"):
-        for x in world.get(k, []):
-            src = (x.get("source") or {}).get("kind")
-            item = {"kind": k[:-1], "id": x["id"], "status": x.get("status"), "source": x.get("source", {}).get("ref")}
-            if src == "document":
-                by["from_documents"].append({**item, "quote": x["source"].get("quote")})
-            elif src == "system_record" and "intake" in (x["source"].get("note") or ""):
-                by["from_data"].append(item)
-            elif src == "user":
-                by["user_answers"].append(item)
-            else:
-                by["from_data" if src in ("data", "system_record") else "user_answers"].append(item)
-    ans = rec.get("answers") or {}
-    for qid, v in ans.items():
-        by["user_answers"].append({"kind": "answer", "id": qid, "answer": v})
-    # What tables cannot show. Mechanisms are always listed: a document may give some, but why a group is
-    # naturally different (a commission, a cheaper category) is mostly in people's heads.
-    confirmed_mech = [x for x in world.get("mechanisms", []) if x.get("status") == "confirmed"]
-    by["needs_a_person"].append({"kind": "mechanism", "reason": "mechanisms", "have": len(world.get("mechanisms", [])),
-                                 "confirmed": len(confirmed_mech)})
-    if not world.get("actions"):
-        by["needs_a_person"].append({"kind": "action", "reason": "actions"})
-    pr = w.model.get("priorities") or {}
-    if not any(x.get("status") == "confirmed" for x in pr.values()):
-        by["needs_a_person"].append({"kind": "priority", "reason": "priorities"})
-    if not w.model.get("comparisons"):
-        by["needs_a_person"].append({"kind": "comparison", "reason": "comparisons"})
-    if not w.model.get("pvm"):
-        by["needs_a_person"].append({"kind": "pvm", "reason": "pvm"})
-    if all(str(e.get("label")) == str(e.get("key")) for e in world.get("entities", [])):
-        by["needs_a_person"].append({"kind": "labels", "reason": "labels"})
-    pending = [x for x in world.get("events", []) + world.get("mechanisms", []) if x.get("status") == "proposed"]
-    return {"counts": {k: len(v) for k, v in by.items()}, "items": by, "pending_confirmation": [x["id"] for x in pending],
-            "intake": rec.get("confirmed")}
