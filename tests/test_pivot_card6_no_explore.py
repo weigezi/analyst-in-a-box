@@ -635,6 +635,7 @@ def test_edited_card_yaml_is_ignored_by_confirm_card(tmp_path):
 
 def test_bulk_accept_switch_does_not_promote_items(tmp_path, monkeypatch):
     monkeypatch.setattr("aib.workspace.ACCEPT_ALL_CONFIRMS", True)
+    monkeypatch.setattr(confirm_card, "ACCEPT_ALL_CONFIRMS", True, raising=False)
     ws = _shop_ws(tmp_path, _base_shop_df())
     model = yaml.safe_load((ws / "model.yaml").read_text(encoding="utf-8"))
     model["families"] = {"custom_x": {"id": "custom_x", "status": "proposed",
@@ -659,3 +660,22 @@ def test_unrecognised_answer_key_is_listed_not_raised(tmp_path):
     ws = _shop_ws(tmp_path, _base_shop_df())
     out = confirm_card.confirm_card(ws, {"zzz:one": "confirm"})
     assert out["unhandled_keys"] == ["zzz:one"]
+
+
+def test_explore_does_not_infer_industry_from_words_a_template_would_match(tmp_path):
+    signals = explore.load_industry_packs()["travel"]["signals"]
+    df = pd.DataFrame({
+        "order_id": [1, 2, 3, 4],
+        signals[0]: ["a", "b", "a", "b"],
+        signals[1]: ["c", "d", "c", "d"],
+        signals[2]: ["e", "f", "e", "f"],
+        signals[3]: ["g", "h", "g", "h"],
+        "amount": [1.0, 2.0, 3.0, 4.0],
+    })
+    ws = _shop_ws(tmp_path, df)
+    payload = _minimal_exploration(families={"custom_x": {"columns": [signals[0]]}})
+    out = explore.explore(ws, _write_exploration(tmp_path / "exp.yaml", payload))
+    assert (out.get("industry") or {}).get("suggested") in (None, "")
+    assert (out.get("industry") or {}).get("template") in (None, "")
+    model = yaml.safe_load((ws / "model.yaml").read_text(encoding="utf-8"))
+    assert (model.get("industry") or {}) == {}
