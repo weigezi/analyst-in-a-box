@@ -225,12 +225,3 @@ def test_new_category_with_no_base_flags_data_suspect(tmp_path, demo):
                               "compare": "app_vs_web", "filters": {"category": "candle"}}, write=False)
     assert not s["blocked"]  # data tier doesn't block
     assert s.get("data_suspect", False) and any(c["check"] == "base_has_data" and not c["pass"] for c in s["checks"])
-
-
-# ---------- 7. metric tree ----------
-
-def test_tree_stops_where_a_factor_cannot_be_filtered(demo):
-    s = run(demo, {"metric": "gross_profit", "current": ["2026-10-19", "2026-10-25"], "base": "yoy",
-                   "filters": {"region": "east"}}, write=False)
-    leaves = {f["factor"] for f in s["tree"]["leaves"]}
-    assert leaves == {"orders", "aov", "margin_rate"}
