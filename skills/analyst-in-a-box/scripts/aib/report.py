@@ -74,6 +74,32 @@ def _pct(value) -> str:
     return "—" if value is None else _m(f"{value:.1%}")
 
 
+# ---- display helpers restored verbatim from main 415681ef (no logic changed) ----
+
+PUNCT = {"zh": {"colon": "：", "comma": "，", "semi": "；", "open": "（", "close": "）", "stop": "。"},
+         "en": {"colon": ": ", "comma": ", ", "semi": "; ", "open": " (", "close": ")", "stop": "."}}
+
+
+def fmt(v, unit=None, signed=False):
+    if v is None or (isinstance(v, float) and not math.isfinite(v)):
+        return "—"
+    if unit == "ratio":
+        return _m(f"{v:+.2%}" if signed else f"{v:.2%}")
+    if unit == "count":
+        return _m(f"{v:+,.0f}" if signed else f"{v:,.0f}")
+    if abs(v) >= 1000:
+        return _m(f"{v:+,.0f}" if signed else f"{v:,.0f}")
+    return _m(f"{v:+,.2f}" if signed else f"{v:,.2f}")
+
+
+def pct(v, signed=True):
+    return "—" if v is None else _m(f"{v:+.1%}" if signed else f"{v:.1%}")
+
+
+def pp(v):
+    return "—" if v is None else _m(f"{v * 100:+.1f}pp")
+
+
 def _missing_columns(rows, required: tuple[str, ...]) -> list[str]:
     if not isinstance(rows, list):
         return list(required)
