@@ -26,13 +26,12 @@ def check(exp: dict, s: dict) -> list[tuple[str, bool]]:
     if "top1" in exp:
         rows.append((f"top segment is {exp['top1']}", first["result"].get("top1_key") == exp["top1"]))
     if "larger_effect" in exp:
-        rows.append((f"{exp['larger_effect']} effect is larger", first["result"].get("larger_effect") == exp["larger_effect"]))
+        rows.append((f"[not_verified] {exp['larger_effect']} effect is larger (脚本不再负责、待 AI 结论字段落地)", False))
     for dim, want in (exp.get("cuts") or {}).items():
         cut = next((c for c in s["cuts"] if c["dimension"] == dim), None)
         rows.append((f"{dim}: top segment is {want['top1']}", bool(cut) and cut["result"]["top1_key"] == want["top1"]))
         if "larger_effect" in want:
-            rows.append((f"{dim}: {want['larger_effect']} effect is larger",
-                         bool(cut) and cut["result"].get("larger_effect") == want["larger_effect"]))
+            rows.append((f"[not_verified] {dim}: {want['larger_effect']} effect is larger (脚本不再负责、待 AI 结论字段落地)", False))
     for eid in exp.get("cites", []):
         rows.append((f"cites {eid}", eid in cited(s)))
     if "external_checks" in exp:
