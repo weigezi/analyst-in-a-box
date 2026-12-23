@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import math
 import sys
+import unicodedata
 
 from .workspace import label
 
@@ -46,7 +47,7 @@ def _lang_text(lang: str) -> dict:
 
 
 def _esc(value) -> str:
-    return str(value).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+    return str(value).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\r", "&#13;")
 
 
 def _m(text: str) -> str:
@@ -140,14 +141,37 @@ def _word(value: float) -> str:
     return "NaN" if math.isnan(value) else "Infinity" if value > 0 else "-Infinity"
 
 
-def _check_unit(unit) -> None:
+class UnitFormatError(ValueError):
+    """The unit argument is not usable. The message names the field and shows what was received, in the language
+    of the chart (zh: 单位（unit）参数格式不对：收到 <repr>; en: unit: bad argument format, got <repr>). ``field``,
+    ``got`` (the repr), ``zh`` and ``en`` are kept so a caller can pick the language itself."""
+
+    def __init__(self, got, lang: str = "zh"):
+        self.field = "unit"
+        self.got = repr(got)
+        self.zh = f"单位（unit）参数格式不对：收到 {self.got}"
+        self.en = f"unit: bad argument format, got {self.got}"
+        self.lang = "en" if lang == "en" else "zh"
+        super().__init__(self.en if self.lang == "en" else self.zh)
+
+
+def _unreadable_in_xml(ch: str) -> bool:
+    """A control character other than tab and newline (and carriage return), a lone surrogate, or U+FFFE, U+FFFF:
+    XML 1.0 does not allow them, so a svg holding one cannot be read."""
+    if ch in "\t\n\r":
+        return False
+    return unicodedata.category(ch) in ("Cc", "Cs") or ch in "\ufffe\uffff"
+
+
+def _check_unit(unit, lang: str = "zh") -> None:
     """None, or any text with something in it. 'ratio', 'count' and 'currency' have their own number formats; any
-    other text is the AI's own unit and is printed as written. Not text (a number, list, dict, bool) or only
-    whitespace raises ValueError."""
+    other text is the AI's own unit and is printed as written. Refused with UnitFormatError (a ValueError): not
+    text (a number, list, dict, bool), empty, only whitespace, or holding a character XML does not allow (such
+    as \\x08)."""
     if unit is None:
         return
-    if not isinstance(unit, str) or not unit.strip():
-        raise ValueError(f"unit must be None or a non-empty text; got {unit!r}")
+    if not isinstance(unit, str) or not unit.strip() or any(_unreadable_in_xml(ch) for ch in unit):
+        raise UnitFormatError(unit, lang)
 
 
 def _with_unit(text: str, unit) -> str:
@@ -244,8 +268,9 @@ def render_waterfall_svg(steps, *, base, current, title, unit=None, lang="zh"):
 
     ``unit`` is None or any non-empty text. 'ratio', 'count' and 'currency' keep their own number formats; any
     other text is printed after each number, one space between, exactly as written (not translated, not converted).
-    A unit that is not text, or is empty or only whitespace, raises ValueError."""
-    _check_unit(unit)
+    A unit that is not text, or is empty, only whitespace, or holds a character XML does not allow (such as \\x08),
+    raises UnitFormatError (a ValueError) that names the field and the received value, in the language of the chart."""
+    _check_unit(unit, lang)
     missing = _missing_columns(steps, _WATERFALL_REQUIRED)
     if missing:
         return _only_missing(missing)
@@ -359,9 +384,11 @@ def render_daily_svg(series, *, title, unit=None, lang="zh", label_days=None):
     ``point_count`` is the number of rows received; ``drawn_count`` is the number of points on the chart.
     ``unit`` is None or any non-empty text: 'ratio', 'count' and 'currency' keep their own number formats; any
     other text is printed after each number (gap labels and the two axis numbers), one space between, as written.
-    A unit that is not text, or is empty or only whitespace, raises ValueError.
+    A unit that is not text, or is empty, only whitespace, or holds a character XML does not allow (such as
+    \\x08), raises UnitFormatError (a ValueError) that names the field and the received value, in the language of
+    the chart.
     """
-    _check_unit(unit)
+    _check_unit(unit, lang)
     if label_days is not None and (isinstance(label_days, (str, bytes)) or not hasattr(label_days, "__iter__")):
         raise ValueError("label_days must be a list of day strings or None")
     missing = _missing_columns(series, _DAILY_REQUIRED)
