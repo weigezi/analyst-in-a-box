@@ -74,7 +74,7 @@ def find_tables(paths) -> list[Path]:
 
 
 def _name(p: Path) -> str:
-    return re.sub(r"[^A-Za-z0-9_]+", "_", p.name.split(".")[0]) or "table"
+    return re.sub(r"[^\w]+", "_", p.name.split(".")[0]) or "table"
 
 
 def _is_key(s: pd.Series) -> bool:
