@@ -65,7 +65,11 @@
   </li>
   {% endfor %}
   {% if L.rest %}<li class="tr-node rest"><div class="tr-box"><span class="tr-lab">{{ ("其余 " ~ L.rest.n ~ " 组") if zh else ("Other " ~ L.rest.n ~ (" group" if L.rest.n == 1 else " groups")) }}</span>{{ amount(L.rest.amount, v) }}
-    <span class="tr-note">{{ "没往下拆" if zh else "not followed" }}</span></div></li>{% endif %}
+    <span class="tr-note">{{ "没往下拆" if zh else "not followed" }}</span></div>
+    <ul class="tr-rest-items">{% for it in L.rest["items"] %}
+      <li class="tr-rest-item"><span class="tr-lab">{{ it.label | t }}</span>{{ amount(it.amount, v) }}
+        <span class="tr-note">{{ "占变化 " if zh else "share of the change " }}{{ it.share | pct(0, false) }}</span></li>{% endfor %}
+    </ul></li>{% endif %}
 </ul>
 {% endmacro %}
 

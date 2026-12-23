@@ -265,7 +265,7 @@ def cut_tree(s, lab: Labels, entries):
         segs = sorted(res["segments"], key=lambda g: -(g["abs_share"] if "abs_share" in g else abs(g["total"])))
         shown = [g for g in segs if path + ((c["dimension"], g["key"]),) in by_path or (path, c["dimension"], g["key"]) in slots]
         if not shown and dec["action"] == "stop":
-            shown = segs[:2]
+            shown = segs  # no drill: every group is shown, none is cut away
         groups, separate = [], []
         for g in shown:
             slot = slots.get((path, c["dimension"], g["key"]))
@@ -284,7 +284,12 @@ def cut_tree(s, lab: Labels, entries):
         total = cut_total(res)
         rest_n = len(segs) - len(shown)
         # The one sum done here: what the collapsed groups add up to, so the node can carry an amount.
-        rest = {"n": rest_n, "amount": total - sum(g["amount"] for g in groups)} if rest_n else None
+        # Every collapsed group is also listed one by one, with the amount and the share the engine gave it.
+        shown_keys = {g["key"] for g in shown}
+        collapsed = [{"key": g["key"], "label": lab.value(c["dimension"], g["key"]),
+                      "amount": g["delta"] if op == "additive" else g["total"], "share": g.get("share")}
+                     for g in segs if g["key"] not in shown_keys]
+        rest = {"n": rest_n, "amount": total - sum(g["amount"] for g in groups), "items": collapsed} if rest_n else None
         out = {"dimension": lab.dim(c["dimension"]), "op": op, "action": dec["action"], "reason": dec["reason"],
                "total": total, "n_groups": len(segs), "groups": groups, "rest": rest,
                "separate": separate}
@@ -307,6 +312,12 @@ def assert_tree_closes(level, where):
     parts = sum(g["amount"] for g in level["groups"]) + ((level["rest"] or {}).get("amount") or 0.0)
     if abs(parts - level["total"]) > 1e-6 * max(1.0, abs(level["total"])):
         raise AssertionError(f"{where}: the drawn groups add to {parts:,.3f} but the level says {level['total']:,.3f}")
+    rest = level["rest"]
+    if rest:
+        listed = sum(it["amount"] for it in rest["items"])
+        if len(rest["items"]) != rest["n"] or abs(listed - rest["amount"]) > 1e-6 * max(1.0, abs(rest["amount"])):
+            raise AssertionError(f"{where}: the collapsed groups are listed as {listed:,.3f} in {len(rest['items'])} "
+                                 f"items but the rest says {rest['amount']:,.3f} in {rest['n']}")
     for g in level["groups"]:
         assert_tree_closes(g.get("next"), where)
     for sp in level.get("separate") or []:
@@ -354,7 +365,8 @@ def chart_specs(cid, s, lab: Labels, unit, dp, tree):
     elif tree and tree["op"] == "second_order_sides":
         rows = [{"label": g["label"], "value": g["amount"], "emph": True} for g in tree["groups"]]
         if tree["rest"]:
-            rows.append({"kind": "others", "n": tree["rest"]["n"], "value": tree["rest"]["amount"]})
+            rows.append({"kind": "others", "n": tree["rest"]["n"], "value": tree["rest"]["amount"],
+                         "items": tree["rest"]["items"]})
         rows.append({"kind": "total", "value": tree["total"]})
         out[f"{cid}.waterfall"] = {"kind": "waterfall", "unit": unit, "dp": dp, "rows": rows}
     # Per-cut term splits: structure / own level (ratios), mix / performance (two sides).

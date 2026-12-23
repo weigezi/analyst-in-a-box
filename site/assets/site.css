@@ -386,6 +386,10 @@ svg text { font-family: var(--sans); }
 .tr-node.on > .tr-box { border-color: var(--r-ink-2); }
 .tr-node.rest > .tr-box { border-style: dashed; background: transparent; }
 .tr-node.rest .tr-lab { font-weight: 400; color: var(--r-ink-2); }
+.tr-rest-items { list-style: none; margin: 4px 0 0 12px; padding: 0 0 0 16px; border-left: 1px solid var(--r-rule-soft); }
+.tr-rest-item { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; padding: 2px 0; font-size: 13px; }
+.c-others-title { margin: 6px 0 0; font-size: 13px; color: var(--r-ink-3); }
+.c-others-list { margin: 2px 0 0; padding-left: 18px; font-size: 13px; color: var(--r-ink-2); }
 .tr-node > .tr-how, .tr-node > .tr { margin-top: 8px !important; }
 .tr-cause { margin: 4px 0 0; padding: 8px 12px; border-radius: 6px; background: var(--pos-bg-soft); font-size: 13px; line-height: 20px; display: grid; gap: 2px; }
 .tr-cause.gap { background: var(--neg-bg-soft); }

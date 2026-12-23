@@ -171,7 +171,7 @@ WHITELIST = {
     (_AIB + "card.py", "count-default", "limit=3"): "KNOWN: most_uncertain_items keeps 3 for the confirm card (card/explore module)",
     (_AIB + "card.py", "count-keyword", "most_uncertain_items(model, limit=3)"): "KNOWN: same as above",
     (_AIB + "explore.py", "count-keyword", "most_uncertain_items(model_like, limit=3)"): "KNOWN: same as above",
-    (_AIB + "intake.py", "head-slice", "cands[:DERIVED_DIM_MAX]"): "KNOWN: intake keeps the 2 best derived-dimension proposals (DERIVED_DIM_MAX = 2)",
+    (_AIB + "intake.py", "head-slice", "cands[:DERIVED_DIM_MAX]"): "KNOWN: intake keeps the 2 best derived-dimension proposals (DERIVED_DIM_MAX = 2). 已交采集修，采集修好后从白名单删除",
 }
 
 

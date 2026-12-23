@@ -10,6 +10,7 @@ import math
 import numbers
 from typing import Any
 
+from . import report as _report
 from .ops.common import safe_div
 
 
@@ -77,10 +78,7 @@ def distribution_and_residual(result: dict, keep: int | None = None) -> dict:
     was merged into "the rest" is only a key.
     """
     if keep is not None and (isinstance(keep, bool) or not isinstance(keep, numbers.Integral) or keep < 1):
-        raise ValueError(
-            f"keep 必须是 None（全部保留）或 1 以上的整数；收到 {keep!r} / "
-            f"keep must be a whole number of 1 or more, or None to keep every item; got {keep!r}"
-        )
+        raise ValueError(_report.bilingual("keep_invalid", value=repr(keep)))
     segs = list(result.get("segments") or [])
     field = "total" if result.get("operator") == "divisive" else "delta"
     total_abs = math.fsum(abs(x.get(field) or 0.0) for x in segs) or 0.0

@@ -31,18 +31,25 @@ _TEXT = {
         "base": "基期",
         "current": "本期",
         "checks": "核对",
+        "keep_invalid": "keep 必须是 None（全部保留）或 1 以上的整数；收到 {value}",
     },
     "en": {
         "other_n": "Other {n} items",
         "base": "Base",
         "current": "Current",
         "checks": "Checks",
+        "keep_invalid": "keep must be a whole number of 1 or more, or None to keep every item; got {value}",
     },
 }
 
 
 def _lang_text(lang: str) -> dict:
     return _TEXT["en" if lang == "en" else "zh"]
+
+
+def bilingual(key: str, **values) -> str:
+    """One message from the zh/en table, Chinese then English, for errors that must read in both languages."""
+    return _TEXT["zh"][key].format(**values) + " / " + _TEXT["en"][key].format(**values)
 
 
 def _esc(value) -> str:

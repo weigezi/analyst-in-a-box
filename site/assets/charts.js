@@ -87,6 +87,16 @@
       }
     });
     el.innerHTML = svg(w, h, g, el.dataset.label);
+    // A collapsed "other N groups" row is opened underneath: every group it holds, with its amount and share.
+    o.rows.forEach(function (r) {
+      if (r.kind !== "others" || !r.items || !r.items.length) return;
+      el.innerHTML += '<p class="c-others-title">' + esc(String(ds.others || "").replace("{n}", r.n)) + '</p><ul class="c-others-list">' +
+        r.items.map(function (it) {
+          var amount = it.amount != null ? it.amount : it.value;
+          var share = it.share == null ? "" : " · " + Math.round(it.share * 100) + "%";
+          return "<li>" + esc(pick(it.label)) + " " + esc(F.value(amount, o.unit, true, o.dp) + share) + "</li>";
+        }).join("") + "</ul>";
+    });
   }
 
   // ---- past periods' changes, the middle half shaded, the lines a change must cross to count as unusual, this period marked
