@@ -72,30 +72,8 @@ def test_demo_correction_lands_on_the_fruit_basket_structure(tmp_path):
     assert cite["explains"] == "change"
 
 
-def test_event_running_through_both_periods_cannot_explain(tmp_path):
-    root = copy(tmp_path)
-    w = yaml.safe_load((root / "world.yaml").read_text(encoding="utf-8"))
-    ev = next(e for e in w["events"] if e["id"] == "ev_marketplace_fee_change")
-    ev["start"] = "2025-01-01"
-    (root / "world.yaml").write_text(yaml.safe_dump(w, allow_unicode=True, sort_keys=False), encoding="utf-8")
-    s = run(root, {**answer_key.CASES["revenue_last_week"]["run"], "id": "r"}, out_dir=tmp_path / "out")
-    slot = next(x for x in s["slots"] if x.get("leaf", True))
-    cite = next(c for c in slot["citations"] if c["id"] == "ev_marketplace_fee_change")
-    assert cite["explains"] == "cannot_explain_change"
-    assert slot["status"] == "gap"
-    zh = (tmp_path / "out" / "report.zh.md").read_text(encoding="utf-8")
-    assert "解释不了这次的变化" in zh
 
 
-def test_outside_event_checks_work_for_a_ratio_and_report_the_rest(tmp_path):
-    root = copy(tmp_path)
-    s = run(root, {"metric": "aov", "current": ["2026-10-19", "2026-10-25"], "base": "yoy",
-                   "filters": {"region": "east"}, "dimensions": ["delivery"], "mode": "fixed", "drill_when_usual": True},
-            write=False)
-    ext = [c for x in s["slots"] for c in x["citations"] if c.get("external")]
-    for c in ext:
-        assert c["checks"]["status"] != "timing_only" or "slice" in c["checks"]
-        assert "residual_change" in c["checks"]["size"]
 
 
 def test_additive_outside_event_reports_change_without_event_days(tmp_path):

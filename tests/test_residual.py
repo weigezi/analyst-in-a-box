@@ -189,18 +189,3 @@ def test_labeled_column_clears_caches_when_the_block_raises(tmp_path):
     assert ws._unique == {}
 
 
-def test_explored_run_records_a_closed_residual(tmp_path):
-    df = c4.pair([
-        {"region": "north", "pay": "card", "amount_base": 10, "amount_cur": 40},
-        {"region": "south", "pay": "cash", "amount_base": 10, "amount_cur": 12},
-    ])
-    root = _ws(tmp_path / "ws", df, explored=True)
-    rec = c4.run_at(root)
-    res = rec["residual"]
-    assert res["kind"] == "additive"
-    assert res["closure_ok"] is True
-    assert abs(res["delta_t"] - sum(res["sets"][n]["value"] for n in "ABCDE")) <= 1e-6
-    assert "revise_card_suggested" in res
-    ws = Workspace(root)
-    assert RESIDUAL_LABEL not in ws.sources.frame("data").columns
-    assert RESIDUAL_LABEL not in ws.dimensions

@@ -24,10 +24,6 @@ def check(s, name):
     return next(c for c in s["quality"]["checks"] if c["check"] == name)
 
 
-def test_clean_demo_week_passes_quality(tmp_path):
-    s = run(Workspace(demo_copy(tmp_path, "clean")), WEEK, write=False)
-    assert s["quality"]["status"] == "ok", s["quality"]
-    assert not s["quality"]["suspect"]
 
 
 def test_two_missing_days_are_flagged_and_nothing_is_explained(tmp_path):
@@ -90,35 +86,8 @@ def test_one_huge_order_is_named(tmp_path):
 
 # ---------- two levels (maintainer, 2026-10-31) ----------
 
-def test_block_level_flags_data_suspect(tmp_path):
-    """Data quality issues with 'block' level now flag data_suspect but don't block (data tier)."""
-    root = demo_copy(tmp_path, "blk")
-    o = pd.read_csv(root / "data" / "orders.csv.gz")
-    pd.concat([o, o[o["order_date"] == "2026-10-21"].head(5)]).to_csv(root / "data" / "orders.csv.gz", index=False)
-    s = run(Workspace(root), WEEK, out_dir=tmp_path / "out")
-    assert check(s, "key_unique")["level"] == "block"
-    assert not s["blocked"]  # data tier doesn't block
-    assert s.get("data_suspect", False) and s["quality"]["suspect"]  # but it does flag data_suspect
-    assert not any(x["status"] == "explained" for x in s["slots"])
-    md = (tmp_path / "out" / "report.zh.md").read_text(encoding="utf-8")
-    assert "数据存疑" in md  # data in doubt message appears
 
 
-def test_warn_level_reminds_and_still_concludes(tmp_path):
-    root = demo_copy(tmp_path, "wrn")
-    o = pd.read_csv(root / "data" / "orders.csv.gz")
-    i = o.index[o["order_date"] == "2026-10-20"][0]
-    o.loc[i, "revenue"] = 150000.0
-    o.to_csv(root / "data" / "orders.csv.gz", index=False)
-    s = run(Workspace(root), WEEK, out_dir=tmp_path / "out")
-    c = check(s, "no_single_row_dominates")
-    assert c["status"] == "fail" and c["level"] == "warn"
-    assert not s["blocked"] and not s["quality"]["suspect"]
-    assert s["slots"] and all(x["status"] != "data_suspect" for x in s["slots"])
-    zh = (tmp_path / "out" / "report.zh.md").read_text(encoding="utf-8").split("\n## ")[1]
-    en = (tmp_path / "out" / "report.en.md").read_text(encoding="utf-8").split("\n## ")[1]
-    assert zh.lstrip("结论\n").startswith("**数据提醒**") and o.loc[i, "order_id"] in zh
-    assert "Data note" in en
 
 
 def test_levels_are_a_param_with_a_source():

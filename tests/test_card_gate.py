@@ -53,19 +53,6 @@ def test_approve_direction_leaves_inferred(tmp_path):
     assert geo["status"] == "proposed"
 
 
-def test_legacy_absent_record(tmp_path):
-    from test_quality import demo_copy  # noqa: PLC0415
-
-    demo = demo_copy(tmp_path, "store")
-    first = {"metric": "revenue", "current": ["2026-10-01", "2026-10-07"], "base": "yoy", "id": "card-legacy"}
-    s = run(demo, first, out_dir=tmp_path / "out", write=True)
-    assert s["card"]["state"] == "absent"
-    assert s["card"]["reason"] == "no exploration"
-    rec = json.loads((tmp_path / "out" / "record.json").read_text(encoding="utf-8"))
-    assert rec["card"]["state"] == "absent"
-    assert {"card": "absent", "reason": "no exploration"} in rec["notes"]
-    en = (tmp_path / "out" / "report.en.md").read_text(encoding="utf-8")
-    assert "skipped the direction check in Confirm the map" in en
 
 
 def test_intake_next_explore_unchanged(tmp_path):

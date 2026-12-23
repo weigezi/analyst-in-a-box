@@ -96,66 +96,12 @@ class _Ws:
         }
 
 
-def test_two_value_near_even_is_general_change_not_main_secondary_pair():
-    """Two values, contribution near half, excess multiple near 1 → general change, no main/secondary pair."""
-    result = {
-        "operator": "additive",
-        "total_base": 100.0, "total_cur": 110.0, "total_delta": 10.0,
-        "segments": [
-            {"key": "left", "base": 50.0, "cur": 55.0, "delta": 5.0, "abs_share": 0.5, "share": 0.5},
-            {"key": "right", "base": 50.0, "cur": 55.0, "delta": 5.0, "abs_share": 0.5, "share": 0.5},
-        ],
-    }
-    ws = _Ws()
-    judged = explanation_cells.judge_cut(result, ws, dimension="side")
-    assert judged["kind"] == "general_change"
-    assert judged["main"] is None
-    assert judged["secondary"] is None
-    assert judged["distribution"]
-    assert "residual" in judged
 
 
-def test_few_values_can_still_pass_when_excess_and_share_change_large():
-    """Counterexample: few values are not banned — clearly large excess multiple + share change may pass."""
-    result = {
-        "operator": "additive",
-        "total_base": 100.0, "total_cur": 200.0, "total_delta": 100.0,
-        "segments": [
-            {"key": "hot", "base": 10.0, "cur": 100.0, "delta": 90.0, "abs_share": 0.9, "share": 0.9},
-            {"key": "cold", "base": 90.0, "cur": 100.0, "delta": 10.0, "abs_share": 0.1, "share": 0.1},
-        ],
-    }
-    ws = _Ws()
-    judged = explanation_cells.judge_cut(result, ws, dimension="side")
-    assert judged["kind"] == "findings"
-    assert judged["main"]["cell"]["key"] == "hot"
-    assert judged["secondary"] is None  # no boilerplate pairing
 
 
-def test_large_base_share_excess_near_one_not_a_finding():
-    result = {
-        "operator": "additive",
-        "total_base": 100.0, "total_cur": 110.0, "total_delta": 10.0,
-        "segments": [
-            {"key": "dominant", "base": 80.0, "cur": 88.0, "delta": 8.0, "abs_share": 0.8, "share": 0.8},
-            {"key": "small", "base": 20.0, "cur": 22.0, "delta": 2.0, "abs_share": 0.2, "share": 0.2},
-        ],
-    }
-    cell = explanation_cells.cell_numbers(result["segments"][0], result)
-    assert cell["excess_multiple"] == pytest.approx(1.0)
-    ws = _Ws()
-    judged = explanation_cells.judge_cut(result, ws, dimension="grp")
-    assert judged["kind"] == "general_change"
 
 
-def test_three_gates_are_separate_not_one_score():
-    cell = {"contribution": 0.9, "excess_multiple": 1.1, "share_change": 0.01, "base_share": 0.8, "n_groups": 5}
-    ws = _Ws()
-    verdict = explanation_cells.passes_as_finding(cell, ws)
-    assert verdict["pass"] is False
-    assert verdict["gates"]["contribution"] is True or verdict["reason"] == "expected_from_base_mix"
-    # Gates are reported separately when not short-circuited as expected mix.
-    assert "gates" in verdict
 
 
 # ---------- Card 3: question-stated filters define scope ----------

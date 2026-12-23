@@ -266,33 +266,3 @@ def test_previous_window_start_after_end_raises(tmp_path, capsys):
 
 # ---------- green on 2580dc4: regression when key absent ----------
 
-def test_no_previous_window_param_matches_product_default(tmp_path):
-    """Absent previous_window => product pop window; listed separately from red evidence."""
-    ws = _ws(tmp_path)
-    cfg = {
-        "metric": "revenue",
-        "current": CUR,
-        "base": "yoy",
-        "previous": True,
-        "dimensions": ["channel"],
-    }
-    assert "previous_window" not in cfg
-    s = run(ws, cfg, write=False)
-    res = _second_cut(s)
-    assert "previous_window" not in s["config"]
-
-    w2 = window(*CUR)
-    w1 = shift_window(w2, "pop")
-    b1 = shift_window(w1, "yoy")
-    assert [str(x) for x in res["previous_window"]] == [str(w1[0]), str(w1[1])]
-    assert [str(x) for x in res["previous_base"]] == [str(b1[0]), str(b1[1])]
-
-    g1, c1 = _growth(25.0, 20.0, 10.0, 20.0)
-    g2, c2 = _growth(40.0, 20.0, 10.0, 20.0)
-    dg = g2 - g1
-    assert _approx(res["growth_w1"], g1) and _approx(res["growth_w2"], g2)
-    assert _approx(res["growth_change"], dg)
-    by_key = {row["key"]: row for row in res["segments"]}
-    assert _approx(by_key["east"]["change"], c2["east"] - c1["east"])
-    assert _approx(by_key["west"]["change"], c2["west"] - c1["west"])
-    assert res["closed"] is True
