@@ -125,19 +125,33 @@ def _jump(series_by_day: pd.Series, check_days, holidays, weeks):
     return rows, skipped
 
 
-def typical_change(ws, metric, pairs, filters) -> float | None:
-    """Usual size of this question's change, in the metric's own unit: 1.4826 x MAD of past changes."""
-    vals = []
+def typical_change_detail(ws, metric, pairs, filters) -> dict:
+    """Usual size of this question's change, in the metric's own unit: 1.4826 x MAD of past changes.
+    Needs only the mathematical minimum, 1 past change (the median of nothing does not exist); it does not judge whether
+    that is enough. Always says how many past periods it used and how many it could not compute. With none: undefined."""
+    vals, skipped = [], 0
     for w, b in pairs:
         try:
-            vals.append(ws.total(metric, w, filters) - ws.total(metric, b, filters))
-        except Exception:  # a past window that cannot be computed is simply not history
+            v = ws.total(metric, w, filters) - ws.total(metric, b, filters)
+        except Exception:  # a past window that cannot be computed is not history; it is counted below, not hidden
+            skipped += 1
             continue
-    vals = [v for v in vals if math.isfinite(v)]
-    if len(vals) < 3:
-        return None
+        if math.isfinite(v):
+            vals.append(v)
+        else:
+            skipped += 1
+    out = {"periods_used": len(vals), "periods_not_computed": skipped}
+    if not vals:
+        return {**out, "status": "undefined", "value": None,
+                "reason": f"not computed: no past change to use ({skipped} past windows could not be computed)" if skipped
+                else "not computed: no past change to use (no past windows given)"}
     med = statistics.median(vals)
-    return 1.4826 * statistics.median(abs(v - med) for v in vals)
+    return {**out, "status": "computed", "value": 1.4826 * statistics.median(abs(v - med) for v in vals), "reason": None}
+
+
+def typical_change(ws, metric, pairs, filters) -> float | None:
+    """The value of typical_change_detail, None when undefined."""
+    return typical_change_detail(ws, metric, pairs, filters)["value"]
 
 
 def assess(ws, metric, base, cur, filters, holidays=frozenset(), metrics=None, pairs=(), *,
@@ -225,10 +239,13 @@ def assess(ws, metric, base, cur, filters, holidays=frozenset(), metrics=None, p
     add("row_ratio", sources=rr)
 
     # 5. leave one out
-    tc = typical_change(ws, metric, pairs, filters)
-    sr_detail = _single_rows(ws, metric, base, cur, filters, tc, top_rows=top_rows)
-    if tc is None:
-        sr_detail["typical_change_note"] = "not computed: fewer than 3 historical pairs"
+    tcd = typical_change_detail(ws, metric, pairs, filters)
+    sr_detail = _single_rows(ws, metric, base, cur, filters, tcd["value"], top_rows=top_rows)
+    sr_detail["typical_change_status"] = tcd["status"]
+    sr_detail["typical_change_periods_used"] = tcd["periods_used"]
+    sr_detail["typical_change_periods_not_computed"] = tcd["periods_not_computed"]
+    if tcd["reason"]:
+        sr_detail["typical_change_note"] = tcd["reason"]
     add("no_single_row_dominates", **sr_detail)
 
     # 6. dimension value changes

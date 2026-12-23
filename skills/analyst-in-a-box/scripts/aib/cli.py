@@ -24,7 +24,7 @@ from pathlib import Path
 
 import yaml
 
-from . import calc, checks, confirm_card, draft, evolve, explore, intake, netpage, quality
+from . import calc, checks, confirm_card, draft, evolve, explore, intake, netpage, paths, quality
 from .validate import all_problems
 from .workspace import Workspace
 
@@ -201,20 +201,12 @@ def cmd_draw(a):
 
 
 
-_MISSING = object()
+_MISSING = paths.MISSING
 
 
 def _resolve_path(obj, path: str):
-    """Resolve a dotted/indexed path in a JSON-like mapping or list without external deps."""
-    cur = obj
-    for part in path.split("."):
-        if isinstance(cur, dict) and part in cur:
-            cur = cur[part]
-        elif isinstance(cur, list) and part.isdigit() and int(part) < len(cur):
-            cur = cur[int(part)]
-        else:
-            return _MISSING
-    return cur
+    """Value at a note path, dot or bracket form (cuts.0.result.got, cuts[0].result.got); _MISSING when absent. See paths.py."""
+    return paths.resolve(obj, path)
 
 
 def cmd_note(a):

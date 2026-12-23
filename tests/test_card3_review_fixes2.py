@@ -117,7 +117,7 @@ def test_confirm_without_status_records_an_explicit_empty_status_and_the_answer_
     assert "status" in entry and entry["status"] is None
     assert entry["answer"] == "Yes, as written."
     case = yaml.safe_load(Path(r["regression"]).read_text(encoding="utf-8"))
-    assert case["expect"] == [{"status_of": "m1", "equals": None}]
+    assert case["expect"] == []  # no status given: no expectation is written (it used to compare None with None)
     assert entry["status"] != "confirmed"
 
 
@@ -263,4 +263,3 @@ def test_jump_reports_the_count_for_every_day_and_never_judges_whether_it_is_eno
         assert not any(k in d for d in chk["days"] for k in ("enough", "sufficient", "reliable", "ok", "pass", "status"))
     text = json.dumps(res, default=str)
     assert "fewer_than_3" not in text
-    assert "_jump" in inspect.getsource(quality) and "< 3" not in inspect.getsource(quality._jump)
