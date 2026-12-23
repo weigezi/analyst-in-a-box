@@ -780,6 +780,13 @@ def _block_share_undefined(result, key) -> bool:
     return cur is not None and float(cur) == 0.0
 
 
+def _derived_from_metric(ws, s, dimension) -> bool:
+    """A dimension built from the analysed metric is structure, not a cause or a landing."""
+    from .structure_cause import dimension_comes_from_metric
+
+    return dimension_comes_from_metric(ws, s.get("metric"), dimension)
+
+
 def _combination_blocks(ws, result, dimension) -> list[tuple]:
     """Main (the drill's first place), same-direction three-line cells, and offsets.
 
@@ -937,9 +944,13 @@ def _record_legacy_combinations(ws, s) -> None:
         return
     marginal = first["result"]
     dim_a = first["dimension"]
+    if _derived_from_metric(ws, s, dim_a):
+        return
     others = combination_dimensions(ws, s["metric"], dim_a, limited)
     for key, origin in _combination_blocks(ws, marginal, dim_a):
         for other in others:
+            if _derived_from_metric(ws, s, other):
+                continue
             _record_legacy_combination(ws, s, dim_a, key, other, origin, scope, marginal)
 
 
@@ -1119,6 +1130,8 @@ def _record_block_combinations(ws, s) -> None:
     )
     chosen = on_cut if confirmed_on_cut else sources
     for dim_a, parent, result in chosen:
+        if _derived_from_metric(ws, s, dim_a):
+            continue
         source_cut = next((c for c in s["cuts"]
                            if c.get("dimension") == dim_a and dict(c.get("filters") or {}) == parent
                            and c.get("role") != "combination"), None)
@@ -1132,6 +1145,8 @@ def _record_block_combinations(ws, s) -> None:
                 continue
             candidates = []
             for other in others:
+                if _derived_from_metric(ws, s, other):
+                    continue
                 token = (tuple(sorted(parent.items())), dim_a, key, origin, other)
                 if token in opened:
                     continue
