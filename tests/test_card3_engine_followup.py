@@ -113,7 +113,7 @@ def test_quality_promo_jump_5_5x_returns_ratio_without_judging(tmp_path):
     rows = _daily_rows(start, 63, amount=100.0, jump_day=promo, jump_mult=5.5)
     ws = _make_ws(tmp_path, rows)
     res = quality.assess(ws, "revenue", (dt.date(2026, 2, 23), dt.date(2026, 3, 1)),
-                         (dt.date(2026, 3, 2), dt.date(2026, 3, 8)), {})
+                         (dt.date(2026, 3, 2), dt.date(2026, 3, 8)), {}, jump_lookback_weeks=8, top_rows=5)
     assert not (_all_keys(res) & FORBIDDEN_KEYS)
     assert "suspect" not in res and "status" not in res and "failed" not in res
     val_check = next(c for c in res["checks"] if c["check"] == "daily_value_steady")
@@ -128,7 +128,7 @@ def test_quality_missing_days_and_duplicates_return_raw_counts_only(tmp_path):
     rows = _daily_rows(start, 21, skip_days=miss, dup_day=dup)
     ws = _make_ws(tmp_path, rows)
     res = quality.assess(ws, "revenue", (dt.date(2026, 2, 23), dt.date(2026, 3, 1)),
-                         (dt.date(2026, 3, 2), dt.date(2026, 3, 8)), {})
+                         (dt.date(2026, 3, 2), dt.date(2026, 3, 8)), {}, jump_lookback_weeks=8, top_rows=5)
     assert not (_all_keys(res) & FORBIDDEN_KEYS)
     cal = next(c for c in res["checks"] if c["check"] == "calendar_complete")
     assert sorted(cal["missing"]["current"]) == ["2026-03-03", "2026-03-04"]
@@ -141,7 +141,7 @@ def test_quality_clean_data_returns_zero_missing_zero_dups_and_stats(tmp_path):
     rows = _daily_rows(start, 21)
     ws = _make_ws(tmp_path, rows)
     res = quality.assess(ws, "revenue", (dt.date(2026, 2, 23), dt.date(2026, 3, 1)),
-                         (dt.date(2026, 3, 2), dt.date(2026, 3, 8)), {})
+                         (dt.date(2026, 3, 2), dt.date(2026, 3, 8)), {}, jump_lookback_weeks=8, top_rows=5)
     assert not (_all_keys(res) & FORBIDDEN_KEYS)
     cal = next(c for c in res["checks"] if c["check"] == "calendar_complete")
     assert cal["missing"] == {"base": [], "current": []}
@@ -159,7 +159,7 @@ def test_quality_dimension_values_no_looks_renamed_label(tmp_path):
     ]
     ws = _make_ws(tmp_path, rows)
     res = quality.assess(ws, "revenue", (dt.date(2026, 2, 23), dt.date(2026, 2, 24)),
-                         (dt.date(2026, 3, 2), dt.date(2026, 3, 3)), {})
+                         (dt.date(2026, 3, 2), dt.date(2026, 3, 3)), {}, jump_lookback_weeks=8, top_rows=5)
     assert not (_all_keys(res) & FORBIDDEN_KEYS)
     dv = next(c for c in res["checks"] if c["check"] == "dimension_values_stable")
     reg = next(d for d in dv["dimensions"] if d["dimension"] == "region")
@@ -382,7 +382,7 @@ def test_quality_does_not_scale_by_per_day(tmp_path):
     ws.per_day = True
     cur = (dt.date(2026, 3, 2), dt.date(2026, 3, 3))
     base = (dt.date(2026, 2, 23), dt.date(2026, 2, 24))
-    sr = quality._single_rows(ws, "revenue", base, cur, {})
+    sr = quality._single_rows(ws, "revenue", base, cur, {}, top_rows=5)
     assert sr["rows"][0]["effect"] == pytest.approx(300.0)
     top_amts = quality._top_rows_amounts(ws, "revenue", cur, {}, 2)
     assert top_amts[0] == pytest.approx(300.0)

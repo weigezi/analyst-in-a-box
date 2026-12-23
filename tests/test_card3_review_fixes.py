@@ -210,6 +210,7 @@ def test_quality_jump_reports_not_computed_reasons_and_zero_day_ratio(tmp_path):
         (dt.date(2026, 3, 2), dt.date(2026, 3, 8)),
         {},
         holidays=frozenset({hol_day}),
+        jump_lookback_weeks=8, top_rows=5,
     )
     val_check = next(c for c in res["checks"] if c["check"] == "daily_value_steady")
     # Zero-value day is reported with ratio == 0.0, not silently dropped
@@ -266,6 +267,7 @@ def test_quality_promo_jump_exact_3_25x_and_5_5x(tmp_path):
         (dt.date(2026, 2, 23), dt.date(2026, 3, 1)),
         (dt.date(2026, 3, 2), dt.date(2026, 3, 8)),
         {},
+        jump_lookback_weeks=8, top_rows=5,
     )
     val_check = next(c for c in res["checks"] if c["check"] == "daily_value_steady")
     hit_one = next(d for d in val_check["days"] if d["day"] == promo_one.isoformat())

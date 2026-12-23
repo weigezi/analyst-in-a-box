@@ -8,9 +8,19 @@ import statistics
 
 import pandas as pd
 
-from .defaults import param
 from .windows import days
 from .workspace import AuxiliarySourceSkipped
+
+class MissingQualityParam(ValueError):
+    """Required quality parameter was not passed by the caller."""
+
+    def __init__(self, name: str):
+        self.name = name
+        super().__init__(
+            f"缺少必填参数「{name}」，请显式传入后再运行。 / "
+            f"Missing required parameter \"{name}\". Pass it explicitly and retry."
+        )
+
 
 WEEKDAYS = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]
 
@@ -112,7 +122,12 @@ def typical_change(ws, metric, pairs, filters) -> float | None:
     return 1.4826 * statistics.median(abs(v - med) for v in vals)
 
 
-def assess(ws, metric, base, cur, filters, holidays=frozenset(), metrics=None, pairs=()) -> dict:
+def assess(ws, metric, base, cur, filters, holidays=frozenset(), metrics=None, pairs=(), *,
+           jump_lookback_weeks: int | None = None, top_rows: int | None = None) -> dict:
+    if jump_lookback_weeks is None:
+        raise MissingQualityParam("jump_lookback_weeks")
+    if top_rows is None:
+        raise MissingQualityParam("top_rows")
     metrics = metrics or [metric]
     checks = []
     srcs = _sources_for(ws, metrics)
@@ -153,7 +168,7 @@ def assess(ws, metric, base, cur, filters, holidays=frozenset(), metrics=None, p
     add("key_unique", duplicates=dups, sources_without_key=no_key)
 
     # 3. daily volume and value ratios (all comparable days, no threshold filtering)
-    weeks = int(param(ws, "quality_jump_lookback_weeks"))
+    weeks = int(jump_lookback_weeks)
     check_days = [x for x in days(base) + days(cur) if x not in ws.exclude_days]
     vol, val, vol_nc, val_nc = [], [], [], []
     for src, (date, measures) in srcs.items():
@@ -193,7 +208,7 @@ def assess(ws, metric, base, cur, filters, holidays=frozenset(), metrics=None, p
 
     # 5. leave one out
     tc = typical_change(ws, metric, pairs, filters)
-    sr_detail = _single_rows(ws, metric, base, cur, filters, tc)
+    sr_detail = _single_rows(ws, metric, base, cur, filters, tc, top_rows=top_rows)
     if tc is None:
         sr_detail["typical_change_note"] = "not computed: fewer than 3 historical pairs"
     add("no_single_row_dominates", **sr_detail)
@@ -203,7 +218,7 @@ def assess(ws, metric, base, cur, filters, holidays=frozenset(), metrics=None, p
 
     notes = data_notes(ws, metrics, base, cur, filters)
     top_note = _top_rows_note(ws, metric, base, cur, filters, next(
-        (c for c in checks if c["check"] == "no_single_row_dominates"), {}))
+        (c for c in checks if c["check"] == "no_single_row_dominates"), {}), top_rows=top_rows)
     if top_note:
         notes.append(top_note)
     return {"checks": checks, "notes": notes}
@@ -224,10 +239,12 @@ def _frame(ws, measure, w, filters):
     return d
 
 
-def _single_rows(ws, metric, base, cur, filters, typical_change=None) -> dict:
+def _single_rows(ws, metric, base, cur, filters, typical_change=None, *, top_rows: int | None = None) -> dict:
     """Rows of the current period whose removal would move the change the most."""
+    if top_rows is None:
+        raise MissingQualityParam("top_rows")
     m = ws.metrics[metric]
-    top = int(param(ws, "quality_top_rows"))
+    top = int(top_rows)
     if m.get("kind") == "ratio":
         num, den = ws.metrics[m["numerator"]], ws.metrics[m["denominator"]]
         if "measure" not in num or "measure" not in den:
@@ -309,16 +326,14 @@ def _top_rows_amounts(ws, metric, w, filters, top: int) -> list[float]:
     return [float(x) for x in effect.abs().sort_values(ascending=False).head(top).tolist()]
 
 
-def _top_rows_note(ws, metric, base, cur, filters, single_check: dict) -> dict | None:
-    """When the top N current rows together are a large share of the change, remind the reader (never a block).
-
-    The share is sum(|effect|) / |change| of those rows — not each row's causal contribution. A matching total
-    for the base window is included so the two periods can be compared.
-    """
+def _top_rows_note(ws, metric, base, cur, filters, single_check: dict, *, top_rows: int | None = None) -> dict | None:
+    """Top N current rows summary alongside the matching base-window total (never a block)."""
+    if top_rows is None:
+        raise MissingQualityParam("top_rows")
     rows = list(single_check.get("rows") or [])
     if not rows:
         return None
-    top = int(param(ws, "quality_top_rows"))
+    top = int(top_rows)
     delta = single_check.get("change")
     if delta is None:
         delta = ws.total(metric, cur, filters) - ws.total(metric, base, filters)

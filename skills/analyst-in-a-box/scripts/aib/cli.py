@@ -24,7 +24,7 @@ from pathlib import Path
 
 import yaml
 
-from . import calc, checks, confirm_card, draft, evolve, explore, intake, netpage
+from . import calc, checks, confirm_card, draft, evolve, explore, intake, netpage, quality
 from .validate import all_problems
 from .workspace import Workspace
 
@@ -95,6 +95,21 @@ def cmd_propose(a):
 
 def cmd_formation(a):
     _out(intake.formation(a.workspace))
+
+
+def cmd_check_quality(a):
+    import datetime as dt
+    ws = Workspace(a.workspace)
+    base = (dt.date.fromisoformat(a.base[0]), dt.date.fromisoformat(a.base[1]))
+    cur = (dt.date.fromisoformat(a.current[0]), dt.date.fromisoformat(a.current[1]))
+    filters = _load_json_or_yaml(a.filters) if a.filters else {}
+    res = quality.assess(
+        ws, a.metric, base, cur, filters,
+        jump_lookback_weeks=a.jump_lookback_weeks,
+        top_rows=a.top_rows,
+    )
+    _out(res)
+    return 0
 
 
 def cmd_check_workspace(a):
@@ -306,6 +321,8 @@ def _plain_error(exc, argv) -> str | None:
     """One sentence saying what to do next for the failures a user causes, else None."""
     import pandas.errors as pde
     from .workspace import FilterColumnMissing
+    if isinstance(exc, quality.MissingQualityParam):
+        return str(exc)
     if isinstance(exc, FilterColumnMissing):
         if exc.dimension:
             return (
@@ -414,6 +431,15 @@ def _main(argv):
     p = check_subs.add_parser("reconcile", help="one got vs want")
     _add_check_input_args(p)
     p.set_defaults(fn=cmd_check_reconcile)
+    p = check_subs.add_parser("quality", help="raw data quality counts and statistics (explicit params required)")
+    p.add_argument("--workspace", required=True)
+    p.add_argument("--metric", required=True)
+    p.add_argument("--base", nargs=2, required=True, metavar=("START", "END"))
+    p.add_argument("--current", nargs=2, required=True, metavar=("START", "END"))
+    p.add_argument("--jump-lookback-weeks", type=int, default=None, help="weeks of same-weekday history to compare")
+    p.add_argument("--top-rows", type=int, default=None, help="number of largest single rows to list")
+    p.add_argument("--filters", help="optional JSON/YAML filters mapping")
+    p.set_defaults(fn=cmd_check_quality)
 
     for name, fn in (("regress", cmd_regress), ("coverage", cmd_coverage)):
         p = commands.add_parser(name)
