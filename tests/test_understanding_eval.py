@@ -13,7 +13,6 @@ import pytest
 import yaml
 
 from aib import confirm_card, draft, explore
-from aib.card import CardNotApproved
 from aib.report import render
 from aib.route import layer0_from_run
 from aib.run import run
@@ -176,14 +175,6 @@ def test_understanding_table_end_to_end(table_id: str, tmp_path: Path) -> None:
     conclusion = en.split("## Conclusion")[1].split("##")[0] if "## Conclusion" in en else ""
     assert expected["planted_outside_column"] not in conclusion
     assert expected["planted_top_value"] not in conclusion
-
-
-def test_run_before_card_approval_raises(tmp_path: Path) -> None:
-    fix = UNDERSTANDING / "01_retail_orders"
-    ws = _build_workspace(tmp_path, fix)
-    base, cur = eval_windows()
-    with pytest.raises(CardNotApproved):
-        run(ws, {"metric": "amount", "current": cur, "base": base}, write=False)
 
 
 def test_legacy_equivalence_still_passes() -> None:

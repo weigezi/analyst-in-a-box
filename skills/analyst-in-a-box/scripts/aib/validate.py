@@ -1,4 +1,6 @@
-"""Checks a workspace before anything is computed. Problems are listed, never silently ignored."""
+"""Checks a workspace and reports what it finds. This module is a tool: it lists references to things that do not
+exist (as what is missing) and returns numbers as evidence. It never rules on a label, a status word or a list of
+allowed words, and it never decides whether the analysis may go on."""
 
 from __future__ import annotations
 
@@ -6,32 +8,13 @@ import datetime as dt
 import math
 
 from . import judge
-from .sources import AGGS, EXACT_COPIES
-from .workspace import SOURCE_KINDS, STATUSES, Workspace, label
-
-ADDITIVE_AGGS = {"sum", "count"}
-ADDITIVITY_VALUES = {"additive", "distinct_count", "non_additive"}
-ADDITIVITY_AGG_MAP = {
-    "additive": {"sum", "count"},
-    "distinct_count": {"count_distinct"},
-    "non_additive": {"mean", "min", "max"},
-}
-
-
-def _check_source(where, obj, problems):
-    src = obj.get("source")
-    if not isinstance(src, dict) or src.get("kind") not in SOURCE_KINDS:
-        problems.append(f"{where}: needs source.kind, one of {', '.join(SOURCE_KINDS)}")
-    if obj.get("status") not in STATUSES:
-        problems.append(f"{where}: status must be one of {', '.join(STATUSES)}")
+from .sources import AGGS
+from .workspace import Workspace, label
 
 
 def model_problems(ws: Workspace) -> list[str]:
     p = []
     dims = ws.dimensions
-    for name, spec in ws.sources.specs.items():
-        if spec.get("exact_copies") not in (None, *EXACT_COPIES):
-            p.append(f"source {name}: exact_copies must be one of {', '.join(EXACT_COPIES)}, not {spec['exact_copies']!r}")
     for name, m in ws.measures.items():
         w = f"measure {name}"
         if m.get("source") not in ws.sources.specs:
@@ -45,16 +28,6 @@ def model_problems(ws: Workspace) -> list[str]:
         for d in m.get("dimensions", []):
             if d not in dims:
                 p.append(f"{w}: unknown dimension '{d}'")
-        if m.get("agg") not in ADDITIVE_AGGS and "additive_over" not in m:
-            p.append(f"{w}: agg '{m.get('agg')}' is not summable in general; list the dimensions it can be added over in additive_over")
-        if m.get("additivity") is not None:
-            if m["additivity"] not in ADDITIVITY_VALUES:
-                p.append(f"{w}: additivity must be one of {', '.join(sorted(ADDITIVITY_VALUES))}, not '{m['additivity']}'")
-            else:
-                expected_aggs = ADDITIVITY_AGG_MAP.get(m["additivity"], set())
-                if m.get("agg") not in expected_aggs:
-                    p.append(f"{w}: additivity '{m['additivity']}' does not match agg '{m.get('agg')}' "
-                             f"(expected agg in {', '.join(sorted(expected_aggs))})")
     for name, m in ws.metrics.items():
         w = f"metric {name}"
         if m.get("kind") == "ratio":
@@ -70,7 +43,6 @@ def model_problems(ws: Workspace) -> list[str]:
                 p.append(f"{w}: '{x}' is not a metric")
         if ident.get("operator") not in ("multiply", "divide"):
             p.append(f"{w}: operator must be multiply or divide")
-        _check_source(w, ident, p)
     for metric, pr in (ws.model.get("priorities") or {}).items():
         w = f"priority {metric}"
         if metric not in ws.metrics:
@@ -82,7 +54,6 @@ def model_problems(ws: Workspace) -> list[str]:
                 p.append(f"{w}: unknown dimension '{d}'")
             elif d not in allowed:
                 p.append(f"{w}: '{d}' cannot cut this metric (its data has no such column)")
-        _check_source(w, pr, p)
     for i, pv in enumerate(ws.model.get("pvm", []) or []):
         w = f"pvm {i}"
         for part in ("metric", "quantity"):
@@ -113,7 +84,6 @@ def model_problems(ws: Workspace) -> list[str]:
             for d in block:
                 if d not in dims:
                     p.append(f"{w}: unknown dimension '{d}' in {part}")
-        _check_source(w, sc, p)
     return p
 
 
@@ -122,7 +92,6 @@ def rules_problems(ws: Workspace) -> list[str]:
     for name, prm in ws.params.items():
         if "value" not in prm:
             p.append(f"param {name}: needs a value")
-        _check_source(f"param {name}", prm, p)
     for t in ws.rules.get("tables", []):
         p.extend(judge.validate(t, ws.params))
     return p
@@ -136,7 +105,6 @@ def world_problems(ws: Workspace) -> list[str]:
         if e.get("id") in ents:
             p.append(f"entity {e.get('id')}: duplicate id")
         ents[e.get("id")] = e
-        _check_source(f"entity {e.get('id')}", e, p)
         if e.get("dimension") and e["dimension"] not in ws.dimensions:
             p.append(f"entity {e.get('id')}: unknown dimension '{e['dimension']}'")
     names = {}
@@ -155,7 +123,6 @@ def world_problems(ws: Workspace) -> list[str]:
             if xid in seen:
                 p.append(f"{where}: duplicate id")
             seen.add(xid)
-            _check_source(where, x, p)
             refs = [x.get("subject"), x.get("object")] if kind == "relations" else list(x.get("entities", []))
             for r in refs:
                 if r not in ents:
@@ -170,75 +137,76 @@ def world_problems(ws: Workspace) -> list[str]:
                         p.append(f"{where}: ends before it starts")
                 except (KeyError, ValueError):
                     p.append(f"{where}: needs an ISO start date (end is optional: missing means still going)")
-                if x.get("kind") not in ("internal", "external"):
-                    p.append(f"{where}: kind must be internal or external")
                 ev = x.get("evidence") or {}
                 if ev.get("source") and ev["source"] not in ws.external.specs:
                     p.append(f"{where}: evidence source '{ev['source']}' is not an external source")
-            if kind == "actions" and not x.get("owner"):
-                p.append(f"{where}: needs an owner")
     return p
 
 
-def data_problems(ws: Workspace, w: tuple, filters: dict | None = None) -> list[str]:
-    """Identities must actually hold on the data; a formula that does not close is a wrong formula.
-    With filters, the identity is also tested inside that slice (a factor whose table labels the slice differently
-    would otherwise break the tree only there); identities whose parts cannot be cut by the filter are skipped."""
-    p = []
-    where = "".join(f" {k}={v}" for k, v in (filters or {}).items())
+def world_evidence(ws: Workspace) -> dict:
+    """Facts about the world file, nothing ruled on: which actions have no owner written down."""
+    return {"actions_without_owner": [x.get("id") for x in ws.world.get("actions", []) if not x.get("owner")]}
+
+
+def identity_evidence(ws: Workspace, w: tuple, filters: dict | None = None) -> list[dict]:
+    """For every identity, the numbers on the data: left, right, their difference and whether they are equal.
+    Nothing is ruled on or stopped here; the caller reads the numbers. With filters, the identity is also evaluated
+    inside that slice; identities whose parts cannot be cut by the filter are left out.
+    An identity that cannot be computed is listed with its error text and no numbers."""
+    out = []
     for ident in ws.model.get("identities", []):
-        if filters and not all(set(filters) <= ws.metric_dimensions(x) for x in [ident["left"], *ident["factors"]]):
-            continue
         try:
-            left = ws.total(ident["left"], w, filters)
+            if filters and not all(set(filters) <= ws.metric_dimensions(x) for x in [ident["left"], *ident["factors"]]):
+                continue
+            left = float(ws.total(ident["left"], w, filters))
             vals = [ws.total(f, w, filters) for f in ident["factors"]]
-            right = math.prod(vals) if ident["operator"] == "multiply" else vals[0] / vals[1]
-            if not math.isclose(left, right, rel_tol=1e-9, abs_tol=1e-9):
-                p.append(f"identity {ident['id']}: {left} != {right} on {w[0]}..{w[1]}{' in' + where if where else ''}")
-        except Exception as exc:  # report, do not hide: the user must see which identity cannot be computed
-            p.append(f"identity {ident.get('id')}: cannot compute ({exc})")
-    return p
+            right = float(math.prod(vals) if ident["operator"] == "multiply" else vals[0] / vals[1])
+            out.append({"id": ident.get("id"), "left": left, "right": right, "diff": left - right,
+                        "closed": math.isclose(left, right, rel_tol=1e-9, abs_tol=1e-9)})
+        except Exception as exc:  # the numbers cannot be had: say which identity and why, keep going
+            out.append({"id": ident.get("id"), "left": None, "right": None, "diff": None, "closed": None,
+                        "error": f"{type(exc).__name__}: {exc}"})
+    return out
 
 
-def _walk_user_sources(obj, where: str, out: list):
+def _walk_sources(obj, where: str, out: list):
     if isinstance(obj, dict):
         src = obj.get("source")
-        if isinstance(src, dict) and src.get("kind") == "user":
-            if not str(src.get("quote") or "").strip():
-                out.append(f"{where}: kind user without quote")
+        if isinstance(src, dict):
+            out.append((where, str(src.get("kind")), bool(str(src.get("quote") or "").strip())))
         for k, v in obj.items():
             if k in ("source", "history", "alias_sources"):
                 continue
-            _walk_user_sources(v, f"{where}.{k}" if where else k, out)
+            _walk_sources(v, f"{where}.{k}" if where else k, out)
     elif isinstance(obj, list):
         for i, v in enumerate(obj):
             label = v.get("id", i) if isinstance(v, dict) else i
-            _walk_user_sources(v, f"{where}[{label}]", out)
+            _walk_sources(v, f"{where}[{label}]", out)
 
 
-def provenance_issues(ws: Workspace) -> list[str]:
-    """Every kind:user item without a quote. Reported by check; does not by itself fail check."""
-    out = []
-    _walk_user_sources(ws.model, "model", out)
-    _walk_user_sources(ws.rules, "rules", out)
-    _walk_user_sources(ws.world, "world", out)
-    # params often nest value/source/status
-    for name, prm in (ws.rules.get("params") or {}).items():
-        src = (prm or {}).get("source") if isinstance(prm, dict) else None
-        if isinstance(src, dict) and src.get("kind") == "user" and not str(src.get("quote") or "").strip():
-            line = f"rules.params.{name}: kind user without quote"
-            if line not in out:
-                out.append(line)
-    return out
+def provenance_evidence(ws: Workspace) -> dict:
+    """How the sources are filled in, counted per source label (every label alike) with the places that carry
+    no quote. A count, not a verdict: nothing is judged by what the label says."""
+    found: list = []
+    _walk_sources(ws.model, "model", found)
+    _walk_sources(ws.rules, "rules", found)
+    _walk_sources(ws.world, "world", found)
+    by_kind: dict = {}
+    for _, kind, quoted in found:
+        c = by_kind.setdefault(kind, {"total": 0, "with_quote": 0, "without_quote": 0})
+        c["total"] += 1
+        c["with_quote" if quoted else "without_quote"] += 1
+    return {"by_kind": by_kind, "without_quote": [where for where, _, quoted in found if not quoted]}
 
 
 def check(ws: Workspace, data_window: tuple | None = None) -> dict:
-    """Problems (fail check) plus provenance notes (do not fail check alone)."""
-    return {"problems": all_problems(ws, data_window), "provenance": provenance_issues(ws)}
+    """Missing references (problems) plus evidence: provenance counts, world facts and, when a window is given,
+    the identity numbers on the data. Evidence never counts as a problem."""
+    evidence = world_evidence(ws)
+    if data_window:
+        evidence["identities"] = identity_evidence(ws, data_window)
+    return {"problems": all_problems(ws), "provenance": provenance_evidence(ws), "evidence": evidence}
 
 
-def all_problems(ws: Workspace, data_window: tuple | None = None) -> list[str]:
-    out = model_problems(ws) + rules_problems(ws) + world_problems(ws)
-    if data_window and not out:
-        out += data_problems(ws, data_window)
-    return out
+def all_problems(ws: Workspace) -> list[str]:
+    return model_problems(ws) + rules_problems(ws) + world_problems(ws)
