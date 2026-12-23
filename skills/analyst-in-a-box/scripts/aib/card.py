@@ -53,7 +53,7 @@ def card_definition_payload(model: dict) -> dict:
         "industry_prior": ind_prior,
         "families": _strip_for_definition(model.get("families")),
         "decompositions": _strip_for_definition(model.get("decompositions")),
-        "most_uncertain": most_uncertain_items(model, limit=3),
+        "most_uncertain": most_uncertain_items(model),
         "premortem": _strip_for_definition(model.get("premortem")),
         "relations": _strip_for_definition(model.get("relations")),
     }
@@ -69,7 +69,10 @@ def card_hash(model: dict) -> str:
     return _canonical_hash(card_definition_payload(model))
 
 
-def most_uncertain_items(model: dict, *, limit: int = 3) -> list[dict]:
+def most_uncertain_items(model: dict, *, limit: int | None = None) -> list[dict]:
+    """Items ranked least-confident first. No limit passed: every item. limit passed: that many from the head."""
+    if limit is not None and (isinstance(limit, bool) or not isinstance(limit, int) or limit < 1):
+        raise ValueError(f"limit 必须是正整数，收到：{limit!r}")
     scored: list[tuple[int, str, dict]] = []
     rank = {"low": 0, "medium": 1, "high": 2}
 
@@ -90,7 +93,7 @@ def most_uncertain_items(model: dict, *, limit: int = 3) -> list[dict]:
             add("relation", rid, rel)
     scored.sort(key=lambda x: (x[0], x[1]))
     out = []
-    for _, iid, item in scored[:limit]:
+    for _, iid, item in (scored if limit is None else scored[:limit]):
         out.append({"id": iid, "confidence": item.get("confidence"), "label": item.get("definition") or item.get("answer")})
     return out
 
