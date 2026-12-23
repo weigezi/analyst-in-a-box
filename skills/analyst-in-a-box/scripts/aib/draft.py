@@ -1142,7 +1142,7 @@ def confirm(workspace, answers: dict, today: dt.date | None = None) -> dict:
     _dump(ws / "world.yaml", {"entities": entities, "relations": relations, "mechanisms": [], "events": [], "actions": []})
     from . import explore
     return {"north_star": north, "metrics": list(metrics), "dimensions": dims, "first_run": first_run(ws, north),
-            "next": explore.next_after_intake_confirm(lang)}
+            "next": explore.next_after_intake_confirm(lang, ws)}
 
 
 def first_run(workspace, metric) -> dict:

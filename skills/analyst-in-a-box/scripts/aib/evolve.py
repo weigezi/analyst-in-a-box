@@ -15,7 +15,7 @@ from pathlib import Path
 
 import yaml
 
-from .workspace import MODEL_BUCKETS, PROMOTE_SOURCE_BUCKETS, Workspace, window
+from .workspace import MODEL_BUCKETS, PROMOTE_SOURCE_BUCKETS, Workspace, is_new_route, window
 
 KINDS = {"add_mechanism": "mechanisms", "add_event": "events", "add_action": "actions"}
 
@@ -65,6 +65,98 @@ def _require_quote(correction: dict) -> str:
     if quote is None or not str(quote).strip():
         raise QuoteRequired()
     return str(quote)
+
+
+def _filter_values(val) -> frozenset:
+    if val is None or val == "":
+        return frozenset()
+    if isinstance(val, (list, tuple, set)):
+        return frozenset(val)
+    return frozenset([val])
+
+
+def _scope_filters(block) -> dict:
+    out = {}
+    for key, val in dict(block or {}).items():
+        values = _filter_values(val)
+        if values:
+            out[key] = values
+    return out
+
+
+def _scope_content(entry: dict) -> tuple:
+    """Content is include/exclude after defaults. Names and notes are not content."""
+    include = entry["include"] if "include" in entry else {}
+    exclude = entry["exclude"] if "exclude" in entry else {}
+    return _scope_filters(include), _scope_filters(exclude)
+
+
+def _guessed_scope(entry: dict, today: str, history=None) -> dict:
+    out = dict(entry)
+    out.setdefault("include", {})
+    out.setdefault("exclude", {})
+    out["source"] = {"kind": "inferred", "date": today}
+    out["status"] = "proposed"
+    if history:
+        out["history"] = history
+    else:
+        out.pop("history", None)
+    return out
+
+
+def _confirmed_scope(entry: dict, quote: str, today: str, history=None) -> dict:
+    out = dict(entry)
+    out.setdefault("include", {})
+    out.setdefault("exclude", {})
+    out["source"] = {"kind": "user", "date": today, "quote": quote}
+    out["status"] = "confirmed"
+    if history:
+        out["history"] = history
+    return out
+
+
+def _apply_new_route_scope(scopes: dict, sid: str, entry: dict, quote: str, today: str) -> dict:
+    """New-route add_scope: confirmed only with a top-level quote and an explicit confirmed mark."""
+    existing = scopes.get(sid) if isinstance(scopes.get(sid), dict) else None
+    explicit_confirmed = entry.get("status") == "confirmed"
+    explicit_proposed = entry.get("status") == "proposed"
+    src = entry.get("source") if isinstance(entry.get("source"), dict) else {}
+    explicit_inferred = src.get("kind") == "inferred"
+    with_words = bool(str(quote).strip()) and explicit_confirmed
+    history = list((existing or {}).get("history") or [])
+
+    if with_words:
+        stored = _confirmed_scope(entry, quote, today, history or None)
+        scopes[sid] = stored
+        return stored
+
+    existing_confirmed = (
+        existing is not None
+        and existing.get("status") == "confirmed"
+        and (existing.get("source") or {}).get("kind") == "user"
+    )
+    if existing_confirmed and (explicit_proposed or explicit_inferred):
+        history = history + [{k: v for k, v in existing.items() if k != "history"}]
+        stored = _guessed_scope(entry, today, history)
+        scopes[sid] = stored
+        return stored
+
+    if existing_confirmed and not explicit_proposed and not explicit_inferred:
+        if _scope_content(existing) == _scope_content({**entry, "include": entry.get("include", {}), "exclude": entry.get("exclude", {})}):
+            stored = dict(existing)
+            for key, val in entry.items():
+                if key not in ("include", "exclude", "source", "status", "history"):
+                    stored[key] = val
+            scopes[sid] = stored
+            return stored
+        history = history + [{k: v for k, v in existing.items() if k != "history"}]
+        stored = _guessed_scope(entry, today, history)
+        scopes[sid] = stored
+        return stored
+
+    stored = _guessed_scope(entry, today, history or None)
+    scopes[sid] = stored
+    return stored
 
 
 def _find_bucket_entry(world: dict, model: dict, bucket: str, item_id: str):
@@ -132,11 +224,14 @@ def apply(ws_root, correction: dict, today: dt.date | None = None) -> dict:
         entry = dict(correction["entry"])
         sid = entry.pop("id", None) or _next_id(set(scopes), "scope", _hint(entry))
         entry.pop("hint", None)
-        entry.setdefault("include", {})
-        entry.setdefault("exclude", {})
-        entry["source"] = entry.get("source") or source
-        entry["status"] = entry.get("status") or "confirmed"
-        scopes[sid] = entry
+        if is_new_route(root):
+            entry = _apply_new_route_scope(scopes, sid, entry, quote, today.isoformat())
+        else:
+            entry.setdefault("include", {})
+            entry.setdefault("exclude", {})
+            entry["source"] = entry.get("source") or source
+            entry["status"] = entry.get("status") or "confirmed"
+            scopes[sid] = entry
         _dump(model_p, model)
         target = sid
         run_cfg = correction.get("run") or {}

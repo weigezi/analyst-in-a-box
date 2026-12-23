@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import datetime as dt
+import json
 from copy import deepcopy
 from pathlib import Path
 
@@ -9,6 +11,136 @@ import pandas as pd
 import yaml
 
 from .workspace import Workspace
+
+
+class UnderstandingRejected(ValueError):
+    error_id = "understanding_rejected"
+
+    def __init__(self, message: str):
+        super().__init__(message)
+
+
+def _today() -> str:
+    return dt.date.today().isoformat()
+
+
+def load_materials(workspace) -> list:
+    path = Path(workspace) / "materials.json"
+    if not path.is_file():
+        return []
+    data = json.loads(path.read_text(encoding="utf-8"))
+    return data if isinstance(data, list) else []
+
+
+def _material_row(materials: list, ref: str) -> dict | None:
+    for row in materials:
+        if not isinstance(row, dict):
+            continue
+        if row.get("id") == ref or row.get("path") == ref:
+            return row
+    return None
+
+
+def _material_file_ok(workspace, materials: list, ref: str | None) -> bool:
+    if not ref:
+        return False
+    row = _material_row(materials, str(ref))
+    if row is None:
+        return False
+    rel = row.get("path") or ref
+    return (Path(workspace) / rel).is_file()
+
+
+def _recalc_ok(workspace, basis: dict) -> bool:
+    recalc = (basis or {}).get("recalc")
+    if not recalc:
+        return False
+    return (Path(workspace) / str(recalc)).is_file()
+
+
+def is_checked(workspace, record: dict) -> bool:
+    """Checked only when the materials list is non-empty, the basis points at a listed material, and a recalc file exists."""
+    materials = load_materials(workspace)
+    if not materials:
+        return False
+    basis = record.get("basis") if isinstance(record.get("basis"), dict) else {}
+    if basis.get("type") != "material":
+        return False
+    if not _material_file_ok(workspace, materials, basis.get("material")):
+        return False
+    return _recalc_ok(workspace, basis)
+
+
+def _load_jsonl(path: Path) -> list[dict]:
+    if not path.is_file():
+        return []
+    rows = []
+    for line in path.read_text(encoding="utf-8").splitlines():
+        if line.strip():
+            rows.append(json.loads(line))
+    return rows
+
+
+def _judge_record(workspace, row: dict) -> dict:
+    """Status comes from what the entry wrote. A hand-edited data_checked line does not count."""
+    out = dict(row)
+    status = out.get("status")
+    quote = str(out.get("quote") or "").strip()
+    if status == "data_checked":
+        # Minimal entry has no data-check run of its own, so a claimed data_checked is inferred.
+        status = "inferred"
+    if status == "user_confirmed" and not quote:
+        status = "inferred"
+    if status not in ("inferred", "data_checked", "user_confirmed"):
+        status = "inferred"
+    out["status"] = status
+    out["checked"] = is_checked(workspace, out)
+    return out
+
+
+def read_records(workspace) -> list[dict]:
+    rows = _load_jsonl(Path(workspace) / "understanding.jsonl")
+    return [_judge_record(workspace, row) for row in rows]
+
+
+def record(workspace, payload: dict, today: str | None = None) -> dict:
+    """Append one understanding record. Missing basis or a missing basis file is refused and nothing is written."""
+    root = Path(workspace)
+    if not isinstance(payload, dict):
+        raise UnderstandingRejected("understanding record must be a mapping")
+    basis = payload.get("basis")
+    if not isinstance(basis, dict) or not basis.get("type"):
+        raise UnderstandingRejected("basis is required")
+    materials = load_materials(root)
+    if basis.get("type") == "material":
+        ref = basis.get("material")
+        if not _material_file_ok(root, materials, ref):
+            raise UnderstandingRejected("basis material file not found")
+    today = today or _today()
+    status = payload.get("status") or "inferred"
+    quote = payload.get("quote")
+    quote_s = "" if quote is None else str(quote)
+    if status == "user_confirmed" and not quote_s.strip():
+        status = "inferred"
+        quote_s = ""
+    elif status == "data_checked":
+        # The entry stores data_checked only after it has run the check and left output. This minimal entry cannot.
+        status = "inferred"
+    elif status != "user_confirmed":
+        status = "inferred"
+    row = {
+        "id": payload.get("id"),
+        "content": payload.get("content", ""),
+        "status": status,
+        "basis": basis,
+        "quote": quote_s.strip() if status == "user_confirmed" else "",
+        "applies_to": payload.get("applies_to", ""),
+        "recorded": today,
+    }
+    path = root / "understanding.jsonl"
+    with open(path, "a", encoding="utf-8") as f:
+        f.write(json.dumps(row, ensure_ascii=False) + "\n")
+    return row
 
 
 def _relation_id(rel: dict) -> str:
