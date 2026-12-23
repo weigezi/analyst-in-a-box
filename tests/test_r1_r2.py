@@ -19,7 +19,8 @@ def public_ws(tmp_path):
     ws = tmp_path / "ws"
     draft.init(data, ws, lang="en")
     answers = yaml.safe_load((PUBLIC / "answers.yaml").read_text(encoding="utf-8"))
-    first = draft.confirm(ws, answers)["first_run"]
+    draft.confirm(ws, answers)
+    first = {"metric": "revenue", "current": ["2011-11-28", "2011-12-04"], "base": "pop"}  # the caller names the window
     return ws, first
 
 

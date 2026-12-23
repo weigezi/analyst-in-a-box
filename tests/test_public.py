@@ -28,9 +28,8 @@ def test_public_data_runs_through_first_use(tmp_path):
     import datetime as dt
     from aib.ops import additive
     from aib.workspace import window
-    fr = out["first_run"]
-    cur = window(*fr["current"])
-    base = (cur[0] - dt.timedelta(days=364), cur[1] - dt.timedelta(days=364)) if fr["base"] == "yoy" else (cur[0] - dt.timedelta(days=(cur[1] - cur[0]).days + 1), cur[0] - dt.timedelta(days=1))
+    cur = window("2011-11-28", "2011-12-04")
+    base = (cur[0] - dt.timedelta(days=7), cur[0] - dt.timedelta(days=1))
     for dim in list(ws.dimensions)[:2]:
-        res = additive.decompose(ws.segments(fr["metric"], dim, base, cur))
+        res = additive.decompose(ws.segments(out["north_star"], dim, base, cur))
         assert res["closed"] is True and res["segments"]
