@@ -101,7 +101,10 @@ def cmd_check_workspace(a):
     from . import validate
     report = validate.check(Workspace(a.workspace))
     p = report["problems"]
-    _out({"ok": not p, "problems": p, "provenance": report.get("provenance") or []})
+    out = {"ok": not p, "problems": p, "provenance": report.get("provenance") or []}
+    if "evidence" in report:
+        out["evidence"] = report["evidence"]
+    _out(out)
     return 0 if not p else 1
 
 
