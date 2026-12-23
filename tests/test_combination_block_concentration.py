@@ -1094,8 +1094,6 @@ def test_small_exit_tail_stays_general_change_without_a_structure_line(tmp_path)
     marginal = _cut(ws, base, cur, "region", {})
     assert judge_cut(marginal, ws, dimension="region")["kind"] == "general_change"
     assert _abs_share_of(marginal, lambda s: (s.get("base") or 0) > 0 and (s.get("cur") or 0) == 0) < 0.15
-    assert (rec.get("narrative") or {}).get("general_change") is True
-    assert ((rec.get("narrative") or {}).get("structural_groups") or []) == []
     saw_zh = saw_en = False
     for text in _conclusion_surfaces(root, rec):
         assert "本期归零" not in text

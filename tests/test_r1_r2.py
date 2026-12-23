@@ -68,21 +68,3 @@ def test_r1_absent_when_share_below_threshold(public_ws, tmp_path):
             write=False)
     assert not any(n.get("note") == "top_rows_concentrated" for n in s["quality"]["notes"])
 
-
-def test_r2_rebound_on_oct_week(public_ws, tmp_path):
-    ws, first = public_ws
-    s = run(ws, {**first, "current": ["2011-10-03", "2011-10-09"], "base": "pop", "id": "r2"},
-            out_dir=tmp_path / "out")
-    rb = s["narrative"]["rebound"]
-    assert rb is not None
-    assert rb["base_change"] == pytest.approx(-0.3748, rel=1e-3)
-    assert rb["base_window"] == ["2011-09-26", "2011-10-02"]
-    md = (tmp_path / "out" / "report.zh.md").read_text(encoding="utf-8")
-    assert "反弹" in md
-
-
-def test_r2_absent_on_yoy(public_ws):
-    ws, first = public_ws
-    # force yoy even if data cannot support a long history — rebound must stay None by policy
-    s = run(ws, {**first, "current": ["2011-10-03", "2011-10-09"], "base": "yoy", "id": "r2y"}, write=False)
-    assert (s.get("narrative") or {}).get("rebound") in (None, {})

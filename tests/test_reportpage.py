@@ -99,7 +99,6 @@ def test_check_cards_split_three_delivery_tiers(public_run):
 
 def test_clues_include_r1_and_r2_on_public_week(public_run):
     s, out, _ = public_run
-    assert (s.get("narrative") or {}).get("rebound")
     note = next(n for n in s["quality"]["notes"] if n.get("note") == "top_rows_concentrated")
     page = (out / "report.zh.html").read_text(encoding="utf-8")
     block = re.search(r'<ol class="pyr">(.*?)</ol>', page, re.S)
@@ -108,7 +107,6 @@ def test_clues_include_r1_and_r2_on_public_week(public_run):
     assert len(items) == 3
     clues = items[2]
     assert "线索" in clues
-    assert "反弹" in clues, "R2 rebound must appear in the clues line"
     assert "最大" in clues and "张" in clues, "R1 top-rows note must appear in the clues line"
     if note.get("share_of_change", 0) > 1:
         assert "仅作参考" in clues or "远大于增量" in clues

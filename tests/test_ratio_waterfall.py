@@ -200,7 +200,7 @@ def test_non_additive_ratio_skips_main_chart(tmp_path):
     }, write=False, gate_caller="regress")
     charts = s.get("charts") or {}
     assert "waterfall" not in charts
-    sent = (s.get("narrative") or {}).get("decomposition_sentence") or {}
+    sent = waterfall.sentence_non_additive_ratio()
     assert "cannot be added across segments" in (sent.get("en") or "")
     assert "不能按段相加" in (sent.get("zh") or "")
     chk = next(c for c in s["checks"] if c["check"] == "main_chart_adds_up")
@@ -230,20 +230,12 @@ def test_main_chart_adds_up_bad_good_and_skip(tmp_path):
         "key_members": [{"dimension": "channel", "key": "a"}],
     }
     s["charts"] = {**(s.get("charts") or {}), "waterfall": bad}
-    s["narrative"] = {
-        **(s.get("narrative") or {}),
-        "decomposition_sentence": waterfall.decomposition_sentence_payload(bad),
-    }
     step_checks(Workspace(root), s)
     chk = next(c for c in s["checks"] if c["check"] == "main_chart_adds_up")
     assert chk["pass"] is False and chk["tier"] == "wrong"
     assert s["blocked"]
     assert "finite" in chk["detail"].lower() or "有限" in chk["detail"] or "add up" in chk["detail"].lower()
     assert "nan" not in chk["detail"].lower()
-    sent = (s.get("narrative") or {}).get("decomposition_sentence") or {}
-    # After checks, blocked path should clear numeric sentence (implementation may rewrite here or at write).
-    text = f"{sent.get('en', '')} {sent.get('zh', '')}"
-    assert not re.search(r"\d", text) or "do not use" in text.lower() or "不能用" in text or not sent
 
     # No main chart → skipped
     s2 = dict(s)

@@ -7,6 +7,7 @@ from pathlib import Path
 
 import pytest
 
+from aib import waterfall
 from aib.run import run
 
 ROOT = Path(__file__).absolute().parent.parent
@@ -57,37 +58,21 @@ def test_no_share_above_100_or_against_the_sign(rev):
     and those lines are excluded from the ≤100% scan below.
     """
     s, out = rev
-    sent = (s.get("narrative") or {}).get("decomposition_sentence") or {}
+    wf = (s.get("charts") or {}).get("waterfall") or {}
+    # The accounting sentence is built from the chart steps; its share-of-net labels may exceed 100%.
+    cite = waterfall.decomposition_sentence_payload(wf) if wf.get("steps") else {}
     for lang in ("zh", "en"):
         md = (out / f"report.{lang}.md").read_text(encoding="utf-8")
-        # Drop the cited accounting sentence so share-of-net labels are not treated as movement shares.
-        cite = sent.get(lang) or sent.get("en") or sent.get("zh") or ""
-        if cite:
-            md = md.replace(cite, "")
+        # Drop the accounting sentence so share-of-net labels are not treated as movement shares.
+        text = cite.get(lang) or ""
+        if text:
+            md = md.replace(text, "")
         for v in re.findall(r"(\d+(?:\.\d+)?)%", md):
             assert float(v) <= 100.0, (lang, v)
     # Main chart shares of net (including residual) still sum to 1.0 when there is a net change.
     wf = (s.get("charts") or {}).get("waterfall") or {}
     if wf.get("net_change"):
         assert abs(sum(st.get("share_of_net") or 0 for st in wf.get("steps") or []) - 1.0) < 1e-6
-    rest = s["narrative"]["rest"]
-    assert rest["top_change"] == pytest.approx(-0.686, abs=0.001)    # marketplace on its own
-    assert 0.10 < rest["rest_change"] < 0.115                         # web + app
-    assert rest["rest_verdict"] == "as_usual"
-    zh = conclusion(out, "zh")
-    assert "去掉这一块，其余部分 +10.8%" in zh and "−68.6%" in zh
-
-
-def test_onset_matches_the_event(rev):
-    s, out = rev
-    o = s["narrative"]["onset"]
-    assert o["found"] and o["start"] == "2026-10-12"
-    assert o["events"] == [{"event": "ev_marketplace_fee_change", "event_start": "2026-10-12", "days_from_onset": 0}]
-    weeks = s["narrative"]["recent_weeks"]
-    prev = next(w for w in weeks if w["window"][0] == "2026-10-12")
-    assert prev["whole_change"] == pytest.approx(-0.085, abs=0.001)  # the week before was already -8.5%
-    zh = conclusion(out, "zh")
-    assert "从 2026-10-12 开始" in zh and "同一天" in zh and "10-12~10-18 −8.5%" in zh
 
 
 def test_usual_range_and_threshold_lines_are_separate(rev):

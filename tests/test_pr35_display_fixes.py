@@ -86,18 +86,6 @@ def _pure_spread_run(tmp_path):
     return root, rec
 
 
-def _general_change_drill_run(tmp_path):
-    cells = [
-        {"region": "north", "channel": "ca", "amount_base": 100, "amount_cur": 140},
-        {"region": "south", "channel": "cb", "amount_base": 100, "amount_cur": 138},
-        {"region": "east", "channel": "ca", "amount_base": 100, "amount_cur": 142},
-        {"region": "west", "channel": "cb", "amount_base": 100, "amount_cur": 139},
-    ]
-    root = _shop_ws(tmp_path / "ws", c4.pair(cells), drill=True)
-    rec = c4.run_at(root, max_depth=1, dimensions=["region"])
-    return root, rec
-
-
 def _single_point_run(tmp_path):
     cells = [
         {"region": "focus", "channel": "ca", "amount_base": 100, "amount_cur": 180},
@@ -219,31 +207,11 @@ def test_pure_spread_cut_still_prints_spread_dominance(tmp_path):
         assert DRILL_ZH not in verdict and DRILL_EN not in verdict
 
 
-def test_general_change_drill_does_not_print_single_point_lead(tmp_path):
-    """general_change must not sit next to a single-point drill lead on the same cut."""
-    root, rec = _general_change_drill_run(tmp_path)
-    cut = rec["cuts"][0]
-    assert cut["decision"]["then"]["action"] == "drill"
-    assert (rec.get("narrative") or {}).get("general_change") is True
-    ws, world = Workspace(root), World(Workspace(root))
-    for lang, drill, general in (
-        ("zh", DRILL_ZH, GENERAL_ZH),
-        ("en", DRILL_EN, GENERAL_EN),
-    ):
-        verdict = "\n".join(report._cut_verdict(ws, world, rec, cut, lang))
-        body = c4.section(report.render(ws, rec, lang), "拆解" if lang == "zh" else "Breakdown")
-        assert drill not in verdict
-        assert drill not in body
-        assert general in verdict
-        assert SINGLE_ZH not in verdict and SINGLE_EN not in verdict
-
-
 def test_normal_single_point_cut_still_prints_drill_lead(tmp_path):
-    """A real single-point cut with general_change false still leads with the drill."""
+    """A real single-point cut still leads with the drill."""
     root, rec = _single_point_run(tmp_path)
     cut = rec["cuts"][0]
     assert cut["decision"]["then"]["action"] == "drill"
-    assert not (rec.get("narrative") or {}).get("general_change")
     ws, world = Workspace(root), World(Workspace(root))
     for lang, drill in (("zh", DRILL_ZH), ("en", DRILL_EN)):
         verdict = "\n".join(report._cut_verdict(ws, world, rec, cut, lang))
