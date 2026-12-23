@@ -184,8 +184,9 @@ def test_split_is_found_at_any_position_with_one_point_on_each_side(n, k):
 def test_early_step_before_day_seven_is_not_cut_off():
     out = narrative.onset(_rows_from_gaps(_alternating_step(3, 17, 0.0, 6.0, noise=0.2)))
     assert out["candidate_day"] == _day(3)
-    # 17 alternating-noise days around 6.0 (noise ±0.2), so the mean is 6.0 within the noise.
-    assert out["mean_after"] == pytest.approx(6.0, abs=0.05)
+    # The 17 days from the step on alternate +0.2 / -0.2 starting with +0.2 on an even index:
+    # 8 days at 6.2 and 9 days at 5.8, so the exact mean is 6 - 0.2/17 (not 6.0).
+    assert out["mean_after"] == pytest.approx(6.0 - 0.2 / 17)
 
 
 def test_late_step_inside_the_last_three_days_is_not_cut_off():
