@@ -305,6 +305,27 @@ def test_a_command_that_stops_with_a_sentence_is_json_on_stdout_too(tmp_path, ca
     assert rc == 1 and j["ok"] is False and j["message"] == err.strip()
 
 
+def test_a_calc_format_error_is_json_on_stdout_too(tmp_path, capsys):
+    table = tmp_path / "t.csv"
+    table.write_text("country,before,after\nA,1,2\n", encoding="utf-8")
+    rc, out, err = run(capsys, "calc", "ratio", "--input", table)
+    j = as_json(out)
+    assert rc == 2 and j["ok"] is False and j["error"] == "CalcFormatError"
+    assert j["message"] == err.strip()
+
+
+def test_a_calc_that_works_prints_exactly_what_it_printed_before(tmp_path, capsys):
+    """Success output of calc is unchanged: byte-for-byte what 8079be8 printed for this input (sha256 of stdout), stderr empty."""
+    import hashlib
+
+    table = tmp_path / "ok.csv"
+    table.write_text("维度,维度值,基期,当期\nregion,North,100,120\nregion,South,80,70\n", encoding="utf-8")
+    rc, out, err = run(capsys, "calc", "add", "--input", table)
+    assert rc == 0 and err == ""
+    assert hashlib.sha256(out.encode("utf-8")).hexdigest() == "7eaa37832b2233c19ea16820e2f59e89e1466cb65d9884eed731a03449c009a4"
+    assert "ok" not in json.loads(out)
+
+
 def test_a_successful_command_prints_no_error_object(inited, capsys):
     tmp_path, ws, answers = inited
     rc, out, err = run(capsys, "formation", "--workspace", ws)

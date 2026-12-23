@@ -253,8 +253,9 @@ def test_blank_cell_cli_csv_exit_2_exact_message(tmp_path):
               {"维度": "d", "维度值": "b", "基期": " ", "当期": "4"}])
     code, out, err = _cli(["calc", "add", "--input", str(p)])
     assert code == 2
-    assert out == ""
     assert err == "第 2 行 基期 为空\n"
+    j = json.loads(out)  # stdout: one JSON object with the same sentence (was empty)
+    assert j["ok"] is False and j["message"] == "第 2 行 基期 为空"
 
 
 def test_blank_cell_cli_json_null_exit_2_exact_message(tmp_path):
@@ -328,8 +329,9 @@ def test_non_numeric_cell_exact_sentence_and_exit_code(tmp_path):
               {"维度": "d", "维度值": "b", "基期": "abc", "当期": "4"}])
     code, out, err = _cli(["calc", "add", "--input", str(p)])
     assert code == 2
-    assert out == ""
     assert err == "第 2 行 基期 不是数字：abc\n"
+    j = json.loads(out)  # stdout: one JSON object with the same sentence (was empty)
+    assert j["ok"] is False and j["message"] == "第 2 行 基期 不是数字：abc"
 
 
 @pytest.mark.parametrize("bad", ["nan", "inf", "-inf", "NaN"])

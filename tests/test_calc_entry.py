@@ -243,9 +243,10 @@ def test_missing_one_column_cli_exit_2(tmp_path):
         [{"维度": "store", "维度值": "A", "基期": "1"}],
     )
     code, out, err = _cli(["calc", "add", "--input", str(path)])
-    text = (out + err).strip()
     assert code == 2
-    assert text == "缺少必填列：当期"  # Judge 必改 3: fixed Chinese sentence
+    assert err.strip() == "缺少必填列：当期"  # Judge 必改 3: fixed Chinese sentence, still on stderr
+    j = json.loads(out)  # and stdout is exactly one JSON object saying the same (supervisor 21:53: no empty stdout)
+    assert j["ok"] is False and j["message"] == "缺少必填列：当期"
 
 
 def test_missing_two_columns_cli_exit_2(tmp_path):
@@ -255,9 +256,10 @@ def test_missing_two_columns_cli_exit_2(tmp_path):
         [{"维度": "store", "维度值": "A"}],
     )
     code, out, err = _cli(["calc", "add", "--input", str(path)])
-    text = (out + err).strip()
     assert code == 2
-    assert text == "缺少必填列：基期、当期"  # Judge 必改 3
+    assert err.strip() == "缺少必填列：基期、当期"  # Judge 必改 3
+    j = json.loads(out)
+    assert j["ok"] is False and j["message"] == "缺少必填列：基期、当期"
 
 
 def test_non_numeric_reports_row_and_column_exit_2(tmp_path):
@@ -271,9 +273,10 @@ def test_non_numeric_reports_row_and_column_exit_2(tmp_path):
     )
     code, out, err = _cli(["calc", "add", "--input", str(path)])
     assert code == 2
-    assert out == ""
     # Judge 必改 5: exact sentence; N counts data rows from 1 (header not counted), same as growth.
     assert err == "第 2 行 基期 不是数字：nope\n"
+    j = json.loads(out)  # stdout: one JSON object with the same sentence (was empty)
+    assert j["ok"] is False and j["message"] == "第 2 行 基期 不是数字：nope"
 
 
 def test_empty_table_exit_2(tmp_path):
