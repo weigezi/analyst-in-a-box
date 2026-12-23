@@ -49,7 +49,7 @@ def cmd_init(a):
 
 
 def cmd_explore(a):
-    # ExploreError is not caught here (card 2); missing-column / user-fix errors stay exit 2 via main.
+    # Card 2: no business exception catch here; missing-column / user-fix errors stay exit 2 via main.
     out = explore.explore(a.workspace, a.file, depth=a.depth)
     _out({"ok": True, **out})
     return 0
@@ -70,7 +70,7 @@ def cmd_confirm(a):
     d = json.loads((Path(a.workspace) / "draft.json").read_text(encoding="utf-8"))
     fn = intake.confirm if d.get("kind") == "tables" else draft.confirm
     answers = _load_json_or_yaml(a.answers)
-    # NeedsAnswers is not caught as a business exit (card 2); let it surface via main if raised.
+    # Card 2: no business exit catch here; let errors surface via main if raised.
     out = fn(a.workspace, answers)
     page = netpage.write_intake(a.workspace, answers)
     knowledge = netpage.write(Workspace(a.workspace))
