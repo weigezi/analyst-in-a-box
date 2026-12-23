@@ -14,6 +14,8 @@ import pandas as pd
 
 LOADERS = {}
 
+ISO_DATE = r"^\d{4}-\d{1,2}-\d{1,2}([ T].*)?$"
+
 def to_dates(s: pd.Series) -> pd.Series:
     """A column read as dates. Values that are not dates become NaT (they stay in their rows); `unparsed_dates` says
     which and how many. A column that is entirely well-formed takes the fast path and is read exactly as before."""
@@ -40,6 +42,34 @@ def unparsed_dates(df: pd.DataFrame, table: str, columns, examples: int = 5) -> 
             out.append({"table": table, "column": c, "parsed_count": int(len(present) - len(bad)),
                         "unparsed_count": int(len(bad)), "of_rows": int(len(present)),
                         "examples": [str(v) for v in bad.astype(str).value_counts().head(examples).index]})
+    return out
+
+
+def ambiguous_dates(df: pd.DataFrame, table: str, columns, examples: int = 5) -> list[dict]:
+    """Evidence, one entry per date column holding values that are not ISO dates and read as two different dates, month
+    first or day first (03/04/2026: 4 March or 3 April). The column is read month first (the reader's default); the entry
+    gives how many values (of the non-empty ones) read two ways and examples with both readings. A value that reads the
+    same either way, or only one way (13/04/2026), is not listed. Nothing is removed or changed."""
+    out = []
+    for c in columns:
+        s = df[c]
+        if pd.api.types.is_datetime64_any_dtype(s):
+            continue
+        present = s.dropna().astype(str)
+        other = present[~present.str.match(ISO_DATE)]
+        if other.empty:
+            continue
+        counts = other.value_counts()
+        raw = pd.Series(counts.index)
+        month_first = pd.to_datetime(raw, format="mixed", errors="coerce", dayfirst=False)
+        day_first = pd.to_datetime(raw, format="mixed", errors="coerce", dayfirst=True)
+        both = month_first.notna() & day_first.notna() & (month_first != day_first)
+        if not both.any():
+            continue
+        hits = [{"raw": str(raw[i]), "count": int(counts.iloc[i]), "read_as": month_first[i].strftime("%Y-%m-%d"),
+                 "other_reading": day_first[i].strftime("%Y-%m-%d")} for i in both[both].index]
+        out.append({"table": table, "column": c, "ambiguous_count": int(sum(h["count"] for h in hits)),
+                    "of_rows": int(len(present)), "read_as": "month_first", "examples": hits[:examples]})
     return out
 
 

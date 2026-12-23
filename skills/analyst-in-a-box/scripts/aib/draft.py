@@ -16,7 +16,7 @@ import pandas as pd
 import yaml
 
 from . import defaults
-from .sources import LOADERS, to_dates
+from .sources import ISO_DATE as ISO_DATE_PATTERN, LOADERS, to_dates
 
 ROLES = {
     "amount": {"en": "Money in (sales amount)", "zh": "收入金额（卖了多少钱）"},
@@ -31,7 +31,7 @@ TEMPLATES = Path(__file__).resolve().parents[2] / "templates" / "formulas"
 MAX_DIM_VALUES = 50
 
 
-ISO_DATE = r"^\d{4}-\d{1,2}-\d{1,2}([ T].*)?$"
+ISO_DATE = ISO_DATE_PATTERN
 MONTH_NAMES = {"january", "february", "march", "april", "may", "june", "july", "august", "september", "october",
                "november", "december"}
 MONTH_NAMES |= {m[:3] for m in MONTH_NAMES}

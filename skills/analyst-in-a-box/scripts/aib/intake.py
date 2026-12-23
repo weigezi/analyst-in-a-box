@@ -28,7 +28,7 @@ import pandas as pd
 import yaml
 
 from . import defaults, draft
-from .sources import EXACT_COPIES, apply_derived_columns, derive_dates, to_dates, unparsed_dates
+from .sources import EXACT_COPIES, ambiguous_dates, apply_derived_columns, derive_dates, to_dates, unparsed_dates
 
 TABLE_SUFFIXES = (".csv", ".csv.gz", ".xlsx", ".xls")
 
@@ -1972,6 +1972,7 @@ def _derive(paths, workspace, lang="zh", main=None) -> dict:
     unparsed = [e for t in tables.values() for e in unparsed_dates(frames[t["name"]], t["name"], t["date_columns"])]
     out = {"kind": "tables", "language": lang, "main": main, "tables": tables, "links": links, "joins": joins, "grain": grain,
            "unparsed_dates": unparsed,
+           "ambiguous_dates": [e for t in tables.values() for e in ambiguous_dates(frames[t["name"]], t["name"], t["date_columns"])],
            "constant_columns": [e for t in tables.values() for e in draft.constant_columns(frames[t["name"]], t["name"])],
            "belongs_to": fds, "quiet_weekdays": quiet, "joined_profile": prof, "questions": qs}
     if missing_detail:
@@ -2455,7 +2456,7 @@ def confirm(workspace, answers: dict, today: dt.date | None = None) -> dict:
                                                ensure_ascii=False, indent=1, default=str), encoding="utf-8")
     from . import explore
     return {"north_star": north, "metrics": list(metrics), "dimensions": dims, "intake": record, "problems": problems,
-            "unparsed_dates": d.get("unparsed_dates", []),
+            "unparsed_dates": d.get("unparsed_dates", []), "ambiguous_dates": d.get("ambiguous_dates", []),
             "first_run": draft.first_run(ws, north), "next": explore.next_after_intake_confirm(lang)}
 
 
