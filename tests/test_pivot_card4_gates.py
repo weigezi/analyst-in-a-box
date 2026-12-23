@@ -315,17 +315,17 @@ def test_a_ratio_can_be_the_denominator_and_no_yes_is_needed(tmp_path):
                                              today="2026-01-02")
     assert out["denominator"] == "rate_b"
     assert _saved(root)["rate_a"]["denominator"] == "rate_b"
-    assert _saved(root)["rate_a"]["source"]["quote"] == "team agreed"
+    assert _saved(root)["rate_a"]["history"][-1]["quote"] == "team agreed"  # the words live in the history
 
 
-def test_a_no_answer_is_stored_as_rejected_and_never_as_confirmed(tmp_path):
+def test_a_false_answer_is_stored_as_rejected_and_never_as_confirmed(tmp_path):
     root = _def_root(tmp_path)
-    answers = {"metric:rate_a:denominator": "visits", "metric:rate_a:confirm_formula": "no"}
+    answers = {"metric:rate_a:denominator": "visits", "metric:rate_a:confirm_formula": False}
     out = metric_def.apply_metric_definition(root, "rate_a", answers, "as written", today="2026-01-02")
     saved = _saved(root)["rate_a"]
     assert out["status"] == "rejected" and saved["status"] == "rejected"
-    assert saved["answered"] == "no"
-    assert saved["denominator"] == "visits"  # the denominator is stored as answered, even beside a "no"
+    assert saved["answered"] is False
+    assert saved["denominator"] == "visits"  # the denominator is stored as answered, even beside a False
     assert saved["history"][-1]["answers"] == answers  # the answers are kept word for word
     assert "status_reason" not in saved
 
@@ -350,7 +350,7 @@ def test_a_changed_denominator_never_rewrites_a_stored_identity(tmp_path):
     root = _identity_root(tmp_path)
     before = _identities(root)
     out = metric_def.apply_metric_definition(
-        root, "rate_a", {"metric:rate_a:denominator": "visits", "metric:rate_a:confirm_formula": "yes"}, "q",
+        root, "rate_a", {"metric:rate_a:denominator": "visits", "metric:rate_a:confirm_formula": True}, "q",
         today="2026-01-02")
     assert _identities(root) == before  # factors, status, source, status_reason: all exactly as stored
     assert _saved(root)["rate_a"]["denominator"] == "visits"  # the metric itself is stored as answered
@@ -362,7 +362,7 @@ def test_a_no_answer_leaves_the_stored_identity_alone_too(tmp_path):
     root = _identity_root(tmp_path)
     before = _identities(root)
     metric_def.apply_metric_definition(
-        root, "rate_a", {"metric:rate_a:denominator": "visits", "metric:rate_a:confirm_formula": "no"}, "q",
+        root, "rate_a", {"metric:rate_a:denominator": "visits", "metric:rate_a:confirm_formula": False}, "q",
         today="2026-01-02")
     assert _identities(root) == before
 
@@ -377,7 +377,7 @@ def test_an_unchanged_denominator_reports_no_identity(tmp_path):
 
 def test_no_denominator_answer_reports_no_identity(tmp_path):
     root = _identity_root(tmp_path)
-    out = metric_def.apply_metric_definition(root, "rate_a", {"metric:rate_a:confirm_formula": "yes"}, "q",
+    out = metric_def.apply_metric_definition(root, "rate_a", {"metric:rate_a:confirm_formula": True}, "q",
                                              today="2026-01-02")
     assert out["identities_with_old_denominator"] == []
 
@@ -394,7 +394,7 @@ def test_choosing_a_denominator_alone_is_not_a_confirmation(tmp_path):
 def test_only_an_explicit_answer_about_this_metric_confirms_it(tmp_path):
     root = _def_root(tmp_path)
     metric_def.apply_metric_definition(
-        root, "rate_a", {"metric:rate_b:confirm_formula": "yes", "metric:rate_a:denominator": "visits"}, "q",
+        root, "rate_a", {"metric:rate_b:confirm_formula": True, "metric:rate_a:denominator": "visits"}, "q",
         today="2026-01-02")
     assert _saved(root)["rate_a"]["status"] == "proposed"  # a yes about another metric is not this metric's yes
     assert _saved(root)["rate_b"].get("status") is None
@@ -410,7 +410,9 @@ def test_related_formula_notes_report_the_stored_status_whatever_it_is():
         "unrelated": {"status": "rejected"},
     })
     notes = {n["metric"]: n for n in metric_def.unconfirmed_formula_notes(ws, "target")}
-    assert set(notes) == {"target", "uses_target"}  # b is only a denominator of target, a metric-level fact not a formula
+    # b is only a denominator of target, a metric-level fact not a formula; a ratio with no status written down is
+    # listed too, with status None, so the missing status leaves a trace
+    assert set(notes) == {"target", "uses_target", "legacy"} and notes["legacy"]["status"] is None
     assert notes["target"]["status"] == "rejected" and notes["uses_target"]["status"] == "proposed"
 
 
@@ -422,8 +424,8 @@ def test_the_question_wording_does_not_say_a_no_stops_the_calculation():
             text = " ".join(str(v) for q in qs for v in [q.get("ask"), *[o["label"] for o in q["options"]]])
             for stale in ("先别算", "不要算", "do not compute", "Do not compute", "Compute it"):
                 assert stale not in text, (lang, metric, stale)
-            confirm = [o for q in qs for o in q["options"] if o["value"] in ("yes", "no")]
-            assert {o["value"] for o in confirm} == {"yes", "no"}  # the two answers are still offered
+            confirm = [o for q in qs for o in q["options"] if isinstance(o["value"], bool)]
+            assert {o["value"] for o in confirm} == {True, False}  # the two answers are still offered, as booleans
 
 
 def test_a_regression_replay_state_is_not_special_in_the_card_footer():
@@ -433,26 +435,26 @@ def test_a_regression_replay_state_is_not_special_in_the_card_footer():
     assert "2026-01-02" in card.card_footer_line({"state": "approved", "approved_at": "2026-01-02"}, "en")
 
 
-def test_a_yes_answer_is_stored_as_confirmed(tmp_path):
+def test_a_true_answer_is_stored_as_confirmed(tmp_path):
     root = _def_root(tmp_path)
-    out = metric_def.apply_metric_definition(root, "rate_a", {"metric:rate_a:confirm_formula": "yes"}, "ok",
+    out = metric_def.apply_metric_definition(root, "rate_a", {"metric:rate_a:confirm_formula": True}, "ok",
                                              today="2026-01-02")
     saved = _saved(root)["rate_a"]
-    assert out["status"] == "confirmed" and saved["status"] == "confirmed" and saved["answered"] == "yes"
+    assert out["status"] == "confirmed" and saved["status"] == "confirmed" and saved["answered"] is True
 
 
 def test_a_definition_question_for_a_plain_metric_is_stored_as_answered(tmp_path):
     root = _def_root(tmp_path)
-    metric_def.apply_metric_definition(root, "qty", {"metric:qty:confirm_definition": "no"}, "q", today="2026-01-02")
+    metric_def.apply_metric_definition(root, "qty", {"metric:qty:confirm_definition": False}, "q", today="2026-01-02")
     assert _saved(root)["qty"]["status"] == "rejected"
 
 
-def test_any_other_word_is_stored_as_that_word(tmp_path):
+def test_a_word_is_kept_as_answered_but_is_no_longer_stored_as_the_status(tmp_path):
     root = _def_root(tmp_path)
     metric_def.apply_metric_definition(root, "rate_a", {"metric:rate_a:confirm_formula": "maybe"}, "q",
                                        today="2026-01-02")
     saved = _saved(root)["rate_a"]
-    assert saved["status"] == "maybe" and saved["answered"] == "maybe"
+    assert saved["status"] == "proposed" and saved["answered"] == "maybe"
 
 
 def test_no_answer_to_the_confirm_question_fills_in_no_default(tmp_path):

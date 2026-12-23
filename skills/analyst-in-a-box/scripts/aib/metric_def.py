@@ -159,9 +159,12 @@ def apply_metric_definition(ws_root: str | Path, metric: str, answers: dict,
     src = user_source(quote, today)
 
     decision, field, given, evidence = confirmation_received(metric, answers)
+    evidence["status_on_record"] = entry.get("status")  # what was stored before this answer; None = no status written
+    was_confirmed = entry.get("status") == "confirmed"
     status = None if decision is None else ("confirmed" if decision else "rejected")
 
     old_users: list[dict] = []
+    den_changes: list[dict] = []
     den_key = f"metric:{metric}:denominator"
     if entry.get("kind") == "ratio" and den_key in answers:
         den = answers[den_key]
@@ -169,6 +172,10 @@ def apply_metric_definition(ws_root: str | Path, metric: str, answers: dict,
             raise KeyError(f"unknown denominator metric {den}")
         old_den = entry.get("denominator")
         entry["denominator"] = den
+        if was_confirmed and decision is None and old_den != den:
+            den_changes.append({"formula": metric, "old_denominator": old_den, "new_denominator": den,
+                                "note": "the denominator of an already-confirmed formula changed without a boolean "
+                                        "confirmed answer; its status, source and reason were left as stored"})
         # Stored identities are never rewritten here. Evidence only: which of them still list the old denominator.
         if old_den is not None and old_den != den:
             for ident in model.get("identities") or []:
@@ -181,27 +188,32 @@ def apply_metric_definition(ws_root: str | Path, metric: str, answers: dict,
         entry["status"] = status
         if status == "confirmed":
             entry["status_reason"] = {"en": "confirmed by user before first use", "zh": "首次使用前经人确认"}
-    entry["source"] = dict(src)
+    if decision is not None:
+        entry["source"] = dict(src)  # a boolean answer is the person's confirmation or rejection: they are the source
+    # without one, source and reason stay as stored; the person's words and the change live in the history only
     entry.setdefault("history", []).append({**src, "change": "confirm_metric", "answers": deepcopy(dict(answers)),
-                                            "confirmation": deepcopy(evidence)})
+                                            "confirmation": deepcopy(evidence),
+                                            "denominator_changes": deepcopy(den_changes)})
     model_p.write_text(yaml.dump(model, allow_unicode=True, sort_keys=False, width=120), encoding="utf-8")
     return {"metric": metric, "status": entry.get("status"), "denominator": entry.get("denominator"),
             "numerator": entry.get("numerator"), "identities_with_old_denominator": old_users,
-            "confirmation": evidence}
+            "denominator_changes_on_confirmed": den_changes, "confirmation": evidence}
 
 
 def unconfirmed_formula_notes(ws, metric: str) -> list[dict]:
     """Related formulas (the metric itself, and ratios built on it) whose stored status is anything other than
-    "confirmed", with that status as stored. Evidence for the report; nothing is stopped. A metric with no status
-    written down is a plain definition and is not listed."""
+    "confirmed", with that status as stored (None when a ratio has no status written down). Evidence for the report;
+    nothing is stopped. A plain metric with no status written down is a definition and is not listed."""
     notes = []
     for name, spec in (ws.metrics or {}).items():
         if not isinstance(spec, dict):
             continue
         status = metric_status(spec)
-        if status is None or status == "confirmed":
+        if status == "confirmed" or (status is None and spec.get("kind") != "ratio"):
             continue
         if name == metric or spec.get("numerator") == metric or spec.get("denominator") == metric:
             notes.append({"metric": name, "status": status,
-                          "reason": (spec.get("status_reason") or {}).get("en") or f"status is {status!r}"})
+                          "reason": (spec.get("status_reason") or {}).get("en")
+                          or ("no status is written down for this formula" if status is None
+                              else f"status is {status!r}")})
     return notes

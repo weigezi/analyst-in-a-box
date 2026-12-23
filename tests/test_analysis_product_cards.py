@@ -57,7 +57,7 @@ def test_confirm_metric_correction_then_run(tmp_path):
     (root / "model.yaml").write_text(yaml.safe_dump(model, allow_unicode=True, sort_keys=False), encoding="utf-8")
     evolve_apply(root, {
         "type": "confirm_metric", "metric": "rate_x", "quote": "denominator is heads",
-        "denominator": "heads",
+        "denominator": "heads", "confirmed": True,
     })
     ws = Workspace(root)
     assert ws.metrics["rate_x"]["status"] == "confirmed"

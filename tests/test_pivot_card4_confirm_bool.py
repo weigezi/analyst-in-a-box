@@ -95,7 +95,7 @@ def test_a_value_that_is_not_a_boolean_is_kept_word_for_word_and_reported_as_rec
     saved = _rate(root)
     assert saved["answered"] == value and type(saved["answered"]) is type(value)  # kept as given
     assert saved["history"][-1]["answers"]["confirmed"] == value
-    assert saved["source"]["quote"] == f"the reply was {value!r}"
+    assert saved["history"][-1]["quote"] == f"the reply was {value!r}" and "source" not in saved  # words: history only
     ev = out["confirmation"]
     assert ev["confirmed"] is None
     assert ev["received"] == {"field": "confirmed", "value": repr(value), "type": type(value).__name__}
@@ -144,7 +144,7 @@ def test_no_answers_at_all_changes_nothing(tmp_path):
 def test_the_wording_of_the_reply_text_never_confirms_anything(tmp_path, quote):
     root = _root(tmp_path)
     out = _apply(root, dict(DEN), quote=quote)
-    assert out["status"] == "proposed" and _rate(root)["source"]["quote"] == quote
+    assert out["status"] == "proposed" and _rate(root)["history"][-1]["quote"] == quote and "source" not in _rate(root)
 
 
 # ---------------------------------------------------------------- a real boolean is the only thing that counts
