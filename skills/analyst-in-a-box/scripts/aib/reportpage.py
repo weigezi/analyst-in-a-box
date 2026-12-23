@@ -406,6 +406,8 @@ _DRAW_WATERFALL_COLS = {"标签": "label", "数值": "value", "是否余差": "i
 _DRAW_DAILY_COLS = {"日期": "day", "序列": "series", "数值": "value"}
 _DRAW_HISTORY_COLS = {"期标签": "period_label", "变化": "change"}
 _DRAW_SERIES_VALUES = {"当期": "current", "基期": "base"}
+# Check-evidence keys in one place (pending the lead's decision on the final key names):
+# the block's Chinese key -> the name the layout functions take. Change names only here.
 _DRAW_CHECK_COLS = {
     "核对项": "check_name",
     "期望值": "expected",
@@ -413,7 +415,8 @@ _DRAW_CHECK_COLS = {
     "差值": "diff",
     "是否对上": "matched",
 }
-_DRAW_CHECK_REQUIRED = ("核对项", "是否对上")
+_DRAW_CHECK_REQUIRED = ("check_name", "matched")  # English names from _DRAW_CHECK_COLS
+_DRAW_CHECK_NUMBERS = ("expected", "actual", "diff")
 
 
 def _draw_problem(lang, file, block, field) -> dict:
@@ -585,7 +588,7 @@ def _draw_checks(raw, lang: str, file: str, problems: list):
         for chinese, english in _DRAW_CHECK_COLS.items():
             if chinese in row:
                 item[english] = row[chinese]
-            elif chinese in _DRAW_CHECK_REQUIRED:
+            elif english in _DRAW_CHECK_REQUIRED:
                 problems.append(_draw_problem(lang, file, block, chinese))
                 item[english] = _DRAW_BLANK
         checks.append(item)
@@ -599,7 +602,7 @@ def _draw_as_text(checks):
     shown = []
     for row in checks:
         item = dict(row)
-        for key in ("expected", "actual", "diff"):
+        for key in _DRAW_CHECK_NUMBERS:
             value = item.get(key)
             if isinstance(value, (int, float)) and not isinstance(value, bool):
                 item[key] = str(value)
