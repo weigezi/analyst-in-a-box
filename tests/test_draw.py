@@ -391,3 +391,32 @@ def test_the_input_blocks_are_deep_equal_after_loading_twice(tmp_path):
     r2 = reportpage.draw(ws, "zh", tmp_path / "o2")
     assert read(tmp_path / "o1" / "report.zh.md") == read(tmp_path / "o2" / "report.zh.md")
     assert r1["sections"] == r2["sections"] and a == load("zh")
+
+
+# ---------- check evidence field names (lead's decision: the card 2 check output names) ----------
+
+def test_check_evidence_uses_the_card_2_field_names_in_one_constant():
+    cols = reportpage._DRAW_CHECK_COLS
+    assert cols["期望值"] == "want" and cols["实算值"] == "got"
+    assert cols["差值"] == "gap" and cols["是否对上"] == "closed"
+    assert set(cols) == {"核对项", "期望值", "实算值", "差值", "是否对上"}
+    # no second key set and no synonym list in the block mapping
+    assert not {"expected", "actual", "diff", "matched"} & set(cols.values())
+
+
+def test_old_check_field_names_appear_only_in_the_hand_over_to_the_layout_functions():
+    source = Path(reportpage.__file__).read_text(encoding="utf-8")
+    tree = ast.parse(source)
+    old = {"expected", "actual", "diff", "matched"}
+    for fn in draw_functions():
+        for node in ast.walk(fn):
+            if isinstance(node, ast.Constant) and isinstance(node.value, str):
+                assert node.value not in old, (fn.name, node.value)
+    holders = [
+        n.targets[0].id for n in tree.body
+        if isinstance(n, ast.Assign) and isinstance(n.targets[0], ast.Name)
+        and isinstance(n.value, ast.Dict)
+        and {k.value for k in n.value.keys if isinstance(k, ast.Constant)} & {"got", "want", "gap", "closed"}
+        and {v.value for v in n.value.values if isinstance(v, ast.Constant)} & old
+    ]
+    assert holders == ["_DRAW_LAYOUT_CHECK_NAMES"]
