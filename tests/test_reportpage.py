@@ -83,7 +83,7 @@ def test_range_svg_draws_history_bars_and_current_change():
     svg = out["svg"]
     assert svg.startswith("<svg")
     assert "P-A" in svg and "P-B" in svg and "P-C" in svg
-    assert svg.count("<rect") >= 4  # three history bars + current
+    assert svg.count("<rect") == 4  # three history bars + current
 
 
 def test_range_svg_draws_optional_band_when_low_and_high_are_given():
@@ -193,7 +193,7 @@ def test_confirmed_document_record_is_not_tagged_pending():
 def test_svg_assets_are_inlined_into_html():
     out = _page()
     assert out["missing_columns"] == []
-    assert out["embedded_svgs"] >= 1
+    assert out["embedded_svgs"] == 1
     html = out["html"]
     assert "<svg" in html
     assert 'fill="#1f4e79"' in html
@@ -228,6 +228,25 @@ def test_html_has_no_external_script_src():
     scripts = re.findall(r"<script[^>]*>", html, flags=re.I)
     assert all("src=" not in tag.lower() for tag in scripts)
     assert "<script" not in html.lower()
+
+
+def test_page_has_no_script_tag_when_charts_drawn_by_the_tool_are_inlined():
+    chart = reportpage.render_range_svg(HISTORY, current_change=0.25, band_low=-1.0, band_high=1.0)["svg"]
+    second = reportpage.render_range_svg(HISTORY, current_change=-0.5)["svg"]
+    for lang in ("zh", "en"):
+        out = reportpage.render_report_html(
+            title="Neutral",
+            markdown="![range](charts/range.svg)\n\nBody text.",
+            svg_assets={"charts/range.svg": chart, "charts/not-placed.svg": second},  # the second one is appended
+            checks=[UNMATCHED_CHECK, NAN_CHECK],
+            lang=lang,
+        )
+        html = out["html"]
+        assert out["embedded_svgs"] == 2
+        assert html.lower().count("<svg") == 2
+        assert "<script" not in html.lower()
+        assert "javascript:" not in html.lower()
+        assert not re.search(r"\son\w+\s*=", html)
 
 
 def test_html_has_no_remote_resources_and_can_stand_alone(tmp_path):
