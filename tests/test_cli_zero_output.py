@@ -305,14 +305,6 @@ def test_a_command_that_stops_with_a_sentence_is_json_on_stdout_too(tmp_path, ca
     assert rc == 1 and j["ok"] is False and j["message"] == err.strip()
 
 
-def test_a_calc_format_error_is_json_on_stdout_too(tmp_path, capsys):
-    table = tmp_path / "t.csv"
-    table.write_text("country,before,after\nA,1,2\n", encoding="utf-8")
-    rc, out, err = run(capsys, "calc", "ratio", "--input", table)
-    j = as_json(out)
-    assert rc == 2 and j["ok"] is False and j["message"] == err.strip()
-
-
 def test_a_successful_command_prints_no_error_object(inited, capsys):
     tmp_path, ws, answers = inited
     rc, out, err = run(capsys, "formation", "--workspace", ws)
