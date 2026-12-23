@@ -437,10 +437,40 @@ def test_cli_has_no_business_exception_catches():
 
     src = Path(cli.__file__).read_text(encoding="utf-8")
     for name in ("CardNotApproved", "MetricDefinitionNeeded", "InferredNotADefinition",
-                 "QuoteRequired", "RatioNotACount", "NoSlotError", "NeedsAnswers",
+                 "QuoteRequired", "RatioNotACount", "NoSlotError",
                  "NoTimeAxis", "ExploreError", "PreviousWindowError"):
         assert f"except {name}" not in src
         assert f"isinstance(exc, {name})" not in src
+
+
+def test_confirm_with_nothing_confirmed_hands_back_questions_and_decides_nothing(tmp_path, capsys):
+    """NeedsAnswers is no business verdict: the command line only hands the open questions back (it used to be a name scan)."""
+    import csv
+    import json
+
+    from aib import cli
+
+    table = tmp_path / "sales.csv"
+    with table.open("w", newline="", encoding="utf-8") as fh:
+        w = csv.writer(fh)
+        w.writerow(["day", "region", "amount"])
+        for i in range(30):
+            w.writerow([f"2026-01-{i + 1:02d}", "north" if i % 2 else "south", round(10 + (i * 7.37) % 80, 2)])
+    ws = tmp_path / "ws"
+    assert cli.main(["init", str(table), "--workspace", str(ws), "--lang", "en"]) == 0
+    capsys.readouterr()
+    answers = tmp_path / "a.json"
+    answers.write_text(json.dumps({"main_table": "sales", "date_column": "day", "measure_columns": ["amount"],
+                                   "north_star": "amount", "dimensions": ["region"], "single_point_share": 0.5,
+                                   "reversal_column": "none"}), encoding="utf-8")
+    rc = cli.main(["confirm", "--workspace", str(ws), "--answers", str(answers)])
+    out = json.loads(capsys.readouterr().out)
+    assert rc == 3
+    assert out["ok"] is False and out["needs_answers"] is True and out["questions"]
+    # no conclusion in the output: only the ok flag, the open questions and where to look; nothing says confirmed / yes / no
+    assert set(out) <= {"ok", "needs_answers", "ids", "questions", "message", "page", "page_error", "next"}
+    assert not any(k in out for k in ("confirmed", "verdict", "conclusion", "approved", "metrics", "north_star"))
+    assert not (ws / "model.yaml").exists() and not (ws / "intake.json").exists()
 
 
 def test_cli_check_subcommands_exist():
