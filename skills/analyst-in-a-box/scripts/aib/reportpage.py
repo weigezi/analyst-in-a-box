@@ -223,17 +223,22 @@ def md_to_html(md: str, svg_assets: dict | None = None, embedded: list[str] | No
 # ---------- history range chart ----------
 
 def render_range_svg(history, *, current_change, band_low=None, band_high=None, unit=None, lang="zh") -> dict:
-    """Draw each history period's change and the current change. Required columns: period_label, change."""
+    """Draw each history period's change and the current change. Required columns: period_label, change.
+
+    A row whose change is not a finite number is left out of the chart and counted in `skipped`.
+    """
     lang = _lang(lang)
     ui = UI[lang]
     missing = _rows_missing_columns(history, _HISTORY_REQUIRED)
     if missing:
-        return {"svg": "", "history_count": 0, "missing_columns": missing}
+        return {"svg": "", "history_count": 0, "skipped": 0, "missing_columns": missing}
 
     rows = []
+    skipped = 0
     for row in history:
         change = row["change"]
         if isinstance(change, bool) or not isinstance(change, (int, float)) or not math.isfinite(float(change)):
+            skipped += 1
             continue
         rows.append({"period_label": str(row["period_label"]), "change": float(change)})
 
@@ -297,7 +302,7 @@ def render_range_svg(history, *, current_change, band_low=None, band_high=None, 
     out.append(f'<line x1="{left}" y1="{y(0):.1f}" x2="{W - right}" y2="{y(0):.1f}" stroke="#555"/>')
     out.append(f'<text x="{left - 6}" y="{y(0) + 4:.1f}" text-anchor="end" fill="#555">0</text>')
     out.append("</svg>")
-    return {"svg": "\n".join(out), "history_count": len(rows), "missing_columns": []}
+    return {"svg": "\n".join(out), "history_count": len(rows), "skipped": skipped, "missing_columns": []}
 
 
 # ---------- checks evidence table ----------
