@@ -248,3 +248,30 @@ def test_source_enum_alignment_across_assemble_knowledge_validate(tmp_path):
     by_kind = chk["provenance"]["by_kind"]
     for kind in ("user_confirmed", "material", "data_inferred"):
         assert kind in by_kind, f"expected {kind} in provenance by_kind: {by_kind}"
+
+
+def test_main_table_question_lists_tables_flat_without_prepick(tmp_path):
+    data_dir = tmp_path / "data"
+    data_dir.mkdir(parents=True, exist_ok=True)
+    orders = data_dir / "fictional_orders.csv"
+    orders.write_text(
+        "order_date,store_code,amount\n"
+        "2026-01-01,S1,100\n"
+        "2026-01-02,S2,200\n",
+        encoding="utf-8",
+    )
+    stores = data_dir / "fictional_stores.csv"
+    stores.write_text(
+        "store_code,city\n"
+        "S1,North\n"
+        "S2,South\n",
+        encoding="utf-8",
+    )
+    ws = tmp_path / "ws"
+    out = intake.init([orders, stores], ws, lang="en")
+    q = next((x for x in out["questions"] if x.get("id") == "main_table"), None)
+    assert q is not None, "expected main_table question when multiple tables are provided"
+    assert "suggested" not in q, f"main_table question must not pre-pick a table: {q}"
+    assert "default" not in q, f"main_table question must not carry a default: {q}"
+    assert set(q["options"]) == {"fictional_orders", "fictional_stores"}
+    assert "Is '" not in q["question"]
