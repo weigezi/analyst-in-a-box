@@ -8,7 +8,7 @@ The same data as the demo shop "Bloom & Basket", split into 9 tables shaped like
 
 | Kind | Count |
 |---|---|
-| inferred from the data (then confirmed in a question) | 42 |
+| inferred from the data (then confirmed in a question) | 45 |
 | questions (asked / answered) | 29 / 28 |
 | from a document, to confirm (accepted / refused) | 3 / 0 |
 | only a person can add; empty so far | 6 |
@@ -21,7 +21,7 @@ The same data as the demo shop "Bloom & Basket", split into 9 tables shaped like
 | dimension values (entities) | 24 |  |
 | "belongs to" relations | 8 | city→region |
 | lookup tables joined to the main table | 2 | products, cities |
-| metrics from formulas | 0 |  |
+| metrics from formulas | 3 | per_id, margin, conversion |
 | identities | 3 | revenue_by_per_id, gross_profit_by_margin, id_count_by_conversion |
 | outside data | 3 | holidays (calendar), market (market), weather (series) |
 | events from event tables (system records, to confirm) | 3 | 供应商涨价，礼盒售价上调 15% 2026-06-01~2026-06-30; 情人节花束主推 2026-02-07~2026-02-14; 新客买果篮送贺卡 2026-10-01~2026-10-31 |
@@ -60,7 +60,7 @@ The same data as the demo shop "Bloom & Basket", split into 9 tables shaped like
 | `single_point_share` | — | 0.5 |
 | `reversal_column` | none | — |
 
-Metrics that exist because the user named a column's meaning (amount, profit, visits, orders): revenue, gross_profit, visits, id_count, per_id, margin, conversion
+Metrics that exist because the user named a column's meaning (amount, profit, visits, orders): revenue, gross_profit, visits, id_count
 
 ## 4. What was taken from a document, to confirm
 
@@ -99,17 +99,16 @@ Metrics that exist because the user named a column's meaning (amount, profit, vi
 | price-volume-mix | 1 | 0 | differs |
 | outside data | calendar, market, series | calendar, market, series | match |
 
-## 7. Asking the formed workspace
+## 7. What the formed workspace calculates for one week (numbers only)
 
-| Question | Main cause | Cites | Status |
+| Calculation | Metric × dimension | Total change | Adds up |
 |---|---|---|---|
-| revenue_last_week | `channel=marketplace` | `ev_marketplace_fee_terms` (document, to confirm) | hypothesis / to confirm |
-| east_last_week | `delivery=same_day` | `ev_east_rainstorm` (document, to confirm, passed the three checks against the weather data) | explained |
-| aov_last_week | `category=fruit_basket/customer_type=new` | `ev_promotions_2` (system record, to confirm) | hypothesis / to confirm |
-| june_revenue | `category=gift_box` | `ev_price_changes_1` (system record, to confirm) | hypothesis / to confirm |
-| first_run | `channel=marketplace` | `ev_marketplace_fee_terms` (document, to confirm) | hypothesis / to confirm |
+| `calc_add_channel` | revenue × channel | -43,158.79 | yes |
+| `calc_add_category` | revenue × category | -43,158.79 | yes |
+| `calc_add_customer_type` | revenue × customer_type | -43,158.79 | yes |
+| `calc_ratio_channel` | per_id × channel | -7.93 | yes |
 
-The rainstorm counts as explained although it came from the report: an outside event is judged by the three checks against outside data (here the rainfall), not by who confirmed it. That is the 0.1 rule for outside events, kept.
+The scripts give numbers and whether the parts add up; reading those numbers is the AI's job, not this table's.
 
 ## 8. Where it does not match
 

@@ -8,7 +8,7 @@
 
 | 类 | 数量 |
 |---|---|
-| 机器从数据推出（再经选择题确认） | 42 |
+| 机器从数据推出（再经选择题确认） | 45 |
 | 选择题（问了 / 答了） | 29 / 28 |
 | 从文档抽出、待确认（收下 / 拒收） | 3 / 0 |
 | 只有人能补、目前空着 | 6 |
@@ -21,7 +21,7 @@
 | 维度值（实体） | 24 |  |
 | 「属于」关系 | 8 | city→region |
 | 查找表并进主表 | 2 | products, cities |
-| 公式算出的指标 | 0 |  |
+| 公式算出的指标 | 3 | per_id, margin, conversion |
 | 恒等式 | 3 | revenue_by_per_id, gross_profit_by_margin, id_count_by_conversion |
 | 外部数据 | 3 | holidays (calendar), market (market), weather (series) |
 | 事件表里的事件（系统记录，待确认） | 3 | 供应商涨价，礼盒售价上调 15% 2026-06-01~2026-06-30; 情人节花束主推 2026-02-07~2026-02-14; 新客买果篮送贺卡 2026-10-01~2026-10-31 |
@@ -60,7 +60,7 @@
 | `single_point_share` | — | 0.5 |
 | `reversal_column` | none | — |
 
-靠用户指认含义才有的指标（金额、毛利、访问量、订单数）：revenue, gross_profit, visits, id_count, per_id, margin, conversion
+靠用户指认含义才有的指标（金额、毛利、访问量、订单数）：revenue, gross_profit, visits, id_count
 
 ## 四、从文档抽出来、待确认的
 
@@ -99,17 +99,16 @@
 | 量-结构-价格拆解 | 1 | 0 | 没对上 |
 | 外部数据 | calendar, market, series | calendar, market, series | 对上 |
 
-## 七、拿形成的工作区答题
+## 七、用形成的工作区算一周的变化（只出数字）
 
-| 问题 | 主因 | 引用 | 状态 |
+| 计算 | 指标 × 维度 | 总变化 | 加总对得上 |
 |---|---|---|---|
-| revenue_last_week | `channel=marketplace` | `ev_marketplace_fee_terms` (文档，待确认) | 推测 / 待确认 |
-| east_last_week | `delivery=same_day` | `ev_east_rainstorm` (文档，待确认，对着天气数据过了三道检查) | 已解释 |
-| aov_last_week | `category=fruit_basket/customer_type=new` | `ev_promotions_2` (系统记录，待确认) | 推测 / 待确认 |
-| june_revenue | `category=gift_box` | `ev_price_changes_1` (系统记录，待确认) | 推测 / 待确认 |
-| first_run | `channel=marketplace` | `ev_marketplace_fee_terms` (文档，待确认) | 推测 / 待确认 |
+| `calc_add_channel` | revenue × channel | -43,158.79 | 对上 |
+| `calc_add_category` | revenue × category | -43,158.79 | 对上 |
+| `calc_add_customer_type` | revenue × customer_type | -43,158.79 | 对上 |
+| `calc_ratio_channel` | per_id × channel | -7.93 | 对上 |
 
-暴雨虽然来自周报，却算已解释：外部事件看的是对着外部数据（这里是降雨量）的三道检查，不看谁确认过。这是 0.1 起对外部事件的规则，没有改。
+脚本只给数字和加总是否对上；怎么解读这些数字，是 AI 的事，不在这张表里。
 
 ## 八、没对上的地方
 

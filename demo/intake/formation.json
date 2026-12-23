@@ -1013,6 +1013,8 @@
    }
   ],
   "grain": [],
+  "unparsed_dates": [],
+  "constant_columns": [],
   "belongs_to": [
    {
     "child": "sku",
@@ -1787,7 +1789,8 @@
     ],
     "suggested": "none"
    }
-  ]
+  ],
+  "read_seq": 1
  },
  "confirm": {
   "north_star": "gross_profit",
@@ -1857,9 +1860,13 @@
    "events_imported": 3,
    "events_skipped": [],
    "questions": 29,
-   "answered": 28
+   "answered": 28,
+   "order_id": "order_id",
+   "read_seq": 1,
+   "order_id_kept_on_unanswered_reread": false
   },
   "problems": [],
+  "unparsed_dates": [],
   "first_run": {
    "metric": "gross_profit",
    "current": [
@@ -1893,8 +1900,8 @@
  },
  "formation": {
   "counts": {
-   "from_data": 42,
-   "user_answers": 44,
+   "from_data": 45,
+   "user_answers": 41,
    "from_documents": 3,
    "needs_a_person": 6
   },
@@ -2037,6 +2044,21 @@
      "confirmed_by_user": true
     },
     {
+     "kind": "metric",
+     "id": "per_id",
+     "via": "formula"
+    },
+    {
+     "kind": "metric",
+     "id": "margin",
+     "via": "formula"
+    },
+    {
+     "kind": "metric",
+     "id": "conversion",
+     "via": "formula"
+    },
+    {
      "kind": "identity",
      "id": "revenue_by_per_id",
      "via": "formula"
@@ -2109,21 +2131,6 @@
     {
      "kind": "metric",
      "id": "id_count",
-     "via": "user"
-    },
-    {
-     "kind": "metric",
-     "id": "per_id",
-     "via": "user"
-    },
-    {
-     "kind": "metric",
-     "id": "margin",
-     "via": "user"
-    },
-    {
-     "kind": "metric",
-     "id": "conversion",
      "via": "user"
     },
     {
@@ -2434,152 +2441,115 @@
    "events_imported": 3,
    "events_skipped": [],
    "questions": 29,
-   "answered": 28
+   "answered": 28,
+   "order_id": "order_id",
+   "read_seq": 1,
+   "order_id_kept_on_unanswered_reread": false
   }
  },
- "runs": {
-  "revenue_last_week": {
-   "slots": [
-    {
-     "id": "channel=marketplace",
-     "status": "hypothesis",
-     "leaf": true,
-     "citations": [
-      {
-       "id": "ev_marketplace_fee_terms",
-       "status": "proposed",
-       "explains": "change",
-       "source": "document",
-       "checks": null
-      }
-     ]
-    }
+ "flow": {
+  "steps": [
+   "init",
+   "confirm",
+   "propose",
+   "check_workspace",
+   "calc",
+   "check",
+   "note",
+   "draw"
+  ],
+  "window": {
+   "current": [
+    "2026-10-19",
+    "2026-10-25"
    ],
-   "blocked": false,
-   "coverage": {
-    "explained": 0,
-    "slots": 1,
-    "share": 0.0,
-    "data_suspect": false
-   },
-   "quality": "ok"
+   "base": [
+    "2025-10-20",
+    "2025-10-26"
+   ],
+   "base_kind": "yoy"
   },
-  "east_last_week": {
-   "slots": [
-    {
-     "id": "delivery=same_day",
-     "status": "explained",
-     "leaf": true,
-     "citations": [
-      {
-       "id": "mech_same_day_needs_riders",
-       "status": "proposed",
-       "explains": "cannot_explain_change",
-       "source": "document",
-       "checks": null
-      },
-      {
-       "id": "ev_east_rainstorm",
-       "status": "proposed",
-       "explains": "change",
-       "source": "document",
-       "checks": "supported"
-      }
-     ]
-    }
-   ],
-   "blocked": false,
-   "coverage": {
-    "explained": 1,
-    "slots": 1,
-    "share": 1.0,
-    "data_suspect": false
+  "calc": {
+   "calc_add_channel": {
+    "id": "calc_add_channel",
+    "kind": "add",
+    "metric": "revenue",
+    "dimension": "channel",
+    "input": "flow/calc_add_channel.csv",
+    "output": "flow/calc_add_channel.out.json",
+    "closed": true,
+    "rows": 3,
+    "total_change": -43158.79000000004
    },
-   "quality": "ok"
+   "calc_add_category": {
+    "id": "calc_add_category",
+    "kind": "add",
+    "metric": "revenue",
+    "dimension": "category",
+    "input": "flow/calc_add_category.csv",
+    "output": "flow/calc_add_category.out.json",
+    "closed": true,
+    "rows": 4,
+    "total_change": -43158.78999999998
+   },
+   "calc_add_customer_type": {
+    "id": "calc_add_customer_type",
+    "kind": "add",
+    "metric": "revenue",
+    "dimension": "customer_type",
+    "input": "flow/calc_add_customer_type.csv",
+    "output": "flow/calc_add_customer_type.out.json",
+    "closed": true,
+    "rows": 2,
+    "total_change": -43158.78999999992
+   },
+   "calc_ratio_channel": {
+    "id": "calc_ratio_channel",
+    "kind": "ratio",
+    "metric": "per_id",
+    "dimension": "channel",
+    "input": "flow/calc_ratio_channel.csv",
+    "output": "flow/calc_ratio_channel.out.json",
+    "closed": true,
+    "rows": 3,
+    "total_change": -7.932368515066798
+   }
   },
-  "aov_last_week": {
-   "slots": [
-    {
-     "id": "category=fruit_basket",
-     "status": "gap",
-     "leaf": false,
-     "citations": []
-    },
-    {
-     "id": "category=fruit_basket/customer_type=new",
-     "status": "hypothesis",
-     "leaf": true,
-     "citations": [
-      {
-       "id": "ev_promotions_2",
-       "status": "proposed",
-       "explains": "change",
-       "source": "system_record",
-       "checks": null
-      }
-     ]
-    }
-   ],
-   "blocked": false,
-   "coverage": {
-    "explained": 0,
-    "slots": 1,
-    "share": 0.0,
-    "data_suspect": false
+  "checks": {
+   "chk_closes": {
+    "input": "flow/chk_closes.in.json",
+    "output": "flow/chk_closes.out.json",
+    "closed": true
    },
-   "quality": "ok"
+   "chk_shares": {
+    "input": "flow/chk_shares.in.json",
+    "output": "flow/chk_shares.out.json",
+    "closed": true
+   },
+   "chk_main_chart": {
+    "input": "flow/chk_main_chart.in.json",
+    "output": "flow/chk_main_chart.out.json",
+    "closed": true
+   },
+   "chk_reconcile": {
+    "input": "flow/chk_reconcile.in.json",
+    "output": "flow/chk_reconcile.out.json",
+    "closed": true
+   }
   },
-  "june_revenue": {
-   "slots": [
-    {
-     "id": "category=gift_box",
-     "status": "hypothesis",
-     "leaf": true,
-     "citations": [
-      {
-       "id": "ev_price_changes_1",
-       "status": "proposed",
-       "explains": "change",
-       "source": "system_record",
-       "checks": null
-      }
-     ]
-    }
-   ],
-   "blocked": false,
-   "coverage": {
-    "explained": 0,
-    "slots": 1,
-    "share": 0.0,
-    "data_suspect": false
+  "note": "flow/step5_note.out.json",
+  "draw": {
+   "output": "flow/step6_draw.out.json",
+   "reports": "reports",
+   "sections": {
+    "zh": 3,
+    "en": 3
    },
-   "quality": "ok"
-  },
-  "first_run": {
-   "slots": [
-    {
-     "id": "channel=marketplace",
-     "status": "hypothesis",
-     "leaf": true,
-     "citations": [
-      {
-       "id": "ev_marketplace_fee_terms",
-       "status": "proposed",
-       "explains": "change",
-       "source": "document",
-       "checks": null
-      }
-     ]
-    }
-   ],
-   "blocked": false,
-   "coverage": {
-    "explained": 0,
-    "slots": 1,
-    "share": 0.0,
-    "data_suspect": false
+   "charts": {
+    "zh": 2,
+    "en": 2
    },
-   "quality": "ok"
+   "problems": []
   }
  }
 }

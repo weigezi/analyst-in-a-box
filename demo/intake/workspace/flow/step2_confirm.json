@@ -1,0 +1,85 @@
+{
+ "north_star": "gross_profit",
+ "metrics": [
+  "revenue",
+  "gross_profit",
+  "visits",
+  "id_count",
+  "per_id",
+  "margin",
+  "conversion"
+ ],
+ "dimensions": [
+  "channel",
+  "category",
+  "region",
+  "city",
+  "delivery",
+  "customer_type"
+ ],
+ "intake": {
+  "date": "2026-10-31",
+  "main": "orders",
+  "kinds": {
+   "cities": "lookup",
+   "holidays": "calendar",
+   "market": "market",
+   "orders": "main",
+   "price_changes": "events",
+   "products": "lookup",
+   "promotions": "events",
+   "traffic": "business",
+   "weather": "series"
+  },
+  "unanswered_tables": [],
+  "links_confirmed": [
+   "orders.sku>products.sku",
+   "orders.city>cities.city",
+   "price_changes.category>products.category",
+   "promotions.category>products.category",
+   "promotions.customer_type>orders.customer_type",
+   "traffic.channel>orders.channel",
+   "weather.region>cities.region"
+  ],
+  "joins": [
+   {
+    "source": "products",
+    "on": {
+     "sku": "sku"
+    },
+    "columns": [
+     "category",
+     "name",
+     "list_price"
+    ]
+   },
+   {
+    "source": "cities",
+    "on": {
+     "city": "city"
+    },
+    "columns": [
+     "region"
+    ]
+   }
+  ],
+  "events_imported": 3,
+  "events_skipped": [],
+  "questions": 29,
+  "answered": 28,
+  "order_id": "order_id",
+  "read_seq": 1,
+  "order_id_kept_on_unanswered_reread": false
+ },
+ "problems": [],
+ "unparsed_dates": [],
+ "first_run": {
+  "metric": "gross_profit",
+  "current": [
+   "2026-10-12",
+   "2026-10-18"
+  ],
+  "base": "yoy"
+ },
+ "next": "运行 explore --workspace <目录> --file exploration.yaml [--depth full|minimal]；再 confirm-card 完成 E2"
+}

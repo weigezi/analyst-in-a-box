@@ -1012,6 +1012,8 @@
   }
  ],
  "grain": [],
+ "unparsed_dates": [],
+ "constant_columns": [],
  "belongs_to": [
   {
    "child": "sku",
@@ -1786,5 +1788,6 @@
    ],
    "suggested": "none"
   }
- ]
+ ],
+ "read_seq": 1
 }

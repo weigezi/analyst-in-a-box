@@ -1,0 +1,21 @@
+{
+ "files": [
+  "reports/charts/zh/s0_c0.svg",
+  "reports/charts/zh/s1_c0.svg",
+  "reports/report.zh.md",
+  "reports/report.zh.html",
+  "reports/charts/en/s0_c0.svg",
+  "reports/charts/en/s1_c0.svg",
+  "reports/report.en.md",
+  "reports/report.en.html"
+ ],
+ "sections": {
+  "zh": 3,
+  "en": 3
+ },
+ "charts": {
+  "zh": 2,
+  "en": 2
+ },
+ "problems": []
+}
