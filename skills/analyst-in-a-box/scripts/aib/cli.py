@@ -6,9 +6,7 @@
   confirm-card --workspace W --answers A  E2: confirm hypothesis card direction; writes card_approval on approve_direction
   propose   --workspace W --doc D (--quote Q --json E | --file P)   record causes an AI tool read in a document
   formation --workspace W                 where every part of the workspace came from
-  check     --workspace W                 list every problem in the workspace
-  run       --workspace W --metric M --current START END [--base yoy|pop|START END] [...]
-  followup  --workspace W --from RUN_DIR --slot ID [--dimensions D1,D2]   ask inside one cause of an earlier run
+  check     <name> [...]                  closure / add-up evidence tools, or workspace problems
   correct   --workspace W --json C        record a correction and create its regression case
   regress   --workspace W                 replay every regression case
   docs      --workspace W                 rebuild the readable Markdown pages
@@ -26,10 +24,7 @@ from pathlib import Path
 
 import yaml
 
-from . import confirm_card, docs_gen, draft, evolve, explore, findings, followup, intake, netpage
-from .card import CardNotApproved, card_not_approved_message
-from .followup import NoSlotError
-from .run import PreviousWindowError, run
+from . import checks, confirm_card, docs_gen, draft, evolve, explore, findings, intake, netpage
 from .validate import all_problems
 from .workspace import Workspace
 
@@ -46,9 +41,6 @@ def _load_json_or_yaml(arg: str):
 
 
 def cmd_init(a):
-    # One table is a folder of one table: it gets every question that several tables get (reversed rows, exact copies,
-    # composite dates). `confirm` below still reads drafts that `draft.init` wrote (they have no "kind"), so a workspace
-    # started before this change can still be confirmed.
     d = intake.init(a.data, a.workspace, a.lang, main=a.main)
     _out({"main": d["main"], "tables": {n: {"rows": t["rows"], "suggested_kind": t["suggested_kind"]} for n, t in d["tables"].items()},
           "links": d["links"], "questions": d["questions"],
@@ -57,11 +49,8 @@ def cmd_init(a):
 
 
 def cmd_explore(a):
-    try:
-        out = explore.explore(a.workspace, a.file, depth=a.depth)
-    except explore.ExploreError as exc:
-        _out({"ok": False, "error": exc.error_id, "message": str(exc), "details": exc.details})
-        return 1
+    # ExploreError is not caught here (card 2); missing-column / user-fix errors stay exit 2 via main.
+    out = explore.explore(a.workspace, a.file, depth=a.depth)
     _out({"ok": True, **out})
     return 0
 
@@ -81,18 +70,10 @@ def cmd_confirm(a):
     d = json.loads((Path(a.workspace) / "draft.json").read_text(encoding="utf-8"))
     fn = intake.confirm if d.get("kind") == "tables" else draft.confirm
     answers = _load_json_or_yaml(a.answers)
-    try:
-        out = fn(a.workspace, answers)
-    except intake.NeedsAnswers as need:
-        # not a failure: a question that only exists after an earlier answer. Ask it, add the answer, run confirm again.
-        page = netpage.write_intake(a.workspace, answers)
-        _out({"needs_answers": need.questions, "message": str(need), "page": page.get("page"),
-              "next": "ask these questions as multiple choice, add the answers to the same answers file, then run confirm again"})
-        return 3
-    # every confirm round refreshes intake.html; the successful round also refreshes the structure page
+    # NeedsAnswers is not caught as a business exit (card 2); let it surface via main if raised.
+    out = fn(a.workspace, answers)
     page = netpage.write_intake(a.workspace, answers)
     knowledge = netpage.write(Workspace(a.workspace))
-    # what confirm itself had to leave out (a dimension no link reaches) comes first: the workspace check cannot see it
     lang = Workspace(a.workspace).lang
     _out({**out, "page": page.get("page"), "knowledge": knowledge.get("page"),
           "problems": [*out.get("problems", []), *all_problems(Workspace(a.workspace))],
@@ -116,7 +97,7 @@ def cmd_formation(a):
     _out(intake.formation(a.workspace))
 
 
-def cmd_check(a):
+def cmd_check_workspace(a):
     from . import validate
     report = validate.check(Workspace(a.workspace))
     p = report["problems"]
@@ -124,79 +105,51 @@ def cmd_check(a):
     return 0 if not p else 1
 
 
-def _card_blocked_response(ws_path, exc: CardNotApproved):
-    lang = Workspace(ws_path).lang
-    msg = card_not_approved_message(exc.reasons, lang)
-    print(msg, file=sys.stderr)
-    _out({"ok": False, "error": CardNotApproved.error_id, "reasons": exc.reasons, "message": msg})
-    return 4
+def _load_check_payload(a):
+    if getattr(a, "json", None):
+        return _load_json_or_yaml(a.json)
+    if getattr(a, "file", None):
+        return _load_json_or_yaml(a.file)
+    raise SystemExit("give --json or --file with the check input")
 
 
-def cmd_run(a):
-    cfg = _load_json_or_yaml(a.config) if a.config else {}
-    if a.metric:
-        cfg["metric"] = a.metric
-    if a.current:
-        cfg["current"] = a.current
-    if a.base:
-        cfg["base"] = a.base[0] if len(a.base) == 1 else a.base
-    if a.compare:
-        cfg["compare"] = a.compare
-    if a.previous:
-        cfg["previous"] = True
-    if getattr(a, "previous_window", None):
-        cfg["previous_window"] = list(a.previous_window)
-        cfg["previous"] = True
-    if a.dimensions:
-        cfg["dimensions"] = a.dimensions.split(",")
-    if a.filter:
-        cfg["filters"] = dict(x.split("=", 1) for x in a.filter)
-    if a.scope:
-        cfg["scope"] = a.scope
-    if a.question:
-        cfg["question"] = a.question
-    try:
-        s = run(a.workspace, cfg, out_dir=a.out)
-    except CardNotApproved as exc:
-        return _card_blocked_response(a.workspace, exc)
-    except Exception as exc:
-        from .metric_def import MetricDefinitionNeeded
-        if isinstance(exc, MetricDefinitionNeeded):
-            _out({"needs_answers": exc.questions, "error": exc.error_id, "metric": exc.metric,
-                  "message": str(exc),
-                  "next": "ask these questions (especially the denominator), then "
-                          "correct --json '{type: confirm_metric, metric, answers, quote}' and run again"})
-            return 3
-        raise
-    out = Path(s["out_dir"])
-    _out({"run_id": s["run_id"], "out_dir": s["out_dir"], "blocked": s["blocked"], "coverage": s["coverage"],
-          "gaps": s["gaps"], "to_confirm": s["to_confirm"],
-          "reports": [str(out / f"report.{x}.md") for x in ("zh", "en")],
-          "pages": [str(out / f"report.{x}.html") for x in ("zh", "en")]})
-    return 1 if s["blocked"] else 0
+def cmd_check_every_decomposition_closes(a):
+    payload = _load_check_payload(a)
+    rows = payload if isinstance(payload, list) else payload.get("results") or payload.get("rows") or []
+    _out(checks.every_decomposition_closes(rows))
+    return 0
 
 
-def cmd_followup(a):
-    cfg = followup.config(a.from_dir, a.slot, a.dimensions.split(",") if a.dimensions else None)
-    try:
-        s = run(a.workspace, cfg, out_dir=a.out)
-    except CardNotApproved as exc:
-        return _card_blocked_response(a.workspace, exc)
-    except Exception as exc:
-        from .metric_def import MetricDefinitionNeeded
-        if isinstance(exc, MetricDefinitionNeeded):
-            _out({"needs_answers": exc.questions, "error": exc.error_id, "metric": exc.metric,
-                  "message": str(exc),
-                  "next": "ask these questions (especially the denominator), then "
-                          "correct --json '{type: confirm_metric, metric, answers, quote}' and run again"})
-            return 3
-        raise
-    out = Path(s["out_dir"])
-    _out({"run_id": s["run_id"], "followed": cfg["parent_run"], "slot": cfg["parent_slot"], "filters": cfg["filters"],
-          "out_dir": s["out_dir"], "blocked": s["blocked"], "coverage": s["coverage"], "gaps": s["gaps"],
-          "reports": [str(out / f"report.{x}.md") for x in ("zh", "en")],
-          "pages": [str(out / f"report.{x}.html") for x in ("zh", "en")]})
-    return 1 if s["blocked"] else 0
+def cmd_check_contribution_shares(a):
+    payload = _load_check_payload(a)
+    shares = payload if isinstance(payload, list) else payload.get("shares") or []
+    _out(checks.contribution_shares_sum_to_100pct(shares=shares))
+    return 0
+
+
+def cmd_check_segments_add_up(a):
+    payload = _load_check_payload(a)
+    _out(checks.segments_add_up_to_total(
+        groups=payload.get("groups") or [],
+        expected_total_base=float(payload["expected_total_base"]),
+        expected_total_current=float(payload["expected_total_current"]),
+    ))
+    return 0
+
+
+def cmd_check_main_chart(a):
+    payload = _load_check_payload(a)
+    _out(checks.main_chart_adds_up(
+        net_change=float(payload["net_change"]),
+        steps=payload.get("steps") or [],
+    ))
+    return 0
+
+
+def cmd_check_reconcile(a):
+    payload = _load_check_payload(a)
+    _out(checks.reconcile(got=float(payload["got"]), want=float(payload["want"])))
+    return 0
 
 
 def cmd_correct(a):
@@ -245,7 +198,7 @@ def _value_after(argv, flags):
 
 
 def _plain_error(exc, argv) -> str | None:
-    """One sentence saying what to do next for the failures a user causes (a wrong path, a broken input file), else None."""
+    """One sentence saying what to do next for the failures a user causes, else None."""
     import pandas.errors as pde
     from .workspace import FilterColumnMissing
     if isinstance(exc, FilterColumnMissing):
@@ -274,10 +227,6 @@ def _plain_error(exc, argv) -> str | None:
         given = _value_after(argv, ("--answers", "--config", "--json", "--file"))
         return (f"The input '{given[0]}' is not valid YAML or JSON ({str(exc).splitlines()[0]}). Fix that file and retry."
                 if given else f"An input is not valid YAML or JSON ({str(exc).splitlines()[0]}).")
-    if isinstance(exc, NoSlotError):
-        return str(exc)
-    if isinstance(exc, PreviousWindowError):
-        return str(exc)
     return None
 
 
@@ -298,6 +247,11 @@ def main(argv=None):
         print(msg or f"Something went wrong ({type(exc).__name__}: {exc}). Run again with --debug to see the full traceback.",
               file=sys.stderr)
         return 2 if msg else 1
+
+
+def _add_check_input_args(p):
+    p.add_argument("--json", help="JSON/YAML inline or file path with check input")
+    p.add_argument("--file", help="JSON/YAML file with check input")
 
 
 def _main(argv):
@@ -333,7 +287,30 @@ def _main(argv):
     p.add_argument("--workspace", required=True)
     p.add_argument("--answers", required=True, help="a JSON/YAML file or string")
     p.set_defaults(fn=cmd_confirm_card)
-    for name, fn in (("check", cmd_check), ("regress", cmd_regress), ("coverage", cmd_coverage)):
+
+    # `aib check <name>` — closure evidence tools + workspace listing
+    p_check = commands.add_parser("check", help="closure evidence tools, or workspace problems")
+    check_subs = p_check.add_subparsers(dest="check_name", required=True)
+    p = check_subs.add_parser("workspace", help="list every problem in the workspace")
+    p.add_argument("--workspace", required=True)
+    p.set_defaults(fn=cmd_check_workspace)
+    p = check_subs.add_parser("every-decomposition-closes", help="got/want/gap/closed for decomposition rows")
+    _add_check_input_args(p)
+    p.set_defaults(fn=cmd_check_every_decomposition_closes)
+    p = check_subs.add_parser("contribution-shares", help="shares sum to 100%")
+    _add_check_input_args(p)
+    p.set_defaults(fn=cmd_check_contribution_shares)
+    p = check_subs.add_parser("segments-add-up", help="group sums vs expected totals")
+    _add_check_input_args(p)
+    p.set_defaults(fn=cmd_check_segments_add_up)
+    p = check_subs.add_parser("main-chart", help="main chart steps add to net change")
+    _add_check_input_args(p)
+    p.set_defaults(fn=cmd_check_main_chart)
+    p = check_subs.add_parser("reconcile", help="one got vs want")
+    _add_check_input_args(p)
+    p.set_defaults(fn=cmd_check_reconcile)
+
+    for name, fn in (("regress", cmd_regress), ("coverage", cmd_coverage)):
         p = commands.add_parser(name)
         p.add_argument("--workspace", required=True)
         p.set_defaults(fn=fn)
@@ -346,34 +323,11 @@ def _main(argv):
     p.add_argument("--lang", choices=["zh", "en"], help="page language (default: the workspace language)")
     p.add_argument("--out", help="output file (default: <workspace>/knowledge.html)")
     p.set_defaults(fn=cmd_network)
-    p = commands.add_parser("run")
-    p.add_argument("--workspace", required=True)
-    p.add_argument("--config", help="a JSON/YAML file or string with the whole run config")
-    p.add_argument("--metric")
-    p.add_argument("--current", nargs=2, metavar=("START", "END"))
-    p.add_argument("--base", nargs="+", help="yoy, pop, or START END")
-    p.add_argument("--compare", help="a comparison id from model.yaml (second order, two sides)")
-    p.add_argument("--previous", action="store_true", help="second order: compare with the previous window's change")
-    p.add_argument("--previous-window", nargs=2, metavar=("START", "END"),
-                   help="second order: explicit earlier window (START END); implies --previous")
-    p.add_argument("--dimensions", help="comma-separated cut order for this run")
-    p.add_argument("--filter", action="append", help="dimension=value, repeatable")
-    p.add_argument("--scope", help="named scope id from model.yaml scopes")
-    p.add_argument("--question")
-    p.add_argument("--out")
-    p.set_defaults(fn=cmd_run)
     p = commands.add_parser("record-finding", help="record AI observations from a run into world.yaml findings")
     p.add_argument("--workspace", required=True)
     p.add_argument("--from", dest="from_dir", required=True, help="run folder containing record.json")
     p.add_argument("--file", required=True, help="YAML/JSON with findings: [{observation, numbers, ...}]")
     p.set_defaults(fn=cmd_record_finding)
-    p = commands.add_parser("followup", help="ask inside one cause of an earlier run")
-    p.add_argument("--workspace", required=True)
-    p.add_argument("--from", dest="from_dir", required=True, help="the earlier run's folder (it holds record.json)")
-    p.add_argument("--slot", help="a slot id from that run, e.g. channel=marketplace; omit only for an allow-listed top-level stop with --dimensions")
-    p.add_argument("--dimensions", help="comma-separated dimensions to cut next")
-    p.add_argument("--out")
-    p.set_defaults(fn=cmd_followup)
     p = commands.add_parser("correct")
     p.add_argument("--workspace", required=True)
     p.add_argument("--json", required=True, help="a JSON/YAML file or string describing the correction")

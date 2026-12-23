@@ -19,7 +19,7 @@ import math
 from .common import closure_gap, is_closed, key_str, safe_div, share
 
 OUTPUT_FIELDS = ("delta", "volume_total", "mix_total", "price_total", "new_total", "gone_total",
-                 "larger_effect", "closure_gap", "closed")
+                 "closure_gap", "closed")
 
 
 def decompose(segments: dict, label: str = "") -> dict:
@@ -46,11 +46,10 @@ def decompose(segments: dict, label: str = "") -> dict:
     for r in rows:
         r["share"] = share(r["total"], delta)
     rows.sort(key=lambda r: abs(r["total"]), reverse=True)
-    lead = max(("volume", "mix", "price"), key=lambda k: abs(tot[k]))
     return {
         "operator": "pvm", "label": label, "delta": delta, "segments": rows,
         "volume_total": tot["volume"], "mix_total": tot["mix"], "price_total": tot["price"],
-        "new_total": tot["new"], "gone_total": tot["gone"], "larger_effect": lead,
+        "new_total": tot["new"], "gone_total": tot["gone"],
         "quantity_base": Q0, "quantity_cur": Q1, "quantity_growth": safe_div(Q1 - Q0, Q0),
         "top_price_key": max(rows, key=lambda r: abs(r["price"]))["key"] if rows else None,
         "closure_gap": closure_gap(delta, tot.values()), "closed": is_closed(delta, tot.values()),
