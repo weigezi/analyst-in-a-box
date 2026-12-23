@@ -2322,6 +2322,11 @@ def confirm(workspace, answers: dict, today: dt.date | None = None) -> dict:
                                "source": {"kind": "system_record", "ref": f"{_rel(t['path'], ws)} row {i + 2}",
                                           "note": "imported from an event table at intake; the table was confirmed, each row is to confirm"},
                                "status": "proposed"})
+            gone = len([x for x in skipped if x.get("table") == n])
+            if len(df) and gone == len(df):
+                # evidence, not a stop: no row of this event table became an event (the rows are in events_skipped)
+                problems.append(f"事件表「{n}」的 {gone} 行全部没有导入（原因见 events_skipped）。")
+                problems.append(f"None of the {gone} rows of the event table '{n}' was imported (reasons are in events_skipped).")
     every_column = list(dict.fromkeys([c for f in frames.values() for c in f.columns] + list(joined.columns)))
     names = draft.name_map([{"column": c, "name": draft.readable(c)} for c in every_column], answers)
     _name_derived(derived, names, answers)
