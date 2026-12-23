@@ -116,7 +116,9 @@ def _sides_state():
 def test_the_second_order_chart_rest_row_carries_the_collapsed_groups():
     tree = build.cut_tree(_sides_state(), _labels(), {})
     assert tree["rest"]["n"] == 3 and len(tree["rest"]["items"]) == 3
-    s = {"metric": "m", "charts": {}, "narrative": {}}
+    s = {"metric": "m", "narrative": {}, "qualify": {}, "charts": {
+        "daily": {"current": [], "base": []},
+        "range": {"history": [], "current_change": 0.0, "usual_range": [0.0, 0.0], "unusual_below": 0.0, "unusual_above": 0.0}}}
     rows = build.chart_specs("c", s, _labels(), "ratio", 2, tree)["c.waterfall"]["rows"]
     others = [r for r in rows if r.get("kind") == "others"]
     assert len(others) == 1 and others[0]["n"] == 3
