@@ -5,8 +5,7 @@ entity on the way to it: the run's filters, the drill path, the slice itself, th
 An entry is cited only if all of its entities are in that context, so a rainstorm in the east is never
 cited for "the marketplace channel" just because the two share some orders.
 
-Outside events (weather, news) are hypotheses. They are cited as supported only after three checks:
-timing, affected slice, and size.
+Outside events (weather, news) are hypotheses. external_checks returns raw overlap, slice and size numbers without verdict labels.
 """
 
 from __future__ import annotations
@@ -90,7 +89,7 @@ def _ratio_slice(ws, metric, base, cur, scope, slice_filters):
 
 def external_checks(ws: Workspace, world: World, event: dict, metric: str, base: tuple, cur: tuple,
                     scope_filters: dict, total_delta: float) -> dict:
-    """Three checks for an outside event. Numbers are always reported; a check without a threshold is 'not judged'.
+    """Return timing, slice, and size evidence numbers for an outside event (no pass/status verdict).
 
     Size is measured two ways and both are reported: the change on the event's days (day by day against the same
     position in the base), and the residual: what the slice still changes by with the event's days left out of the
