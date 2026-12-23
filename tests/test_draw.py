@@ -420,3 +420,67 @@ def test_old_check_field_names_appear_only_in_the_hand_over_to_the_layout_functi
         and {v.value for v in n.value.values if isinstance(v, ast.Constant)} & old
     ]
     assert holders == ["_DRAW_LAYOUT_CHECK_NAMES"]
+
+
+# ---------- check evidence in the card 2 shape: check / got / want / gap / closed ----------
+
+CHECK_KEYS = {"核对项": "check", "期望值": "want", "实算值": "got", "差值": "gap", "是否对上": "closed"}
+
+
+def with_checks(rows: list) -> dict:
+    data = load("zh")
+    data["核对证据"] = rows
+    return data
+
+
+def test_main_chart_and_segments_add_up_rows_keep_their_extra_keys(tmp_path, monkeypatch):
+    from aib import report
+
+    rows = [
+        {"核对项": "main-chart", "期望值": -65500.0, "实算值": -65500.0, "差值": 0.0, "是否对上": True,
+         "labels": ["华东", "华南"], "sum_base": 1200000.0},
+        {"核对项": "segments-add-up", "期望值": 1.0, "实算值": 0.9876543, "差值": -0.0123457, "是否对上": False,
+         "closed_base": True},
+    ]
+    seen = []
+    real = report.render_report_md
+
+    def spy(*args, **kwargs):
+        seen.append(kwargs.get("checks"))
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(report, "render_report_md", spy)
+    ws = make_ws(tmp_path, zh=with_checks(rows))
+    out = tmp_path / "o"
+    result = reportpage.draw(ws, "zh", out)
+    assert result["problems"] == []
+    md, html = read(out / "report.zh.md"), read(out / "report.zh.html")
+    for name in ("main-chart", "segments-add-up", "-65500.0", "0.9876543", "-0.0123457"):
+        assert name in md and name in html, name
+    checks = [c for c in seen if c]  # the call that carries the checks
+    assert checks and checks[0][0]["labels"] == ["华东", "华南"] and checks[0][0]["sum_base"] == 1200000.0
+    assert checks[0][1]["closed_base"] is True
+
+
+def test_each_of_the_five_check_fields_is_listed_when_missing(tmp_path):
+    base = {"核对项": "main-chart", "期望值": 1.0, "实算值": 1.0, "差值": 0.0, "是否对上": True}
+    for chinese in CHECK_KEYS:
+        row = {k: v for k, v in base.items() if k != chinese}
+        ws = make_ws(tmp_path, zh=with_checks([row]), name=f"ws_{CHECK_KEYS[chinese]}")
+        result = reportpage.draw(ws, "zh", tmp_path / f"o_{CHECK_KEYS[chinese]}")
+        assert {(p["block"], p["field"]) for p in result["problems"]} == {("核对证据[0]", chinese)}, chinese
+    ok = make_ws(tmp_path, zh=with_checks([dict(base, labels=["x"])]), name="ws_ok")
+    assert reportpage.draw(ok, "zh", tmp_path / "o_ok")["problems"] == []
+
+
+def test_nan_is_read_and_shown_as_NaN_and_is_not_a_missing_field(tmp_path):
+    row = {"核对项": "main-chart", "期望值": 5.0, "实算值": float("nan"), "差值": float("nan"), "是否对上": False}
+    ws = make_ws(tmp_path, zh=with_checks([row]))
+    assert "NaN" in (ws / "report_blocks.zh.json").read_text(encoding="utf-8")  # the file holds a bare NaN
+    out = tmp_path / "o"
+    result = reportpage.draw(ws, "zh", out)
+    assert result["problems"] == []
+    md, html = read(out / "report.zh.md"), read(out / "report.zh.html")
+    assert "实算值=NaN" in md and "差值=NaN" in md and "期望值=5.0" in md
+    assert html.count('<td class="r">NaN</td>') == 2
+    assert not re.search(r"\bnan\b", md) and not re.search(r"\bnan\b", html)  # never the lower-case Python spelling
